@@ -564,7 +564,15 @@ window.GA_richPaste = function (e) {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
   sel.deleteFromDocument();
-  sel.getRangeAt(0).insertNode(document.createTextNode(limpo));
+  // Cada linha com um <br> de verdade (28/11/2026): como texto puro, a quebra
+  // não aparecia (o campo é white-space normal) e uma ficha de item colada
+  // virava um bloco só.
+  const frag = document.createDocumentFragment();
+  limpo.split('\n').forEach((linha, i) => {
+    if (i) frag.appendChild(document.createElement('br'));
+    frag.appendChild(document.createTextNode(linha));
+  });
+  sel.getRangeAt(0).insertNode(frag);
   sel.collapseToEnd();
   editor.dispatchEvent(new Event('input', { bubbles: true }));
 };

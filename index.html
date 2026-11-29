@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/tempo_style.css">
   <link rel="stylesheet" href="css/fichas-prontas_style.css">
   <link rel="stylesheet" href="css/criar-ameaca_style.css">
+  <link rel="stylesheet" href="css/itens-especiais_style.css">
   <link rel="stylesheet" href="css/mesa_style.css">
   <link rel="stylesheet" href="css/rolagens_style.css">
   <link rel="stylesheet" href="css/iniciativa_style.css">
@@ -117,6 +118,7 @@
         <a href="#" class="nav-link" data-section="fichas-prontas">📕 Fichas Prontas</a>
         <a href="#" class="nav-link" data-section="anotacoes">📜 Anotações</a>
         <a href="#" class="nav-link" data-section="recompensas">🎁 Recompensas</a>
+        <a href="#" class="nav-link" data-section="itens-especiais">🔮 Inteligentes e Amaldiçoados</a>
       </div>
     </div>
 
@@ -403,6 +405,16 @@
   </div>
 </section>
 
+<!-- ══════════════ ITENS INTELIGENTES E AMALDIÇOADOS (só do mestre) ══════════════
+     Heróis de Arton, p. 269–273. Não existe no jogadores.html. -->
+<section id="itens-especiais">
+  <div class="wrapper">
+    <div id="itens-especiais-content">
+      <!-- Populado pelo itens-especiais.js -->
+    </div>
+  </div>
+</section>
+
 <!-- ══════════════════ CONSULTAS RÁPIDAS ══════════════════ -->
 <section id="perigos">
   <div class="wrapper">
@@ -662,6 +674,9 @@
 <script src="js/tempo-data.js" defer></script>
 <script src="js/tempo.js" defer></script>
 <script src="js/recompensas.js" defer></script>
+<!-- depois das recompensas: usa as tabelas de itens, encantos e melhorias de lá -->
+<script src="js/itens-especiais-data.js" defer></script>
+<script src="js/itens-especiais.js" defer></script>
 
 <!-- Por último: restaura a aba/rolagem no F5 clicando nos próprios botões,
      então precisa que todos os módulos acima já tenham se registrado. -->
