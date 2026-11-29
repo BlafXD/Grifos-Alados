@@ -1828,7 +1828,7 @@
                     data-s="${si}" data-c="${ci}">⚠ Perigos complexos</button>
             <button class="mz-add mz-add--npc" data-acao="abrir-npcs"
                     data-s="${si}" data-c="${ci}"
-                    title="Bestiários e galerias de NPCs dos livros — busque e insira aqui mesmo">📕 Fichas prontas</button>
+                    title="Os bestiários, as galerias de NPCs e as ameaças que você criou ou modificou — busque e insira aqui mesmo">📕 Fichas prontas</button>
             <button class="mz-add mz-add--importar" data-acao="importar-ficha"
                     data-s="${si}" data-c="${ci}">📋 Importar do livro</button>
           </div>
@@ -6576,6 +6576,32 @@
   // ═══════════════════════════════════════════════════════════════
   function _bibl() { return window.GA_FichasProntas || null; }
 
+  //  ⚗ AS AMEAÇAS QUE O MESTRE CRIOU (28/11/2026, pedido dele): entram no
+  //  modal como mais um livro, lidas da aba Criar Ameaça na hora de abrir.
+  const LIVRO_CRIADAS = { chave: 'criadas', icone: '⚗', cor: '#6a4a8a',
+                          nome: 'Fichas criadas e modificadas', curto: 'Criadas e modificadas' };
+  function _criadas() {
+    const C = window.GA_CriarAmeaca;
+    return C && C.biblioteca ? C.biblioteca() : null;     // null: a oficina não existe nesta página
+  }
+  function _livroDoModal(chave) {
+    const B = _bibl();
+    return chave === LIVRO_CRIADAS.chave ? LIVRO_CRIADAS : (B ? B.livro(chave) : null);
+  }
+  function _catsDoLivro(chave) {
+    if (chave === LIVRO_CRIADAS.chave) return _criadas() || [];
+    const B = _bibl(), l = B && B.livro(chave);
+    return l ? B.categoriasDe(l) : [];
+  }
+  function _fichaDoLivro(livroChave, chave) {
+    if (livroChave !== LIVRO_CRIADAS.chave) { const B = _bibl(); return B ? B.ficha(livroChave, chave) : null; }
+    let ref = null;
+    _catsDoLivro(livroChave).forEach(cat => cat.fichas.forEach(f => {
+      if (f.chave === chave) ref = { livro: LIVRO_CRIADAS, cat: cat, def: f };
+    }));
+    return ref;
+  }
+
   // Monta a criatura a partir de uma ficha da biblioteca. `ref` é o
   // { livro, cat, def } devolvido por GA_FichasProntas.ficha().
   function criaturaDeFichaPronta(ref) {
@@ -6601,7 +6627,7 @@
     if (livroChave === 'npcs') return inserirNPCNaCena(chave, si, ci, opcoes);
 
     const B = _bibl();
-    const ref = B && B.ficha(livroChave, chave);
+    const ref = _fichaDoLivro(livroChave, chave);
     const sessao = dados.sessoes[si];
     const cena = sessao && sessao.cenas[ci];
     if (!ref || !cena) return null;
@@ -6609,7 +6635,7 @@
     if (!cr) return null;
 
     const aplicado = [];
-    if (opcoes.comuns !== false) {
+    if (opcoes.comuns !== false && B) {
       const com = B.comunsDe(ref);
       if (com) {
         cr.ataques = anexarLinhaRica(cr.ataques,
@@ -6638,8 +6664,8 @@
 
   function _livrosModal() {
     const B = _bibl();
-    if (!B) return [];
-    return B.livros().filter(l => l.disponivel);
+    //  o que o mestre criou vem primeiro; aparece mesmo vazio, para se saber que existe
+    return (_criadas() ? [LIVRO_CRIADAS] : []).concat(B ? B.livros().filter(l => l.disponivel) : []);
   }
 
   function abrirModalNPCs(si, ci, jaEsperou) {
@@ -6652,7 +6678,6 @@
     fecharModalNPCs();
     _npcAlvo = { s: si, c: ci };
 
-    const B = _bibl();
     const livros = _livrosModal();
     if (!livros.length) {
       // sem js/fichas-prontas.js (ou sem nenhum livro carregado): cai no
@@ -6663,15 +6688,14 @@
     }
 
     const ehNPC = (_fichaLivro === 'npcs');
-    const cats = livros.length
-      ? (B.livro(_fichaLivro) ? B.categoriasDe(B.livro(_fichaLivro)) : [])
-      : _guiaNPCCategorias();
+    const ehCriadas = (_fichaLivro === LIVRO_CRIADAS.chave);
+    const cats = livros.length ? _catsDoLivro(_fichaLivro) : _guiaNPCCategorias();
     const temComuns = cats.some(c => c.comuns);
 
     let grupos = '';
     cats.forEach(cat => {
-      const fichas = (cat.fichas || []).slice()
-        .sort((a, b) => _ndValor(a.nd) - _ndValor(b.nd) || a.nome.localeCompare(b.nome, 'pt'));
+      const fichas = (cat.fichas || []).slice();
+      if (!cat.naOrdem) fichas.sort((a, b) => _ndValor(a.nd) - _ndValor(b.nd) || a.nome.localeCompare(b.nome, 'pt'));
       let linhas = '';
       fichas.forEach(f => {
         const busca = _semAcento([f.nome, f.alias, 'nd ' + f.nd, f.tipo, f.subgrupo, f.resumo, cat.nome].join(' '));
@@ -6693,7 +6717,11 @@
           ${linhas}
         </div>`;
     });
-    if (!grupos) grupos = '<p class="mz-imp-vazio">Nenhuma ficha nesta biblioteca (o arquivo de dados não carregou).</p>';
+    if (!grupos) grupos = ehCriadas
+      ? '<p class="mz-imp-vazio">Você ainda não criou nenhuma ameaça. O que fizer na aba <strong>⚗ Criar Ameaça</strong> (do zero, modificada ou bando) aparece aqui sozinho.</p>'
+      : '<p class="mz-imp-vazio">Nenhuma ficha nesta biblioteca (o arquivo de dados não carregou).</p>';
+    //  a porta de ida: criar ou ajustar sem procurar a aba no menu
+    if (ehCriadas) grupos += '<p class="mz-npc-oficina"><button type="button" class="mz-npc-cat" data-npc-oficina>⚗ Abrir o Criar Ameaça</button></p>';
 
     // barra de livros (só quando há mais de um carregado)
     let barraLivros = '';
@@ -6753,7 +6781,7 @@
     }
 
     const nomeLivro = livros.length
-      ? (B.livro(_fichaLivro) || {}).nome
+      ? (_livroDoModal(_fichaLivro) || {}).nome
       : 'Guia de NPCs';
 
     const overlay = document.createElement('div');
@@ -6766,7 +6794,7 @@
           <button class="mz-cond-modal-x" data-npc-fechar title="Fechar">✕</button>
         </div>
         ${barraLivros}
-        <input class="mz-cond-busca" type="text" placeholder="Buscar ficha (orc, dragão, guarda, ND 2…)" autocomplete="off">
+        <input class="mz-cond-busca" type="text" placeholder="${ehCriadas ? 'Buscar nas suas ameaças (nome, tipo, ND 2…)' : 'Buscar ficha (orc, dragão, guarda, ND 2…)'}" autocomplete="off">
         <div class="mz-npc-cats">${chips}</div>
         ${barraComuns}
         ${regrasBar}
@@ -6817,6 +6845,7 @@
 
     overlay.addEventListener('click', e => {
       if (e.target === overlay || e.target.closest('[data-npc-fechar]')) { fecharModalNPCs(); return; }
+      if (e.target.closest('[data-npc-oficina]')) { fecharModalNPCs(); window.GA_CriarAmeaca.abrir(); return; }
       const liv = e.target.closest('[data-npc-livro]');
       if (liv) {                       // troca de livro: remonta o modal
         _fichaLivro = liv.dataset.npcLivro;
@@ -6836,7 +6865,11 @@
       if (opc && _npcAlvo) {
         const opcoes = _opcoesEspeciais();
         const res = inserirFichaNaCena(_fichaLivro, opc.dataset.npcInserir, _npcAlvo.s, _npcAlvo.c, opcoes);
-        if (!res) return;
+        if (!res) {
+          const peErro = overlay.querySelector('[data-npc-pe]');
+          if (peErro) peErro.textContent = '⚠ Não consegui pôr esta ficha na cena. Se ela acabou de mudar em outra aba, feche e abra esta janela de novo.';
+          return;
+        }
         // feedback sem fechar o modal: ✓ na linha + aviso no rodapé
         opc.classList.add('mz-npc-ok');
         const check = opc.querySelector('.mz-cond-opcao-check');

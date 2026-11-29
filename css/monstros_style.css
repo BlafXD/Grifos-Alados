@@ -2478,6 +2478,9 @@ color: var(--ink-faded); margin-right: 0.2rem;
   color: var(--parchment);
 }
 
+/* ⚗ a porta para o Criar Ameaça, na aba das fichas criadas */
+.mz-npc-oficina { margin: 0.6rem 0 0.2rem; text-align: center; }
+
 /* grupos por categoria dentro do modal */
 .mz-npc-grupo { margin-bottom: 0.85rem; }
 .mz-npc-grupo-titulo {

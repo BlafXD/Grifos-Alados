@@ -64,12 +64,15 @@
   }
 
   let _timerSalvar = null;
+  let _sujo = false;   // esta aba tem edição ainda não gravada? (ver GA_SyncAbas)
   function salvar() {
+    _sujo = true;
     clearTimeout(_timerSalvar);
     _timerSalvar = setTimeout(salvarAgora, 400);
   }
   function salvarAgora() {
     clearTimeout(_timerSalvar);
+    _sujo = false;
     const c = criaturaAtual();
     if (c) c.alteradoEm = Date.now();
     window.GA_guardar(CHAVE, JSON.stringify(dados));
@@ -3501,9 +3504,23 @@
     secao.addEventListener('change', aoMudar);
     secao.addEventListener('click', aoClicar);
 
-    window.addEventListener('beforeunload', salvarAgora);
+    //  Ao fechar/esconder, só grava se ESTA aba tem edição pendente; e, quando
+    //  outra aba grava, esta relê (28/11/2026). Sem isto, a aba parada punha o
+    //  retrato velho por cima e a criatura criada na outra SUMIA — o mesmo
+    //  defeito que os outros módulos corrigiram em 24/11. Ver GA_SyncAbas.
+    window.addEventListener('beforeunload', function () { if (_sujo) salvarAgora(); });
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') salvarAgora();
+      if (document.visibilityState === 'hidden' && _sujo) salvarAgora();
+    });
+    if (window.GA_SyncAbas) window.GA_SyncAbas({
+      chave: CHAVE,
+      sujo: function () { return _sujo; },
+      recarregar: function () {
+        const minha = dados.atual;            // a outra aba não troca a criatura que está aberta AQUI
+        carregar();
+        if (dados.criaturas.some(function (c) { return c.id === minha; })) dados.atual = minha;
+        render();
+      },
     });
   }
 
@@ -3528,8 +3545,57 @@
     derivar:  derivar,           // criatura-base → modificada ou bando
     stats:    stats,             // tabela + ±ND + diferenças
     statblock: statblock,        // criatura → ficha no formato do livro
+    biblioteca: biblioteca,      // as ameaças daqui, no feitio de um livro (o 📕 do Combates)
+    abrir: abrirOficina,         // traz a aba para a frente
     faixaBando: aplicarFaixaBando,
   };
+
+  //  AS MINHAS AMEAÇAS COMO UM LIVRO (28/11/2026, pedido dele): o modal
+  //  📕 Fichas prontas do ⚔ Combates lista o que foi criado aqui, sem ir e
+  //  voltar de aba. Mesmo feitio das bibliotecas do fichas-prontas.js, com o
+  //  texto saindo do statblock() NA HORA — nada é copiado nem guardado duas
+  //  vezes, então editar aqui já muda o que sai de lá. Fica fora do registro
+  //  LIVROS de propósito: lá a aba 📕 e a lista de criatura-base ganhariam
+  //  uma segunda porta para o que esta aba já mostra.
+  const GRUPOS_BIB = [
+    { chave: 'nova',       nome: 'Criadas do zero', icone: '⚗', cor: '#6a4a8a' },
+    { chave: 'modificada', nome: 'Modificadas',     icone: '🔧', cor: '#8a4b1f' },
+    { chave: 'bando',      nome: 'Bandos',          icone: '👥', cor: '#3f6a5a' },
+  ];
+  //  a criatura em branco que a aba sempre deixa pronta não é ficha de nada
+  function emBranco(c) {
+    return !String(c.nome || '').trim() && !String(c.conceito || '').trim() && !c.ataques.length && !c.habilidades.length;
+  }
+  function biblioteca() {
+    if (!D) return [];
+    return GRUPOS_BIB.map(function (g) {
+      const fichas = dados.criaturas
+        .filter(function (c) { return !emBranco(c) && (c.modo || 'nova') === g.chave; })
+        .sort(function (a, b) { return (b.alteradoEm || 0) - (a.alteradoEm || 0); })   // a mais recente primeiro
+        .map(function (c) {
+          let texto = '', resumo = '';
+          //  uma criatura estragada não pode levar a lista inteira junto
+          try {
+            texto = statblock(c);
+            const s = stats(c), p = papelDe(c.papel);
+            resumo = [p ? p.icone + ' ' + p.nome : '', 'Defesa ' + s.defesa, milhar(s.pv) + ' PV'].filter(Boolean).join(' · ') +
+              (c.ataques.length ? ' · ' + textoAtaque(c, c.ataques[0]) : '') +
+              (c.base && c.base.nome ? ' — a partir de ' + c.base.nome : '');
+          } catch (e) { console.warn('[criar-ameaca] biblioteca:', c.nome, e && e.message); }
+          return { chave: c.id, nome: c.nome || 'Ameaça sem nome', nd: c.nd, papel: c.papel, texto: texto, resumo: resumo,
+                   tipo: tipoDe(c.tipo).nome + (c.subtipo ? ' (' + c.subtipo.replace(/[()]/g, '') + ')' : '') + ' ' + tamanhoDe(c.tamanho).nome,
+                   alias: c.conceito || '' };
+        })
+        .filter(function (f) { return f.texto; });
+      return Object.assign({}, g, { fichas: fichas, naOrdem: true });
+    }).filter(function (g) { return g.fichas.length; });
+  }
+  function abrirOficina() {
+    const nav = document.querySelector('.nav-link[data-section="criar-ameaca"]');
+    if (!nav) return false;
+    nav.click();
+    return true;
+  }
 
   function _derivarEabrir(livro, chave, modo, papel) {
     if (!D) return null;
