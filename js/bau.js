@@ -268,9 +268,10 @@
   const cab = t => `<div class="ga-modal-cab"><span>${t}</span><button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>`;
   let ultimaFicha = '';
   function campoFicha(fs) {
-    const p = (fs.find(f => f.id === ultimaFicha) || fs.find(f => f.aberta) || fs.find(f => f.minha) || fs[0]).id;
-    return `<label class="bau-campo">Ficha <select data-f>${fs.map(f =>
-      `<option value="${esc(f.id)}"${f.id === p ? ' selected' : ''}>${esc(f.nome)} (${f.carga}/${f.limite} espaços)</option>`).join('')}</select></label>`;
+    const on = fs.filter(f => !f.inativa), off = fs.filter(f => f.inativa), l = on.length ? on : fs;
+    const p = (fs.find(f => f.id === ultimaFicha) || l.find(f => f.aberta) || l.find(f => f.minha) || l[0]).id;
+    const op = f => `<option value="${esc(f.id)}"${f.id === p ? ' selected' : ''}>${esc(f.nome)} (${f.carga}/${f.limite} espaços)</option>`;
+    return `<label class="bau-campo">Ficha <select data-f>${on.map(op).join('')}${off.length ? '<optgroup label="Não ativas">' + off.map(op).join('') + '</optgroup>' : ''}</select></label>`;
   }
   function fichas() {
     const fs = portas() ? portas().fichas() : [];
@@ -342,7 +343,7 @@
     const cat = portas() ? portas().catalogo() : [];
     const c = cat.find(x => x.nome.toLowerCase() === String(nome || '').trim().toLowerCase()), s = (c && c.s) || {}, pecas = {};
     //  munição ("Flechas (20)") não traz ataque: quem ataca é o arco
-    if (c && c.kind === 'weapon' && n === 1 && !/(s*d+s*)/.test(c.nome)) {
+    if (c && c.kind === 'weapon' && n === 1 && !/[(] *[0-9]+ *[)]/.test(c.nome)) {
       const dist = /dist[âa]ncia/i.test(c.categoria || '');
       pecas.ataque = { nome: c.nome, pericia: dist ? 'pontaria' : 'luta', extra: 0, dano: s.dano || '', passos: 0, critico: s.critico || '', tipo: s.tipo || '',
         alcance: s.alcance || (dist ? 'à distância' : 'corpo a corpo'), notas: '', aberto: false };

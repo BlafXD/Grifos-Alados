@@ -147,8 +147,12 @@
     }, undefined, false).then(r => (r.committed && ok ? r.snapshot.val() : null));
   }
 
+  //  ⏸ as fichas não ativas não aparecem entre os nomes de ninguém
+  const fora = id => !!(window.GA_FichasAtivas && window.GA_FichasAtivas.inativa(id));
+  //  onde o item pode cair: as ativas; só com nenhuma, as outras
+  const ondeCai = fs => { const a = fs.filter(f => !f.inativa); return a.length ? a : fs; };
   function nomesDe(u) {
-    const m = (mesa.membros || {})[u] || {}, e = elenco[u] || {}, fs = Object.values(e).filter(Boolean);
+    const m = (mesa.membros || {})[u] || {}, e = elenco[u] || {}, fs = Object.keys(e).filter(id => e[id] && !fora(id)).map(id => e[id]);
     return { conta: m.nome || 'jogador', fichas: fs, rotulo: fs.length ? fs.join(' / ') : (m.nome || 'jogador') };
   }
   function pessoas(semMim) {
@@ -161,7 +165,7 @@
   function publicarElenco() {
     if (!escreve()) return;
     const e = {};
-    minhasFichas().forEach(f => { if (f.daMesa) e[f.id] = String(f.nome).slice(0, 80); });
+    minhasFichas().forEach(f => { if (f.daMesa && !f.inativa) e[f.id] = String(f.nome).slice(0, 80); });
     const j = sala() + uid() + JSON.stringify(e);
     if (j === ultimoElenco) return;
     ultimoElenco = j;
@@ -374,7 +378,7 @@
       return p.estado === 'aberto' && (p.alvos || {})[uid()] && !(p.recusas || {})[uid()] && temResto(p); });
   }
   function corpoPop(pid) {
-    const p = pacotes[pid], fs = minhasFichas(), teto = tetoT(p, uid());
+    const p = pacotes[pid], fs = ondeCai(minhasFichas()), teto = tetoT(p, uid());
     const alvos = Object.keys(p.alvos || {}), so = alvos.length === 1;
     const sel = (fs.find(f => f.id === fichaEscolhida) || fs.find(f => f.aberta) || fs.find(f => f.daMesa) || fs[0] || {}).id;
     const itens = Object.keys(p.itens || {}).map(k => Object.assign({ id: k }, p.itens[k]));
@@ -430,7 +434,7 @@
     if (e.target.closest('[data-ts-esconder]')) { escondidos.add(pid); c.remove(); delete abertos[pid]; return pintar(); }
     const b = e.target.closest('[data-ts-pegar],[data-ts-tudo],[data-ts-recusar]'); if (!b || b.disabled) return;
     if (b.hasAttribute('data-ts-recusar')) { b.disabled = true; return recusar(pid).catch(er => { erro(explicar(er)); b.disabled = false; }); }
-    const sel = c.querySelector('[data-ts-ficha]'), fs = minhasFichas();
+    const sel = c.querySelector('[data-ts-ficha]'), fs = ondeCai(minhasFichas());
     const ficha = sel ? sel.value : ((fs[0] || {}).id);
     const quer = { l: {}, t: 0 };
     if (b.hasAttribute('data-ts-tudo')) { Object.keys(p.itens || {}).forEach(k => { if (p.itens[k].q) quer.l[k] = p.itens[k].q; }); quer.t = tetoT(p, uid()); }
@@ -691,6 +695,7 @@
     if (window.GA_Mesa && window.GA_Mesa.aoMudar) window.GA_Mesa.aoMudar(m => { mesa = m; ligar(); pintar(); pintarPopups(); });
     if (window.GA_Ficha && window.GA_Ficha.aoMudar) { let t; window.GA_Ficha.aoMudar(() => { clearTimeout(t); t = setTimeout(() => { publicarElenco(); pintarPopups(); recuperar(); }, 800); }); }
   }
-  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, _pacotes: () => pacotes };
+  //  `pessoas`: quem está na mesa, com o nome das fichas ativas (as 🖼 Cartas usam)
+  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, pessoas: pessoas, _pacotes: () => pacotes };
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

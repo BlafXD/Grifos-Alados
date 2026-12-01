@@ -171,23 +171,28 @@
       const f = lista.find(x => x.id === l.fichaId);
       if (f) return f;
     }
-    const doNome = daCampanha(lista.filter(f => chave(f.nome) && chave(f.nome) === chave(l.nome)));
+    //  As ativas primeiro: a ficha de teste do jogador (⏸ não ativa) não toma
+    //  o lugar da que está em jogo, mesmo mexida depois.
+    const ativas = lista.filter(f => !f.inativa);
+    const doNome = daCampanha(ativas.filter(f => chave(f.nome) && chave(f.nome) === chave(l.nome)));
     if (l.uid) {
-      const daPessoa = daCampanha(lista.filter(f => f.dono === l.uid));
+      const daPessoa = daCampanha(ativas.filter(f => f.dono === l.uid));
       const casado = doNome.find(f => f.dono === l.uid);
       if (casado) return casado;
       if (daPessoa.length) return maisNova(daPessoa);
     }
     if (doNome.length) return maisNova(doNome);
-    const doJogador = daCampanha(lista.filter(f => chave(f.jogador) && chave(f.jogador) === chave(l.nome)));
+    const doJogador = daCampanha(ativas.filter(f => chave(f.jogador) && chave(f.jogador) === chave(l.nome)));
     if (doJogador.length) return maisNova(doJogador);
-    return null;
+    //  o nome que o mestre escreveu à mão vale até para quem não está ativo
+    const fora = daCampanha(lista.filter(f => f.inativa && chave(f.nome) && chave(f.nome) === chave(l.nome)));
+    return fora.length ? maisNova(fora) : null;
   }
   //  A ficha de um membro da mesa, na hora de montar a lista: com uma
   //  só, é ela; com várias, a mexida mais recentemente (e o nome do
   //  personagem aparece na nuvem, para o engano não ser mudo).
   function fichaDoMembro(uid, fichas) {
-    const dele = daCampanha((fichas || fichasVisiveis()).filter(f => f.dono === uid));
+    const dele = daCampanha((fichas || fichasVisiveis()).filter(f => f.dono === uid && !f.inativa));
     return dele.length ? maisNova(dele) : null;
   }
 

@@ -68,8 +68,8 @@
     const L=fichas(),SF=window.GA_SeletorFicha;
     if(!SF)return select('fichaId','Ficha',[['','Selecione uma ficha'],...L.map(f=>[f.id,f.nome||'Sem nome'])]);
     const grupos={};
-    L.forEach(f=>{const g=f.contaSo?'🔒 só na conta':(f.mesa?(f.mesaNome||f.mesa):'sem campanha');(grupos[g]=grupos[g]||[]).push(f);});
-    const ops=Object.keys(grupos).sort().map(g=>`<optgroup label="${esc(g)}">${grupos[g].map(f=>`<option value="${esc(f.id)}"${SF.attrs(f)}>${esc(f.nome||'Sem nome')}${f.minha?'':' — '+esc(f.donoNome||'jogador')}</option>`).join('')}</optgroup>`).join('');
+    L.forEach(f=>{const g=f.inativa?'⏸ não ativas':f.contaSo?'🔒 só na conta':(f.mesa?(f.mesaNome||f.mesa):'sem campanha');(grupos[g]=grupos[g]||[]).push(f);});
+    const ops=Object.keys(grupos).sort((a,b)=>(a==='⏸ não ativas')-(b==='⏸ não ativas')||a.localeCompare(b)).map(g=>`<optgroup label="${esc(g)}">${grupos[g].map(f=>`<option value="${esc(f.id)}"${SF.attrs(f)}>${esc(f.nome||'Sem nome')}${f.minha?'':' — '+esc(f.donoNome||'jogador')}</option>`).join('')}</optgroup>`).join('');
     return `<div class="sf-seletor sf-seletor--form" data-sf="caderno">${SF.controles('caderno',L)}<label>Ficha<select name="fichaId"><option value="">Selecione uma ficha</option>${ops}</select></label></div>`;
   }
   const status=s=>s.status>=1?'Status divino '+s.status:(A.jaAscendeu(s)?'Sem fama — status 0 (perdeu a divindade)':'Candidato — ainda não ascendeu');

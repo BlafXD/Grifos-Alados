@@ -1134,7 +1134,7 @@
         <span class="fi-campanha-selo" aria-hidden="true"></span>
         <span class="fi-campanha-rot">Campanha</span>
         ${selectCampanha(f, minhas, s.id, s.nome, s.souMembro)}
-        <span class="fi-campanha-leg">${legenda}</span>
+        <span class="fi-campanha-leg">${legenda}${est === 'nesta' && foraDaMesa(f) ? ' · <b>⏸ não ativa</b>: o mestre a deixou fora das ferramentas dele, e nada muda para você' : ''}</span>
         ${diverge ? `<span class="fi-campanha-aviso">⚠ você está em «${esc(s.nome)}» — esta ficha não entra na lista dela até ser registrada aqui</span>` : ''}
       </div>`;
   }
@@ -2174,6 +2174,7 @@
            Clique em <strong>＋ Nova ficha</strong>: escolha a classe e o nível, digite os seis atributos,
            e o resto — PV, PM, Defesa, carga e as 29 perícias — sai sozinho.</p>`;
       cont.innerHTML = html;
+      devolverFocoAtiva(cont);
       if (window.GA_SeletorFicha) window.GA_SeletorFicha.aplicarTodos(cont);
       return;
     }
@@ -2250,6 +2251,7 @@
           🗑 ${donoAberta ? 'Tirar esta ficha da mesa' : 'Apagar esta ficha'}</button>
       </div>`;
     cont.innerHTML = html;
+    devolverFocoAtiva(cont);
     pintarClima(f);      // 🌫 o clima das bordas segue a ficha aberta
     if (window.GA_SeletorFicha) window.GA_SeletorFicha.aplicarTodos(cont);
     // o innerHTML apagou os resultados — recoloca cada um no seu lugar
@@ -2322,6 +2324,53 @@
     return c.length ? c.join(' / ') + ' ' + nivel(f) : 'nível ' + nivel(f);
   }
 
+  //  👥 DA MESA, AO VIVO: Ativos | Não ativos (01/12/2026, pedido dele).
+  //  A "não ativa" continua na mesa e na conta de quem a fez; só deixa de
+  //  aparecer no Grupo, no Controlador, na iniciativa, no Disparador…
+  //  (js/fichas-ativas.js). Troca de lado no botão, ou arrastando.
+  const foraDaMesa = f => !!(f && window.GA_FichasAtivas && window.GA_FichasAtivas.inativa(f.id));
+  let focoAtiva = null;
+  function devolverFocoAtiva(cont) {
+    if (!focoAtiva || Date.now() > focoAtiva.ate || (document.activeElement && document.activeElement !== document.body)) return;
+    const b = [...cont.querySelectorAll('[data-acao="mesa-ativar"],[data-acao="mesa-desativar"]')].find(x => x.dataset.id === focoAtiva.id);
+    if (b) b.focus({ preventScroll: true });
+  }
+  function barraAoVivo(daMesa) {
+    const sala = salaAtual().id, A = window.GA_FichasAtivas, pode = !!(A && A.pode());
+    const todas = daMesa.concat(dados.fichas.filter(f => sala && !f.contaSo && f.mesa === sala).map(f => ({ uid: '', ficha: f })));
+    const chip = ({ uid, ficha }) => {
+      const dono = uid ? nomeDoDono(uid, ficha) : 'sua', fora = foraDaMesa(ficha), nome = ficha.nome || '(sem nome)';
+      return `<span class="fi-aba-mesa-wrap" data-sf-embrulho${pode ? ' draggable="true" data-ativa-arrasta="' + esc(ficha.id) + '"' : ''}>
+        <button type="button" class="fi-aba fi-aba--mesa ${ficha.id === dados.aberta ? 'fi-aba--ativa' : ''}"
+                data-acao="abrir" data-id="${esc(ficha.id)}"${sfAttrs(ficha, uid ? { mesa: ficha.mesa || sala, minha: false, dono: uid, donoNome: dono } : {})}
+                title="${uid ? 'Ficha de ' + esc(dono) + ' — você pode consultar, rolar e mexer' : 'Ficha sua, vinculada a esta campanha'}">
+          ${esc(nome)}
+          <em>${esc(dono)}</em>
+        </button>
+        ${pode ? `<button type="button" class="fi-mini fi-aba-mesa-x" data-acao="${fora ? 'mesa-ativar' : 'mesa-desativar'}" data-id="${esc(ficha.id)}"
+                aria-label="${fora ? 'Pôr ' + esc(nome) + ' entre os ativos' : 'Pôr ' + esc(nome) + ' entre os não ativos'}"
+                title="${fora ? 'Pôr entre os ativos: volta a aparecer nas ferramentas' : 'Pôr entre os não ativos: some das ferramentas (a ficha não muda, e o jogador continua com ela)'}">${fora ? '▶' : '⏸'}</button>` : ''}
+        ${uid ? `<button type="button" class="fi-mini fi-mini--x fi-aba-mesa-x" data-acao="tira-ficha-mesa"
+                data-id="${esc(ficha.id)}" data-uid="${esc(uid)}"
+                title="Remover esta ficha DESTA campanha (a conta do jogador não é afetada — use se ela veio parar na mesa errada)">✕</button>` : ''}
+        </span>`;
+    };
+    const lado = (l, fora, vazio) => `<div class="fi-mesa-lado${fora ? ' fi-mesa-lado--fora' : ''}" data-ativa-lado="${fora ? 'fora' : 'dentro'}">
+        <span class="fi-mesa-lado-tit">${fora ? 'Não ativos' : 'Ativos'} <b>${l.length}</b></span>
+        <div class="fi-mesa-lado-fichas">${l.length ? l.map(chip).join('') : '<span class="fi-barra-vazio">' + vazio + '</span>'}</div></div>`;
+    const on = todas.filter(x => !foraDaMesa(x.ficha)), off = todas.filter(x => foraDaMesa(x.ficha));
+    return `
+      <div class="fi-barra fi-barra--mesa">
+        <span class="fi-barra-rot" title="Só o mestre e o auxiliar recebem estas fichas">👥 Da mesa, ao vivo</span>
+        ${!todas.length ? '<span class="fi-barra-vazio">nenhum jogador subiu ficha ainda</span>' : `
+        <div class="fi-mesa-lados">
+          ${lado(on, false, 'ninguém em jogo: use o ▶ ao lado')}
+          ${lado(off, true, pode ? 'o ⏸ manda para cá as fichas de teste: elas somem das ferramentas' : 'nenhuma')}
+        </div>
+        ${A && A.recusa() ? '<p class="fi-mesa-recusa" role="alert">⚠ ' + esc(A.recusa()) + '</p>' : ''}`}
+      </div>`;
+  }
+
   function barraDaMesa() {
     const e = window.GA_FichaMesa ? window.GA_FichaMesa.estado() : null;
     if (!e || !e.configurado) return '';       // site sem Firebase: a ficha é local e pronto
@@ -2349,25 +2398,7 @@
             </button>`).join('')}
         </div>`;
     }
-    if (e.vejoTodas) {
-      html += `
-        <div class="fi-barra fi-barra--mesa">
-          <span class="fi-barra-rot" title="Só o mestre e o auxiliar recebem estas fichas">👥 Da mesa, ao vivo</span>
-          ${daMesa.length ? daMesa.map(({ uid, ficha }) => `
-            <span class="fi-aba-mesa-wrap" data-sf-embrulho>
-            <button type="button" class="fi-aba fi-aba--mesa ${ficha.id === dados.aberta ? 'fi-aba--ativa' : ''}"
-                    data-acao="abrir" data-id="${esc(ficha.id)}"${sfAttrs(ficha, { mesa: ficha.mesa || salaAtual().id, minha: false, dono: uid, donoNome: nomeDoDono(uid, ficha) })}
-                    title="Ficha de ${esc(nomeDoDono(uid, ficha))} — você pode consultar, rolar e mexer">
-              ${esc(ficha.nome || '(sem nome)')}
-              <em>${esc(nomeDoDono(uid, ficha))}</em>
-            </button>
-            <button type="button" class="fi-mini fi-mini--x fi-aba-mesa-x" data-acao="tira-ficha-mesa"
-                    data-id="${esc(ficha.id)}" data-uid="${esc(uid)}"
-                    title="Remover esta ficha DESTA campanha (a conta do jogador não é afetada — use se ela veio parar na mesa errada)">✕</button>
-            </span>`).join('')
-            : '<span class="fi-barra-vazio">nenhum jogador subiu ficha ainda</span>'}
-        </div>`;
-    }
+    if (e.vejoTodas) html += barraAoVivo(daMesa);
 
     const daAberta = fichaAberta();
     const dono = daAberta ? donoDe(daAberta.id) : null;
@@ -9017,6 +9048,14 @@
       if (window.GA_FichaMesa && window.GA_FichaMesa.apagar) window.GA_FichaMesa.apagar(id, uid);
       return;
     }
+    if (acao === 'mesa-desativar' || acao === 'mesa-ativar') {
+      const id = btn.dataset.id;
+      //  o chip muda de lado e a tela se redesenha (agora, e de novo quando o
+      //  banco responde): o foco do teclado vai junto com ele
+      focoAtiva = { id: id, ate: Date.now() + 2000 };
+      if (window.GA_FichasAtivas) window.GA_FichasAtivas.marcar(id, acao === 'mesa-desativar');
+      return;
+    }
     if (acao === 'abrir') {
       abrirFicha(btn.dataset.id);
       salvar(); return render();
@@ -11074,11 +11113,15 @@
     //  undefined, com o catálogo carregado ali do lado.
     const L = (typeof LojaCompleta !== 'undefined') ? LojaCompleta : null;
     if (!L || typeof L.catalogoNomes !== 'function') return [];
-    return L.catalogoNomes().map(it => {
+    //  O catálogo do livro não muda durante a visita, e montá-lo custa ~0,1 s
+    //  (cada nome procura a própria linha): o Disparador fazia isso por ITEM.
+    if (!catalogoPronto) catalogoPronto = L.catalogoNomes().map(it => {
       const s = (typeof L.statsDeItem === 'function' && L.statsDeItem(it.nome)) || {};
       return { nome: it.nome, kind: it.kind, categoria: it.categoria || s.categoria || '', s: s };
     });
+    return catalogoPronto.slice();
   }
+  let catalogoPronto = null;
   //  O que se lê no fim da linha: a ficha do item em uma frase.
   function resumoDoItemCat(it) {
     const s = it.s || {};
@@ -11198,7 +11241,7 @@
     //  é Luta — e o alcance vem da coluna de alcance da tabela.
     //  Munição ("Flechas (20)") não vira ataque: quem ataca é o arco, e ela
     //  se liga a ele na linha 🏹 (antes nascia um ataque "Flechas" sem dano).
-    if (it.kind === 'weapon' && !/(s*d+s*)/.test(it.nome)) {
+    if (it.kind === 'weapon' && !/[(] *[0-9]+ *[)]/.test(it.nome)) {
       const distancia = /dist[âa]ncia/i.test(it.categoria || '');
       f.ataques.push({
         id: novoId(),
@@ -11874,7 +11917,7 @@
   function grupoCru() {
     const sala = (window.GA_FichaMesa && window.GA_FichaMesa.estado().sala) || '';
     const saida = [];
-    const juntar = (f, dono) => { if (f && typeof f === 'object' && f.pv && !f.contaSo && sala && f.mesa === sala) saida.push({ f: f, dono: dono }); };
+    const juntar = (f, dono) => { if (f && typeof f === 'object' && f.pv && !f.contaSo && sala && f.mesa === sala && !foraDaMesa(f)) saida.push({ f: f, dono: dono }); };
     dados.fichas.forEach(f => juntar(f, meuUid));
     Object.keys(remotas).forEach(uid => { if (uid !== meuUid) Object.values(remotas[uid] || {}).forEach(f => juntar(f, uid)); });
     return saida;
@@ -11918,6 +11961,7 @@
       saida.push({
         id: f.id, dono: dono || '',
         mesa: f.mesa || '',      // a campanha a que a ficha está vinculada (o 🎯 controlador filtra por ela)
+        inativa: foraDaMesa(f),  // ⏸ o mestre a deixou fora das ferramentas (quem já está na iniciativa continua)
         nome: f.nome || '', jogador: f.jogador || '',
         nivel: nivel(f),
         // O desempate da lista de iniciativa. Em T20 o modificador é a
@@ -12182,7 +12226,7 @@
   }
   const bauPortas = {
     fichas: () => fichasDoBau().map(({ f, dono }) => ({
-      id: f.id, nome: f.nome || 'Ficha sem nome', minha: !dono, daMesa: !!f.mesa, aberta: f.id === dados.aberta,
+      id: f.id, nome: f.nome || 'Ficha sem nome', minha: !dono, daMesa: !!f.mesa, aberta: f.id === dados.aberta, inativa: foraDaMesa(f),
       tibares: f.tibares || 0, carga: cargaUsada(f), limite: cargaMax(f),
       inventario: f.inventario.map(i => ({ id: i.id, nome: i.nome, qtd: i.qtd, espacos: i.espacos, cada: i.cada, obs: i.obs, notas: i.notas })),
     })),
@@ -12297,7 +12341,7 @@
       //  ao mestre de quem ele era devoto e quais poderes dependiam disso
       //  (Deuses de Arton, p. 234) — a ficha continua sendo editada só aqui.
       return lista.map(({ f, dono }) => ({ id:f.id, nome:f.nome || 'Sem nome', dono,
-        mesa: String(f.mesa || ''), mesaNome: String(f.mesaNome || ''), contaSo: !!f.contaSo,
+        mesa: String(f.mesa || ''), mesaNome: String(f.mesaNome || ''), contaSo: !!f.contaSo, inativa: foraDaMesa(f),
         minha: dono === (meuUid || 'local'), donoNome: dono === (meuUid || 'local') ? '' : nomeDoDono(dono, f),
         divindade: String(f.divindade || ''),
         concedidos: (f.poderes || []).filter(p => p.grupo === 'concedido').map(p => String(p.nome || '')).filter(Boolean),
@@ -12474,6 +12518,7 @@
     //  ⚖ a mesa ligou ou desligou uma regra: os números mudam na hora. (Aqui,
     //  e não no init: o regras-mesa.js carrega depois deste arquivo.)
     if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => { if (!digitando()) render(); });
+    if (window.GA_FichasAtivas) window.GA_FichasAtivas.aoMudar(() => { avisar(); if (!digitando()) render(); });
     //  Um redesenho quando TUDO já carregou (magias, efeitos em área): o
     //  init() rodou em "interactive", antes destes módulos, então o
     //  primeiro desenho não tinha nem o texto das magias nem os efeitos.

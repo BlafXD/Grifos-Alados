@@ -14,6 +14,7 @@
     { k: 'gru', id: 'gaGrupo', r: '👥 Grupo' },
     { k: 'ctl', id: 'gaControlador', r: '🎯 Controlador' },
     { k: 'tes', id: 'gaTesouro', r: '🎁 Disparador' },
+    { k: 'car', id: 'gaCartas', r: '🖼️ Cartas' },
     { k: 'efe', id: 'gaEfeitosLanc', r: '🔆 Efeito / condição' },
     { k: 'rel', id: 'gaRelogios', r: '⏱ Relógios' },
     { k: 'rol', id: 'gaRolagens', r: '🎲 Rolagens', dentro: true },
@@ -56,12 +57,25 @@
   function botaoFixar() {
     return podeFixar(atual) ? `<button type="button" class="ga-btn-sec dc-fixar" data-dc-fixar aria-pressed="${!!pref.fixo[atual]}">${pref.fixo[atual] ? '📌 Desafixar da tela' : '📌 Deixar fixo na tela'}</button>` : '';
   }
+  //  Toda aba abre na MESMA janela: mesmo tamanho, mesmo lugar, e o título com
+  //  a fila de abas parado no alto enquanto o conteúdo rola (01/12/2026). Na
+  //  troca de aba a janela nova não "surge": aparece já no lugar da outra.
+  let trocando = false;
   function vestir(m) {
     janela = m;
     const cx = m.querySelector('.ga-modal'); cx.classList.add('dc-modal');
-    const t = document.createElement('div'); t.className = 'dc-topo'; t.innerHTML = fila() + botaoFixar();
-    const cab = cx.querySelector('.ga-modal-cab');
-    if (cab) cab.after(t); else cx.prepend(t);
+    const alto = document.createElement('div'), cab = cx.querySelector('.ga-modal-cab');
+    alto.className = 'dc-cabeca';
+    cx.prepend(alto);
+    if (cab) { alto.appendChild(cab); const x = cab.querySelector('[data-ga-fechar]'); if (x) x.insertAdjacentHTML('beforebegin', botaoFixar()); }
+    alto.insertAdjacentHTML('beforeend', '<div class="dc-topo">' + fila() + '</div>');
+    if (trocando) m.classList.add('dc-troca');
+    verAba();
+  }
+  //  no celular a fila de abas não cabe: a escolhida fica à vista
+  function verAba() {
+    const t = aberta() && janela.querySelector('.dc-abas'), b = t && t.querySelector('[aria-selected=true]');
+    if (b && (b.offsetLeft < t.scrollLeft + t.offsetLeft || b.offsetLeft + b.offsetWidth > t.offsetLeft + t.scrollLeft + t.clientWidth)) t.scrollLeft = b.offsetLeft - t.offsetLeft - (t.clientWidth - b.offsetWidth) / 2;
   }
   function fechar() { if (aberta()) janela._fechar(); devolver(); }
   function devolver() { if (!col.isConnected) document.body.appendChild(col); col.removeAttribute('data-dc-mostra'); vestirFixos(); }
@@ -69,6 +83,7 @@
     const lista = ha();
     if (!lista.length) return;
     const a = lista.find(x => x.k === k) || lista.find(x => x.k === pref.aba) || lista[0];
+    trocando = aberta();
     fechar();
     if (a.k === 'ini' && !no(a)) { window.GA_Iniciativa.mostrar(); if (!no(a)) return; }
     atual = a.k; pref.aba = a.k; guardar();
@@ -81,6 +96,7 @@
     }
     const m = window.GA_abrirModal('<div class="ga-modal-cab"><span>' + rotulo(a) + '</span><button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div><div class="dc-corpo"></div>');
     vestir(m);
+    m.querySelector('.ga-modal').classList.add('dc-dentro');     // só a lista rola; os botões ficam à mão
     //  painel recolhido (▴) chega aberto
     const f = no(a), tog = f.querySelector('[data-ini="toggle"],[data-rol-toggle]');
     if (/--fechado/.test(f.className) && tog) tog.click();
@@ -106,7 +122,7 @@
       (passa ? '<button type="button" class="dc-passa" data-dc-passar title="Passar o turno" aria-label="Passar o turno">▶</button>' : '') +
       (fix ? `<button type="button" class="dc-passa" data-dc-lado title="Levar os fixos para o outro lado" aria-label="Levar os fixos para o outro lado">⇄</button><button type="button" class="dc-passa" data-dc-solta title="Tirar os fixos da tela" aria-label="Tirar os fixos da tela">✕</button>` : '');
     if (barra._h !== h) { barra._h = h; barra.innerHTML = h; }
-    if (aberta()) { const t = janela.querySelector('.dc-abas'), f = fila(); if (t && !arrasto && t.outerHTML !== f && !t.contains(document.activeElement)) t.outerHTML = f; }
+    if (aberta()) { const t = janela.querySelector('.dc-abas'), f = fila(); if (t && !arrasto && t.outerHTML !== f && !t.contains(document.activeElement)) { const x = t.scrollLeft; t.outerHTML = f; janela.querySelector('.dc-abas').scrollLeft = x; } }
   }
   // ── ⇆ ARRASTAR AS ABAS (01/12/2026) ─────────────────────────────
   //  Só com mouse ou caneta: no toque, o dedo continua rolando a fila.

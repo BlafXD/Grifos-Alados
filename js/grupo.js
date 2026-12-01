@@ -139,8 +139,10 @@
   }
   function corpo() {
     const g = grupo();
-    if (!g.length) return '<p class="gr-vazio">Nenhuma ficha vinculada a esta campanha ainda. O jogador vincula a dele no cartão 🎲 Campanha da ficha.</p>';
-    return modo === 'secreta' ? htmlSecreta(g) : htmlVisao(g);
+    const n = window.GA_FichasAtivas ? window.GA_FichasAtivas.quantas() : 0;
+    const nota = n ? `<p class="gr-vazio">⏸ ${n} ${n === 1 ? 'ficha não ativa fica' : 'fichas não ativas ficam'} de fora. Troque em 📖 Ficha, no bloco “Da mesa, ao vivo”.</p>` : '';
+    if (!g.length) return nota || '<p class="gr-vazio">Nenhuma ficha vinculada a esta campanha ainda. O jogador vincula a dele no cartão 🎲 Campanha da ficha.</p>';
+    return (modo === 'secreta' ? htmlSecreta(g) : htmlVisao(g)) + nota;
   }
   function pintar() {
     pintarMini();

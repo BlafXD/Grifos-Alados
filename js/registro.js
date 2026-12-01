@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const esc = window.GA_esc;
-  const TIPOS = { mestre: '🎁 Disparos do mestre', pegou: '🖐 Pegaram', entrega: '🤝 Entre jogadores', bau: '📦 Baú', relogio: '⏱ Relógios', regra: '⚖ Regras' };
+  const TIPOS = { mestre: '🎁 Disparos do mestre', pegou: '🖐 Pegaram', entrega: '🤝 Entre jogadores', carta: '🖼️ Cartas', bau: '📦 Baú', relogio: '⏱ Relógios', regra: '⚖ Regras' };
   let mapa = {}, ligado = '', ref = null, erro = '', filtro = { tipo: '', txt: '', quem: '' };
 
   const mesa = () => (window.GA_Mesa && window.GA_Mesa.estado()) || {};

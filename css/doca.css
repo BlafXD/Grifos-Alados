@@ -23,11 +23,23 @@ body.dc-ativa { padding-bottom: 4rem; }
 /* dentro da janela */
 .ga-modal .ga-coluna-mesa.ga-coluna-mesa { position: static; width: auto !important; max-height: none; overflow: visible; visibility: visible; z-index: auto; }
 .ga-modal .ga-coluna-mesa .ga-ini, .ga-modal .ga-coluna-mesa .ga-rol { box-shadow: none; }
-.ga-modal .ga-coluna-mesa .ga-ini:not(.ga-ini--fechado) .ga-ini-lista { max-height: 52vh; }
-.ga-modal .ga-coluna-mesa .ga-rol-lista { max-height: 52vh; }
-.ga-modal.dc-modal { width: min(96vw, 1000px); max-width: min(96vw, 1000px); min-height: min(34rem, 85vh); }
-.ga-modal.dc-modal.gd-modal { width: min(96vw, 1120px); max-width: min(96vw, 1120px); }
-.dc-topo { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--gold-dim); margin-bottom: 0.8rem; }
+/* Iniciativa e Rolagens enchem a janela: rola a lista, e não a janela */
+.ga-modal.dc-modal.dc-dentro { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 1.1rem; }
+.dc-dentro > .dc-cabeca { flex: none; }
+.dc-dentro > .dc-corpo { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.dc-dentro .ga-coluna-mesa.ga-coluna-mesa { flex: 1 1 auto; min-height: 0; }
+.dc-dentro .ga-coluna-mesa > #gaIniciativa, .dc-dentro .ga-coluna-mesa > #gaRolagens { flex: 1 1 0; min-height: 15rem; }
+.dc-dentro .ga-ini:not(.ga-ini--fechado) .ga-ini-lista.ga-ini-lista, .dc-dentro .ga-rol .ga-rol-lista.ga-rol-lista { flex: 1 1 0; min-height: 5rem; max-height: none; }
+/* UM tamanho só, o da maior aba: trocar de aba não muda a janela de lugar.
+   (a classe dobrada vence a largura própria de cada módulo) */
+.ga-modal.dc-modal.dc-modal { width: min(96vw, 1180px); max-width: min(96vw, 1180px); height: 88vh; max-height: 88vh; min-height: 0; padding-top: 0; }
+.dc-cabeca { position: sticky; top: 0; z-index: 6; margin: 0 -1.5rem 0.8rem; padding: 1.1rem 1.5rem 0; background: var(--parchment); }
+.dc-cabeca .ga-modal-cab { box-sizing: border-box; min-height: 3.1rem; margin-bottom: 0.2rem; padding-bottom: 0.5rem; }
+.dc-cabeca .ga-modal-cab > span:first-child { margin-right: auto; }
+.dc-cabeca .dc-fixar { padding: 0.25rem 0.8rem; margin-right: 0.6rem; text-transform: none; }
+.dc-dentro .ga-ini-seguir { margin: 0; padding: 0.3rem 0.5rem; border-top: 1px solid var(--gold-dim); }
+.ga-modal-overlay.dc-troca, .ga-modal-overlay.dc-troca .ga-modal { animation: none; }
+.dc-topo { border-bottom: 1px solid var(--gold-dim); }
 .dc-abas { display: flex; overflow-x: auto; }
 .dc-abas button { flex: none; font: inherit; font-size: 0.95rem; padding: 0.5rem 0.7rem; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); cursor: pointer; }
 .dc-abas button:hover { background: var(--parchment3); }
@@ -39,6 +51,11 @@ body.dc-ativa { padding-bottom: 4rem; }
   .dc-barra button { padding: 0.2rem 0.5rem; }
   .ga-coluna-mesa.ga-coluna-mesa { bottom: 7.4rem; max-height: 60vh; }
   body.dc-ativa { padding-bottom: 7.5rem; }
+}
+@media (max-width: 560px) {
+  .ga-modal.dc-modal.dc-modal { height: 92vh; height: 92dvh; max-height: 92dvh; }
+  .dc-cabeca { margin: 0 -1.1rem 0.8rem; padding: 0.7rem 1.1rem 0; }
+  .dc-abas { scrollbar-width: none; }
 }
 /* na janela quem fecha é o ✕ dela */
 .ga-modal .ga-ini [data-ini=fechar] { display: none; }

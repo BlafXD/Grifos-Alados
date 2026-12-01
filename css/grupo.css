@@ -153,3 +153,24 @@ body.ga-modal-aberto:has(.ga-modal-overlay.fi-rc) .ga-dado-pilha { z-index: 1012
 .mz-rm-npc { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; }
 .mz-rm-recado { margin: 0.4rem 0 0; padding: 0.35rem 0.6rem; background: var(--parchment3); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .rm-extra { display: block; margin: 0.15rem 0; font-size: 0.9rem; cursor: pointer; color: var(--ink); }
+
+/* ═══ 👥 DA MESA, AO VIVO: Ativos | Não ativos (js/fichas-ativas.js) ═══ */
+.fi-barra--mesa { align-items: stretch; }
+.fi-barra--mesa > .fi-barra-rot { flex: 1 1 100%; align-self: auto; }
+.fi-mesa-lados { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); min-width: 0; }
+.fi-mesa-lado { min-width: 0; padding: 0.25rem 1rem 0.35rem 0; }
+.fi-mesa-lado--fora { padding: 0.25rem 0 0.35rem 1rem; border-left: 2px solid var(--gold-dim); }
+.fi-mesa-lado-tit { display: block; margin-bottom: 0.3rem; font-family: var(--ga-fonte-rotulo); font-size: 0.85rem; font-weight: 700; color: var(--ink); }
+.fi-mesa-lado-tit b { padding: 0 0.4rem; margin-left: 0.2rem; background: var(--faixa); color: var(--faixa-tinta); border-radius: 999px; font-size: 0.75rem; }
+.fi-mesa-lado--fora .fi-mesa-lado-tit { color: var(--ink-faded); }
+.fi-mesa-lado-fichas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.fi-mesa-lado--fora .fi-aba--mesa:not(.fi-aba--ativa) { background: transparent; color: var(--ink-faded); }
+.fi-mesa-lado--fora .fi-aba--mesa:not(.fi-aba--ativa):hover { background: var(--gold-pale); color: var(--ink); }
+.fi-mesa-lado--alvo { background: var(--gold-pale); outline: 2px dashed var(--gold-deep); outline-offset: -2px; }
+.fi-mesa-recusa { flex: 1 1 100%; margin: 0.3rem 0 0; font-size: 0.9rem; font-weight: 600; color: var(--carmim); }
+@media (hover: hover) { [data-ativa-arrasta] { cursor: grab; } }
+@media (max-width: 720px) {
+  .fi-mesa-lados { grid-template-columns: minmax(0, 1fr); }
+  .fi-mesa-lado { padding-right: 0; }
+  .fi-mesa-lado--fora { padding: 0.5rem 0 0.35rem; border-left: 0; border-top: 2px solid var(--gold-dim); }
+}

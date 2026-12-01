@@ -1,0 +1,66 @@
+/* ═══ 🖼 CARTAS (js/cartas.js) ════════════════════════════════════════ */
+/* a carta na tela de quem recebe */
+.ga-modal.ct-modal.ct-modal { width: fit-content; min-width: min(22rem, 100%); max-width: min(96vw, 1200px); max-height: 94vh; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 1rem; }
+.ct-modal .ga-modal-cab { flex: none; gap: 1rem; text-transform: none; overflow-wrap: anywhere; }
+.ct-palco { flex: 0 1 auto; min-height: 0; overflow: auto; cursor: zoom-in; display: flex; background: var(--parchment2); }
+.ct-palco[hidden] { display: none; }
+/* a imagem cabe inteira: o que sobra do alto, do texto e dos botões */
+.ct-palco img { display: block; margin: auto; max-width: 100%; max-height: max(11rem, calc(94vh - 12.5rem)); object-fit: contain; }
+.ct-palco:has(~ .ct-texto) img { max-height: max(11rem, calc(94vh - 20rem)); }
+.ct-palco--real { cursor: zoom-out; }
+.ct-palco.ct-palco--real img { max-width: none; max-height: none; }
+.ct-falhou a { color: var(--rust-dark); }
+.ct-falhou { padding: 1.5rem 1rem; text-align: center; color: var(--carmim); font-weight: 600; }
+.ct-texto { flex: 0 1 auto; min-height: 3.4rem; max-height: 8rem; overflow-y: auto; padding: 0.8rem 0.2rem 0; max-width: 46rem; font-family: var(--ga-fonte-corpo); font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }
+.ct-texto--so { max-height: none; padding: 0.4rem 0.4rem 1rem; font-size: 1.15rem; }
+.ct-modal--recado { max-width: min(96vw, 44rem) !important; }
+.ct-acoes { flex: none; align-items: center; margin-top: 0.8rem; padding-top: 0.8rem; }
+.ct-acoes small { margin-right: auto; color: var(--ink-faded); font-size: 0.9rem; }
+/* as minimizadas esperam no pé da tela, no meio */
+.ct-chips { position: fixed; left: 50%; bottom: 3.6rem; transform: translateX(-50%); z-index: 8600; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; max-width: 60vw; }
+.ct-chips button { font: 600 0.95rem var(--ga-fonte-corpo); max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.45rem 0.9rem; cursor: pointer; color: var(--faixa-tinta); background: var(--faixa); border: 1px solid var(--gold); box-shadow: 0 2px 10px rgba(26, 16, 8, 0.35); }
+.ct-chips button:hover { filter: brightness(1.35); }
+body.ga-modal-aberto .ct-chips { visibility: hidden; }
+
+/* a aba do 🎛 Mestre (e a do 🎲 Mesa, só com as guardadas) */
+.ct-grade { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 1.6rem; }
+.ct-grade--so { grid-template-columns: minmax(0, 1fr); }
+.ct-tit { margin: 0 0 0.4rem; font-family: var(--ga-fonte-titulo); font-size: 0.95rem; color: var(--rust-dark); }
+.ct-lado > * + .ct-tit { margin-top: 1.1rem; }
+.ct-nova { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.ct-nova .bau-campo { flex: none; display: flex; flex-direction: column; gap: 0.15rem; margin: 0; }
+.ct-nova .bau-campo input, .ct-nova .bau-campo textarea { font: inherit; font-size: 1rem; width: 100%; box-sizing: border-box; padding: 0.4rem 0.5rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); resize: vertical; }
+.ct-nova .ts-passo { margin: 0.2rem 0 0; }
+.ct-img { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; min-height: 9rem; padding: 0.7rem; text-align: center; color: var(--ink); background: var(--parchment2); border: 2px dashed var(--gold-dim); }
+.ct-img p { margin: 0; overflow-wrap: anywhere; }
+.ct-img img { max-width: 100%; max-height: 15rem; object-fit: contain; }
+.ct-nova--solta .ct-img { border-color: var(--rust); background: var(--gold-pale); }
+.ct-lin { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.ct-lin .ga-btn-sec, .ct-lin .ga-btn-principal { padding: 0.3rem 0.7rem; }
+.ct-fim { margin-top: 0.2rem; padding-top: 0.7rem; }
+.ct-linha { display: flex; gap: 0.6rem; align-items: start; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--gold-dim); }
+.ct-linha .ga-btn-sec { flex: none; padding: 0.3rem 0.7rem; }
+.ct-linha--fim .ct-dados { opacity: 0.8; }
+.ct-dados { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.ct-quem { list-style: none; margin: 0.15rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
+.ct-quem small { color: var(--ink-faded); }
+.ct-quem .ct-vendo { font-weight: 700; } .ct-quem .ct-guardou { color: var(--verde); }
+.ct-cartas { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 0.9rem; }
+.ct-carta { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; color: var(--ink); }
+.ct-carta b { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.2; }
+.ct-carta small { color: var(--ink-faded); overflow-wrap: anywhere; }
+.ct-capa { display: grid; place-items: center; height: 6.5rem; padding: 0; overflow: hidden; cursor: pointer; font-size: 2rem; color: var(--ink-faded); background: var(--parchment2); border: 1px solid var(--gold-dim); }
+.ct-capa:hover { border-color: var(--rust); }
+.ct-capa img { width: 100%; height: 100%; object-fit: cover; }
+.ct-x { color: var(--carmim); }
+.ct-espera { display: block; margin: 0 0 0.4rem; }
+@media (max-width: 760px) {
+  .ct-grade { grid-template-columns: minmax(0, 1fr); gap: 1.4rem 0; }
+  /* no celular o pé da tela já tem dono (PV, 🎲 Mesa, o aviso da sala) */
+  .ct-chips { top: calc(4rem + env(safe-area-inset-top, 0px)); bottom: auto; max-width: 92vw; }
+  .ct-acoes .ga-btn-sec, .ct-acoes .ga-btn-principal { padding: 0.55rem 0.5rem; }
+  .ga-modal.ct-modal.ct-modal { width: 100%; max-width: none; max-height: 96dvh; }
+  .ct-palco img, .ct-palco:has(~ .ct-texto) img { max-height: 58dvh; }
+  .ct-palco.ct-palco--real img { max-height: none; }
+  .ct-acoes small { flex: 1 1 100%; }
+}

@@ -49,7 +49,7 @@
     });
     try {
       const F = window.GA_Ficha, p = F && F.bau;
-      if (p) p.fichas().forEach(f => add('Ficha', f.nome, 'Personagem',
+      if (p) p.fichas().forEach(f => add('Ficha', f.nome, f.inativa ? 'Personagem (não ativo na mesa)' : 'Personagem',
         f.inventario.map(i => i.nome + (i.qtd > 1 ? ' ×' + i.qtd : '')).join('\n'), () => F.abrirNaTela(f.id)));
     } catch (e) { console.warn('[busca]', e); }
     try {
