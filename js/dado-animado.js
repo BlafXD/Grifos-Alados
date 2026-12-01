@@ -91,6 +91,32 @@
     } catch (e) {}
   }
 
+  //  ⭐ 20 e 1 naturais (30/11/2026): um arpejo de metais que sobe, ou um
+  //  trombone que desce e termina num baque. O mesmo 🔊/🔇 manda nos dois.
+  function nota(fr, dt, dur, vol, onda, frFim) {
+    const c = audio(), t = c.currentTime + dt;
+    const o = c.createOscillator(); o.type = onda; o.frequency.setValueAtTime(fr, t);
+    if (frFim) o.frequency.exponentialRampToValueAtTime(frFim, t + dur);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function somNatural(n) {
+    if (!somLigado() || !audio()) return;
+    try {
+      if (n === 20) {
+        [523.25, 659.25, 783.99].forEach((fr, i) => nota(fr, i * 0.1, 0.24, 0.13, 'sawtooth'));
+        [1046.5, 1318.5, 1568].forEach(fr => nota(fr, 0.3, 1.1, 0.08, 'triangle'));
+      } else {
+        nota(196, 0, 0.28, 0.14, 'sawtooth', 185); nota(174.6, 0.26, 0.28, 0.14, 'sawtooth', 164);
+        nota(155.6, 0.52, 0.8, 0.15, 'sawtooth', 92); nota(70, 0.95, 0.5, 0.4, 'sine', 38);
+      }
+    } catch (e) {}
+  }
+
   // ── O DESENHO ─────────────────────────────────────────────────────
   //  um d20 visto de frente: o hexágono de fora, o triângulo da face e as arestas
   function svgD20() {
@@ -130,6 +156,7 @@
         dado.classList.add('ga-dado--parou');
         if (lados === 20 && valor === 20) dado.classList.add('ga-dado--critico');
         if (lados === 20 && valor === 1) dado.classList.add('ga-dado--falha');
+        if (lados === 20 && (valor === 20 || valor === 1)) somNatural(valor);
         dado.setAttribute('aria-label', 'Dado de ' + lados + ': ' + valor);
         resolve();
       };
@@ -190,7 +217,13 @@
     rolar(alvo, natural != null ? natural : r.total, natural != null ? 20 : 0).then(() => {
       const som = alvo.querySelector('.ga-dado-som'); if (som) som.remove();   // o 🔊 mora no pop-up
       card.querySelector('.ga-dado-toast-tot').hidden = false;
-      setTimeout(tirar, 2600);
+      const nat = natural === 20 || natural === 1;
+      if (nat) {
+        card.classList.add('ga-dado-toast--' + natural);
+        card.querySelector('.ga-dado-toast-txt').insertAdjacentHTML('afterbegin',
+          '<span class="ga-dado-natural">' + (natural === 20 ? '⭐ 20 natural!' : '💀 1 natural!') + '</span>');
+      }
+      setTimeout(tirar, nat ? 4200 : 2600);
     });
   }
   //  quanto esperar antes de mostrar um número que o dado ainda vai "tirar"
@@ -218,5 +251,5 @@
     } catch (e) {}
   }
 
-  window.GA_DadoAnimado = { rolar: rolar, mostrar: mostrar, duracao: duracao, sino: sino, somLigado: somLigado, ligarSom: ligarSom };
+  window.GA_DadoAnimado = { rolar: rolar, mostrar: mostrar, duracao: duracao, sino: sino, somNatural: somNatural, somLigado: somLigado, ligarSom: ligarSom };
 })();

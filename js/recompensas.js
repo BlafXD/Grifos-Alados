@@ -1729,14 +1729,23 @@ function lookupEspecifico(tipo, dp) {
 //   permiteEspec = false (modo Customizável, tipo com específicos desligados):
 //   a faixa 91-100 é tratada como "sem específico" e simplesmente relança,
 //   devolvendo só encantos (item base + encantos), como manda a tabela 01-90.
-function sorteiaMagicoPadrao(tipo, rolls, permiteEspec = true) {
+//   tipoItem/tier (30/11/2026): `rolls` são VAGAS. Quem diz se um encanto cabe
+//   (as duas vagas do "conta como dois", o pré-requisito, só-armadura ou
+//   só-escudo, o que já vem incluído) é o GA_ItensEspeciais.encantoPode, o
+//   mesmo do 🔮 criador de itens: uma regra só para os dois.
+function sorteiaMagicoPadrao(tipo, rolls, permiteEspec = true, tipoItem = '', tier = '') {
   const encantos = [];
   const usados   = new Set();
-  for (let i = 0; i < rolls; i++) {
+  const IE = window.GA_ItensEspeciais;
+  const vagas = () => encantos.reduce((s, e) => s + (e.item.doisEncantos ? 2 : 1), 0);
+  const cabe = c => (IE && tipoItem)
+    ? IE.encantoPode(tipoItem, tier, encantos.map(e => e.item.item), c.item)
+    : !usados.has(c.item) && vagas() + (c.doisEncantos ? 2 : 1) <= rolls;
+  while (vagas() < rolls) {
     const dp = rolarFacePermitida(100, face => {
       if (permiteEspec && face >= 91) return true;
       const candidato = lookupMagico(tipo, face);
-      return candidato && !usados.has(candidato.item) && !(candidato.doisEncantos && rolls === 1);
+      return !!candidato && cabe(candidato);
     });
     if (dp == null) break;
     if (permiteEspec && dp >= 91) {
@@ -2160,12 +2169,15 @@ const TABELAS = {
     // Arma / Armadura / Esotérico:
     // primeiro rolam-se os encantos; se alguma rolagem cair em 91-100 (e o tipo
     // permitir), o prêmio é um ITEM MÁGICO ESPECÍFICO nomeado (encerra).
-    const mg = sorteiaMagicoPadrao(tipo, rolls, permiteEspec);
+    //  O item base sai ANTES: é ele que diz se é armadura ou escudo.
+    const rb = rolarEquip(tipo);
+    const tipoItem = tipo === 'Arma' ? 'arma' : tipo === 'Esotérico' ? 'esoterico'
+      : (rb.item && (rb.item.deLoja === 'Escudos' || /escudo|broquel/i.test(rb.item.item))) ? 'escudo' : 'armadura';
+    const mg = sorteiaMagicoPadrao(tipo, rolls, permiteEspec, tipoItem, tier);
     if (mg.especifico) {
       return { modo, d6, tipo, tier, subTipo: 'especifico', especifico: mg.especifico };
     }
     // Caso contrário: item base mundano + os encantos rolados (faixas 01-90).
-    const rb  = rolarEquip(tipo);
     const out = { modo, d6, tipo, tier, dpBase: rb.dp, dadoBase: rb.dado,
                   itemBase: rb.item, encantos: mg.encantos };
     // Modo Customizável "Superior + Encantado": o item mágico também recebe

@@ -3085,18 +3085,20 @@ html.ga-noturno {
 .ga-brilho-bom, .ga-brilho-ruim { font-weight: 700; }
 .ga-brilho-bom { color: var(--brilho-bom); }
 .ga-brilho-ruim { color: var(--brilho-ruim); }
+/* O brilho DESCANSA (30/11/2026): só passa por alguns segundos, quando o
+   número muda (js/brilho.js põe .ga-brilho-novo); depois fica a cor parada. */
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .ga-brilho-bom, .ga-brilho-ruim {
+  .ga-brilho-novo.ga-brilho-bom, .ga-brilho-novo.ga-brilho-ruim {
     -webkit-background-clip: text; background-clip: text; color: transparent;
     -webkit-text-fill-color: transparent; background-size: 300% 100%;
   }
-  .ga-brilho-bom {
+  .ga-brilho-bom.ga-brilho-novo {
     background-image: linear-gradient(100deg, var(--brilho-bom) 0 38%, var(--brilho-bom-luz) 45%,
       var(--brilho-bom-luz2) 50%, var(--brilho-bom-luz) 55%, var(--brilho-bom) 62% 100%);
     animation: ga-brilho-passa 1.3s linear infinite;
     filter: drop-shadow(0 0 0.5px var(--brilho-bom));
   }
-  .ga-brilho-ruim {
+  .ga-brilho-ruim.ga-brilho-novo {
     background-image: linear-gradient(100deg, var(--brilho-ruim) 0 35%, var(--brilho-ruim-sombra) 50%,
       var(--brilho-ruim) 65% 100%);
     animation: ga-brilho-passa 4.2s ease-in-out infinite;
@@ -3157,10 +3159,31 @@ html.ga-noturno {
 .ga-dado--critico .ga-dado-corpo { filter: drop-shadow(0 0 12px #ffd84a); }
 .ga-dado--falha .ga-dado-casca, .ga-dado--falha .ga-dado-face { fill: #5a2328; }
 .ga-dado--falha .ga-dado-num { color: #e6c9c9; }
+/* ⭐ 20 e 1 naturais (30/11/2026): onda dourada com faíscas, ou o dado que
+   treme e racha. O que é só enfeite fica no ::before/::after. */
+.ga-dado--critico::before { content: ''; position: absolute; inset: 4%; border-radius: 50%; border: 3px solid #ffd84a; opacity: 0; pointer-events: none;
+  animation: ga-dado-onda 0.9s ease-out 2; }
+.ga-dado--critico::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; opacity: 0; pointer-events: none;
+  box-shadow: 0 -3rem #ffd84a, 2.1rem -2.1rem #fff0a8, 3rem 0 #ffb52e, 2.1rem 2.1rem #ffd84a, 0 3rem #fff0a8, -2.1rem 2.1rem #ffb52e, -3rem 0 #ffd84a, -2.1rem -2.1rem #fff0a8;
+  animation: ga-dado-faisca 1s ease-out; }
+.ga-dado--falha .ga-dado-casca { stroke: #b4484f; }
+.ga-dado--falha .ga-dado-corpo { animation: ga-dado-treme 0.6s linear both; filter: drop-shadow(0 0 10px #8e1c26); }
+@keyframes ga-dado-onda { 0% { transform: scale(.6); opacity: .95; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes ga-dado-faisca { 0% { transform: scale(.2) rotate(0); opacity: 1; } 100% { transform: scale(1.35) rotate(40deg); opacity: 0; } }
+@keyframes ga-dado-treme { 0%,100% { transform: none; } 15% { transform: translateX(-5px) rotate(-7deg); } 35% { transform: translateX(5px) rotate(6deg); }
+  55% { transform: translateX(-3px) rotate(-4deg); } 75% { transform: translateX(2px) rotate(2deg); } }
+html.ga-sem-movimento .ga-dado--critico::before, html.ga-sem-movimento .ga-dado--critico::after,
+html.ga-sem-movimento .ga-dado--falha .ga-dado-corpo { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:not(.ga-sem-movimento) .ga-dado--critico::before { animation-duration: 0.9s !important; animation-iteration-count: 2 !important; }
+  html:not(.ga-sem-movimento) .ga-dado--critico::after { animation-duration: 1s !important; }
+}
+.ga-dado-natural { font-weight: 800; font-size: 0.9rem; }
 .ga-dado-som { display: block; margin: 0 auto 0.3rem; font-size: 0.95rem; line-height: 1; padding: 0.25rem 0.45rem;
   background: none; border: 1px solid var(--parchment3); border-radius: 6px; cursor: pointer; opacity: 0.75; }
 .ga-dado-som:hover { opacity: 1; }
-html.ga-sem-movimento .ga-brilho-bom, html.ga-sem-movimento .ga-brilho-ruim { animation: none !important; }
+html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-brilho-novo.ga-brilho-ruim {
+  background-image: none; -webkit-text-fill-color: currentColor; animation: none !important; }
 /* O dado e o brilho foram PEDIDOS (26/11/2026) e o Windows dele vem com as
    animações desligadas: a regra geral de "movimento reduzido" lá em cima os
    congelaria sem aviso. Eles ficam de fora dela — e quem quer parar usa o
@@ -3169,8 +3192,9 @@ html.ga-sem-movimento .ga-brilho-bom, html.ga-sem-movimento .ga-brilho-ruim { an
   html:not(.ga-sem-movimento) .ga-dado--rolando .ga-dado-corpo,
   html:not(.ga-sem-movimento) .ga-dado--rolando .ga-dado-sombra { animation-duration: 1.3s !important; animation-iteration-count: 1 !important; }
   html:not(.ga-sem-movimento) .ga-dado--parou .ga-dado-corpo { animation-duration: 0.32s !important; }
-  html:not(.ga-sem-movimento) .ga-brilho-bom { animation-duration: 1.3s !important; animation-iteration-count: infinite !important; }
-  html:not(.ga-sem-movimento) .ga-brilho-ruim { animation-duration: 4.2s !important; animation-iteration-count: infinite !important; }
+  html:not(.ga-sem-movimento) .ga-dado--falha .ga-dado-corpo { animation-duration: 0.6s !important; }
+  html:not(.ga-sem-movimento) .ga-brilho-bom.ga-brilho-novo { animation-duration: 1.3s !important; animation-iteration-count: infinite !important; }
+  html:not(.ga-sem-movimento) .ga-brilho-ruim.ga-brilho-novo { animation-duration: 4.2s !important; animation-iteration-count: infinite !important; }
 }
 
 /* ═══ 🎲 O DADO EM TODA ROLAGEM: o cartãozinho flutuante (26/11/2026) ═══ */
@@ -3180,6 +3204,8 @@ html.ga-sem-movimento .ga-brilho-bom, html.ga-sem-movimento .ga-brilho-ruim { an
   padding: 0.35rem 0.9rem 0.35rem 0.4rem; background: var(--parchment); color: var(--text);
   border: 1px solid var(--parchment3); border-radius: 999px; box-shadow: 0 4px 16px rgba(0,0,0,.28);
   animation: ga-toast-entra 0.2s ease-out both; }
+.ga-dado-toast--20 { background: #3a2703; color: #ffe9a6; border-color: #ffd84a; box-shadow: 0 0 22px rgba(255,216,74,.55); }
+.ga-dado-toast--1 { background: #2e1013; color: #f3cdd0; border-color: #b4484f; box-shadow: 0 0 18px rgba(142,28,38,.55); }
 .ga-dado-toast .ga-dado { width: 3.6rem; height: 3.6rem; margin: 0; }
 .ga-dado-toast .ga-dado-num { font-size: 1.05rem; top: 0.25rem; }
 .ga-dado-toast-txt { display: flex; flex-direction: column; line-height: 1.2; max-width: 16rem; }

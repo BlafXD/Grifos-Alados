@@ -11573,7 +11573,113 @@
   // do modelo e da tela. Nenhum dos dois sabe do outro além disto.
   // As quatro últimas são as portas para o resto do site (a iniciativa
   // e a Loja) — ver "O QUE A FICHA EMPRESTA", mais acima.
+  // ── 📦 O BAÚ DA BASE (30/11/2026) ────────────────────────────────
+  //  O js/bau.js tira e põe itens por estas portas. Só entram as fichas
+  //  DESTA campanha: as minhas e, para mestre e auxiliar, as da mesa.
+  //  Não passa pelo "Histórico de jogo": desfazer lá devolveria o item à
+  //  mochila sem tirá-lo do baú. Quem conta a história é o caderno do baú.
+  function fichasDoBau() {
+    const sala = (window.GA_FichaMesa && window.GA_FichaMesa.estado().sala) || '';
+    const daqui = f => f && !f.contaSo && !(f.mesa && sala && f.mesa !== sala);
+    const saida = dados.fichas.filter(daqui).map(f => ({ f: f, dono: null }));
+    if (window.GA_Mesa && window.GA_Mesa.estado().transmite) Object.keys(remotas).forEach(uid => {
+      if (uid === meuUid) return;
+      Object.values(remotas[uid] || {}).forEach(f => {
+        if (daqui(f) && Array.isArray(f.inventario) && !saida.some(x => x.f.id === f.id)) saida.push({ f: f, dono: uid });
+      });
+    });
+    return saida;
+  }
+  function daListaDoBau(id) { return fichasDoBau().find(x => x.f.id === id) || null; }
+  function fecharBau(x, grupos) {
+    const f = x.f;
+    grupos.forEach(g => sujar(f.id, g));
+    //  o subir() do salvar só manda a ficha ABERTA; as outras vão daqui
+    if (f.id !== dados.aberta && window.GA_FichaMesa && (x.dono || (!aguardando && !retidas[f.id]))) {
+      const g = sujos[f.id]; delete sujos[f.id];
+      window.GA_FichaMesa.publicar(f, x.dono, g);
+    }
+    salvarAgora(); render();
+    return { nome: f.nome || 'Ficha sem nome', carga: cargaUsada(f), limite: cargaMax(f), estado: estadoCarga(f) };
+  }
+  const mesmoNome = (a, b) => semAcento(String(a || '')).trim() === semAcento(String(b || '')).trim();
+  //  O que acompanha o item quando o monte INTEIRO sai: o ataque e a peça
+  //  de Defesa de mesmo nome (sem isso a espada ficaria no baú e o ataque na ficha).
+  function pecasDoItem(f, it) {
+    const p = {};
+    if (!String(it.nome || '').trim() || f.inventario.some(o => o !== it && mesmoNome(o.nome, it.nome))) return p;
+    const a = (f.ataques || []).find(x => mesmoNome(x.nome, it.nome));
+    if (a) p.ataque = a;
+    ['armadura', 'escudo'].forEach(k => { if (mesmoNome(pecaDefesa(f, k).nome, it.nome)) p[k] = pecaDefesa(f, k); });
+    return p;
+  }
+  const bauPortas = {
+    fichas: () => fichasDoBau().map(({ f, dono }) => ({
+      id: f.id, nome: f.nome || 'Ficha sem nome', minha: !dono, aberta: f.id === dados.aberta,
+      tibares: f.tibares || 0, carga: cargaUsada(f), limite: cargaMax(f),
+      inventario: f.inventario.map(i => ({ id: i.id, nome: i.nome, qtd: i.qtd, espacos: i.espacos, cada: i.cada, obs: i.obs, notas: i.notas })),
+    })),
+    //  Copia sem tirar: o baú grava primeiro e só depois a mochila perde.
+    olhar: function (fichaId, itemId) {
+      const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
+      if (!it) return null;
+      return JSON.parse(JSON.stringify({ nome: it.nome, qtd: it.qtd, espacos: it.espacos, cada: it.cada !== false,
+        obs: it.obs || '', notas: it.notas || '', pecas: pecasDoItem(x.f, it) }));
+    },
+    tirar: function (fichaId, itemId, qtd) {
+      const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
+      if (!it) return null;
+      const f = x.f, grupos = ['inventario'];
+      if (qtd >= it.qtd) {
+        const p = pecasDoItem(f, it);
+        f.inventario.splice(f.inventario.indexOf(it), 1);
+        if (p.ataque) { f.ataques.splice(f.ataques.indexOf(p.ataque), 1); grupos.push('ataques'); }
+        ['armadura', 'escudo'].forEach(k => {
+          if (p[k]) { f.equipDefesa[k] = { nome: '', defesa: 0, penalidade: 0, ativo: true, notas: '', aberto: false }; grupos.push('equipDefesa'); }
+        });
+      } else {
+        if (it.cada === false) it.espacos = arredonda(it.espacos * (it.qtd - qtd) / it.qtd);
+        it.qtd -= qtd;
+      }
+      return fecharBau(x, grupos);
+    },
+    por: function (fichaId, item) {
+      const x = daListaDoBau(fichaId);
+      if (!x) return null;
+      const f = x.f, grupos = ['inventario'];
+      const igual = item.cada !== false && f.inventario.find(i => i.cada !== false && mesmoNome(i.nome, item.nome) &&
+        i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas));
+      if (igual) { igual.qtd += item.qtd; if (!igual.notas) igual.notas = item.notas || ''; }
+      else f.inventario.push({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
+        obs: item.obs || '', notas: item.notas || '', aberto: false });
+      //  as peças vieram do banco: passam pelo normalizar antes de entrar
+      const p = item.pecas || {};
+      if (p.ataque && !f.ataques.some(a => mesmoNome(a.nome, p.ataque.nome))) {
+        const a = (normalizar({ ataques: [p.ataque] }).ataques || [])[0];
+        if (a) { a.id = novoId(); f.ataques.push(a); grupos.push('ataques'); }
+      }
+      ['armadura', 'escudo'].forEach(k => {
+        //  já há outra peça vestida ali: o item vai só para a mochila
+        if (!p[k] || pecaDefesa(f, k).nome || pecaDefesa(f, k).defesa) return;
+        f.equipDefesa[k] = normalizar({ equipDefesa: { [k]: p[k] } }).equipDefesa[k];
+        grupos.push('equipDefesa');
+      });
+      return fecharBau(x, grupos);
+    },
+    tibares: function (fichaId, delta) {
+      const x = daListaDoBau(fichaId);
+      if (!x) return null;
+      const novo = arredonda((x.f.tibares || 0) + delta);
+      if (novo < 0) return null;
+      x.f.tibares = novo;
+      return fecharBau(x, ['tibares']);
+    },
+    catalogo: catalogoDaLoja,
+  };
+
   window.GA_Ficha = {
+    bau: bauPortas,                    // 📦 o baú da base (js/bau.js)
+    abertaId: () => dados.aberta || '',
     receberDaMesa: receberDaMesa,      // o banco mudou
     receberDaGaveta: receberDaGaveta,  // a conta mudou (as minhas, de qualquer aparelho)
     esperarConferencia: esperarConferencia, // entrou: o banco não entra por cima até conferir

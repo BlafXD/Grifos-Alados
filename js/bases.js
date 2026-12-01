@@ -559,6 +559,7 @@
           ${calculos}
           ${blocoComodos}
           ${blocoMobilias}
+          ${window.GA_Bau ? window.GA_Bau.html(b.id) : ''}
           ${blocoTextos}
         </div>
       </div>`;
@@ -579,8 +580,10 @@
     if (acao === 'del-base') {
       const b = pegarBase(alvo);
       if (!b) return;
-      if ((b.comodos.length || b.mobilias.length || b.residentes || b.inventario)
-          && !confirm('Remover a base «' + (b.nome || 'sem nome') + '» e tudo dela?')) return;
+      const noBau = window.GA_Bau ? window.GA_Bau.resumo(b.id) : '';
+      if ((b.comodos.length || b.mobilias.length || b.residentes || b.inventario || noBau)
+          && !confirm('Remover a base «' + (b.nome || 'sem nome') + '» e tudo dela?' +
+            (noBau ? '\n\nO baú dela guarda ' + noBau + '. Ele NÃO é apagado: outra base poderá recolher o conteúdo.' : ''))) return;
       const i = dados.bases.indexOf(b);
       dados.bases.splice(i, 1);
       salvarAgora(); render();
