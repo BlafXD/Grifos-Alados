@@ -191,12 +191,71 @@
           <button type="button" class="ga-btn-principal" data-bau="guardar">⬆ Guardar da mochila</button>
           <button type="button" class="ga-btn-sec" data-bau="novo">＋ Item achado</button>
           <button type="button" class="ga-btn-sec" data-bau="dinheiro">🪙 T$</button>
+          ${bases().length > 1 ? '<button type="button" class="ga-btn-sec" data-bau="mover" title="Levar itens e T$ direto para o baú de outra base">🚚 Mover</button>' : ''}
           <input type="text" class="cr-busca bau-busca" data-bau-busca value="${esc(filtros[baseId] || '')}" placeholder="Procurar no baú…" aria-label="Procurar no baú" autocomplete="off">
         </div>
         <div data-bau-corpo="${esc(baseId)}">${corpo(baseId)}</div>
       </div>`;
   }
+  const bases = () => (window.GA_Bases ? window.GA_Bases.lista() : []);
+  //  🗺 o que há em cada baú, no alto da aba (só vale a pena com 2 ou mais)
+  function painelDentro(lista) {
+    return lista.length < 2 ? '' : '<strong>📦 Baús</strong>' + lista.map(b =>
+      `<button type="button" class="bau-ir" data-bau-ir="${esc(b.id)}">${esc(b.nome || 'Base sem nome')} <small>${esc(resumo(b.id) || 'vazio')}</small></button>`).join('');
+  }
+  function painel(lista) { return `<div class="bau-painel" data-bau-painel data-jog-livre>${painelDentro(lista || bases())}</div>`; }
+
+  function telaMover(baseId) {
+    const d = ler(baseId), outras = bases().filter(b => b.id !== baseId);
+    if (!outras.length) return;
+    if (!d.itens.length && !d.t) return avisar('Este baú está vazio.', true);
+    const nomeDe = id => (bases().find(b => b.id === id) || {}).nome || 'outra base';
+    const m = window.GA_abrirModal(cab('🚚 Mover para outra base') +
+      `<label class="bau-campo">Para o baú de <select data-para>${outras.map(b => `<option value="${esc(b.id)}">${esc(b.nome)}</option>`).join('')}</select></label>
+       ${d.t ? `<label class="bau-campo">T$ (há ${moeda(d.t)}) <input type="number" min="0" max="${d.t}" step="0.01" value="0" data-v></label>` : ''}
+       <div class="bau-mochila">${d.itens.map(i => `<div class="bau-linha"><label><input type="checkbox" data-m="${esc(i.id)}" class="bau-caixa"> ${esc(i.nome)} <small>×${i.qtd}</small></label>
+         <input type="number" min="1" max="${i.qtd}" value="${i.qtd}" data-n="${esc(i.id)}" aria-label="Quantos de ${esc(i.nome)}"></div>`).join('')}</div>
+       <div class="ga-modal-acoes"><button type="button" class="ga-btn-sec" data-tudo>Marcar tudo</button><button type="button" class="ga-btn-principal" data-ok>🚚 Mover</button></div>`);
+    const v = m.querySelector('[data-v]');
+    m.querySelector('[data-tudo]').addEventListener('click', () => {
+      m.querySelectorAll('[data-m]').forEach(c => { c.checked = true; });
+      m.querySelectorAll('[data-n]').forEach(n => { n.value = n.max; });
+      if (v) v.value = d.t;
+    });
+    m.querySelector('[data-ok]').addEventListener('click', async () => {
+      const para = m.querySelector('[data-para]').value, t = v ? arred(Math.max(0, parseFloat(v.value) || 0)) : 0;
+      const ids = [...m.querySelectorAll('[data-m]:checked')].map(c => c.dataset.m);
+      const quantos = {}; m.querySelectorAll('[data-n]').forEach(n => { quantos[n.dataset.n] = Math.max(1, inteiro(n.value)); });
+      if (!ids.length && !t) return avisar('Marque o que vai, ou diga quantos T$.', true);
+      const foi = await fazer(baseId, async () => {
+        const foram = []; let faltou = 0;
+        //  o que saiu e não coube no outro volta para este: nada fica no meio
+        try {
+          for (const id of ids) {
+            const s = await retirar(baseId, id, quantos[id]);
+            if (!s) { faltou++; continue; }
+            try { await depositar(para, s); } catch (e) { await depositar(baseId, s); throw e; }
+            foram.push(s.nome + (s.qtd > 1 ? ' ×' + s.qtd : ''));
+          }
+          if (t) {
+            await moedas(baseId, -t);
+            try { await moedas(para, t); } catch (e) { await moedas(baseId, t); throw e; }
+            foram.push(moeda(t));
+          }
+        } finally {
+          if (foram.length) {
+            anotar(baseId, 'mandou para ' + nomeDe(para) + ': ' + foram.join(', '));
+            anotar(para, 'recebeu de ' + nomeDe(baseId) + ': ' + foram.join(', '));
+          }
+        }
+        avisar(foram.length + (foram.length === 1 ? ' movido' : ' movidos') + ' para ' + nomeDe(para) + (faltou ? ' · ' + faltou + ' já tinham sido levados' : ''));
+      });
+      if (foi) m._fechar();
+    });
+  }
+
   function pintar() {
+    document.querySelectorAll('[data-bau-painel]').forEach(el => { el.innerHTML = painelDentro(bases()); });
     document.querySelectorAll('[data-bau-corpo]').forEach(el => { el.innerHTML = corpo(el.dataset.bauCorpo); });
   }
   function bausOrfaos() {
@@ -355,12 +414,15 @@
   }
 
   document.addEventListener('click', e => {
+    const ir = e.target.closest && e.target.closest('[data-bau-ir]');
+    if (ir) return window.GA_Bases.abrir(ir.dataset.bauIr);
     const b = e.target.closest && e.target.closest('[data-bau]');
     if (!b) return;
     const baseId = b.closest('[data-bau-base]').dataset.bauBase, a = b.dataset.bau;
     try { refBau(baseId); } catch (err) { return avisar(err.message, true); }
     if (a === 'guardar') telaGuardar(baseId);
     else if (a === 'novo') telaNovo(baseId);
+    else if (a === 'mover') telaMover(baseId);
     else if (a === 'dinheiro') telaDinheiro(baseId);
     else if (a === 'puxar') telaPuxar(baseId, b.dataset.id);
     else if (a === 'apagar') fazer(baseId, async () => {
@@ -401,5 +463,5 @@
   if (document.readyState === 'complete') init();
   else document.addEventListener('DOMContentLoaded', init);
 
-  window.GA_Bau = { html: html, ler: ler, resumo: resumo, _depositar: depositar, _retirar: retirar, _moedas: moedas };
+  window.GA_Bau = { html: html, painel: painel, ler: ler, resumo: resumo, _depositar: depositar, _retirar: retirar, _moedas: moedas };
 })();

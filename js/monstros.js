@@ -626,6 +626,8 @@
     if (!Array.isArray(cr.distincoes)) cr.distincoes = [];
     if (!Array.isArray(cr.distincoesAtivos)) cr.distincoesAtivos = [];
     aplicarBloqueiosImunidade(cr);
+    cr.fundamentalista = cr.fundamentalista === true;        // ⛓ ver js/devocao.js
+    if (typeof cr.dogma !== 'string') cr.dogma = '';
     if (typeof cr.devoto !== 'string') cr.devoto = '';   // chave do deus (GA_DEVOTOS)
     // bloco de magias: interruptor + linha de cabeçalho do livro
     // ("Como um clérigo de 9º nível, CD 30"). O texto em si é caixa rica.
@@ -2971,20 +2973,29 @@
     if (!G || !cr.devoto) return '';
     const d = G.deusPorChave[cr.devoto];
     if (!d) return '';
+    const V = window.GA_Devocao, fund = !!(V && cr.fundamentalista);
+    const trad = fund ? V.tradicao(d.chave, cr.dogma, '') : '';
     return `
-          <div class="mz-devoto">
+          <div class="mz-devoto${fund ? ' dv-bloco--fund' : ''}">
             <div class="mz-devoto-cab">
               <span class="mz-devoto-icone" title="Criatura devota">🙏</span>
               <span class="mz-devoto-titulo">Devoto de <strong>${esc(d.nome)}</strong> ${d.icone} · ${esc(d.titulo)}</span>
+              ${V ? `<button type="button" class="mz-ferr-add dv-btn${fund ? ' dv-btn--on' : ''}" data-acao="devoto-fund" ${ds} aria-pressed="${fund}"
+                      title="Fundamentalista: segue também o dogma, só usa a arma do deus e recebe um poder concedido a mais (Deuses de Arton, p. 11)">⛓ Fundamentalista</button>` : ''}
+              ${fund ? V.select(d, trad, 'class="mz-dev-dogma" ' + ds) : ''}
               <button class="mz-cond-x" data-acao="devoto-remover" ${ds} title="Remover devoção">✕</button>
             </div>
+            ${fund ? `<details class="mz-devoto-det" data-dev-cr="${esc(cr.id)}f">
+              <summary>⛓ O dogma que segue, a arma e a punição</summary>
+              <div class="mz-devoto-corpo">${V.regrasFund(d, trad)}</div>
+            </details>` : ''}
             <details class="mz-devoto-det">
               <summary>Como age (Crenças) &amp; o que é proibido (Obrigações &amp; Restrições)</summary>
               <div class="mz-devoto-corpo">
                 <p><strong>Crenças &amp; Objetivos.</strong> ${esc(d.crencas)}</p>
                 <p><strong>Obrigações &amp; Restrições.</strong> ${esc(d.obrigacoes)}</p>
                 <p class="mz-devoto-meta">Símbolo sagrado: ${esc(d.simbolo)} · Canalizar energia: ${esc(d.energia)} · Arma preferida: ${esc(d.arma)}.</p>
-                <p class="mz-devoto-meta">Se violar as O&amp;R: perde todos os PM e só os recupera a partir do próximo dia; nova violação na mesma aventura exige penitência (perícia Religião).</p>
+                ${fund ? '' : '<p class="mz-devoto-meta">Se violar as O&amp;R: perde todos os PM e só os recupera a partir do próximo dia; nova violação na mesma aventura exige penitência (perícia Religião).</p>'}
               </div>
             </details>
           </div>`;
@@ -4229,7 +4240,12 @@
     }
     if (acao === 'devoto-remover') {
       const cr = pegarCriatura(alvo);
-      if (cr) { cr.devoto = ''; salvar(); render(); }
+      if (cr) { cr.devoto = ''; cr.fundamentalista = false; cr.dogma = ''; salvar(); render(); }
+      return;
+    }
+    if (acao === 'devoto-fund') {
+      const cr = pegarCriatura(alvo);
+      if (cr) { cr.fundamentalista = !cr.fundamentalista; salvar(); render(); }
       return;
     }
 
@@ -4299,6 +4315,11 @@
     // qualquer caixa de texto simples cresce com o conteúdo ao digitar
     if (el.classList && el.classList.contains('mz-textarea')) autoCrescer(el);
 
+    if (el.classList && el.classList.contains('mz-dev-dogma')) {
+      const cr = pegarCriatura(el);
+      if (cr) { cr.dogma = el.value; salvar(); render(); }
+      return;
+    }
     // ferramenta de devoto: trocar o deus repopula o seletor de poderes
     // (selects sem data-campo — nada é salvo até clicar num botão)
     if (el.classList && el.classList.contains('mz-dev-deus')) {
@@ -7535,6 +7556,10 @@
     add('Tipo', cr.tipoCriatura ? (TIPO_POR_CHAVE[cr.tipoCriatura] || {}).nome : '');
     const _deusDev = cr.devoto && window.GA_DEVOTOS && window.GA_DEVOTOS.deusPorChave[cr.devoto];
     add('Devoto', _deusDev ? _deusDev.nome + ' — ' + _deusDev.titulo + ' (segue as Obrigações & Restrições do culto)' : '');
+    if (_deusDev && cr.fundamentalista && window.GA_Devocao) {
+      const _tr = window.GA_Devocao.tradicao(_deusDev.chave, cr.dogma, '');
+      add('Fundamentalista', 'dogma de ' + _tr + ': ' + window.GA_Devocao.dogma(_deusDev.chave, _tr) + ' Usa apenas a arma favorita: ' + _deusDev.arma + '.');
+    }
     add('Sentidos', (cr.sentidos || []).map(k => (SENTIDO_POR_CHAVE[k] || {}).nome || k).join(', '));
     add('Defesas', [v(st.defesa) && 'Defesa ' + v(st.defesa),
                     v(st.fortitude) && 'Fort ' + v(st.fortitude),

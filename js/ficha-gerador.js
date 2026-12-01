@@ -421,6 +421,7 @@ window.GA_FichaGerador = (function () {
     });
     f.anotacoes += '\nDevoção a ' + deus.nome + ': ' + deus.obrigacoes;
     if (fundamentalista) {
+      f.fundamentalista = true; f.dogma = tradicao;   // a marca da ficha (js/devocao.js)
       const dogma = dogmas[tradicao].replace('Como o sacerdote.', dogmas.sacerdote);
       f.anotacoes += '\nFundamentalista de ' + deus.nome + ' — tradição: ' + tradicao + '.\nDogma: ' + dogma +
         '\nUsa apenas a arma favorita: ' + deus.arma + '. Recebe um poder concedido adicional. Pela regra geral (salvo exceção do dogma), violações retiram PM e habilidades de classe divina; recupera PM a partir do próximo dia e habilidades após descanso. Reincidência na mesma aventura exige penitência imposta por outro fundamentalista do mesmo deus. Deuses de Arton, p. 11.';

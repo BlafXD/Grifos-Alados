@@ -290,6 +290,7 @@
         </div>
       </div>
       ${window.GA_GuardaLocal ? window.GA_GuardaLocal.avisoEstragado(STORAGE_KEY, 'Bases') : ''}
+      ${window.GA_Bau ? window.GA_Bau.painel(dados.bases) : ''}
       ${htmlCatalogo()}`;
 
     if (dados.bases.length === 0) {
@@ -830,6 +831,15 @@
     recarregar: function () { carregar(); redesenharDeFora(); },
     //  para o 🦴 Extrair recursos do ⚔ Combates (26/11/2026): a lista das
     //  bases desta campanha e uma linha a mais no inventário de uma delas.
+    //  expande (se estiver recolhida) e leva até o baú dela
+    abrir: function (id) {
+      const b = (dados.bases || []).find(x => x.id === id); if (!b) return;
+      if (!b.aberta) { b.aberta = true; salvar(); render(); }
+      setTimeout(() => {
+        const el = [...document.querySelectorAll('[data-bau-base]')].find(x => x.dataset.bauBase === id);
+        if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }, 60);
+    },
     lista: function () { return (dados.bases || []).map(b => ({ id: b.id, nome: b.nome || 'Base sem nome' })); },
     guardar: function (id, linha) {
       const b = (dados.bases || []).find(x => x.id === id);

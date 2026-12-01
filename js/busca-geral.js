@@ -54,12 +54,10 @@
     } catch (e) { console.warn('[busca]', e); }
     try {
       (window.GA_Bases ? window.GA_Bases.lista() : []).forEach(b => {
-        add('Base', b.nome, 'Base do grupo', '', () => irPara('bases'));
+        const vai = () => { irPara('bases'); setTimeout(() => window.GA_Bases.abrir(b.id), 80); };
+        add('Base', b.nome, 'Base do grupo', '', vai);
         if (window.GA_Bau) window.GA_Bau.ler(b.id).itens.forEach(i =>
-          add('Baú', i.nome + (i.qtd > 1 ? ' ×' + i.qtd : ''), 'No baú de ' + b.nome, limpar(i.notas) || i.obs || i.nome, () => {
-            irPara('bases');
-            centro([...document.querySelectorAll('[data-bau-base]')].find(x => x.dataset.bauBase === b.id));
-          }));
+          add('Baú', i.nome + (i.qtd > 1 ? ' ×' + i.qtd : ''), 'No baú de ' + b.nome, limpar(i.notas) || i.obs || i.nome, vai));
       });
     } catch (e) { console.warn('[busca]', e); }
     //  As notícias pela tela: só o que esta edição já está mostrando.

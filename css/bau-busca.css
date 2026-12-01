@@ -25,6 +25,28 @@
 .bau-aviso--ruim { background: #5a2328; color: #fff; }
 .bau-aviso[hidden] { display: none; }
 
+.bau-painel { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.9rem; color: var(--ink); }
+.bau-painel:empty { display: none; }
+.bau-ir { font: inherit; padding: 0.3rem 0.7rem; background: var(--parchment2); border: 1px solid var(--gold-deep); color: var(--ink); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.bau-ir:hover { background: var(--parchment3); }
+.bau-ir small { color: var(--ink-faded); margin-left: 0.3rem; }
+.bau-linha input.bau-caixa { width: auto; }
+
+/* ═══ 🙏 DEVOÇÃO e ⛓ FUNDAMENTALISTA (js/devocao.js) ═══════════════ */
+.dv-bloco { border: 1px solid var(--gold-dim); border-left: 3px solid var(--gold-deep); padding: 0.45rem 0.7rem; margin: 0.4rem 0 0.6rem; color: var(--ink); }
+.dv-bloco--fund { border-left-color: var(--rust-dark) !important; }
+.dv-cab { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: center; }
+.dv-marca { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; }
+.dv-trad { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.88rem; color: var(--ink); }
+.dv-trad select { font: inherit; padding: 0.15rem 0.3rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); max-width: 100%; }
+.dv-bloco details { margin-top: 0.3rem; }
+.dv-bloco summary { cursor: pointer; color: var(--rust-dark); font-size: 0.92rem; }
+.dv-corpo { padding: 0.3rem 0; line-height: 1.45; }
+.dv-corpo p { margin: 0 0 0.45rem; }
+.dv-fonte { font-size: 0.85rem; color: var(--ink-faded); margin: 0.2rem 0; }
+.mz-devoto-cab { flex-wrap: wrap; }
+.dv-btn--on { background: var(--faixa) !important; color: var(--faixa-tinta) !important; }
+
 /* ═══ 🔎 BUSCA GERAL (js/busca-geral.js) ════════════════════════════ */
 button.bg-botao { background: none; border-width: 0 0 3px; border-style: solid; border-color: transparent; cursor: pointer; text-align: left; }
 .bg-overlay { align-items: flex-start !important; }

@@ -204,6 +204,12 @@
     ['nome', 'jogador', 'raca', 'origem', 'divindade'].forEach(k => {
       if (typeof f[k] !== 'string') f[k] = '';
     });
+    // ⛓ Fundamentalista (Deuses de Arton, p. 11). A ficha que o gerador fez
+    //  antes deste campo já dizia isso nas anotações: vale como marcada.
+    if (typeof f.fundamentalista !== 'boolean') {
+      f.fundamentalista = /Fundamentalista de .{1,40}tradição:/.test(String(f.anotacoes || '') + String((f.blocos && f.blocos.anotacoes) || ''));
+    }
+    if (['sacerdote', 'druida', 'paladino'].indexOf(f.dogma) < 0) f.dogma = '';   // '' = o da classe
     if (typeof f.tamanho !== 'string') f.tamanho = 'Médio';
     // ── DESLOCAMENTO: a base e o que mexe nela (17/09/2026) ────────
     //  `deslocamento` é a BASE, a que a raça dá (9m para quase todo
@@ -2346,6 +2352,7 @@
             <input class="fi-num" type="number" min="0" step="1.5" value="${f.deslocamento}" data-campo="deslocamento"
                    title="O deslocamento que a raça lhe dá — 9 m para quase todas (p. 95). O que soma ou tira metros (armadura, poder, carga) vai em «O que mexe no deslocamento», no cartão Defesa & Carga."></label>
         </div>
+        ${blocoDevocao(f)}
         ${notaDoTamanho(f)}
         <div class="fi-ident-classes">
           <span class="fi-rot">Classe(s) e nível</span>
@@ -8256,6 +8263,35 @@
     return (v === undefined) ? null : v;
   }
 
+  // ── 🙏 DEVOÇÃO (30/11/2026) — ver js/devocao.js ──────────────────
+  function dogmaDaClasse(f) {
+    const base = (f.classes || []).map(c => { const k = D.classe(c.classe); return (k && k.de) || c.classe; });
+    return ['paladino', 'druida'].find(k => base.indexOf(k) >= 0) || 'sacerdote';
+  }
+  const devAbertos = {};               // o que está desdobrado é da tela, não da ficha
+  function blocoDevocao(f) {
+    const V = window.GA_Devocao;
+    if (!V || (!f.divindade.trim() && !f.fundamentalista)) return '';
+    const d = V.achar(f.divindade), trad = d ? V.tradicao(d.chave, f.dogma, dogmaDaClasse(f)) : '';
+    const n = (f.poderes || []).filter(p => p.grupo === 'concedido').length;
+    const det = (k, tit, corpo) => `<details data-dev-det="${k}"${devAbertos[f.id + k] ? ' open' : ''}><summary>${tit}</summary><div class="dv-corpo">${corpo}</div></details>`;
+    return `<div class="dv-bloco${f.fundamentalista ? ' dv-bloco--fund' : ''}">
+        <div class="dv-cab">
+          <span>🙏 ${d ? 'Devoto de <strong>' + esc(d.nome) + '</strong> ' + d.icone : esc(f.divindade || 'Sem divindade')}</span>
+          <label class="dv-marca"><input type="checkbox" data-dev="fund"${f.fundamentalista ? ' checked' : ''}> ⛓ Fundamentalista</label>
+          ${d && f.fundamentalista ? V.select(d, trad, 'data-dev="dogma"') : ''}
+        </div>
+        ${!d ? '<p class="dv-fonte">O site tem as regras dos 20 deuses maiores do Panteão. Para outra divindade, consulte o livro e anote na ficha.</p>' : ''}
+        ${d && f.fundamentalista ? det('f', '⛓ O dogma que segue, a arma e a punição', V.regrasFund(d, trad) +
+          '<p class="dv-fonte">Poderes concedidos na ficha: ' + n + '. O adicional se escolhe no cartão de Poderes.</p>') : ''}
+        ${d ? det('o', '📜 Crenças e Obrigações &amp; Restrições', V.regras(d) + V.violacao(f.fundamentalista)) : ''}
+      </div>`;
+  }
+  document.addEventListener('toggle', e => {
+    const k = e.target && e.target.dataset && e.target.dataset.devDet;
+    if (k && e.target.isConnected) devAbertos[dados.aberta + k] = e.target.open;
+  }, true);
+
   function gravarCampo(f, caminho, valor) {
     const raizHistorico = caminho.split('.')[0];
     const camposHistorico = /^(pv|pm)\.(atual|temp)$/.test(caminho) ? [caminho] : ['inventario','condicoes','condicoesLivres'].includes(raizHistorico) ? [raizHistorico] : [];
@@ -8353,6 +8389,22 @@
 
   function aoMudar(e) {
     const el = e.target;
+    if (el && el.dataset && el.dataset.dev) {
+      const f = fichaAberta(); if (!f) return;
+      if (el.dataset.dev === 'fund') { f.fundamentalista = el.checked; sujar(f.id, 'fundamentalista'); if (el.checked) devAbertos[f.id + 'f'] = true; }
+      else { f.dogma = el.value; sujar(f.id, 'dogma'); }
+      salvar(); return render();
+    }
+    //  saiu do campo Divindade: o bloco de devoção acompanha (o texto já foi gravado)
+    if (el && el.dataset && el.dataset.campo === 'divindade') setTimeout(() => {
+      const a = document.activeElement;
+      const f = fichaAberta(), cont = secao && secao.querySelector('.fi-ident-linha:has([data-campo="divindade"])');
+      if (!f || !cont) return;
+      const velho = cont.parentNode.querySelector('.dv-bloco');
+      if (velho && velho.contains(a)) return;
+      if (velho) velho.remove();
+      cont.insertAdjacentHTML('afterend', blocoDevocao(f));
+    }, 0);
     //  Os seletores de Complicação: escolher uma da lista do livro INSERE o
     //  nome + texto na caixa (em vez de digitar). O † marca a comportamental.
     //  Uma caixa é a das complicações normais (Gerais/Classe), a outra é a
@@ -10371,6 +10423,7 @@
   // O que muda entre duas versões, com o nome que se lê na ficha.
   const NOMES_GRUPO = {
     nome: 'nome', jogador: 'jogador', raca: 'raça', origem: 'origem', divindade: 'divindade',
+    fundamentalista: 'fundamentalista', dogma: 'dogma',
     tamanho: 'tamanho', deslocamento: 'deslocamento', deslocMods: 'penalidades de deslocamento',
     classes: 'classes e níveis', atributos: 'atributos', atributosTemp: 'atributos temporários',
     pv: 'PV', pm: 'PM', defesa: 'Defesa', equipDefesa: 'armadura e escudo',
