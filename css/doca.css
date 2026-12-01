@@ -1,0 +1,44 @@
+/* ═══ 🎛 A DOCA (js/doca.js): um botão no lugar da pilha ═══════════════ */
+.dc-barra { position: fixed; left: 0.7rem; bottom: 0.7rem; z-index: 8500; display: flex; max-width: calc(100vw - 5rem); border: 1px solid var(--gold); box-shadow: 0 2px 10px rgba(26,16,8,.3); }
+.dc-barra:empty { display: none; }
+.dc-barra button { font-family: var(--ga-fonte-corpo); font-size: 0.95rem; min-height: 2.4rem; padding: 0.2rem 0.7rem; border: 0; cursor: pointer; color: var(--faixa-tinta); background: var(--faixa); white-space: nowrap; }
+.dc-barra button + button { border-left: 1px solid rgba(242,232,213,.3); }
+.dc-barra button:hover { filter: brightness(1.35); }
+.dc-barra button:focus-visible { outline: 2px solid var(--gold-light); outline-offset: -2px; }
+.dc-barra b, .dc-abas b { padding: 0 0.35rem; border-radius: 999px; background: var(--gold-light); color: #1a1008; font-size: 0.8rem; }
+.dc-vez { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+body.ga-modal-aberto .dc-barra { visibility: hidden; }
+/* folga no fim da página: o que está embaixo do botão rola para cima dele */
+body.dc-ativa { padding-bottom: 4rem; }
+/* a coluna: nada aparece, a não ser o fixado ou a aba aberta na janela */
+.ga-coluna-mesa.ga-coluna-mesa { bottom: 3.6rem; max-height: calc(100vh - 4.5rem); overflow-y: auto; }
+.ga-coluna-mesa > * { display: none !important; }
+.ga-coluna-mesa:not([data-dc-mostra]).dc-fixa-ini > #gaIniciativa,
+.ga-coluna-mesa:not([data-dc-mostra]).dc-fixa-rol > #gaRolagens,
+.ga-coluna-mesa[data-dc-mostra=ini] > #gaIniciativa,
+.ga-coluna-mesa[data-dc-mostra=rol] > #gaRolagens { display: flex !important; }
+.ga-coluna-mesa:not([data-dc-mostra]).dc-fixa-rel > .rl-mini,
+.ga-coluna-mesa[data-dc-mostra=rel] > .rl-mini { display: block !important; }
+.ga-coluna-mesa.dc-direita:not([data-dc-mostra]) { left: auto; right: 0.7rem; }
+/* dentro da janela */
+.ga-modal .ga-coluna-mesa.ga-coluna-mesa { position: static; width: auto !important; max-height: none; overflow: visible; visibility: visible; z-index: auto; }
+.ga-modal .ga-coluna-mesa .ga-ini, .ga-modal .ga-coluna-mesa .ga-rol { box-shadow: none; }
+.ga-modal .ga-coluna-mesa .ga-ini:not(.ga-ini--fechado) .ga-ini-lista { max-height: 52vh; }
+.ga-modal .ga-coluna-mesa .ga-rol-lista { max-height: 52vh; }
+.ga-modal.dc-modal { width: min(96vw, 1000px); max-width: min(96vw, 1000px); min-height: min(34rem, 85vh); }
+.ga-modal.dc-modal.gd-modal { width: min(96vw, 1120px); max-width: min(96vw, 1120px); }
+.dc-topo { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--gold-dim); margin-bottom: 0.8rem; }
+.dc-abas { display: flex; overflow-x: auto; }
+.dc-abas button { flex: none; font: inherit; font-size: 0.95rem; padding: 0.5rem 0.7rem; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); cursor: pointer; }
+.dc-abas button:hover { background: var(--parchment3); }
+.dc-abas button[aria-selected=true] { border-bottom-color: var(--rust); font-weight: 700; }
+/* celular: acima da barra de PV/PM da ficha, e só o essencial */
+@media (max-width: 720px) {
+  .dc-barra { left: 0.4rem; bottom: 4.2rem; z-index: 8700; }
+  .dc-barra .dc-vez { display: none; }
+  .dc-barra button { padding: 0.2rem 0.5rem; }
+  .ga-coluna-mesa.ga-coluna-mesa { bottom: 7.4rem; max-height: 60vh; }
+  body.dc-ativa { padding-bottom: 7.5rem; }
+}
+/* na janela quem fecha é o ✕ dela */
+.ga-modal .ga-ini [data-ini=fechar] { display: none; }

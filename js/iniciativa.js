@@ -1146,6 +1146,8 @@
   }
   window.GA_Iniciativa = {
     abrir: abrir,
+    //  traz o painel de volta SEM montar combate (a sub-aba do js/doca.js)
+    mostrar: () => { if (!mando()) return; visivel = true; guardar(VISIVEL_KEY, '1'); aberto = true; guardar(ABERTO_KEY, '1'); render(); },
     mando: mando,   // mestre/auxiliar (ou o mestre offline): as faixas 🎯/🔆 da coluna
 
     quantas: quantas,
