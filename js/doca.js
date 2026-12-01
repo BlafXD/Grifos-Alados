@@ -31,13 +31,25 @@
   const ehDentro = a => a.dentro || (a.k === 'rel' && !mestre());
   //  a iniciativa fechada no ✕ continua sendo uma aba: abrir traz de volta
   const mandoIni = () => !!(window.GA_Iniciativa && window.GA_Iniciativa.mando && window.GA_Iniciativa.mando());
-  const ha = () => ABAS.filter(a => no(a) || (a.k === 'ini' && mandoIni()));
+  const ha = () => ordenadas().filter(a => no(a) || (a.k === 'ini' && mandoIni()));
+  //  a ordem que a pessoa arrastou; aba nova, que ela não conhece, vai no fim
+  function ordenadas() {
+    const o = Array.isArray(pref.ordem) ? pref.ordem : [], p = a => { const i = o.indexOf(a.k); return i < 0 ? 100 + ABAS.indexOf(a) : i; };
+    return ABAS.slice().sort((a, b) => p(a) - p(b));
+  }
+  //  Só as abas à vista trocam de lugar entre si: a escondida (relógio sem
+  //  nenhum, iniciativa sem combate) continua na posição que tinha.
+  function guardarOrdem(vistas) {
+    const fila = vistas.slice();
+    pref.ordem = ordenadas().map(a => (vistas.indexOf(a.k) >= 0 ? fila.shift() : a.k));
+    guardar();
+  }
   const rotulo = a => (a.k === 'tes' && !mestre() ? '🎁 Tesouro' : a.r);
   const selo = a => { const s = no(a) && no(a).querySelector('.ga-lanc-selo'); return s ? s.textContent : ''; };
   const aberta = () => !!(janela && janela.isConnected);
 
   function fila() {
-    return '<div class="dc-abas" role="tablist">' + ha().map(a => `<button type="button" role="tab" aria-selected="${a.k === atual}" data-dc="${a.k}">${rotulo(a)}${selo(a) ? ' <b>' + esc(selo(a)) + '</b>' : ''}</button>`).join('') + '</div>';
+    return '<div class="dc-abas" role="tablist">' + ha().map(a => `<button type="button" role="tab" aria-selected="${a.k === atual}" data-dc="${a.k}" title="Arraste para mudar a ordem (ou Alt + ← →)">${rotulo(a)}${selo(a) ? ' <b>' + esc(selo(a)) + '</b>' : ''}</button>`).join('') + '</div>';
   }
   const podeFixar = k => k === 'ini' || k === 'rol' || k === 'rel';
   function botaoFixar() {
@@ -93,8 +105,54 @@
       (passa ? '<button type="button" class="dc-passa" data-dc-passar title="Passar o turno" aria-label="Passar o turno">▶</button>' : '') +
       (fix ? `<button type="button" class="dc-passa" data-dc-lado title="Levar os fixos para o outro lado" aria-label="Levar os fixos para o outro lado">⇄</button><button type="button" class="dc-passa" data-dc-solta title="Tirar os fixos da tela" aria-label="Tirar os fixos da tela">✕</button>` : '');
     if (barra._h !== h) { barra._h = h; barra.innerHTML = h; }
-    if (aberta()) { const t = janela.querySelector('.dc-abas'), f = fila(); if (t && t.outerHTML !== f && !t.contains(document.activeElement)) t.outerHTML = f; }
+    if (aberta()) { const t = janela.querySelector('.dc-abas'), f = fila(); if (t && !arrasto && t.outerHTML !== f && !t.contains(document.activeElement)) t.outerHTML = f; }
   }
+  // ── ⇆ ARRASTAR AS ABAS (03/12/2026) ─────────────────────────────
+  //  Só com mouse ou caneta: no toque, o dedo continua rolando a fila.
+  let arrasto = null, pularClique = false;
+  const chaves = t => [...t.querySelectorAll('[data-dc]')].map(b => b.dataset.dc);
+  document.addEventListener('pointerdown', e => {
+    pularClique = false;
+    const b = e.target.closest && e.target.closest('.dc-abas [data-dc]');
+    if (b && e.button === 0 && e.pointerType !== 'touch') arrasto = { b: b, x: e.clientX, id: e.pointerId, foi: false };
+  });
+  document.addEventListener('pointermove', e => {
+    const a = arrasto; if (!a || e.pointerId !== a.id) return;
+    if (!a.foi) {
+      if (Math.abs(e.clientX - a.x) < 6) return;      // tremida de mão é clique
+      a.foi = true; a.b.classList.add('dc-arrastando');
+      try { a.b.setPointerCapture(a.id); } catch (er) {}
+    }
+    e.preventDefault();
+    //  passou do meio da vizinha, trocam de lugar
+    const meio = n => { const q = n.getBoundingClientRect(); return q.left + q.width / 2; };
+    let n;
+    while ((n = a.b.previousElementSibling) && e.clientX < meio(n)) a.b.parentNode.insertBefore(a.b, n);
+    while ((n = a.b.nextElementSibling) && e.clientX > meio(n)) a.b.parentNode.insertBefore(n, a.b);
+  });
+  function soltar(e) {
+    const a = arrasto; if (!a || e.pointerId !== a.id) return;
+    arrasto = null;
+    if (!a.foi) return;
+    pularClique = true; setTimeout(() => { pularClique = false; }, 0);      // soltar não abre a aba
+    a.b.classList.remove('dc-arrastando');
+    if (a.b.isConnected) guardarOrdem(chaves(a.b.parentNode));
+    pintar();
+  }
+  document.addEventListener('pointerup', soltar);
+  document.addEventListener('pointercancel', soltar);
+  document.addEventListener('click', e => {
+    if (pularClique && e.target.closest && e.target.closest('.dc-abas')) { pularClique = false; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('keydown', e => {
+    const b = e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest && e.target.closest('.dc-abas [data-dc]');
+    if (!b) return;
+    e.preventDefault();      // senão o navegador volta a página
+    const n = e.key === 'ArrowLeft' ? b.previousElementSibling : b.nextElementSibling;
+    if (!n) return;
+    if (e.key === 'ArrowLeft') n.before(b); else n.after(b);
+    b.focus(); guardarOrdem(chaves(b.parentNode));
+  });
   document.addEventListener('click', e => {
     const c = s => e.target.closest && e.target.closest(s);
     if (c('[data-dc-abrir]')) return abrir();

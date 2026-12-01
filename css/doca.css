@@ -42,3 +42,6 @@ body.dc-ativa { padding-bottom: 4rem; }
 }
 /* na janela quem fecha é o ✕ dela */
 .ga-modal .ga-ini [data-ini=fechar] { display: none; }
+/* ⇆ as abas se arrastam com o mouse */
+@media (hover: hover) { .dc-abas button { cursor: grab; user-select: none; } }
+.dc-abas button.dc-arrastando { cursor: grabbing; background: var(--parchment3); box-shadow: inset 0 0 0 1px var(--gold); }
