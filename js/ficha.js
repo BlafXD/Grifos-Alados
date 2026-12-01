@@ -153,14 +153,44 @@
   // Manda para a mesa a ficha que está aberta. Se for de outra pessoa
   // (o mestre mexendo na ficha de um jogador), vai para a pasta DELA.
   function subir() {
+    if (!window.GA_FichaMesa) return;
     const f = fichaAberta();
-    if (!f || !window.GA_FichaMesa) return;
     // Antes da conferência, e na ficha retida, nada meu sobe: o que mudou
     // continua em `sujos` e vai depois (ver A CONFERÊNCIA).
-    if (!donoDe(f.id) && (aguardando || retidas[f.id])) return;
-    const g = sujos[f.id];
-    delete sujos[f.id];
-    window.GA_FichaMesa.publicar(f, donoDe(f.id), g);
+    if (f && (donoDe(f.id) || !(aguardando || retidas[f.id]))) {
+      const g = sujos[f.id];
+      delete sujos[f.id];
+      window.GA_FichaMesa.publicar(f, donoDe(f.id), g);
+    }
+    //  E as que mudaram SEM estar abertas na tela (01/12/2026): o dano que o
+    //  mestre disparou enquanto o jogador olhava a Loja ficava só neste
+    //  navegador, e a próxima coisa que chegasse do banco o apagava.
+    Object.keys(sujos).forEach(id => {
+      if (f && id === f.id) return;
+      const minha = dados.fichas.find(x => x.id === id), dono = minha ? null : donoDe(id);
+      const x = minha || (dono && (remotas[dono] || {})[id]);
+      if (!x || (!dono && (aguardando || retidas[id]))) return;
+      const g = sujos[id];
+      delete sujos[id];
+      window.GA_FichaMesa.publicar(x, dono, g);
+    });
+  }
+  //  ── A MUDANÇA A MEIO CAMINHO (01/12/2026) ────────────────────────
+  //  Entre o clique e o envio passa até um segundo (250 ms do salvar mais
+  //  700 ms que o ficha-mesa.js junta). Se nesse meio-tempo chegava QUALQUER
+  //  coisa do banco — o mestre mexeu no PV, ou era só o eco do envio
+  //  anterior —, a cópia de lá entrava inteira por cima e o clique sumia
+  //  calado. Os grupos que ainda não saíram ficam com o valor DAQUI: é ele
+  //  que o envio vai gravar de qualquer jeito. O resto vem de lá.
+  function misturar(vinda, local, dono) {
+    const p = window.GA_FichaMesa && window.GA_FichaMesa.porEnviar ? window.GA_FichaMesa.porEnviar(local.id, dono) : null;
+    if (p === 'tudo') return local;
+    const grupos = new Set(sujos[local.id] || []);
+    (p || []).forEach(g => grupos.add(g));
+    if (!grupos.size) return vinda;
+    const junta = Object.assign({}, vinda);
+    grupos.forEach(g => { junta[g] = local[g]; });
+    return junta;
   }
   function carregar() {
     try {
@@ -651,7 +681,8 @@
     f.inventario = f.inventario.map(it => ({
       id: (it && it.id) || novoId(),
       nome: String((it && it.nome) || ''),
-      qtd: Math.max(0, parseInt((it && it.qtd), 10) || 0) || 1,
+      //  zero fica zero: a munição que acabou voltava como 1 no F5
+      qtd: isNaN(parseInt(it && it.qtd, 10)) ? 1 : Math.max(0, parseInt(it.qtd, 10)),
       espacos: (it && typeof it.espacos === 'number') ? it.espacos : 1,
       cada: (it && it.cada) !== false,
       obs: String((it && it.obs) || ''),
@@ -660,6 +691,9 @@
       // linha curta ("na mochila do Elias"); isto é o texto.
       notas: String((it && it.notas) || ''),
       aberto: (it && it.aberto) === true,       // a caixa está desdobrada?
+      //  🏹 pacote de munição já aberto: quantas unidades vinham em cada um e
+      //  quanto espaço ele ocupava (os espaços descem conforme se gasta)
+      ...(it && it.pacote && it.pacote.n > 1 ? { pacote: { n: Math.round(+it.pacote.n), esp: Math.max(0, +it.pacote.esp || 0) } } : {}),
     }));
     if (typeof f.tibares !== 'number') f.tibares = 0;
 
@@ -869,6 +903,9 @@
       // ⭐ favorito: a arma que você mais usa sobe pro topo e entra no
       // filtro "só favoritos" do combate.
       fav: !!(a && a.fav),
+      //  🏹 (01/12/2026) o item da mochila que este ataque gasta, e o
+      //  alternador gastar / não gastar. Sem item, nada é gasto.
+      municao: { item: String((a && a.municao && a.municao.item) || ''), gasta: !(a && a.municao && a.municao.gasta === false) },
     }));
 
     // ── MÃOS OCUPADAS (22/10/2026) ───────────────────────────────────
@@ -1827,6 +1864,60 @@
     return r;
   }
 
+  // ── UM CAMINHO SÓ PARA ROLAR (01/12/2026) ────────────────────────
+  //  O cartão, o painel do turno e a folha 🎲 do celular rolam por aqui:
+  //  situações, regras da mesa e munição valem igual nos três.
+  function notaNoResultado(slot, notas) {
+    if (!notas.length || !resultados[slot]) return;
+    resultados[slot].detalhe += ' · ' + notas.join(' · ');
+    //  com o dado animado, a pílula ainda vai ser pintada quando ele parar
+    if (!(window.GA_DadoAnimado && window.GA_DadoAnimado.duracao && window.GA_DadoAnimado.duracao())) pintarResultado(slot);
+  }
+  function rolarAtaqueFicha(f, i, slot) {
+    const a = f.ataques[i];
+    if (!a) return null;
+    const nome = a.nome || 'ataque';
+    if ((f.situacao || {}).coberturaTotal) {
+      resultados[slot] = { erro: 'alvo com cobertura total — não pode ser atacado (p. 239)', curto: 'Ataque' };
+      pintarResultado(slot);
+      return { nome: nome, erro: resultados[slot].erro };
+    }
+    const st = situacaoNoAtaque(f, a), notas = [];
+    const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + nome +
+      (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''));
+    ultimoAtaque = i; roEscolha = { tipo: '', local: '' };
+    if (!r) return { nome: nome, erro: (resultados[slot] || {}).erro || 'não deu para rolar' };
+    const natural = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
+    if (natural === 1 && regra(f, 'falhas')) notas.push('<strong>💀 1 natural: role a Falha crítica</strong>');
+    //  camuflagem / cegueira: o d10 de falha vai junto, e a pílula diz o veredito
+    if (st.falha && window.GA_Dados) {
+      const d10 = window.GA_Dados.rolar(10), limite = st.falha / 10;
+      notas.push('falha ' + st.falha + '%: d10 = ' + d10 + (d10 <= limite ? ' → <strong>ERROU</strong>' : ' → passou pela falha'));
+    }
+    const m = gastarMunicao(f, a);
+    if (m) { notas.push(textoMunicao(m)); atualizarDerivados(); salvar(); }
+    notaNoResultado(slot, notas);
+    return { nome: nome, r: r, natural: natural, detalhe: [r.detalhe].concat(notas).join(' · ') };
+  }
+  function rolarPericiaFicha(f, chave, slot) {
+    const p = D.pericia(chave);
+    if (!p) return null;
+    const cob = p.chave === 'reflexos' && regra(f, 'coberturaLeve') && (f.situacao || {}).cobReflexos ? 5 : 0;
+    const r = rolar(d20(valorPericia(f, p.chave) + cob), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]) + (cob ? ' (cobertura leve +5)' : ''), slot, cob ? 'Com cobertura +5' : '');
+    return r ? { nome: p.nome + (cob ? ' (cobertura +5)' : ''), r: r, detalhe: r.detalhe } : null;
+  }
+  //  Dano (ou crítico) de um ataque: a mesma conta nos três lugares.
+  function rolarDanoFicha(f, i, crit, slot) {
+    const a = f.ataques[i];
+    if (!a || !String(a.dano || '').trim()) return null;
+    const mult = multiplicadorCritico(a.critico) + (crit && regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
+    if (crit) ultimoAtaque = i;
+    const nome = (crit ? '💥 crítico ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque');
+    const r = rolar(crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr,
+      quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + rotuloExtras(a, f), slot, crit ? '💥 Crítico ×' + mult : 'Dano');
+    return r ? { nome: nome, r: r, detalhe: r.detalhe } : null;
+  }
+
   // Escreve o resultado no lugar dele, sem redesenhar a ficha (um
   // re-render tiraria o cursor de quem estivesse digitando ao lado).
   //  Só a marca de erro liga e desliga: as outras classes da pílula
@@ -2713,6 +2804,7 @@
             <span class="fi-nota">${avisoLigado()
               ? 'Ele abre sozinho quando a iniciativa chega em você.'
               : 'Está marcado para <strong>não abrir sozinho</strong> neste navegador — abra pelo botão, ou ligue de novo lá dentro.'}</span>
+            <button type="button" class="fi-add fi-add--menor" data-av-config title="Vibrar, notificar e manter a tela acesa: como este aparelho avisa que chegou a sua vez">📳 Avisos da minha vez</button>
           </p>
           <p class="fi-conta" data-der="pvconta">${contaPv(f)}</p>
           ${notaDoPm(f)}
@@ -3971,10 +4063,9 @@
         return;
       }
       if (ac === 'turno-atq') {
-        const a = f.ataques[+btn.dataset.i];
-        if (!a) return;
-        dizer('🎯 ' + (a.nome || 'ataque'),
-              rolar(d20(valorAtaque(f, a)), quem(f) + ' · ' + (a.nome || 'ataque'), 'turno'));
+        //  o MESMO caminho do cartão ⚔: situações, regras da mesa e munição
+        const x = rolarAtaqueFicha(f, +btn.dataset.i, 'turno');
+        if (x) dizer('🎯 ' + x.nome, x.erro ? { total: '⚠', detalhe: esc(x.erro) } : { total: x.r.total, detalhe: x.detalhe });
         return;
       }
       if (ac === 'turno-dano' || ac === 'turno-crit') {
@@ -4113,14 +4204,15 @@
     return `<nav class="fi-celbar" aria-label="Atalhos da ficha">
         <span class="fi-celbar-rec fi-celbar-rec--pv">
           <button type="button" class="fi-celbar-btn" data-acao="pv-menos" aria-label="−1 PV">−</button>
-          <span class="fi-celbar-val">❤ <b data-der="celpv">${pv}</b><i>/<span data-der="celpvmax">${pvMax(f)}</span></i></span>
+          <span class="fi-celbar-val"><span class="fi-celbar-ic">❤ </span><b data-der="celpv">${pv}</b><i>/<span data-der="celpvmax">${pvMax(f)}</span></i></span>
           <button type="button" class="fi-celbar-btn" data-acao="pv-mais" aria-label="+1 PV">+</button>
         </span>
         <span class="fi-celbar-rec fi-celbar-rec--pm">
           <button type="button" class="fi-celbar-btn" data-acao="pm-menos" aria-label="−1 PM">−</button>
-          <span class="fi-celbar-val">✦ <b data-der="celpm">${pm}</b><i>/<span data-der="celpmmax">${pmMax(f)}</span></i></span>
+          <span class="fi-celbar-val"><span class="fi-celbar-ic">✦ </span><b data-der="celpm">${pm}</b><i>/<span data-der="celpmmax">${pmMax(f)}</span></i></span>
           <button type="button" class="fi-celbar-btn" data-acao="pm-mais" aria-label="+1 PM">+</button>
         </span>
+        <button type="button" class="fi-celbar-btn fi-celbar-dado" data-acao="cel-rolar" aria-label="Rolar ataques e perícias">🎲</button>
         <details class="fi-celbar-ir">
           <summary aria-label="Ir para uma parte da ficha">☰</summary>
           <div class="fi-celbar-menu">${CEL_IR.map(([sel, rot]) =>
@@ -4128,6 +4220,81 @@
         </details>
       </nav>`;
   }
+  // ═══ 📱 ROLAR PELA BARRA (01/12/2026, pedido dele) ═══════════════
+  //  O 🎲 da barra abre uma folha que sobe de baixo com tudo o que se rola:
+  //  ataques (com dano, crítico e a munição) e perícias. As ⭐ são deste
+  //  aparelho, por personagem, e sobem para o alto.
+  const CEL_FAV = 'grifosAlados.celPericiasFav';
+  let folhaCel = null, filtroCel = '';
+  function lerFavCel() { try { return JSON.parse(localStorage.getItem(CEL_FAV) || '{}') || {}; } catch (e) { return {}; } }
+  function favCel(f) { const l = lerFavCel()[f.id]; return Array.isArray(l) ? l : []; }
+  function alternarFavCel(f, k) {
+    const t = lerFavCel(), l = favCel(f), i = l.indexOf(k);
+    if (i >= 0) l.splice(i, 1); else l.push(k);
+    if (l.length) t[f.id] = l; else delete t[f.id];
+    window.GA_guardar(CEL_FAV, JSON.stringify(t));
+  }
+  function listaRolarCel(f) {
+    const q = semAcento(filtroCel.trim()), casa = t => !q || semAcento(t).indexOf(q) >= 0, fav = favCel(f);
+    const sec = (tit, linhas) => linhas.length ? '<h3 class="fi-rc-tit">' + tit + '</h3>' + linhas.join('') : '';
+    const atqs = f.ataques.map((a, i) => ({ a: a, i: i })).filter(x => casa(x.a.nome || 'ataque')).sort((x, y) => (y.a.fav ? 1 : 0) - (x.a.fav ? 1 : 0))
+      .map(({ a, i }) => {
+        const it = munItem(f, a), st = situacaoNoAtaque(f, a), dano = String(a.dano || '').trim();
+        return '<div class="fi-rc-atq"><span class="fi-rc-nome">' + (a.fav ? '⭐ ' : '') + esc(a.nome || 'ataque sem nome') +
+          (it ? ' <small' + (it.qtd <= POUCA_MUNICAO ? ' class="fi-mun-n--pouca"' : '') + '>🏹 ' + it.qtd + (a.municao.gasta ? '' : ' (não gasta)') + '</small>' : '') + '</span>' +
+          '<span class="fi-rc-bots"><button type="button" data-rc="atq" data-i="' + i + '">🎯 ' + sinal(valorAtaque(f, a) + st.soma) + '</button>' +
+          (dano ? '<button type="button" data-rc="dano" data-i="' + i + '">💥 ' + esc(danoComExtras(a, f).expr) + '</button>' +
+            '<button type="button" data-rc="crit" data-i="' + i + '" aria-label="Crítico de ' + esc(a.nome || 'ataque') + '">×' + multiplicadorCritico(a.critico) + '</button>' : '') + '</span></div>';
+      });
+    const per = p => { const on = fav.indexOf(p.chave) >= 0;
+      return '<div class="fi-rc-per"><button type="button" class="fi-rc-fav" data-rc="fav" data-p="' + p.chave + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Tirar ' : 'Pôr ') + esc(p.nome) + (on ? ' das favoritas' : ' nas favoritas') + '">' + (on ? '⭐' : '☆') + '</button>' +
+        '<button type="button" class="fi-rc-rolar" data-rc="per" data-p="' + p.chave + '"><span>' + esc(p.nome) + '</span><b>' + sinal(valorPericia(f, p.chave)) + '</b></button></div>'; };
+    const P = D.PERICIAS.filter(p => !p.multipla && casa(p.nome)), grupo = fn => P.filter(fn).map(per);
+    const naFav = p => fav.indexOf(p.chave) >= 0, tr = p => !!(f.pericias[p.chave] || {}).treinada;
+    const ofs = f.oficios.map((o, i) => ({ o: o, i: i })).filter(x => casa(nomeOficio(x.o)))
+      .map(({ o, i }) => '<div class="fi-rc-per"><button type="button" class="fi-rc-rolar" data-rc="of" data-i="' + i + '"><span>' + esc(nomeOficio(o)) + '</span><b>' + sinal(valorOficio(f, i)) + '</b></button></div>');
+    const man = casa('manobra agarrar derrubar desarmar empurrar quebrar') ? ['<div class="fi-rc-per"><button type="button" class="fi-rc-rolar" data-rc="man"><span>✊ Manobra</span><b>' + sinal(valorManobra(f)) + '</b></button></div>'] : [];
+    const h = sec('⭐ Favoritas', grupo(naFav)) + sec('⚔ Ataques', atqs.concat(man)) + sec('🛡 Resistências', grupo(p => p.resist && !naFav(p))) +
+      sec('🎯 Treinadas', grupo(p => !p.resist && tr(p) && !naFav(p))) + sec('Outras perícias', grupo(p => !p.resist && !tr(p) && !naFav(p))) + sec('🔨 Ofícios', ofs);
+    return h || '<p class="fi-busca-vazio">Nada com esse nome.</p>';
+  }
+  function abrirRolarCel(f) {
+    if (!f || !window.GA_abrirModal) return;
+    filtroCel = '';
+    const m = folhaCel = window.GA_abrirModal('<div class="ga-modal-cab"><span>🎲 Rolar — ' + esc(f.nome || 'personagem') + '</span><button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>' +
+      '<div class="fi-rc-res" data-rc-res role="status" aria-live="polite">Toque no que quer rolar.</div>' +
+      '<input type="search" class="fi-busca-mag fi-rc-q" data-rc-q placeholder="Procurar perícia ou ataque…" aria-label="Procurar perícia ou ataque" autocomplete="off">' +
+      '<div class="fi-rc-lista" data-rc-lista>' + listaRolarCel(f) + '</div>');
+    m.classList.add('fi-rc'); m.dataset.ficha = f.id;
+    //  o campo de busca não rouba o foco: no celular ele abriria o teclado
+    const cx = m.querySelector('.ga-modal'); if (cx) cx.focus();
+    const res = m.querySelector('[data-rc-res]');
+    const dizer = x => {
+      if (!x) return;
+      const por = () => { res.innerHTML = x.erro ? '⚠ ' + esc(x.erro) : '<span class="fi-rc-rot">' + esc(x.nome) + '</span><strong>' + x.r.total + '</strong><span class="fi-rc-det">' + x.detalhe + '</span>'; };
+      const espera = x.r && window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
+      if (espera) { res.innerHTML = '<span class="fi-rc-rot">' + esc(x.nome) + '</span><strong>…</strong>'; setTimeout(por, espera); } else por();
+    };
+    m.querySelector('[data-rc-q]').addEventListener('input', e => { filtroCel = e.target.value; pintarFolhaCel(); });
+    m.addEventListener('click', e => {
+      const b = e.target.closest('[data-rc]');
+      const g = fichaConhecida(f.id), ficha = (g && g.f) || (remotas[donoDe(f.id)] || {})[f.id] || f;
+      if (!b) return;
+      const i = +b.dataset.i, k = b.dataset.rc;
+      if (k === 'fav') { alternarFavCel(ficha, b.dataset.p); return pintarFolhaCel(); }
+      if (k === 'per') dizer(rolarPericiaFicha(ficha, b.dataset.p, 'per:' + b.dataset.p));
+      else if (k === 'atq') { dizer(rolarAtaqueFicha(ficha, i, 'atq:' + i)); pintarFolhaCel(); }
+      else if (k === 'dano' || k === 'crit') dizer(rolarDanoFicha(ficha, i, k === 'crit', (k === 'crit' ? 'crit:' : 'dano:') + i));
+      else if (k === 'of') { const r = rolar(d20(valorOficio(ficha, i)), quem(ficha) + ' · ' + nomeRolado(D.pericia('oficio'), ficha.oficios[i], nomeOficio(ficha.oficios[i])), 'of:' + i); dizer(r && { nome: nomeOficio(ficha.oficios[i]), r: r, detalhe: r.detalhe }); }
+      else if (k === 'man') { const v = modManobra(ficha), r = rolar(d20(valorManobra(ficha)), quem(ficha) + ' · manobra (Luta' + (v ? ', tamanho ' + sinal(v) : '') + ')', 'per:' + D.PERICIA_DA_MANOBRA); dizer(r && { nome: 'Manobra', r: r, detalhe: r.detalhe }); }
+    });
+  }
+  function pintarFolhaCel() {
+    const l = folhaCel && folhaCel.isConnected && folhaCel.querySelector('[data-rc-lista]');
+    const g = l && fichaConhecida(folhaCel.dataset.ficha), f = l && ((g && g.f) || (remotas[donoDe(folhaCel.dataset.ficha)] || {})[folhaCel.dataset.ficha]);
+    if (f) { const h = listaRolarCel(f); if (l._h !== h) { l._h = h; l.innerHTML = h; } }
+  }
+
   function blocoCondicoes(f) {
     const minhas = condicoesDa(f);
     const livres = condLivres(f);
@@ -4913,6 +5080,106 @@
       </div>`;
   }
 
+  // ═══ 🏹 MUNIÇÃO (01/12/2026, pedido dele: "com alternador de gastar
+  //  ou não gastar") ═════════════════════════════════════════════════
+  //  O livro (p. 151): munição vem em pacotes de 20, e "sempre que você faz
+  //  um ataque com uma arma de disparo, a munição é perdida,
+  //  independentemente de o ataque acertar ou não". O ataque aponta para um
+  //  item da mochila; com o alternador ligado, cada 🎯 tira um dele.
+  //  O PACOTE ("Flechas (20)") se abre na hora de ligar: vira "Flechas ×20",
+  //  com os espaços no total, e eles descem conforme os pacotes esvaziam.
+  function pacoteDe(nome) {
+    const m = /\(\s*(\d+)\s*\)/.exec(String(nome || ''));
+    const n = m ? parseInt(m[1], 10) : 0;
+    return n > 1 ? { n: n, base: (nome.slice(0, m.index) + nome.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').trim() } : null;
+  }
+  function abrirPacote(it) {
+    const p = pacoteDe(it.nome);
+    if (!p) return false;
+    const cada = it.cada === false ? (it.espacos || 0) / (it.qtd || 1) : (it.espacos || 0);
+    it.nome = p.base;
+    it.pacote = { n: p.n, esp: arredonda(cada) };
+    it.qtd = (it.qtd || 0) * p.n;
+    it.cada = false;
+    espacosDoPacote(it);
+    return true;
+  }
+  //  21 flechas ocupam dois pacotes; 20, um; nenhuma, nada.
+  function espacosDoPacote(it) {
+    if (it && it.pacote && it.cada === false) it.espacos = arredonda(Math.ceil((it.qtd || 0) / it.pacote.n) * it.pacote.esp);
+  }
+  function munItem(f, a) {
+    const id = a && a.municao && a.municao.item;
+    return (id && f.inventario.find(i => i.id === id)) || null;
+  }
+  //  Outro pacote fechado da MESMA munição na mochila (comprado depois).
+  function pacoteFechado(f, it) {
+    return f.inventario.find(x => { const p = x !== it && x.qtd > 0 && pacoteDe(x.nome); return p && mesmoNome(p.base, it.nome); }) || null;
+  }
+  //  Tira UMA. null: este ataque não gasta munição (ou o alternador está desligado).
+  function gastarMunicao(f, a) {
+    const it = munItem(f, a);
+    if (!it || !a.municao.gasta) return null;
+    if (!(it.qtd > 0)) return { nome: it.nome, resta: 0, acabou: true };
+    mudarMunicao(f, it, -1);
+    return { nome: it.nome, resta: it.qtd, acabou: false };
+  }
+  function mudarMunicao(f, it, d) {
+    it.qtd = Math.max(0, (it.qtd || 0) + d);
+    espacosDoPacote(it);
+    sujar(f.id, 'inventario');
+    pintarMunicao(f, it);
+  }
+  const POUCA_MUNICAO = 5;
+  //  O número muda no lugar, sem redesenhar a ficha (a pílula do resultado fica).
+  function pintarMunicao(f, it) {
+    if (!secao) return;
+    secao.querySelectorAll('[data-mun-n="' + it.id + '"]').forEach(el => {
+      el.textContent = it.qtd;
+      el.classList.toggle('fi-mun-n--pouca', it.qtd <= POUCA_MUNICAO);
+    });
+    const k = f.inventario.indexOf(it);
+    [['qtd', it.qtd], ['espacos', it.espacos]].forEach(([c, v]) => {
+      const el = secao.querySelector('[data-campo="inventario.' + k + '.' + c + '"]');
+      if (el && el !== document.activeElement) el.value = v;
+    });
+  }
+  function textoMunicao(m) {
+    if (!m) return '';
+    return m.acabou ? '🏹 <strong>acabou: ' + esc(m.nome) + '</strong>'
+      : '🏹 ' + esc(m.nome) + ': ' + (m.resta <= POUCA_MUNICAO ? '<strong>' + (m.resta ? 'restam ' + m.resta : 'era a última') + '</strong>' : 'restam ' + m.resta);
+  }
+  //  O que a arma costuma atirar, só para pôr a certa no alto da lista.
+  const ATIRA = [[/arco/, /flecha/], [/besta/, /virote/], [/funda/, /pedra/], [/pistola|mosquet|arcabuz|bacamarte|garrucha|rifle/, /bala/], [/zarabatana/, /dardo/], [/canh/, /bola/]];
+  function opcoesMunicao(f, a) {
+    const sel = munItem(f, a), nomeArma = semAcento(a.nome);
+    const par = ATIRA.find(([arma]) => arma.test(nomeArma));
+    const eh = it => /flecha|virote|\bbalas?\b|\bpedras?\b|\bdardos?\b|munic|projet|bola de ferro/.test(semAcento(it.nome)) || !!pacoteDe(it.nome);
+    const nota = it => (it === sel ? 4 : 0) + (par && par[1].test(semAcento(it.nome)) ? 2 : 0) + (mesmoNome(it.nome, a.nome) ? 1 : 0);
+    const l = f.inventario.filter(it => String(it.nome || '').trim() && (it.qtd > 0 || it === sel)).sort((x, y) => nota(y) - nota(x));
+    const op = it => '<option value="' + esc(it.id) + '"' + (it === sel ? ' selected' : '') + '>' + esc(it.nome) + ' ×' + it.qtd + '</option>';
+    const mun = l.filter(eh), resto = l.filter(it => !eh(it));
+    return '<option value="">— nenhuma —</option>' +
+      (mun.length ? '<optgroup label="Munição na mochila">' + mun.map(op).join('') + '</optgroup>' : '') +
+      (resto.length ? '<optgroup label="Outro item (arma de arremesso…)">' + resto.map(op).join('') + '</optgroup>' : '');
+  }
+  function blocoMunicao(f, a, i) {
+    const it = munItem(f, a);
+    if (!it && a.pericia !== 'pontaria') return '';
+    const pac = it && pacoteFechado(f, it), gasta = a.municao && a.municao.gasta;
+    return `
+      <div class="fi-atq-mun">
+        <label class="fi-atq-extra-rot" title="Cada ataque com arma de disparo perde a munição, acerte ou erre (p. 151). Escolha de onde ela sai.">🏹 Munição
+          <select class="fi-sel fi-sel--mini" data-mun-sel="${i}" aria-label="De onde sai a munição de ${esc(a.nome || 'este ataque')}">${opcoesMunicao(f, a)}</select></label>
+        ${it ? `<button type="button" class="fi-mini" data-acao="mun-menos" data-i="${i}" aria-label="Uma a menos">−</button>
+        <strong class="fi-mun-n${it.qtd <= POUCA_MUNICAO ? ' fi-mun-n--pouca' : ''}" data-mun-n="${esc(it.id)}" title="Quantas restam">${it.qtd}</strong>
+        <button type="button" class="fi-mini" data-acao="mun-mais" data-i="${i}" aria-label="Uma a mais (recuperou do chão)">＋</button>
+        <button type="button" class="fi-mun-chave${gasta ? ' fi-mun-chave--on' : ''}" data-acao="mun-gasta" data-i="${i}" aria-pressed="${!!gasta}"
+                title="${gasta ? 'Ligado: cada 🎯 deste ataque tira uma. Clique para a munição não ser gasta.' : 'Desligado: atacar não gasta munição. Clique para voltar a gastar.'}">${gasta ? '🔥 gasta munição' : '∞ não gasta'}</button>
+        ${pac ? `<button type="button" class="fi-mini fi-mun-pac" data-acao="mun-pacote" data-i="${i}" title="Juntar um pacote fechado da mochila">📦 abrir ${esc(pac.nome)}</button>` : ''}` : ''}
+      </div>`;
+  }
+
   // ── ATAQUES ──────────────────────────────────────────────────────
   function blocoAtaques(f) {
     //  Ordem de EXIBIÇÃO: as ⭐ favoritas primeiro (sort estável — mantém a
@@ -4972,6 +5239,7 @@
                   title="Mover para baixo" aria-label="Mover ${esc(a.nome || 'este ataque')} para baixo">↓</button>
         </span>` : ''}
         ${blocoDanoExtra(a, i)}
+        ${blocoMunicao(f, a, i)}
         <span class="fi-atq-passos${avisoDePassos(a) ? ' fi-atq-passos--aviso' : ''}" data-der="passos:${i}"
               ${passosDe(a.passos) ? '' : 'hidden'}>${linhaDePassos(a)}</span>
         <span class="fi-res fi-res--atq" data-res="atq:${i}" hidden></span>
@@ -9237,6 +9505,7 @@
       try { localStorage.setItem(CHAVE_IDENT_CEL, identAbertaCel() ? '0' : '1'); } catch (e) {}
       return render();
     }
+    if (acao === 'cel-rolar') return abrirRolarCel(f);
     if (acao === 'cel-ir') {
       const alvo = secao && secao.querySelector(btn.dataset.alvo);
       const menu = btn.closest('details'); if (menu) menu.open = false;
@@ -9462,6 +9731,8 @@
       if (!it) return;
       const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
       it.qtd = Math.max(0, (it.qtd || 0) + (acao === 'inv-mais' ? 1 : -1));
+      espacosDoPacote(it);
+      pintarMunicao(f, it);
       registrarHistoricoFicha(f, 'Alterou quantidade de ' + (it.nome || 'item'), antes);
       sujar(f.id, 'inventario');
       const campo = secao.querySelector('[data-campo="inventario.' + btn.dataset.i + '.qtd"]');
@@ -9837,32 +10108,30 @@
     }
 
     // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
-    if (acao === 'rolar-pericia') {
-      const p = D.pericia(btn.dataset.p);
-      const cob = p && p.chave === 'reflexos' && regra(f, 'coberturaLeve') && (f.situacao || {}).cobReflexos ? 5 : 0;
-      if (p) rolar(d20(valorPericia(f, p.chave) + cob), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]) + (cob ? ' (cobertura leve +5)' : ''), 'per:' + p.chave, cob ? 'Com cobertura +5' : '');
+    if (acao === 'rolar-pericia') { rolarPericiaFicha(f, btn.dataset.p, 'per:' + btn.dataset.p); return; }
+    if (acao === 'rolar-ataque') {
+      rolarAtaqueFicha(f, +btn.dataset.i, 'atq:' + btn.dataset.i);
       return;
     }
-    if (acao === 'rolar-ataque') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a) return;
-      const st = situacaoNoAtaque(f, a), slot = 'atq:' + btn.dataset.i;
-      if ((f.situacao || {}).coberturaTotal) {
-        resultados[slot] = { erro: 'alvo com cobertura total — não pode ser atacado (p. 239)', curto: 'Ataque' };
-        return pintarResultado(slot);
+    //  🏹 munição: o alternador, o acerto à mão e abrir mais um pacote
+    if (acao === 'mun-gasta' || acao === 'mun-menos' || acao === 'mun-mais' || acao === 'mun-pacote') {
+      const a = f.ataques[+btn.dataset.i], it = a && munItem(f, a);
+      if (!it) return;
+      if (acao === 'mun-gasta') { a.municao.gasta = !a.municao.gasta; sujar(f.id, 'ataques'); salvar(); return render(); }
+      if (acao === 'mun-pacote') {
+        const p = pacoteFechado(f, it);
+        if (!p) return;
+        const novo = pacoteDe(p.nome), esp = p.cada === false ? (p.espacos || 0) / (p.qtd || 1) : (p.espacos || 0);
+        if (!it.pacote) it.pacote = { n: novo.n, esp: arredonda(esp) };
+        //  item que contava por unidade passa a contar no total, como o pacote
+        it.cada = false;
+        p.qtd -= 1;
+        if (p.qtd <= 0) f.inventario.splice(f.inventario.indexOf(p), 1);
+        mudarMunicao(f, it, novo.n);
+        salvar(); return render();
       }
-      const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + (a.nome || 'ataque') +
-        (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''));
-      ultimoAtaque = +btn.dataset.i; roEscolha = { tipo: '', local: '' };
-      const natural = r && ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
-      if (natural === 1 && regra(f, 'falhas') && resultados[slot]) { resultados[slot].detalhe += ' · <strong>💀 1 natural: role a Falha crítica</strong>'; pintarResultado(slot); }
-      //  camuflagem / cegueira: o d10 de falha vai junto, e a pílula diz o veredito
-      if (r && st.falha && resultados[slot] && window.GA_Dados) {
-        const d10 = window.GA_Dados.rolar(10), limite = st.falha / 10;
-        resultados[slot].detalhe += ' · falha ' + st.falha + '%: d10 = ' + d10 + (d10 <= limite ? ' → <strong>ERROU</strong>' : ' → passou pela falha');
-        pintarResultado(slot);
-      }
-      return;
+      mudarMunicao(f, it, acao === 'mun-mais' ? 1 : -1);
+      atualizarDerivados(); return salvar();
     }
     if (acao === 'situacao') {
       const k = btn.dataset.k;
@@ -10148,7 +10417,9 @@
         const n = normalizar(f);
         n.id = id;                       // a chave do banco é a verdade
         n.autor = f.autor || '';         // carimbo do ficha-mesa.js
-        para[id] = n;
+        //  o que EU (mestre) acabei de mexer na ficha dele ainda está saindo
+        const velha = uid !== meuUid && (remotas[uid] || {})[id];
+        para[id] = velha ? misturar(n, velha, uid) : n;
       });
     });
     remotas = mapa;
@@ -10177,13 +10448,16 @@
         mudouSinc = marcarSinc(id, vinda) || mudouSinc;
         return;
       }
-      dados.fichas[i] = vinda;                     // já veio normalizada acima
+      //  a combinada com o banco é a de LÁ, sem o que ainda está saindo daqui
       mudouSinc = marcarSinc(id, vinda) || mudouSinc;
+      const junta = misturar(vinda, dados.fichas[i], null);   // já veio normalizada acima
+      if (igual(dados.fichas[i], junta)) return;
+      dados.fichas[i] = junta;
       mudou = true;
       // o mestre baixou o PV pela mesa: a gaveta da conta tem de saber,
       // senão o outro aparelho continua com o número velho
       if (window.GA_FichaMesa && window.GA_FichaMesa.guardarNaConta) {
-        window.GA_FichaMesa.guardarNaConta(vinda);
+        window.GA_FichaMesa.guardarNaConta(junta);
       }
     });
 
@@ -10210,8 +10484,10 @@
       if (i < 0) return;                           // só na gaveta: espera o botão "trazer"
       if (aguardando || retidas[id]) return;
       if (igual(dados.fichas[i], gaveta[id])) { mudouSinc = marcarSinc(id, gaveta[id]) || mudouSinc; return; }
-      dados.fichas[i] = gaveta[id];
       mudouSinc = marcarSinc(id, gaveta[id]) || mudouSinc;
+      const junta = misturar(gaveta[id], dados.fichas[i], null);
+      if (igual(dados.fichas[i], junta)) return;
+      dados.fichas[i] = junta;
       mudou = true;
     });
 
@@ -10920,7 +11196,9 @@
     //  Arma: além da linha da mochila, um ataque pronto. A perícia sai
     //  da categoria do livro — "Ataque à Distância" é Pontaria, o resto
     //  é Luta — e o alcance vem da coluna de alcance da tabela.
-    if (it.kind === 'weapon') {
+    //  Munição ("Flechas (20)") não vira ataque: quem ataca é o arco, e ela
+    //  se liga a ele na linha 🏹 (antes nascia um ataque "Flechas" sem dano).
+    if (it.kind === 'weapon' && !/(s*d+s*)/.test(it.nome)) {
       const distancia = /dist[âa]ncia/i.test(it.categoria || '');
       f.ataques.push({
         id: novoId(),
@@ -11593,6 +11871,32 @@
   //  dele em outro aparelho; para o mestre, as da mesa inteira. Vão com
   //  os números JÁ CALCULADOS: quem recebe não repete conta nenhuma do
   //  livro, e por isso não precisa conhecer o modelo da ficha.
+  function grupoCru() {
+    const sala = (window.GA_FichaMesa && window.GA_FichaMesa.estado().sala) || '';
+    const saida = [];
+    const juntar = (f, dono) => { if (f && typeof f === 'object' && f.pv && !f.contaSo && sala && f.mesa === sala) saida.push({ f: f, dono: dono }); };
+    dados.fichas.forEach(f => juntar(f, meuUid));
+    Object.keys(remotas).forEach(uid => { if (uid !== meuUid) Object.values(remotas[uid] || {}).forEach(f => juntar(f, uid)); });
+    return saida;
+  }
+  function grupoDaMesa() {
+    const aparas = l => (l || []).filter(x => x.valor || x.do_).map(x => [x.valor, x.do_].filter(Boolean).join(' ')).join(', ');
+    return grupoCru().map(({ f, dono }) => ({
+      id: f.id, dono: dono, minha: dono === meuUid, nome: quem(f), jogador: f.jogador || (dono === meuUid ? '' : nomeDoDono(dono, f)),
+      nivel: nivel(f), patamar: patamar(nivel(f)), raca: f.raca || '', tamanho: f.tamanho || '',
+      classes: f.classes.map(c => { const C = D.classe(c.classe); return (C ? C.nome : c.classe) + ' ' + c.nivel; }).filter(Boolean).join(' / '),
+      pv: { atual: pvAtual(f), max: pvMax(f), temp: f.pv.temp || 0, manchado: manchado(f) },
+      pm: { atual: pmAtual(f), max: pmMax(f), temp: f.pm.temp || 0 },
+      defesa: defesa(f), desloc: deslocamento(f), rd: rdTotal(f).v, reducoes: aparas(f.reducoes), resistencias: aparas(f.resistencias), imunidades: aparas(f.imunidades),
+      pericias: D.PERICIAS.filter(p => !p.multipla).map(p => ({ k: p.chave, n: p.nome, v: valorPericia(f, p.chave), t: !!(f.pericias[p.chave] || {}).treinada, resist: !!p.resist })),
+      oficios: f.oficios.map((o, i) => ({ n: nomeOficio(o), v: valorOficio(f, i) })),
+      condicoes: condicoesDa(f).map(x => x.c.nome), livres: condLivres(f).filter(x => x.texto).map(x => (x.tipo === 'sustentada' ? '✋ ' : '✎ ') + x.texto),
+      efeitos: (f.efeitosEmJogo || []).filter(e => e.ativo).map(e => (e.fonte || 'efeito') + (e.valor ? ' ' + sinal(e.valor) : '')),
+      lesoes: lesoes(f), morto: !!f.morto, vital: pvAtual(f) <= 0 ? (f.morto ? 'morto' : 'caido') : '',
+      tibares: f.tibares || 0, carga: cargaUsada(f), limite: cargaMax(f), atualizadoEm: f.atualizadoEm || 0,
+    }));
+  }
+
   function visiveis() {
     const saida = [];
     //  SÓ AS FICHAS DESTA CAMPANHA. Uma ficha presa a OUTRA mesa, ou travada
@@ -11783,7 +12087,17 @@
       if (k === 'escala') { f.regras.escaladaAlvo = +e.target.value; sujar(f.id, 'regras'); salvar(); render(); }
       else if (k === 'tipo' || k === 'local') roEscolha[k] = e.target.value;
     });
-    if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => { if (!digitando()) render(); });
+    secao.addEventListener('change', e => {
+      const s = e.target.dataset && e.target.dataset.munSel, f = fichaAberta();
+      if (s === undefined || !f) return;
+      const a = f.ataques[+s];
+      if (!a) return;
+      a.municao = { item: e.target.value, gasta: !(a.municao && a.municao.gasta === false) };
+      const it = munItem(f, a);
+      if (it && abrirPacote(it)) sujar(f.id, 'inventario');
+      sujar(f.id, 'ataques'); salvar(); render();
+    });
+    escutar(pintarFolhaCel);
     secao.addEventListener('focusin', aoFocarCampo);
     //  Fechar o popover do breakdown: clique fora dele (que não seja num
     //  ⓘ, pois esse é o próprio gatilho), Esc, ou a janela mudando de
@@ -12000,6 +12314,18 @@
       return nova;
     },
     recarregar: () => { carregar(); render(); },
+    //  👥 (01/12/2026, js/grupo.js) as fichas DESTA campanha, com os números
+    //  que o mestre consulta no meio do jogo. Só leitura, e só o que o banco
+    //  já entrega a este navegador (mestre e auxiliar veem as da mesa).
+    grupo: grupoDaMesa,
+    //  🙈 o bônus de um teste de qualquer ficha à vista, para a rolagem secreta
+    bonusDe: function (fichaId, alvo) {
+      const x = grupoCru().find(y => y.f.id === fichaId);
+      if (!x || !alvo) return null;
+      if (alvo.tipo === 'atributo') { const a = D.ATRIBUTOS.find(y => y.chave === alvo.chave); return a ? { bonus: atr(x.f, a.chave), rotulo: a.nome, ficha: quem(x.f) } : null; }
+      const P = D.pericia(alvo.chave);
+      return P ? { bonus: valorPericia(x.f, alvo.chave), rotulo: P.nome, ficha: quem(x.f) } : null;
+    },
     visiveis: visiveis,                // as fichas que este navegador enxerga
     //  🌡 para o controlador do mestre: qual clima a ficha mostra e o nome da condição pela chave
     climaDaFicha: f => (f ? climaDa(f) : ''),
@@ -12145,6 +12471,9 @@
   }
   function aoTerminarDeCarregar() {
     ligarEfeitosArea();
+    //  ⚖ a mesa ligou ou desligou uma regra: os números mudam na hora. (Aqui,
+    //  e não no init: o regras-mesa.js carrega depois deste arquivo.)
+    if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => { if (!digitando()) render(); });
     //  Um redesenho quando TUDO já carregou (magias, efeitos em área): o
     //  init() rodou em "interactive", antes destes módulos, então o
     //  primeiro desenho não tinha nem o texto das magias nem os efeitos.

@@ -377,8 +377,17 @@
     }
   }
 
+  //  O que ainda NÃO saiu daqui para o banco, por ficha: null (nada), 'tudo'
+  //  ou a lista dos grupos. Quem recebe do banco usa isto para não apagar a
+  //  mudança que está a meio caminho (ver misturar(), no ficha.js).
+  function porEnviar(id, dono) {
+    const p = pendentes[(dono || meuUid()) + '/' + id];
+    return !p ? null : p.grupos ? Array.from(p.grupos) : 'tudo';
+  }
+
   window.GA_FichaMesa = {
     publicar: publicar,
+    porEnviar: porEnviar,
     guardarNaConta: guardarNaConta,
     apagar: apagar,
     lerOutrasMesas: lerOutrasMesas,

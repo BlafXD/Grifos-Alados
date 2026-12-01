@@ -29,3 +29,8 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# ── Laboratório (privado) ────────────────────────────────────────
+# Protótipos que ainda não fazem parte do site: o mapa de batalha mora
+# aqui até ser aprovado. Fica só no disco, nada disto é publicado.
+laboratorio/

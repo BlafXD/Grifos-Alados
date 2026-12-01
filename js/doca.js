@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════════════
-//  DOCA.JS — 🎛 um botão só no canto, no lugar da pilha (02/12/2026)
+//  DOCA.JS — 🎛 um botão só no canto, no lugar da pilha (01/12/2026)
 //  A coluna flutuante continua existindo (cada módulo desenha nela como
 //  sempre), mas fica ESCONDIDA. O botão abre uma janela com sub-abas:
 //  Iniciativa e Rolagens trazem o próprio painel para dentro dela; as
 //  outras clicam no lançador de cada módulo e recebem a mesma fila de abas.
-//  📌 fixa Iniciativa, Rolagens ou Relógios na tela, para quem quer.
+//  📌 fixa Iniciativa, Grupo, Rolagens ou Relógios na tela, para quem quer.
 // ═══════════════════════════════════════════════════════════════════
 (function () {
   'use strict';
   const esc = window.GA_esc;
   const ABAS = [
     { k: 'ini', id: 'gaIniciativa', r: '⚔ Iniciativa', dentro: true },
+    { k: 'gru', id: 'gaGrupo', r: '👥 Grupo' },
     { k: 'ctl', id: 'gaControlador', r: '🎯 Controlador' },
     { k: 'tes', id: 'gaTesouro', r: '🎁 Disparador' },
     { k: 'efe', id: 'gaEfeitosLanc', r: '🔆 Efeito / condição' },
@@ -51,7 +52,7 @@
   function fila() {
     return '<div class="dc-abas" role="tablist">' + ha().map(a => `<button type="button" role="tab" aria-selected="${a.k === atual}" data-dc="${a.k}" title="Arraste para mudar a ordem (ou Alt + ← →)">${rotulo(a)}${selo(a) ? ' <b>' + esc(selo(a)) + '</b>' : ''}</button>`).join('') + '</div>';
   }
-  const podeFixar = k => k === 'ini' || k === 'rol' || k === 'rel';
+  const podeFixar = k => k === 'ini' || k === 'rol' || k === 'rel' || k === 'gru';
   function botaoFixar() {
     return podeFixar(atual) ? `<button type="button" class="ga-btn-sec dc-fixar" data-dc-fixar aria-pressed="${!!pref.fixo[atual]}">${pref.fixo[atual] ? '📌 Desafixar da tela' : '📌 Deixar fixo na tela'}</button>` : '';
   }
@@ -90,7 +91,7 @@
     pintar();
   }
   function vestirFixos() {
-    ['ini', 'rol', 'rel'].forEach(k => col.classList.toggle('dc-fixa-' + k, !!pref.fixo[k]));
+    ['ini', 'rol', 'rel', 'gru'].forEach(k => col.classList.toggle('dc-fixa-' + k, !!pref.fixo[k]));
     col.classList.toggle('dc-direita', !!pref.direita);
   }
   function pintar() {
@@ -107,7 +108,7 @@
     if (barra._h !== h) { barra._h = h; barra.innerHTML = h; }
     if (aberta()) { const t = janela.querySelector('.dc-abas'), f = fila(); if (t && !arrasto && t.outerHTML !== f && !t.contains(document.activeElement)) t.outerHTML = f; }
   }
-  // ── ⇆ ARRASTAR AS ABAS (03/12/2026) ─────────────────────────────
+  // ── ⇆ ARRASTAR AS ABAS (01/12/2026) ─────────────────────────────
   //  Só com mouse ou caneta: no toque, o dedo continua rolando a fila.
   let arrasto = null, pularClique = false;
   const chaves = t => [...t.querySelectorAll('[data-dc]')].map(b => b.dataset.dc);

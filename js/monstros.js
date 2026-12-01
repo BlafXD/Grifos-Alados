@@ -2082,7 +2082,7 @@
         </div>`;
   }
 
-  function construirBarraCriticos(cr, ds) {
+  function construirBarraCriticos(cr, ds, si) {
     const G = window.GA_CRITICOS;
     if (!G) return '';
     const sel = (campo, opcoes, atual) =>
@@ -2104,6 +2104,12 @@
             <button type="button" class="mz-ferr-add" data-acao="rolar-efeito-critico" ${ds}
                     title="Rola localização (1d10) + severidade (1d10 + multiplicador) e mostra o efeito">🎯 Efeito</button>
           </div>
+          ${regraCr(si, 'mirados') ? `<div class="mz-ferr-linha">
+            <span class="mz-ferr-lbl">Mira</span>
+            <button type="button" class="mz-ferr-add" data-acao="rolar-mira" data-mira="0" ${ds}
+                    title="Ataque Mirado acertou e causou dano: o efeito de MENOR severidade da parte escolhida em Local (Heróis de Arton, p. 297)">🎯 Acerto mirado</button>
+            ${regraCr(si, 'efeitosCriticos') ? '' : `<button type="button" class="mz-ferr-add" data-acao="rolar-mira" data-mira="1" ${ds} title="Ataque Mirado que foi crítico, sem a regra Efeitos Críticos: a severidade seguinte">🎯 Mirado e crítico</button>`}
+          </div>` : ''}
           <div class="mz-ferr-linha">
             <span class="mz-ferr-lbl">Falha</span>
             <button type="button" class="mz-ferr-add" data-acao="rolar-falha-critica" ${ds}
@@ -2668,11 +2674,20 @@
     { k: 'camLeve', rot: 'Camuflagem leve', falha: 20, dica: '20% de falha (1–2 no d10)' },
     { k: 'camTotal', rot: 'Camuflagem total', falha: 50, dica: '50% de falha (1–5 no d10)' },
   ];
-  function situacaoCr(cr, corpo) {
+  //  As que só existem com uma regra opcional ligada na campanha da sessão.
+  const SIT_CR_OPC = [
+    { k: 'miraMembro', regra: 'mirados', rot: '🎯 Mirar em membro ou tronco', v: -5, dica: '−5 no ataque; acertando e causando dano, o efeito crítico de menor severidade da parte' },
+    { k: 'miraCabeca', regra: 'mirados', rot: '🎯 Mirar na cabeça', v: -10, dica: '−10 no ataque' },
+    { k: 'costas', regra: 'posicionamento', rot: 'Alvo pela retaguarda', v: 2, dica: 'o alvo fica vulnerável contra ataques na retaguarda (Defesa −2)' },
+    { k: 'cobReflexos', regra: 'coberturaLeve', rot: 'Ela em cobertura leve: +5 Reflexos', dica: 'soma no 🎲 de Reflexos dela, contra efeitos vindos do outro lado da cobertura' },
+  ];
+  function situacaoCr(cr, corpo, si) {
     const sit = cr.situacao || {};
     let soma = 0, falha = 0; const partes = [];
-    SIT_CR.concat(SIT_CR_ALVO).forEach(x => {
-      if (!sit[x.k]) return;
+    const les = penLesaoCr(cr, si);
+    if (les) { soma -= les; partes.push('lesões −' + les); }
+    SIT_CR.concat(SIT_CR_ALVO, SIT_CR_OPC).forEach(x => {
+      if (!sit[x.k] || (x.regra && !regraCr(si, x.regra))) return;
       if (x.k === 'invisivel' && sit.alvoCego) return;
       let v = x.v || 0;
       if (x.corpo !== undefined || x.distancia !== undefined) v = corpo ? (x.corpo || 0) : (x.distancia || 0);
@@ -2681,27 +2696,151 @@
     });
     return { soma, partes, falha };
   }
-  function chipsSituacaoCr(cr, ds) {
+  // ═══ ⚖ AS REGRAS DA MESA NAS CRIATURAS (01/12/2026, pedido dele) ═══
+  //  Conferidas uma a uma no Heróis de Arton (p. 296–304):
+  //   • valem para QUALQUER atacante ou alvo: Ataques Mirados ("sempre que
+  //     faz um ataque"), Efeitos Críticos, Falhas Críticas, Cobertura Leve
+  //     e Efeitos, Posicionamento ("cada combatente");
+  //   • falam de AMEAÇA com todas as letras: Ataques de Oportunidade
+  //     (quantos por rodada, pelo patamar) e Escalando Criaturas;
+  //   • são de PERSONAGEM, e aqui só se o mestre quiser (nascem desligadas):
+  //     Defesa Épica (fala em nível, e criatura tem ND), Morte Alternativa
+  //     ("muda a forma como personagens morrem") e Lesões;
+  //   • NÃO vale: Desafiando a Morte — "os personagens não podem morrer,
+  //     mas não falamos nada de NPCs…" (p. 297).
+  //  A campanha é a da SESSÃO; sessão sem campanha usa a que está aberta.
+  function regraCr(si, k) {
+    const R = window.GA_RegrasMesa, s = dados.sessoes[+si];
+    return !!(R && s && R.vale({ mesa: s.mesa || (window.GA_Sala && window.GA_Sala.id) || '' }, k));
+  }
+  //  p. 297: iniciante (ND 1 a 4) 1 · veterano (5 a 10) 2 · campeão (11 a
+  //  16) 3 · lenda (17 a 20) 4 · S e S+ ilimitados. Sem ND legível: null.
+  function oportunidadesDoND(nd) {
+    const v = _ndValor(nd);
+    if (v === 900 || v === 901) return Infinity;
+    if (v < 0 || v > 100) return null;
+    return v >= 17 ? 4 : v >= 11 ? 3 : v >= 5 ? 2 : 1;
+  }
+  //  As usadas NESTA rodada: virou a rodada da iniciativa, zerou sozinha.
+  const rodadaDaIniciativa = () => (window.GA_Iniciativa && window.GA_Iniciativa.rodadaAtual ? window.GA_Iniciativa.rodadaAtual() || 1 : 1);
+  function oportunidadesUsadas(cr) { const o = cr.oport; return o && o.r === rodadaDaIniciativa() ? o.n | 0 : 0; }
+  //  Lesões (−2 por lesão em todo teste de perícia) só no NPC marcado.
+  function penLesaoCr(cr, si) {
+    return cr.npcImportante && (cr.lesoes | 0) > 0 && (regraCr(si, 'lesoes') || regraCr(si, 'morteAlternativa')) ? 2 * (cr.lesoes | 0) : 0;
+  }
+  function epicaCr(cr, si) {
+    if (!regraCr(si, 'defesaEpica') || !regraCr(si, 'defesaEpicaCr')) return 0;
+    const nd = _ndDeNaoListadas(cr);
+    return nd == null ? 0 : Math.floor(nd / 2);
+  }
+  //  "18" + 4 → "18 + 4 = 22". Sem número legível, só a parcela.
+  function defesaComEpica(cr, si) {
+    const ep = epicaCr(cr, si), d = cr.stats.defesa || {}, base = parseInt(String(d.atual).trim() !== '' ? d.atual : d.padrao, 10);
+    return { ep: ep, base: isNaN(base) ? null : base, total: isNaN(base) ? null : base + ep };
+  }
+  function cdMorteCr(m) { return 10 + 2 * Math.max(0, (m.vezes | 0) - 1) + 2 * (m.testes | 0); }
+  const AVANCOS_ESCALADA = { Grande: [1, 'Pequenas'], Enorme: [2, 'Médias'], Colossal: [4, 'Grandes'] };
+  function construirBlocoRegras(cr, ds, si) {
+    const tem = k => regraCr(si, k), p = [];
+    const bt = (acao, txt, extra, dica) => `<button type="button" class="mz-cond-add" data-acao="${acao}" ${ds} ${extra || ''}${dica ? ' title="' + esc(dica) + '"' : ''}>${txt}</button>`;
+    const D = defesaComEpica(cr, si);
+    if (D.ep) p.push(`<span>🛡 Defesa Épica <b>+${D.ep}</b>${D.total == null ? '' : ' → Defesa <b>' + D.total + '</b>'} <small>metade do ND</small></span>`);
+    if (tem('oportunidade')) {
+      const lim = oportunidadesDoND(cr.nd), us = oportunidadesUsadas(cr);
+      p.push(lim == null ? '<span>⚔ Oportunidade: <small>escreva o ND para saber quantos por rodada</small></span>'
+        : `<span>⚔ Oportunidade: <b>${us}</b> de ${lim === Infinity ? '∞' : lim} nesta rodada ${us < lim ? bt('rm-oport', 'usar') : '<small>acabaram</small>'}${us ? bt('rm-oport-zera', '↺', 'aria-label="Zerar"', 'Zerar (a rodada nova zera sozinha)') : ''}</span>`);
+    }
+    const esc1 = tem('escalando') && AVANCOS_ESCALADA[detectarTamanho(cr.tipoTamanho)];
+    if (esc1) p.push(`<span>🧗 ${esc1[0]} ${esc1[0] > 1 ? 'avanços' : 'avanço'} até a cabeça, para criaturas ${esc1[1]} ou menores ${bt('rm-escalar', '🎲 Reflexos contra quem escala')}</span>`);
+    const morte = tem('morteAlternativa'), les = tem('lesoes') || morte;
+    if (les) {
+      p.push(`<label class="mz-rm-npc"><input type="checkbox" data-rm-npc ${ds}${cr.npcImportante ? ' checked' : ''}> NPC importante: usa ${[morte ? 'Morte Alternativa' : '', 'Lesões'].filter(Boolean).join(' e ')}</label>`);
+      if (cr.npcImportante) {
+        const L = cr.lesoes | 0;
+        p.push(`<span>🩹 Lesões ${bt('rm-lesao', '−', 'data-d="-1" aria-label="Menos uma lesão"')} <b>${L}</b> ${bt('rm-lesao', '＋', 'data-d="1" aria-label="Mais uma lesão"')}${L ? ' <small>−' + 2 * L + ' nos testes e ataques</small>' : ''}</span>`);
+        if (morte) {
+          const m = cr.morteAlt || {};
+          p.push(`<span>☠ ${m.moribundo ? '<b>Moribunda</b>' : 'Morte Alternativa'} · moribunda ${m.vezes | 0}×, ${m.testes | 0} teste(s) ${m.moribundo ? bt('rm-morte', '🎲 Teste de Morte (CD ' + cdMorteCr(m) + ')') + bt('rm-morte-fim', '✚ estabilizou') : bt('rm-morte-cai', 'caiu a 0 PV')}${(m.vezes | 0) || (m.testes | 0) ? bt('rm-morte-zera', 'nova cena') : ''}</span>`);
+        }
+      }
+    }
+    const R = window.GA_RegrasMesa;
+    const lem = R ? R.lista.filter(r => ['acoesRapidas', 'intercalado', 'posicionamento', 'lancinante', 'saqueLimitado', 'rdCombinada'].indexOf(r.k) >= 0 && tem(r.k)) : [];
+    if (lem.length) p.push('<small>📖 ' + lem.map(r => `<span title="${esc(r.t)}">${esc(r.n)}</span>`).join(' · ') + '</small>');
+    if (!p.length) return '';
+    return `
+      <div class="mz-condicoes mz-condicoes--sub mz-rm">
+        <span class="mz-cond-titulo">⚖ Regras da mesa</span>
+        <div class="mz-rm-lista">${p.join('')}</div>
+        ${cr.recadoRegra ? `<p class="mz-rm-recado" role="status">${esc(cr.recadoRegra)} <button type="button" class="mz-cond-x" data-acao="rm-recado-x" ${ds} aria-label="Fechar">✕</button></p>` : ''}
+      </div>`;
+  }
+  function dizerRegraCr(cr, txt, pericia) {
+    cr.recadoRegra = txt;
+    registrarLog({ criatura: cr.nome || '(criatura sem nome)', pericia: pericia || '⚖ Regras da mesa', formula: esc(txt), tipo: 'critico' });
+    salvar(); render(); renderLog();
+  }
+  function acaoRegraCr(acao, alvo) {
+    const cr = pegarCriatura(alvo), si = alvo.dataset.s;
+    if (!cr) return;
+    const m = cr.morteAlt = cr.morteAlt || { vezes: 0, testes: 0, moribundo: false };
+    if (acao === 'rm-oport') cr.oport = { r: rodadaDaIniciativa(), n: oportunidadesUsadas(cr) + 1 };
+    else if (acao === 'rm-oport-zera') cr.oport = null;
+    else if (acao === 'rm-recado-x') cr.recadoRegra = '';
+    else if (acao === 'rm-lesao') cr.lesoes = Math.max(0, (cr.lesoes | 0) + (+alvo.dataset.d || 0));
+    else if (acao === 'rm-morte-cai') { m.vezes = (m.vezes | 0) + 1; m.moribundo = true; return dizerRegraCr(cr, 'caiu a 0 PV: inconsciente e moribunda. Teste de Morte CD ' + cdMorteCr(m)); }
+    else if (acao === 'rm-morte-fim') { m.moribundo = false; cr.recadoRegra = ''; }
+    else if (acao === 'rm-morte-zera') { cr.morteAlt = { vezes: m.moribundo ? 1 : 0, testes: 0, moribundo: m.moribundo }; cr.recadoRegra = ''; }
+    else if (acao === 'rm-escalar') {
+      const r = testeDaCriatura(cr, si, 'reflexos');
+      return dizerRegraCr(cr, '🧗 Reflexos contra quem escala: ' + r.total + ' (1d20 = ' + r.dado + ')', 'Reflexos · escalada');
+    } else if (acao === 'rm-morte') {
+      const con = _atributosDaCriatura(cr).Con, d = rolarDado(20), cd = cdMorteCr(m), tot = d + (con || 0) , dif = tot - cd;
+      m.testes = (m.testes | 0) + 1;
+      let t;
+      if (dif <= -10) { cr.statusMorte = { vivo: false, detalhe: 'Teste de Morte' }; m.moribundo = false; t = '💀 morre'; }
+      else if (dif <= -5) { cr.lesoes = (cr.lesoes | 0) + (regraCr(si, 'ferimentos') ? 0 : 1); t = regraCr(si, 'ferimentos') ? '🩸 ferimento permanente: −1 em ' + ['Força', 'Destreza', 'Constituição', 'Inteligência', 'Sabedoria', 'Carisma'][rolarDado(6) - 1] : '🩹 sofre uma lesão e continua moribunda'; }
+      else if (dif < 0) t = 'continua moribunda';
+      else if (dif >= 5) { m.moribundo = false; if (cr.stats.pv) cr.stats.pv.atual = '1'; t = '✔ acorda com 1 PV'; }
+      else { m.moribundo = false; t = '✔ estável: acorda em ' + rolarDado(4) + ' hora(s) com 1 PV'; }
+      return dizerRegraCr(cr, 'Teste de Morte: ' + tot + ' (1d20 = ' + d + (con == null ? ', sem Con na ficha' : '') + ') contra ' + cd + ' — ' + t, 'Teste de Morte');
+    }
+    salvar(); render();
+  }
+  //  O teste de uma perícia do topo da ficha, com o que a mesa soma.
+  function testeDaCriatura(cr, si, stat, sub) {
+    const v = cr.stats[stat] || {}, bruto = parseInt(sub ? v[sub] : (String(v.atual).trim() !== '' ? v.atual : v.padrao), 10);
+    const mod = isNaN(bruto) ? 0 : bruto, dist = bonusVivosDistincao(cr).porStat[stat] || 0;
+    const cob = stat === 'reflexos' && (cr.situacao || {}).cobReflexos && regraCr(si, 'coberturaLeve') ? 5 : 0, les = penLesaoCr(cr, si);
+    const total = mod + dist + cob - les, dado = rolarDado(20);
+    const partes = [dist ? (dist >= 0 ? '+ ' : '− ') + Math.abs(dist) + ' distinção' : '', cob ? '+ 5 cobertura leve' : '', les ? '− ' + les + ' lesões' : ''].filter(Boolean);
+    return { dado: dado, mod: total, total: dado + total, nota: partes.length ? ' (' + mod + ' base ' + partes.join(' ') + ')' : '' };
+  }
+
+  function chipsSituacaoCr(cr, ds, si) {
     const sit = cr.situacao || {};
     const chip = x => `<button type="button" class="mz-sit${sit[x.k] ? ' mz-sit--on' : ''}" data-acao="situacao-cr" data-k="${x.k}" ${ds} aria-pressed="${!!sit[x.k]}" title="${esc(x.dica)}">${esc(x.rot)}</button>`;
-    const alguma = SIT_CR.concat(SIT_CR_ALVO).some(x => sit[x.k]);
+    const opc = SIT_CR_OPC.filter(x => regraCr(si, x.regra));
+    const alguma = SIT_CR.concat(SIT_CR_ALVO, opc).some(x => sit[x.k]);
     return `<div class="mz-situacao">
         <span class="mz-sit-tit">🎯 Situação <small>(Tab. 5-3, p. 239 — entra no 🎯 ataque)</small></span>
         <span class="mz-sit-grupo"><em>Ela:</em> ${SIT_CR.map(chip).join('')}</span>
         <span class="mz-sit-grupo"><em>O alvo:</em> ${SIT_CR_ALVO.map(chip).join('')}</span>
+        ${opc.length ? `<span class="mz-sit-grupo"><em>Regras da mesa:</em> ${opc.map(chip).join('')}</span>` : ''}
         ${alguma ? `<button type="button" class="mz-sit-limpar" data-acao="situacao-cr-limpar" ${ds}>limpar</button>` : ''}
       </div>`;
   }
-  function blocoAtaqueBotoes(cr, ds) {
+  function blocoAtaqueBotoes(cr, ds, si) {
     const achados = ataquesDe(cr);
     if (!achados.length) return '';
     const bd = bonusVivosDistincao(cr);
     const temExtra = !!(bd.ataque || bd.danoBonus || bd.danoDados.length);
     return `
-          ${chipsSituacaoCr(cr, ds)}
+          ${chipsSituacaoCr(cr, ds, si)}
+          ${cr.natural1 && regraCr(si, 'falhas') ? `<p class="mz-rm-recado" role="status">💀 1 natural em ${esc(cr.natural1)} <button type="button" class="mz-cond-add" data-acao="rolar-falha-critica" ${ds}>💥 Rolar a Falha Crítica</button> <button type="button" class="mz-cond-x" data-acao="rm-natural-x" ${ds} aria-label="Fechar">✕</button></p>` : ''}
           <div class="mz-atk-roll">
             ${achados.map(a => {
-              const st = situacaoCr(cr, a.corpo);
+              const st = situacaoCr(cr, a.corpo, si);
               const bonusFinal = _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma);
               const nota = (st.partes.length ? ' — situação: ' + st.partes.join(', ') : '') + (st.falha ? ' — e o d10 de falha (' + st.falha + '%)' : '');
               const dadoFinal  = _somarDadoDano(a.dado, bd.danoBonus, bd.danoDados);
@@ -2709,7 +2848,7 @@
               <span class="mz-atk-roll-linha">
                 <span class="mz-atk-roll-nome">${esc(a.nome)} ${esc(bonusFinal)}</span>
                 <button type="button" class="mz-atk-roll-btn" data-acao="rolar-livre" ${ds}
-                        data-expr="1d20${bonusFinal}" data-rotulo="${esc(a.nome)} (ataque)" data-falha="${st.falha || ''}"
+                        data-expr="1d20${bonusFinal}" data-rotulo="${esc(a.nome)} (ataque)" data-falha="${st.falha || ''}" data-atk="${esc(a.nome)}"
                         title="Rola 1d20${esc(bonusFinal)}${temExtra ? ' — já soma o bônus da distinção' : ''}${esc(nota)}">🎯 ataque${st.soma || st.falha ? ' ⚑' : ''}</button>
                 <button type="button" class="mz-atk-roll-btn mz-atk-roll-btn--dano" data-acao="rolar-livre" ${ds}
                         data-expr="${esc(dadoFinal)}" data-rotulo="${esc(a.nome)} (dano)"
@@ -2725,8 +2864,15 @@
     const expr = btn.dataset.expr, rot = btn.dataset.rotulo;
     if (!expr) return;
     try {
-      if (window.GA_Rolagens) window.GA_Rolagens.rolarEPublicar(expr, rot);
-      else if (window.GA_Dados) window.GA_Dados.avaliar(expr);
+      let r = null;
+      if (window.GA_Rolagens) r = window.GA_Rolagens.rolarEPublicar(expr, rot);
+      else if (window.GA_Dados) r = window.GA_Dados.avaliar(expr);
+      //  💀 1 natural com a regra Falhas Críticas ligada: o aviso fica na ficha
+      if (btn.dataset.atk && r && regraCr(btn.dataset.s, 'falhas')) {
+        const d20 = (r.dados || []).find(d => d.lados === 20), cr = pegarCriatura(btn);
+        const antes = cr.natural1; cr.natural1 = d20 && d20.rolls[0] === 1 ? btn.dataset.atk : '';
+        if (cr.natural1 || antes) { salvar(); setTimeout(render, window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0); }
+      }
       //  camuflagem/cegueira (Tab. 5-3): o d10 da chance de falha, junto
       const falha = parseInt(btn.dataset.falha, 10);
       if (falha) {
@@ -3554,10 +3700,12 @@
       const notaDist = extraDist
         ? ` <span class="mz-stat-dist" title="${st.rolavel ? 'Já somado ao rolar 🎲' : 'Some você no Padrão/Atual'} — poder de distinção">(${_fmtSinal(extraDist)}${st.chave === 'deslocamento' ? 'm' : ''} dist.)</span>`
         : '';
+      const epica = st.chave === 'defesa' ? defesaComEpica(cr, si) : null;
+      const notaEpica = epica && epica.ep ? ` <span class="mz-stat-dist" title="Defesa Épica nas criaturas (⚖ Regras da mesa): metade do ND. Não muda o que está escrito na caixa.">(+${epica.ep} épica${epica.total == null ? '' : ' = ' + epica.total})</span>` : '';
 
       statsHtml += `
         <div class="mz-stat ${largura}">
-          <div class="mz-stat-rotulo">${st.rotulo}${notaDist}</div>
+          <div class="mz-stat-rotulo">${st.rotulo}${notaDist}${notaEpica}</div>
           <div class="mz-stat-linha">
             <span>Padrão</span>
             <input type="text" value="${esc(v.padrao)}" aria-label="${st.rotulo} — valor padrão"
@@ -3642,7 +3790,7 @@
                        data-campo="stat" data-stat="pv" data-sub="atual" ${ds}>
                 <span class="mz-compacto-max">/ ${esc((cr.stats.pv || {}).padrao) || '—'}</span>
               </span>
-              <span class="mz-compacto-def">🛡 ${esc((cr.stats.defesa || {}).atual || (cr.stats.defesa || {}).padrao || '—')}</span>
+              <span class="mz-compacto-def">🛡 ${epicaCr(cr, si) && defesaComEpica(cr, si).total != null ? defesaComEpica(cr, si).total : esc((cr.stats.defesa || {}).atual || (cr.stats.defesa || {}).padrao || '—')}</span>
             </span>` : ''}${botaoLer}${botoesLista}
         </div>
 
@@ -3655,7 +3803,9 @@
           ${construirBarraMorte(cr, ds)}
           ${construirBlocoExtracao(cr, ds)}
 
-          ${construirBarraCriticos(cr, ds)}
+          ${construirBarraCriticos(cr, ds, si)}
+
+          ${construirBlocoRegras(cr, ds, si)}
 
           ${construirBlocoDevoto(cr, ds)}
 
@@ -3706,7 +3856,7 @@
             ${barraGrifo(ds, { magica: true })}
             <div class="mz-ataques" contenteditable="true" spellcheck="false"
                  data-campo="ataques" ${ds}>${cr.ataques || ''}</div>
-            ${blocoAtaqueBotoes(cr, ds)}
+            ${blocoAtaqueBotoes(cr, ds, si)}
             ${blocoInvocar(cr, ds)}
           </div>
 
@@ -4223,10 +4373,18 @@
     if (acao === 'invocar') { invocarCapangas(alvo); return; }
     if (acao === 'rolar-livre') { rolarLivre(alvo); return; }
     if (/^rn-/.test(acao)) { acaoExtracao(acao, alvo); return; }
+    if (acao === 'rm-natural-x') { const cr = pegarCriatura(alvo); if (cr) { cr.natural1 = ''; salvar(); render(); } return; }
+    if (/^rm-/.test(acao)) { acaoRegraCr(acao, alvo); return; }
+    if (acao === 'rolar-mira') { rolarEfeitoCritico(alvo, alvo.dataset.mira); return; }
     if (acao === 'situacao-cr' || acao === 'situacao-cr-limpar') {
       const cr = pegarCriatura(alvo); if (!cr) return;
       if (acao === 'situacao-cr-limpar') cr.situacao = {};
-      else { cr.situacao = cr.situacao || {}; const k = alvo.dataset.k; if (cr.situacao[k]) delete cr.situacao[k]; else cr.situacao[k] = true; }
+      else {
+        cr.situacao = cr.situacao || {}; const k = alvo.dataset.k; if (cr.situacao[k]) delete cr.situacao[k]; else cr.situacao[k] = true;
+        //  mira num lugar só
+        if (k === 'miraMembro' && cr.situacao[k]) delete cr.situacao.miraCabeca;
+        if (k === 'miraCabeca' && cr.situacao[k]) delete cr.situacao.miraMembro;
+      }
       salvar(); render(); return;
     }
     if (acao === 'devoto-marcar') {
@@ -4315,6 +4473,11 @@
     // qualquer caixa de texto simples cresce com o conteúdo ao digitar
     if (el.classList && el.classList.contains('mz-textarea')) autoCrescer(el);
 
+    if (el.dataset && el.dataset.rmNpc !== undefined) {
+      const cr = pegarCriatura(el);
+      if (cr) { cr.npcImportante = el.checked; salvar(); render(); }
+      return;
+    }
     if (el.classList && el.classList.contains('mz-dev-dogma')) {
       const cr = pegarCriatura(el);
       if (cr) { cr.dogma = el.value; salvar(); render(); }
@@ -5024,16 +5187,12 @@
     const sub  = botao.dataset.sub;            // 'padrao' | 'atual'
     const info = STATS.find(s => s.chave === stat) || { rotulo: stat };
 
-    const dado     = rolarDado(20);
-    const modBruto = parseInt((cr.stats[stat] || {})[sub], 10);
-    const mod      = isNaN(modBruto) ? 0 : modBruto;
     // Fort/Ref/Von/Iniciativa/Percepção: bônus "sempre" de distinção já
-    // entra aqui — os condicionais não (ver bonusVivosDistincao).
-    const extraDist = bonusVivosDistincao(cr).porStat[stat] || 0;
-    const modTotal = mod + extraDist;
-    const total    = dado + modTotal;
+    // entra aqui — os condicionais não (ver bonusVivosDistincao) —, e também
+    // a cobertura leve e as lesões das regras da mesa.
+    const t        = testeDaCriatura(cr, botao.dataset.s, stat, sub);
+    const dado     = t.dado, modTotal = t.mod, total = t.total, nota = t.nota;
     const sinal    = modTotal < 0 ? '−' : '+';
-    const nota     = extraDist ? ` (${mod} base ${extraDist >= 0 ? '+' : '−'} ${Math.abs(extraDist)} distinção)` : '';
     const formula  = `1d20 (${formatarD20(dado)}) ${sinal} ${Math.abs(modTotal)}${nota} = <strong>${total}</strong>`;
 
     registrarLog({
@@ -5171,12 +5330,32 @@
     const G = window.GA_CRITICOS;
     return ((G.TIPO_OPCOES.find(t => t.key === tipo)) || { rot: tipo }).rot;
   }
-  function rolarEfeitoCritico(alvo) {
+  //  "Efeitos críticos são cumulativos com os das severidades inferiores (para
+  //  condições, use a mais severa)" (Heróis de Arton, p. 300).
+  const COND_SUPERA = { debilitado: 'fraco', apavorado: 'abalado', esmorecido: 'frustrado' };
+  function condsAte(linha, faixa) {
+    const l = [];
+    linha.slice(0, faixa + 1).forEach(c => (c.cond ? [].concat(c.cond) : []).forEach(k => { if (l.indexOf(k) < 0) l.push(k); }));
+    return l.filter(k => !l.some(x => COND_SUPERA[x] === k));
+  }
+  function efeitoDaMira(cr, tipo, faixa) {
+    const G = window.GA_CRITICOS, linha = G.TABELA[tipo][cr.critLocal], rot = G.LOCAL_ROT[cr.critLocal];
+    cr.ultimoCritico = { kind: 'efeito', cab: `Ataque mirado · ${_rotTipo(tipo)} · ${rot}`, rol: faixa ? 'Mirado e crítico: a severidade seguinte' : 'A menor severidade da parte mirada',
+      efeito: linha[faixa].txt + (faixa ? ' — e também: ' + linha[0].txt : ''), cond: condsAte(linha, faixa), aplicada: false };
+    registrarLog({ criatura: cr.nome || '(criatura sem nome)', pericia: 'Ataque mirado · ' + esc(_rotTipo(tipo)), formula: esc(rot + ': ' + cr.ultimoCritico.efeito), tipo: 'critico' });
+    salvar(); render(); renderLog();
+  }
+  function rolarEfeitoCritico(alvo, mira) {
     const cr = pegarCriatura(alvo);
     const G = window.GA_CRITICOS;
     if (!cr || !G) return;
     const tipo = G.TABELA[cr.critTipo] ? cr.critTipo : 'corte';
     const mult = (cr.critMult in G.SEV_MOD) ? cr.critMult : 'x2';
+    if (mira !== undefined) {
+      //  a parte mirada é escolha, não sorteio
+      if (!G.LOCAL_ROT[cr.critLocal]) { const s = alvo.closest('.mz-ferr-corpo').querySelector('[data-campo="critLocal"]'); if (s) s.focus(); return; }
+      return efeitoDaMira(cr, tipo, mira === '1' ? 1 : 0);
+    }
 
     let localKey = cr.critLocal || '';
     let locRot, locTxt, dLoc = null;
@@ -5195,21 +5374,23 @@
     const sev  = dSev + mod;
     const faixa = G.faixaSeveridade(sev);
     const cell = G.TABELA[tipo][localKey][faixa];
-    const cond = cell.cond ? (Array.isArray(cell.cond) ? cell.cond.slice() : [cell.cond]) : [];
+    const linha = G.TABELA[tipo][localKey], antes = linha.slice(0, faixa).map(c => c.txt).filter((t, i, l) => l.indexOf(t) === i && t !== cell.txt);
+    const cond = condsAte(linha, faixa);
+    const efeitoTxt = cell.txt + (antes.length ? ' — e também: ' + antes.join('; ') : '');
 
     const sevTxt = `Sev. 1d10 (${dSev})${mod ? ' + ' + mod : ''} = <strong>${sev}</strong> [${esc(G.SEV_ROTULOS[faixa])}]`;
     cr.ultimoCritico = {
       kind: 'efeito',
       cab: `Efeito crítico · ${esc(_rotTipo(tipo))} · ${esc(locRot.replace(/ (direita|esquerda)$/, ''))}`,
       rol: `${locTxt} · ${sevTxt}`,
-      efeito: cell.txt,
+      efeito: efeitoTxt,
       cond: cond,
       aplicada: false,
     };
     registrarLog({
       criatura: cr.nome || '(criatura sem nome)',
       pericia: `Efeito crítico · ${esc(_rotTipo(tipo))}`,
-      formula: `${esc(locRot)}: ${esc(cell.txt)}`,
+      formula: `${esc(locRot)}: ${esc(efeitoTxt)}`,
       tipo: 'critico',
     });
     salvar(); render(); renderLog();
@@ -5221,6 +5402,7 @@
     if (!cr || !G) return;
     const d = rolarDado(100);
     const efeito = G.FALHAS[d - 1] || '—';
+    cr.natural1 = '';
     cr.ultimoCritico = {
       kind: 'falha',
       cab: `Falha crítica · 1d100 = ${d}`,
@@ -8140,6 +8322,17 @@
     if (!olhar()) document.addEventListener('DOMContentLoaded', olhar, { once: true });
   })();
 
+  //  As regras da mesa mudaram: a ficha da criatura se redesenha. O
+  //  regras-mesa.js carrega DEPOIS deste arquivo, por isso a espera.
+  function ouvirRegras() {
+    if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => {
+      const a = document.activeElement;
+      //  quem está digitando numa ficha de criatura não perde o campo
+      const digitando = a && a.closest && a.closest('#monstros') && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && a.type !== 'checkbox';
+      if (!digitando && document.querySelector('#monstros .mz-criatura')) render();
+    });
+  }
+  if (document.readyState === 'complete') ouvirRegras(); else document.addEventListener('DOMContentLoaded', ouvirRegras);
   window.GA_Combates = {
     cenaParaIniciativa: cenaParaIniciativa,
     soltarDaCampanha: soltarDaCampanha,

@@ -284,6 +284,7 @@
   //  cor sozinho passava batido.
   function suaVez(nome) {
     try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.sino) window.GA_DadoAnimado.sino(); } catch (e) {}
+    try { if (window.GA_AvisoVez) window.GA_AvisoVez.vez(nome); } catch (e) {}   // 📳 vibra / notifica
     let el = document.getElementById('gaSuaVez');
     if (el) el.remove();
     el = document.createElement('div');
@@ -314,6 +315,12 @@
       try { minha = !!(window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(String(fid))); } catch (e) {}
       if (minha) suaVez(l.nome);
     }
+    //  📳 "você é o próximo" (js/aviso-vez.js, desligado por padrão): não vale
+    //  para quem já está jogando nem quando o mesmo personagem joga de novo
+    const s = idSeguinte(), prox = s && s.proximo !== atual ? linhas[s.proximo] : null;
+    try {
+      if (prox && prox.fichaId && window.GA_AvisoVez && window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(String(prox.fichaId))) window.GA_AvisoVez.proximo(prox.nome);
+    } catch (e) {}
   }
 
   // ── ESCRITAS (só quem manda) ─────────────────────────────────────
@@ -1111,6 +1118,9 @@
       }
     }
 
+    if (aberto && temLista && window.GA_AvisoVez && window.GA_Ficha && window.GA_Ficha.minhasFichas && window.GA_Ficha.minhasFichas().length) {
+      corpo += '<p class="ga-ini-avisos"><button type="button" class="gd-link" data-av-config>📳 Avisos da minha vez</button></p>';
+    }
     el.innerHTML =
       '<div class="ga-ini-cab">' +
         '<button type="button" class="ga-ini-tit" data-ini="toggle" title="Recolher / abrir">⚔ Iniciativa' +
@@ -1146,6 +1156,7 @@
   }
   window.GA_Iniciativa = {
     abrir: abrir,
+    suaVez: suaVez,   // o botão de teste dos 📳 avisos
     //  traz o painel de volta SEM montar combate (a sub-aba do js/doca.js)
     mostrar: () => { if (!mando()) return; visivel = true; guardar(VISIVEL_KEY, '1'); aberto = true; guardar(ABERTO_KEY, '1'); render(); },
     mando: mando,   // mestre/auxiliar (ou o mestre offline): as faixas 🎯/🔆 da coluna

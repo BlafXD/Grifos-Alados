@@ -341,7 +341,8 @@
   function doLivro(nome, n) {
     const cat = portas() ? portas().catalogo() : [];
     const c = cat.find(x => x.nome.toLowerCase() === String(nome || '').trim().toLowerCase()), s = (c && c.s) || {}, pecas = {};
-    if (c && c.kind === 'weapon' && n === 1) {
+    //  munição ("Flechas (20)") não traz ataque: quem ataca é o arco
+    if (c && c.kind === 'weapon' && n === 1 && !/(s*d+s*)/.test(c.nome)) {
       const dist = /dist[âa]ncia/i.test(c.categoria || '');
       pecas.ataque = { nome: c.nome, pericia: dist ? 'pontaria' : 'luta', extra: 0, dano: s.dano || '', passos: 0, critico: s.critico || '', tipo: s.tipo || '',
         alcance: s.alcance || (dist ? 'à distância' : 'corpo a corpo'), notas: '', aberto: false };

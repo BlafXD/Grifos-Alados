@@ -262,13 +262,15 @@
   function esconder(linha) {
     const s = mesa.mesaId;
     const l = Array.isArray(ocultas[s]) ? ocultas[s] : (ocultas[s] = []);
+    const id = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     l.push(Object.assign({
-      id: 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      id: id,
       quando: Date.now(),
     }, linha));
     if (l.length > LIMITE) l.splice(0, l.length - LIMITE);
     guardarOcultas();
     render();
+    return id;
   }
 
   // Revelar é publicar DEPOIS, com o horário de quando foi rolada. A
@@ -325,6 +327,19 @@
     return r;
   }
 
+  //  🙈 A ROLAGEM SECRETA DO MESTRE (01/12/2026): rola e guarda como
+  //  escondida, esteja o modo 🙈 ligado ou não. Nada vai para o banco, e o
+  //  "👁 revelar" de cada uma continua valendo no painel das rolagens.
+  //  Devolve null se esta conta não pode esconder (só mestre e auxiliar).
+  function rolarOculta(expr, criatura, pericia) {
+    if (!podeEsconder() || !mesa.usuario) return null;
+    const r = avaliar(expr), u = mesa.usuario;
+    const id = esconder({ uid: u.uid, autor: u.displayName || String(u.email || '').split('@')[0] || 'alguém',
+      criatura: String(criatura || ''), pericia: String(pericia || expr), formula: r.detalhe, tipo: 'chat' });
+    const d20 = r.dados.find(d => d.lados === 20);
+    return { id: id, total: r.total, detalhe: r.detalhe, natural: d20 ? d20.rolls[0] : null };
+  }
+
   // O 🗑 do mestre esvazia o log da mesa inteira — e, junto, as que ELE
   // escondeu neste aparelho (as da sala aberta).
   function limpar() {
@@ -351,7 +366,7 @@
   }
 
   window.GA_Rolagens = {
-    publicar: publicar, rolarEPublicar: rolarEPublicar, limpar: limpar,
+    publicar: publicar, rolarEPublicar: rolarEPublicar, rolarOculta: rolarOculta, limpar: limpar,
     lista: () => lista.slice(),
     ocultas: () => ocultasDaSala().slice(),
     emSegredo: emSegredo,

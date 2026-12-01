@@ -1,0 +1,155 @@
+/* ═══ 👥 GRUPO e 🙈 ROLAGEM SECRETA (js/grupo.js) ══════════════════════ */
+.ga-modal.dc-modal.gr-modal { width: min(96vw, 1180px); max-width: min(96vw, 1180px); }
+.gr-modos { display: inline-flex; border: 1px solid var(--gold-deep); margin-bottom: 0.7rem; }
+.gr-modos button { font: inherit; padding: 0.4rem 0.9rem; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.gr-modos button[aria-selected=true] { background: var(--faixa); color: var(--faixa-tinta); }
+.gr-vazio { color: var(--ink-faded); font-style: italic; }
+.gr-soma { margin: 0 0 0.5rem; color: var(--ink); }
+.gr-soma small { color: var(--ink-faded); }
+.gr-tit { margin: 1rem 0 0.3rem; font-size: 1rem; color: var(--rust-dark); }
+.gr-caixa { overflow-x: auto; }
+.gr-tab { border-collapse: collapse; width: 100%; color: var(--ink); }
+.gr-tab thead th { font-family: var(--ga-fonte-rotulo); font-size: 0.72rem; letter-spacing: 0.04em; text-align: center; padding: 0.3rem 0.25rem; border-bottom: 2px solid var(--gold-deep); color: var(--rust-dark); white-space: nowrap; }
+.gr-tab thead th:first-child { text-align: left; }
+.gr-tab thead select { font: inherit; font-size: 0.8rem; max-width: 7.5rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); padding: 0.15rem; }
+.gr-linha > * { padding: 0.4rem 0.25rem; border-bottom: 1px solid var(--gold-dim); text-align: center; vertical-align: top; }
+.gr-linha > th { text-align: left; font-weight: 400; min-width: 11rem; border-left: 4px solid transparent; padding-left: 0.5rem; }
+.gr-linha > th small { display: block; font-size: 0.82rem; color: var(--ink-faded); overflow-wrap: anywhere; }
+.gr-nome { display: flex; align-items: baseline; gap: 0.15rem; }
+.gr-mais { font: inherit; border: 0; background: none; color: var(--ink-faded); cursor: pointer; padding: 0 0.25rem; min-width: 1.6rem; }
+.gr-abrir { font: inherit; font-weight: 700; font-size: 1.05rem; border: 0; background: none; color: var(--ink); cursor: pointer; padding: 0; text-align: left; overflow-wrap: anywhere; }
+.gr-abrir:hover { text-decoration: underline; }
+/* a vida em quatro degraus: borda E texto do chip, nunca só a cor */
+.gr-vida--meio > th, .gr-mini-item.gr-vida--meio { border-left-color: var(--gold-light); }
+.gr-vida--mal > th, .gr-mini-item.gr-vida--mal { border-left-color: var(--rust); }
+.gr-vida--caido > th, .gr-vida--morto > th, .gr-mini-item.gr-vida--caido, .gr-mini-item.gr-vida--morto { border-left-color: var(--carmim); }
+.gr-vida--mal td:nth-of-type(1) b, .gr-vida--caido td:nth-of-type(1) b { color: var(--carmim); }
+.gr-vida--morto { opacity: 0.65; }
+.gr-tab td > span { color: var(--ink-faded); font-size: 0.85rem; }
+.gr-tab td > em { font-style: normal; font-size: 0.8rem; color: var(--azul); margin-left: 0.2rem; }
+.gr-tab td > em.gr-mancha { color: var(--carmim); }
+.gr-barra { display: flex; height: 5px; margin-top: 0.2rem; min-width: 3.6rem; background: var(--parchment3); overflow: hidden; }
+.gr-barra i { display: block; height: 100%; background: var(--carmim); }
+.gr-barra--pm i { background: var(--azul); }
+.gr-barra i.gr-barra-temp { background: var(--gold-light); }
+.gr-conds { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.15rem; }
+.gr-conds span { font-size: 0.75rem; padding: 0 0.4rem; background: var(--faixa); color: var(--faixa-tinta); border-radius: 999px; }
+.gr-n { font: inherit; margin: -0.3rem 0; min-width: 2.5rem; min-height: 2.1rem; padding: 0.1rem 0.3rem; border: 1px solid transparent; background: none; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+.gr-n:hover, .gr-n:focus-visible { background: var(--parchment3); border-color: var(--gold-deep); }
+.gr-n--t { font-weight: 700; }
+.gr-maior .gr-n { box-shadow: inset 0 -2px 0 var(--gold-light); }
+.gr-linha-det > td { padding: 0.4rem 0.5rem 0.8rem; border-bottom: 1px solid var(--gold-dim); background: var(--parchment2); }
+.gr-det { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0 0 0.5rem; }
+.gr-det div { display: flex; gap: 0.35rem; min-width: 0; }
+.gr-det dt { font-weight: 700; color: var(--rust-dark); }
+.gr-det dd { margin: 0; overflow-wrap: anywhere; }
+.gr-pers { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.gr-per { font: inherit; font-size: 0.9rem; padding: 0.15rem 0.5rem; border: 1px solid var(--gold-dim); background: none; color: var(--ink); }
+button.gr-per { cursor: pointer; }
+button.gr-per:hover { background: var(--parchment3); }
+.gr-form { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: end; margin-bottom: 0.8rem; color: var(--ink); }
+.gr-form > label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.9rem; }
+.gr-form select, .gr-form input[type=number] { font: inherit; font-size: 1rem; padding: 0.35rem 0.45rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); }
+.gr-form input[type=number] { width: 7rem; }
+.gr-quem { flex: 1 1 100%; }
+.gr-quem small { opacity: 0.8; }
+.gr-aviso { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--carmim); }
+.gr-aviso[hidden] { display: none; }
+.gr-fogo { flex: 1 1 100%; font-size: 1.05rem; padding: 0.6rem; }
+.gr-lote { border-top: 1px solid var(--gold-dim); padding: 0.5rem 0; color: var(--ink); }
+.gr-lote-cab { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; align-items: baseline; margin: 0 0 0.2rem; }
+.gr-lote-cab small { color: var(--ink-faded); }
+.gr-res { list-style: none; margin: 0; padding: 0; }
+.gr-res li { display: grid; grid-template-columns: minmax(7rem, 14rem) 3rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: baseline; padding: 0.15rem 0; }
+.gr-res b { font-size: 1.15rem; text-align: right; font-variant-numeric: tabular-nums; }
+.gr-res small { color: var(--ink-faded); overflow-wrap: anywhere; }
+.gr-res em { font-style: normal; font-weight: 700; white-space: nowrap; }
+.gr-res i { font-style: normal; color: var(--ink-faded); font-size: 0.85rem; }
+.gr-ok em, .gr-ok b { color: var(--verde); }
+.gr-nao em, .gr-nao b { color: var(--carmim); }
+/* a versão que fica fixa na tela */
+.gr-mini { background: var(--parchment); border: 1px solid var(--gold-dim); box-shadow: 0 2px 10px rgba(26, 16, 8, 0.3); }
+.gr-mini-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 0.6rem; width: 100%; text-align: left; font: inherit; font-size: 0.92rem; padding: 0.3rem 0.5rem; border: 0; border-left: 4px solid transparent; border-bottom: 1px solid var(--gold-dim); background: none; color: var(--ink); cursor: pointer; }
+.gr-mini-item:hover { background: var(--parchment3); }
+.gr-mini-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.gr-mini-nome small { font-weight: 400; color: var(--ink-faded); }
+.gr-mini-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gr-mini-item .gr-barra, .gr-mini-item .gr-conds { grid-column: 1 / -1; }
+.ga-coluna-mesa:not([data-dc-mostra]).dc-fixa-gru > .gr-mini { display: block !important; }
+@media (max-width: 760px) {
+  .gr-tab, .gr-tab tbody, .gr-linha, .gr-linha-det, .gr-linha-det > td { display: block; width: auto; }
+  .gr-tab thead tr { display: flex; justify-content: flex-end; align-items: center; gap: 0.4rem; }
+  .gr-tab thead th { display: none; border: 0; }
+  .gr-tab thead th:last-child { display: block; }
+  .gr-linha { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); border-bottom: 2px solid var(--gold-deep); padding: 0.4rem 0; }
+  .gr-linha > th { grid-column: 1 / -1; border-bottom: 0; }
+  .gr-linha > td { border: 0; padding: 0.2rem; }
+  .gr-linha > td::before { content: attr(data-l); display: block; font-size: 0.72rem; color: var(--rust-dark); overflow: hidden; text-overflow: ellipsis; }
+  .gr-linha > td[data-l=PV], .gr-linha > td[data-l=PM] { grid-column: span 2; }
+  .gr-res li { grid-template-columns: minmax(0, 1fr) 2.6rem auto; }
+  .gr-res small { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* ═══ 🏹 MUNIÇÃO na ficha ══════════════════════════════════════════════ */
+.fi-atq-mun { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; padding: 0.15rem 0 0.3rem; }
+.fi-atq-mun label { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.fi-atq-mun select { max-width: 15rem; }
+.fi-mun-n { min-width: 2rem; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fi-mun-n--pouca { color: var(--carmim); }
+.fi-mun-chave { font: inherit; font-size: 0.88rem; padding: 0.15rem 0.6rem; border: 1px solid var(--ink-faded); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; }
+.fi-mun-chave--on { background: var(--faixa); color: var(--faixa-tinta); border-color: var(--faixa); }
+.fi-mun-pac { width: auto; padding: 0 0.5rem; }
+
+/* ═══ 📱 A FOLHA DE ROLAGEM DO CELULAR ═════════════════════════════════ */
+.ga-modal-overlay.fi-rc { align-items: flex-end; padding: 0; }
+.fi-rc .ga-modal { width: 100%; max-width: 34rem; height: 84vh; height: 84dvh; max-height: none; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; border-bottom: 0; padding: 0.9rem 0.9rem calc(0.4rem + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+.fi-rc .ga-modal-cab { flex: none; }
+.fi-rc-res { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.8rem; align-items: center; min-height: 3.4rem; padding: 0.35rem 0.8rem; margin-bottom: 0.5rem; background: var(--faixa); color: var(--faixa-tinta); }
+.fi-rc-res strong { font-size: 2.1rem; line-height: 1; font-variant-numeric: tabular-nums; grid-row: 1 / span 2; grid-column: 2; }
+.fi-rc-rot { font-weight: 700; }
+.fi-rc-det { font-size: 0.85rem; overflow-wrap: anywhere; }
+.fi-rc-det strong { font-size: inherit; line-height: inherit; }
+.fi-rc-q { flex: none; font-size: 1rem; }
+.fi-rc-lista { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; min-height: 8rem; }
+.fi-rc-tit { position: sticky; top: 0; margin: 0; padding: 0.35rem 0.2rem; font-size: 0.85rem; background: var(--parchment); color: var(--rust-dark); border-bottom: 1px solid var(--gold-dim); }
+.fi-rc-per { display: flex; border-bottom: 1px solid var(--gold-dim); }
+.fi-rc-fav { flex: none; width: 2.9rem; min-height: 2.9rem; font: inherit; font-size: 1.1rem; border: 0; background: none; color: var(--ink-faded); cursor: pointer; }
+.fi-rc-rolar { flex: 1 1 auto; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; min-height: 2.9rem; padding: 0 0.6rem 0 0.3rem; font: inherit; font-size: 1.05rem; text-align: left; border: 0; background: none; color: var(--ink); cursor: pointer; touch-action: manipulation; }
+.fi-rc-rolar:only-child { padding-left: 3.1rem; }
+.fi-rc-rolar b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.fi-rc-rolar:active, .fi-rc-bots button:active { background: var(--parchment3); }
+.fi-rc-atq { padding: 0.35rem 0.3rem 0.5rem; border-bottom: 1px solid var(--gold-dim); color: var(--ink); }
+.fi-rc-nome { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
+.fi-rc-nome small { color: var(--ink-faded); }
+.fi-rc-nome small.fi-mun-n--pouca { color: var(--carmim); font-weight: 700; }
+.fi-rc-bots { display: flex; gap: 0.35rem; margin-top: 0.25rem; }
+.fi-rc-bots button { flex: 1 1 auto; min-height: 2.9rem; font: inherit; font-size: 1.05rem; padding: 0.1rem 0.5rem; border: 1px solid var(--gold-deep); background: var(--parchment2); color: var(--ink); cursor: pointer; touch-action: manipulation; }
+.fi-rc-bots button:first-child { background: var(--faixa); color: var(--faixa-tinta); font-weight: 700; }
+.fi-rc-bots button:last-child:not(:first-child) { flex: 0 0 3.2rem; }
+/* a barra ganhou o 🎲: em tela estreita o rótulo sobe e o número cabe */
+@media (max-width: 420px) {
+  .fi-celbar.fi-celbar { gap: 3px; padding-left: 6px; padding-right: 6px; }
+  .fi-celbar .fi-celbar-btn, .fi-celbar .fi-celbar-ir > summary { min-width: 34px; width: 34px; padding: 0; }
+  .fi-celbar .fi-celbar-rec { gap: 2px; }
+  .fi-celbar .fi-celbar-val { font-size: 14px; line-height: 1.1; text-align: center; }
+  .fi-celbar .fi-celbar-ic { display: none; }
+  .fi-celbar .fi-celbar-val::before { content: 'PV'; display: block; font-size: 10px; letter-spacing: 0.06em; opacity: 0.8; }
+  .fi-celbar .fi-celbar-rec--pm .fi-celbar-val::before { content: 'PM'; }
+}
+/* o dado que rola fica por cima da folha, e não atrás dela */
+body.ga-modal-aberto:has(.ga-modal-overlay.fi-rc) .ga-dado-pilha { z-index: 10120; bottom: auto; top: 0.8rem; }
+
+/* ═══ 📳 AVISOS DA VEZ (js/aviso-vez.js) ═══════════════════════════════ */
+.av-linha { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.55rem 0; border-bottom: 1px solid var(--gold-dim); color: var(--ink); cursor: pointer; }
+.av-linha input { flex: none; width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; }
+.av-linha small { display: block; color: var(--ink-faded); font-size: 0.88rem; }
+.av-proximo { position: fixed; left: 50%; top: 0.8rem; transform: translateX(-50%); z-index: 10080; max-width: 92vw; padding: 0.5rem 1rem; background: var(--gold-light); color: #1a1008; border: 1px solid #1a1008; font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+.ga-ini-avisos { margin: 0; padding: 0.2rem 0.5rem 0.5rem; }
+
+/* ═══ ⚖ REGRAS DA MESA na criatura (js/monstros.js) ════════════════════ */
+.mz-rm-lista { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; align-items: center; color: var(--ink); font-size: 0.92rem; }
+.mz-rm-lista > span { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.mz-rm-lista small { color: var(--ink-faded); }
+.mz-rm-npc { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; }
+.mz-rm-recado { margin: 0.4rem 0 0; padding: 0.35rem 0.6rem; background: var(--parchment3); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.rm-extra { display: block; margin: 0.15rem 0; font-size: 0.9rem; cursor: pointer; color: var(--ink); }
