@@ -2758,6 +2758,68 @@ function rodapeItemMontado(base, melhorias, encantos, subtitulo) {
   </div>`;
 }
 
+/* ── 🎁 A ROLAGEM VIRANDO CESTA (js/tesouro.js) ─────────────────────
+   Cada resultado vira { nome, base, qtd, obs, notas }: 'base' é o item do
+   livro, de onde saem espaços, ataque e armadura. 'fora' é a 2ª opção do
+   "role duas vezes e escolha": vai para a cesta desmarcada. ────────── */
+function _cestaItem(nome, base, notas, obs, pre) {
+  return { nome: (pre || '') + nome, base: base || '', qtd: 1, obs: obs || '', notas: notas ? window.GA_nl2br(String(notas)) : '' };
+}
+function _cestaDesc(it) {
+  const d = it && window.ItensDescricoes ? (ItensDescricoes.get(it.item) || '') : '';
+  return linhasCopiaItem(it).filter(Boolean).concat(d ? ['', d] : []).join('\n');
+}
+function _cestaMontado(base, mel, enc, sub) {
+  const n = (base && base.item) || 'Item', p = (mel || []).map(m => m.material ? m.material.nome : (m.item && m.item.item)).concat((enc || []).map(e => e.item && e.item.item)).filter(Boolean);
+  return _cestaItem(p.length ? n + ' (' + listaNatural(p.map(x => x.toLowerCase())) + ')' : n, n,
+    p.length ? textoItemMontado(base, mel, enc, sub) : _cestaDesc(base), '');
+}
+function _cestaMagico(m) {
+  if (m.subTipo === 'especifico') return _cestaItem(m.especifico.item.item, '', _cestaDesc(m.especifico.item));
+  if (m.subTipo === 'nomeado') return _cestaItem(m.acessorio.item, '', _cestaDesc(m.acessorio));
+  if (m.subTipo === 'soEncantos') return _cestaItem(m.tipo + ' com ' + listaNatural((m.encantos || []).map(e => e.item.item.toLowerCase())), '', (m.encantos || []).map(e => _cestaDesc(e.item)).join('\n\n'), 'escolha o item base');
+  return _cestaMontado(m.itemBase, m.melhorias, m.encantos, 'Item Mágico ' + (TIER_NOME[m.tier] || ''));
+}
+function _cestaPerg(p) {
+  return _cestaItem('Pergaminho de ' + p.nome, '', p.descricao || '', p.circulo + 'º círculo' + (p.tipoLabel ? ', ' + p.tipoLabel.toLowerCase() : ''));
+}
+function _cestaItens(res) {
+  if (!res || res.tipo === 'nada') return [];
+  const duas = fn => (res.twoD ? res.ops.map((o, i) => Object.assign(fn(o), i ? { fora: true } : {})) : [fn(res.res)]);
+  switch (res.tipo) {
+    case 'diverso': return res.res ? [_cestaItem(res.res.item, res.res.item, _cestaDesc(res.res))] : [];
+    case 'equip': return duas(e => _cestaMontado(e.item));
+    case 'sup': return duas(e => _cestaMontado(e.equip.item, e.melhorias, null, 'Item Superior'));
+    case 'mag': return duas(_cestaMagico);
+    case 'pocao': return res.pocoes.map(p => (p && p.kind === 'pergaminho' ? _cestaPerg(p.perg) : p && p.item ? _cestaItem(p.item.item, '', _cestaDesc(p.item), '', 'Poção: ') : null)).filter(Boolean);
+  }
+  return [];
+}
+function _cestaT(res) {
+  const v = _valorDinheiro(res), f = { TO: 10, 'T$': 1, TC: 0.1 };
+  return v ? v.valor * (f[v.cur] || 1) : 0;
+}
+function recompensaCesta(en) {
+  const s = { t: 0, itens: [] };
+  if (!en || en.cat === 'nenhum') return s;
+  const juntar = x => {
+    s.t += _cestaT(x.resDinheiro);
+    const l = _cestaItens(x.resItens);
+    if (x.bonusPergaminho) l.push(_cestaPerg(x.bonusPergaminho));
+    //  duas poções iguais viram ×2
+    l.forEach(i => { const ig = !i.fora && s.itens.find(y => !y.fora && y.nome === i.nome && /^Po[çc]ão|^Pergaminho/.test(i.nome)); if (ig) ig.qtd++; else s.itens.push(i); });
+  };
+  juntar(en);
+  if (en.cat === 'dobro' && en.extra) juntar(en.extra);
+  if (en.cat === 'metade') s.t = Math.floor(s.t / 2);
+  s.t = Math.round(s.t * 100) / 100;
+  return s;
+}
+window.GA_Recompensas = {
+  log: () => { if (!recompLog.length) carregarLogRecompensas(); return recompLog; },
+  cesta: en => { try { return recompensaCesta(en); } catch (e) { console.warn('[recompensas] cesta:', e); return { t: _cestaT(en && en.resDinheiro), itens: [] }; } },
+};
+
 // Escapa texto para dentro de um atributo HTML preservando as quebras de
 // linha (o mesmo tratamento que itens-descricoes.js dá ao data-ga-copiar).
 function gaEscAttr(s) {
@@ -3583,6 +3645,7 @@ function renderLogRecompensas() {
           ${(en.cat && en.cat !== 'padrao' && CAT_TESOURO[en.cat]) ? `<span class="recomp-log-cat">${CAT_TESOURO[en.cat].nome}</span>` : ''}
           <span class="recomp-log-quando">${formatarDataLog(en.quando)}</span>
           ${i === 0 ? '<span class="recomp-log-ultima">mais recente</span>' : ''}
+          <button type="button" class="ga-btn-sec" data-ts-rolagem="${i}" title="Pôr na cesta do Disparador e escolher quem recebe">🎁 Disparar</button>
         </summary>
         <div class="recomp-log-corpo">
           <div class="section-head">💰 Dinheiro</div>
@@ -3765,7 +3828,8 @@ function rolarRecompensas() {
     // Injetar resultados
     document.getElementById('resultNdLabel').textContent = ndAtivo;
     document.getElementById('moneyOut').innerHTML = renderDinheiroCat(en);
-    document.getElementById('itemsOut').innerHTML = renderItensCat(en);
+    document.getElementById('itemsOut').innerHTML = renderItensCat(en) +
+      '<button type="button" class="ga-btn-principal" data-ts-rolagem="0">🎁 Disparar esta recompensa</button>';
 
     // registra no histórico persistente (últimas 5 rolagens)
     registrarLogRecompensa(en);

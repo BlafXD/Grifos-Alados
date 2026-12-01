@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="css/fichas_style.css">
   <link rel="stylesheet" href="css/bases_style.css">
   <link rel="stylesheet" href="css/bau-busca.css">
+  <link rel="stylesheet" href="css/tesouro.css">
   <link rel="stylesheet" href="css/tempo_style.css">
   <link rel="stylesheet" href="css/fichas-prontas_style.css">
   <link rel="stylesheet" href="css/criar-ameaca_style.css">
@@ -174,6 +175,8 @@
     <nav class="cad-subtabs" aria-label="Caderno do mestre">
       <button type="button" class="cr-subtab cr-subtab--ativa" data-cad-tab="viagens">🐎 Viagens</button>
       <button type="button" class="cr-subtab" data-cad-tab="tempo">⏳ Tempo entre aventuras</button>
+      <button type="button" class="cr-subtab" data-cad-tab="registro">📜 Registro</button>
+      <button type="button" class="cr-subtab" data-cad-tab="regras">⚖ Regras da mesa</button>
       <button type="button" class="cr-subtab" data-cad-tab="ascensao">🔱 Ascensão de Deus menor</button>
     </nav>
     <div data-cad-panel="viagens">
@@ -182,6 +185,8 @@
     <div data-cad-panel="tempo" hidden>
       <div id="tempo"><div id="tempo-content"><!-- Populado pelo tempo.js --></div></div>
     </div>
+    <div data-cad-panel="registro" hidden><div id="caderno-registro"><!-- Populado pelo registro.js --></div></div>
+    <div data-cad-panel="regras" hidden><div data-rm-painel><!-- Populado pelo regras-mesa.js --></div></div>
     <div data-cad-panel="ascensao" hidden>
       <div id="caderno-ascensao" class="ga-caderno"><!-- Populado pelo caderno.js (Ascensão) --></div>
     </div>
@@ -706,6 +711,7 @@
 <script src="js/firebase-config.js" defer></script>
 <script src="js/recuperacao.js" defer></script>
 <script src="js/mesa.js" defer></script>
+<script src="js/regras-mesa.js" defer></script>
 <script src="js/gaveta.js" defer></script>
 <script src="js/sync-mestre.js" defer></script>
 <!-- a gazeta ao vivo: campanhas/<id>/noticias, de leitura publica -->
@@ -721,6 +727,10 @@
      do GA_Ficha e da lista de iniciativa (todos carregados antes) -->
 <script src="js/dado-animado.js" defer></script>
 <script src="js/disparos.js" defer></script>
+<!-- 🎁 tesouro em custódia (Disparador e Entregar), 📜 registro e ⏱ relógios -->
+<script src="js/registro.js" defer></script>
+<script src="js/tesouro.js" defer></script>
+<script src="js/relogios.js" defer></script>
 
 <script src="js/deuses-menores-data.js" defer></script>
 <script src="js/ascensao-divina.js" defer></script>

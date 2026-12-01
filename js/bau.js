@@ -87,6 +87,7 @@
     const velhos = Object.entries((mapa()[PRE + baseId] || {}).h || {})
       .sort((a, b) => num(b[1].em, 0) - num(a[1].em, 0)).slice(MAX_LOG - 1);
     const reg = { q: texto, por: quem(), em: Date.now() };
+    if (window.GA_Registro) window.GA_Registro.anotar('📦 ' + ((bases().find(b => b.id === baseId) || {}).nome || 'Baú') + ': ' + (quem() || 'alguém').split('@')[0] + ' ' + texto, 'bau');
     Promise.all([mexer(baseId, ['h', novoId()], () => reg)]
       .concat(velhos.map(v => mexer(baseId, ['h', v[0]], () => null)))).then(pintar, () => {});
   }
@@ -336,6 +337,20 @@
     const t = m.querySelector('[data-t]'); if (t) t.addEventListener('click', () => ir(it.qtd));
   }
 
+  //  Tudo o que o livro sabe de um item: espaços, descrição, ataque, peça.
+  function doLivro(nome, n) {
+    const cat = portas() ? portas().catalogo() : [];
+    const c = cat.find(x => x.nome.toLowerCase() === String(nome || '').trim().toLowerCase()), s = (c && c.s) || {}, pecas = {};
+    if (c && c.kind === 'weapon' && n === 1) {
+      const dist = /dist[âa]ncia/i.test(c.categoria || '');
+      pecas.ataque = { nome: c.nome, pericia: dist ? 'pontaria' : 'luta', extra: 0, dano: s.dano || '', passos: 0, critico: s.critico || '', tipo: s.tipo || '',
+        alcance: s.alcance || (dist ? 'à distância' : 'corpo a corpo'), notas: '', aberto: false };
+    } else if (c && c.kind === 'armor' && n === 1) {
+      pecas[/escudo/i.test(c.categoria || '') ? 'escudo' : 'armadura'] = { nome: c.nome, defesa: parseInt(s.bonus, 10) || 0,
+        penalidade: Math.abs(parseInt(s.penalidade, 10) || 0), ativo: true, notas: '', aberto: false };
+    }
+    return { espacos: c ? num(s.peso, 1) : null, notas: descricao(nome), pecas: pecas, achou: c };
+  }
   const semEntidades = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   function telaNovo(baseId) {
     const cat = portas() ? portas().catalogo() : [];
@@ -360,16 +375,8 @@
     $('[data-ok]').addEventListener('click', async () => {
       const nome = $('[data-nome]').value.trim(), n = Math.max(1, inteiro($('[data-n]').value));
       if (!nome) { $('[data-nome]').focus(); return; }
-      const c = cat.find(x => x.nome.toLowerCase() === nome.toLowerCase()), s = (c && c.s) || {}, pecas = {};
       //  do catálogo: a arma já chega com o ataque e a armadura com a peça
-      if (c && c.kind === 'weapon' && n === 1) {
-        const dist = /dist[âa]ncia/i.test(c.categoria || '');
-        pecas.ataque = { nome: c.nome, pericia: dist ? 'pontaria' : 'luta', extra: 0, dano: s.dano || '', passos: 0, critico: s.critico || '', tipo: s.tipo || '',
-          alcance: s.alcance || (dist ? 'à distância' : 'corpo a corpo'), notas: '', aberto: false };
-      } else if (c && c.kind === 'armor' && n === 1) {
-        pecas[/escudo/i.test(c.categoria || '') ? 'escudo' : 'armadura'] = { nome: c.nome, defesa: parseInt(s.bonus, 10) || 0,
-          penalidade: Math.abs(parseInt(s.penalidade, 10) || 0), ativo: true, notas: '', aberto: false };
-      }
+      const lv = doLivro(nome, n), c = lv.achou, pecas = lv.pecas;
       const foi = await fazer(baseId, async () => {
         await depositar(baseId, { nome: c ? c.nome : nome, qtd: n, espacos: Math.max(0, parseFloat($('[data-e]').value) || 0), cada: true,
           obs: $('[data-o]').value.trim(), notas: window.GA_nl2br($('[data-d]').value.trim()), pecas: pecas });
@@ -463,5 +470,5 @@
   if (document.readyState === 'complete') init();
   else document.addEventListener('DOMContentLoaded', init);
 
-  window.GA_Bau = { html: html, painel: painel, ler: ler, resumo: resumo, _depositar: depositar, _retirar: retirar, _moedas: moedas };
+  window.GA_Bau = { doLivro: doLivro, html: html, painel: painel, ler: ler, resumo: resumo, _depositar: depositar, _retirar: retirar, _moedas: moedas };
 })();

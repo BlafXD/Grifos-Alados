@@ -1,0 +1,102 @@
+/* ═══ 🎁 DISPARADOR, 🤝 ENTREGAS (js/tesouro.js) ═══════════════════════ */
+.ts-pilha { position: fixed; right: 1rem; top: 1rem; z-index: 9010; width: min(94vw, 420px); max-height: calc(100vh - 2rem); overflow: auto; display: flex; flex-direction: column; gap: 0.6rem; pointer-events: none; }
+.ts-pop { position: relative; border-color: var(--gold); flex: none; }
+.ts-quem, .ts-sub { margin: 0 0 0.3rem; font-size: 0.88rem; color: var(--ink-faded); }
+.ts-sub { display: block; margin: 0; }
+.ts-linha { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.4rem 0; border-top: 1px solid var(--gold-dim); color: var(--ink); }
+.ts-linha-nome { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.ts-linha input[type=number] { width: 5.5rem; }
+.ts-linha--fim .ts-linha-nome { text-decoration: line-through; opacity: 0.7; }
+.ts-linha summary { cursor: pointer; color: var(--rust-dark); font-size: 0.85rem; }
+.ts-desc { font-size: 0.9rem; line-height: 1.45; max-height: 14rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
+.ts-levou { margin: 0.4rem 0; padding-left: 1.1rem; font-size: 0.88rem; color: var(--ink-faded); }
+.ts-pop input, .ts-pop select, .ts-disp input:not([type=checkbox]), .ts-area, .rl-novo input[type=text], .rl-novo select, .rg-barra input, .rg-barra select { font: inherit; font-size: 1rem; padding: 0.35rem 0.45rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); box-sizing: border-box; }
+.ts-erro { margin: 0.4rem 0; font-weight: 700; color: var(--carmim); }
+.ts-erro[hidden] { display: none; }
+.ts-vazio, .rg-vazio { color: var(--ink-faded); font-style: italic; }
+.ts-passo { margin: 0.7rem 0 0.3rem; font-weight: 700; color: var(--rust-dark); }
+.ts-chips + .ga-modal-dica { margin-top: 0.5rem; }
+.ts-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.ts-chip { cursor: pointer; }
+.ts-chip input { position: absolute; opacity: 0; }
+.ts-chip span { display: inline-block; padding: 0.35rem 0.7rem; border: 1px solid var(--ink-faded); border-radius: 999px; color: var(--ink); }
+.ts-chip input:checked + span { background: var(--faixa); color: var(--faixa-tinta); border-color: var(--faixa); }
+.ts-chip input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ts-check { display: inline-flex; gap: 0.35rem; align-items: center; color: var(--ink); font-size: 0.92rem; }
+.ga-modal.ts-modal { width: min(96vw, 980px); max-width: min(96vw, 980px); }
+.ga-modal.rl-modal, .ga-modal.rm-modal { width: min(96vw, 760px); max-width: min(96vw, 760px); }
+.ts-disp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.ts-abas { display: flex; flex-wrap: wrap; gap: 0.2rem; border-bottom: 1px solid var(--gold-dim); margin-bottom: 0.5rem; }
+.ts-abas button { font: inherit; font-size: 0.9rem; padding: 0.4rem 0.55rem; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); cursor: pointer; }
+.ts-abas button[aria-selected=true] { border-bottom-color: var(--rust); font-weight: 700; }
+.ts-fontes { max-height: 56vh; overflow: auto; }
+.ts-fonte { display: flex; gap: 0.5rem; align-items: center; padding: 0.45rem 0; border-bottom: 1px solid var(--gold-dim); color: var(--ink); }
+.ts-fonte > div { flex: 1; min-width: 0; }
+.ts-fonte p, .ts-aberto p { margin: 0.1rem 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.ts-achado { display: block; width: 100%; font: inherit; text-align: left; padding: 0.4rem; background: none; border: 0; border-bottom: 1px solid var(--gold-dim); color: var(--ink); cursor: pointer; }
+.ts-achado:hover, .ts-achado:focus-visible { background: var(--parchment3); }
+.ts-aberto { padding: 0.5rem 0; border-bottom: 1px solid var(--gold-dim); color: var(--ink); }
+.ts-area { width: 100%; resize: vertical; }
+.ts-cesta { max-height: 40vh; overflow: auto; }
+.ts-dinheiro { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: end; }
+.ts-dinheiro .ts-check { margin-bottom: 0.9rem; }
+.ts-cesta-item { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 4.2rem 2rem; gap: 0.35rem; align-items: center; padding: 0.2rem 0; }
+.ts-cesta-item input { width: 100%; }
+.ts-cesta-item small { grid-column: 2 / -1; color: var(--ink-faded); }
+.ts-cesta-item--fora input[type=text] { opacity: 0.55; text-decoration: line-through; }
+.ts-x { font: inherit; background: none; border: 0; color: var(--carmim); cursor: pointer; min-height: 2rem; }
+.ts-atalhos { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.ts-fogo { width: 100%; margin-top: 0.8rem; font-size: 1.1rem; padding: 0.7rem; }
+.ts-faixa { margin: 0 0 0.4rem; padding: 0.35rem 0.6rem; background: var(--parchment3); color: var(--ink); overflow-wrap: anywhere; }
+.ts-botao-rec { margin-top: 0.4rem; }
+.ga-lanc.ga-lanc--tesouro { color: #f6ecd2; background: #5c1a04; }
+.ga-lanc.ga-lanc--relogio { color: #f6ecd2; background: #2b3a55; }
+
+/* ═══ ⏱ RELÓGIOS (js/relogios.js) ══════════════════════════════════════ */
+.rl-svg { width: 4.6rem; height: 4.6rem; flex: none; }
+.rl-fatia { fill: var(--parchment2); stroke: var(--ink-faded); stroke-width: 2; }
+.rl-fatia--on { fill: var(--carmim); }
+.rl-svg--cheio .rl-fatia { stroke: var(--gold); }
+.rl-novo { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.7rem; }
+.rl-novo input[type=text] { flex: 1 1 12rem; min-width: 0; }
+.rl-card { display: flex; gap: 0.8rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--gold-dim); color: var(--ink); }
+.rl-dados { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+.rl-acoes { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.rl-mini { background: var(--parchment); border: 1px solid var(--gold-dim); padding: 0.35rem 0.5rem; max-height: 30vh; overflow: auto; }
+.rl-mini-item { display: flex; gap: 0.5rem; align-items: center; color: var(--ink); font-size: 0.9rem; padding: 0.15rem 0; overflow-wrap: anywhere; }
+.rl-mini .rl-svg { width: 2.2rem; height: 2.2rem; }
+.rl-mini small { display: block; color: var(--ink-faded); }
+
+/* ═══ 📜 REGISTRO e ⚖ REGRAS ═══════════════════════════════════════════ */
+.rg-tit { margin: 0 0 0.4rem; color: var(--ink); }
+.rg-tit small { font-size: 0.6em; color: var(--ink-faded); }
+.rg-barra { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
+.rg-barra input { flex: 1 1 12rem; min-width: 0; }
+.rg-dia { margin: 1rem 0 0.3rem; color: var(--rust-dark); font-size: 1rem; }
+.rg-dia::first-letter { text-transform: uppercase; }
+.rg-lista { list-style: none; margin: 0; padding: 0; }
+.rg-item { border-bottom: 1px solid var(--gold-dim); padding: 0.3rem 0; }
+.rg-linha { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 0.5rem; color: var(--ink); line-height: 1.4; }
+.rg-linha time, .rg-linha small { color: var(--ink-faded); font-size: 0.85rem; }
+.rg-linha span { overflow-wrap: anywhere; }
+.rg-linha--filha span { padding-left: 1.2rem; }
+.rg-erro { color: var(--carmim); font-weight: 700; }
+.rm-estilos { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.6rem; color: var(--ink); }
+.rm-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 1.2rem; }
+.rm-item { padding: 0.5rem 0; border-top: 1px solid var(--gold-dim); color: var(--ink); }
+.rm-item label { cursor: pointer; }
+.rm-item--on b { color: var(--verde); }
+.rm-auto { margin: 0.1rem 0; font-size: 0.86rem; color: var(--ink-faded); }
+.rm-item summary { cursor: pointer; color: var(--rust-dark); font-size: 0.86rem; }
+.rm-item details p { margin: 0.3rem 0; line-height: 1.45; font-size: 0.95rem; }
+.ro-bloco { border-left: 3px solid var(--gold-deep); padding: 0.4rem 0.7rem; margin: 0.5rem 0; color: var(--ink); }
+.ro-linha { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; padding: 0.2rem 0; }
+.ro-res { width: 100%; margin: 0.2rem 0; font-weight: 600; }
+.fi-inv-fim { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .ts-disp { grid-template-columns: minmax(0, 1fr); }
+  .ts-fontes { max-height: 34vh; }
+  .ts-pilha { right: 3vw; top: 0.6rem; }
+  .rg-linha { grid-template-columns: 3rem minmax(0, 1fr); }
+  .rg-linha small { grid-column: 2; }
+}

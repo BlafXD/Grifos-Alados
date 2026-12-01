@@ -453,14 +453,21 @@
     //      manobra inclusos — são testes de perícia). Curam no descanso.
     //  O resto do catálogo fica anotado para depois (ver a memória
     //  regras-opcionais-t20): Morte Alternativa, RD Combinada, etc.
+    //  os recibos do 🎁 tesouro (js/tesouro.js): entram e saem JUNTO com o item
+    f.recibos = (Array.isArray(f.recibos) ? f.recibos : []).map(String).slice(-300);
     f.regras = (f.regras && typeof f.regras === 'object') ? f.regras : {};
+    f.regras.morte = (f.regras.morte && typeof f.regras.morte === 'object') ? f.regras.morte : {};
+    ['vezes', 'testes'].forEach(k => { f.regras.morte[k] = Math.max(0, parseInt(f.regras.morte[k], 10) || 0); });
+    f.regras.desafiando = !!f.regras.desafiando;
+    f.regras.escalada = Math.max(0, parseInt(f.regras.escalada, 10) || 0);
+    f.regras.escaladaAlvo = [1, 2, 4].indexOf(+f.regras.escaladaAlvo) >= 0 ? +f.regras.escaladaAlvo : 2;
     f.regras.defesaEpica = !!f.regras.defesaEpica;
     f.regras.lesoes = Math.max(0, parseInt(f.regras.lesoes, 10) || 0);
     f.regras.condAuto = !!f.regras.condAuto;   // ⚙ condições na conta (26/11/2026)
     //  As situações especiais ligadas no cartão de Ataques (Tabela 5-3, p. 239).
     const sit = (f.situacao && typeof f.situacao === 'object') ? f.situacao : {};
     f.situacao = {};
-    SITUACOES.concat(SITUACOES_ALVO).forEach(x => { if (sit[x.k] === true) f.situacao[x.k] = true; });
+    TODAS_SIT.forEach(x => { if (sit[x.k] === true) f.situacao[x.k] = true; });
     f.carga = f.carga || {};
     ['usada', 'outros'].forEach(k => { if (typeof f.carga[k] !== 'number') f.carga[k] = 0; });
     if (typeof f.cdAtributo !== 'string') f.cdAtributo = 'int';
@@ -529,6 +536,7 @@
         valor: String((x && x.valor) || ''),      // "+2", "5", "" (imunidade não tem número)
         do_: String((x && (x.do_ || x.tipo)) || ''),   // "magia", "fogo", "veneno", "Geral"…
         obs: String((x && x.obs) || ''),          // "só com a armadura", "3×/dia"…
+        ...(k === 'reducoes' ? { peca: x && (x.peca === 'armadura' || x.peca === 'escudo') ? x.peca : '' } : {}),
       }));
     });
     if (typeof f.proficiencias !== 'string') f.proficiencias = '';
@@ -1337,8 +1345,10 @@
   //  quantas lesões a ficha carrega — cada uma vale −2 em todo teste de
   //  perícia (ver calcPericia). Ambas moram em f.regras (normalizar).
   function defesaEpica(f) {
-    return (f.regras && f.regras.defesaEpica) ? Math.floor(nivel(f) / 2) : 0;
+    return (f.regras && f.regras.defesaEpica) || regra(f, 'defesaEpica') ? Math.floor(nivel(f) / 2) : 0;
   }
+  //  ⚖ a regra opcional está ligada na campanha desta ficha? (js/regras-mesa.js)
+  function regra(f, k) { return !!(window.GA_RegrasMesa && window.GA_RegrasMesa.vale(f, k)); }
   function lesoes(f) { return (f.regras && f.regras.lesoes) || 0; }
 
   //  ── ⚙ CONDIÇÕES NA CONTA (26/11/2026, pedido dele: um ALTERNADOR) ──
@@ -2735,8 +2745,8 @@
           ${blocoPecasDefesa(f)}
           ${blocoFontesDefesa(f)}
           <label class="fi-regra-opc" title="Regra OPCIONAL (Heróis de Arton, p.297). Com ela, sua Defesa aumenta em +1 para cada nível PAR — a mesma progressão das perícias (no 20 são +10). «Indicada para campanhas de ação exagerada.» Nasce desligada; ligue só se a sua mesa usa.">
-            <input type="checkbox" data-acao="regra-defesa-epica" ${f.regras.defesaEpica ? 'checked' : ''}>
-            <span>Defesa Épica <em>opcional · +⌊nível ÷ 2⌋ na Defesa</em></span>
+            <input type="checkbox" data-acao="regra-defesa-epica" ${f.regras.defesaEpica || regra(f, 'defesaEpica') ? 'checked' : ''} ${regra(f, 'defesaEpica') ? 'disabled' : ''}>
+            <span>Defesa Épica <em>${regra(f, 'defesaEpica') ? 'ligada pela mesa' : 'opcional'} · +⌊nível ÷ 2⌋ na Defesa</em></span>
           </label>
           <div class="fi-linhas">
             <div class="fi-linha fi-linha--carga">
@@ -4271,6 +4281,7 @@
                 data-campo="${bloco.campo}" data-i="${i}" title="Tirar esta linha">✕</button>
         <input class="fi-txt fi-txt--obs" type="text" value="${esc(x.obs)}" data-campo="${bloco.campo}.${i}.obs"
                placeholder="de onde vem, quando vale…" autocomplete="off">
+        ${bloco.campo === 'reducoes' && (regra(f, 'rdCombinada') || x.peca) ? `<select class="fi-sel fi-sel--mini" data-campo="reducoes.${i}.peca" aria-label="De onde vem esta RD"><option value="">RD comum</option>${['armadura', 'escudo'].map(p => `<option value="${p}"${x.peca === p ? ' selected' : ''}>da ${p}</option>`.replace('da escudo', 'do escudo')).join('')}</select>` : ''}
       </li>`;
   }
 
@@ -4380,7 +4391,8 @@
                : '<li class="fi-atq-vazio">Nada por enquanto.</li>'}
            </ul>
            <button type="button" class="fi-add fi-add--menor" data-acao="add-apara"
-                   data-campo="${b.campo}">＋ Acrescentar</button>`;
+                   data-campo="${b.campo}">＋ Acrescentar</button>
+           ${b.campo === 'reducoes' && regra(f, 'rdCombinada') && lista.length ? `<p class="fi-conta">🛡 RD combinada: <strong>${rdTotal(f).v}</strong>${rdTotal(f).t ? ' (' + esc(rdTotal(f).t) + ')' : ' — marque as linhas da armadura e do escudo'}</p>` : ''}`;
       return `
         <div class="fi-apara-grupo${b.comValor ? '' : ' fi-apara-grupo--imune'}">
           <h3 class="fi-apara-tit">${b.titulo}
@@ -4983,6 +4995,7 @@
         </h2>
         ${f.ataques.length > 1 ? barraBusca('ataques', filtroAtaques, 'buscar arma, tipo, dano, alcance…', true, soFavAtaques) : ''}
         ${f.ataques.length ? blocoSituacao(f) : ''}
+        ${blocoRegrasAtaque(f)}
         <div class="fi-atq-cab">
           <span>Arma</span><span>Perícia</span><span>Extra</span><span>Ataque</span>
           <span>Dano</span><span title="Passos de dano — Tabela 3-2, p. 143">Passos</span><span></span><span>Crítico</span><span></span><span>Tipo</span><span>Alcance</span><span></span><span></span>
@@ -5272,13 +5285,23 @@
     { k: 'camTotal', rot: 'Alvo com camuflagem total', falha: 50, dica: '50% de falha (1–5 no d10)' },
     { k: 'coberturaTotal', rot: 'Alvo com cobertura total', bloqueia: true, dica: 'o alvo não pode ser atacado' },
   ];
+  //  As que só existem com uma regra opcional da mesa (js/regras-mesa.js).
+  const SITUACOES_OPC = [
+    { k: 'miraMembro', regra: 'mirados', rot: '🎯 Mirar em membro ou tronco', v: -5, dica: '−5 no ataque; acertando, o efeito crítico de menor severidade da parte' },
+    { k: 'miraCabeca', regra: 'mirados', rot: '🎯 Mirar na cabeça', v: -10, dica: '−10 no ataque' },
+    { k: 'costas', regra: 'posicionamento', rot: 'Alvo pela retaguarda', v: 2, dica: 'o alvo fica vulnerável (Defesa −2)' },
+    { k: 'naCabeca', regra: 'escalando', rot: 'Na cabeça da criatura', v: 5, dica: 'ela conta como desprevenida contra você (Defesa −5); +2 na margem de ameaça e +1 no multiplicador' },
+    { k: 'cobReflexos', regra: 'coberturaLeve', rot: 'Cobertura leve: +5 em Reflexos', dica: 'soma no 🎲 de Reflexos' },
+  ];
+  const TODAS_SIT = SITUACOES.concat(SITUACOES_ALVO, SITUACOES_OPC);
   function ehCorpoACorpo(a) { return (a && a.pericia) !== 'pontaria'; }
   //  O que as situações ligadas fazem NESTE ataque: {soma, partes[], falha%}
   function situacaoNoAtaque(f, a) {
     const sit = f.situacao || {}, corpo = ehCorpoACorpo(a);
     let soma = 0, falha = 0; const partes = [];
-    SITUACOES.concat(SITUACOES_ALVO).forEach(x => {
-      if (!sit[x.k]) return;
+    TODAS_SIT.forEach(x => {
+      if (!sit[x.k] || (x.regra && !regra(f, x.regra))) return;
+      if (x.k === 'naCabeca' && sit.alvoDesprevenido) return;   // o mesmo −5 não conta duas vezes
       if (x.k === 'invisivel' && sit.alvoCego) return;   // "não se aplica a alvos cegos"
       let v = x.v || 0;
       if (x.corpo !== undefined || x.distancia !== undefined) v = corpo ? (x.corpo || 0) : (x.distancia || 0);
@@ -5290,11 +5313,13 @@
   function blocoSituacao(f) {
     const sit = f.situacao || {};
     const chip = x => `<button type="button" class="fi-sit${sit[x.k] ? ' fi-sit--on' : ''}" data-acao="situacao" data-k="${x.k}" aria-pressed="${!!sit[x.k]}" title="${esc(x.dica)}">${esc(x.rot)}</button>`;
-    const ligadas = SITUACOES.concat(SITUACOES_ALVO).some(x => sit[x.k]);
+    const ligadas = TODAS_SIT.some(x => sit[x.k]);
+    const opc = SITUACOES_OPC.filter(x => regra(f, x.regra));
     return `<div class="fi-situacao">
         <span class="fi-sit-tit">🎯 Situação <small>(Tabela 5-3, p. 239 — entra sozinha no 🎲 do ataque)</small></span>
         <span class="fi-sit-grupo"><em>Você:</em> ${SITUACOES.map(chip).join('')}</span>
         <span class="fi-sit-grupo"><em>O alvo:</em> ${SITUACOES_ALVO.map(chip).join('')}</span>
+        ${opc.length ? `<span class="fi-sit-grupo"><em>Regras da mesa:</em> ${opc.map(chip).join('')}</span>` : ''}
         ${ligadas ? '<button type="button" class="fi-sit-limpar" data-acao="situacao-limpar">limpar</button>' : ''}
       </div>`;
   }
@@ -5312,10 +5337,33 @@
   function transicaoVital(f, antes) {
     const agora = pvAtual(f), lim = limiteMorte(pvMax(f)), ditos = [];
     if (antes > 0 && agora <= 0) {
+      //  Lesões (Heróis p. 304): entra sozinha; na Morte Alternativa quem dá é o teste
+      if (!regra(f, 'morteAlternativa')) {
+        if (regra(f, 'ferimentos')) ditos.push(sortearFerimento());
+        else if (regra(f, 'lesoes')) { f.regras.lesoes = (f.regras.lesoes || 0) + 1; sujar(f.id, 'regras'); ditos.push('🩹 sofreu uma lesão (' + f.regras.lesoes + ')'); }
+      }
+    }
+    if (regra(f, 'morteAlternativa')) {
+      //  Heróis p. 300: não há PV negativo; a 0, inconsciente e moribundo
+      if (agora < 0) { f.pv.atual = 0; sujar(f.id, 'pv'); }
+      if (antes > 0 && agora <= 0) {
+        if (poeCond(f, 'Inconsciente')) sujar(f.id, 'condicoes');
+        f.regras.morte.vezes++; f.regras.morte.moribundo = true; sujar(f.id, 'regras');
+        ditos.push('☠ moribundo: Teste de Morte CD ' + cdMorte(f));
+      } else if (antes <= 0 && agora < antes) ditos.push('☠ sofreu dano moribundo: faça um Teste de Morte CD ' + cdMorte(f));
+      if (antes <= 0 && agora > 0) {
+        f.regras.morte.moribundo = false; sujar(f.id, 'regras');
+        if (tiraCond(f, 'Inconsciente')) sujar(f.id, 'condicoes');
+        ditos.push('deixou de estar moribundo');
+      }
+      return ditos.join(' · ');
+    }
+    if (antes > 0 && agora <= 0) {
       const a = poeCond(f, 'Inconsciente'), b = poeCond(f, 'Sangrando');
       if (a || b) { sujar(f.id, 'condicoes'); ditos.push('🩸 caiu: inconsciente e sangrando'); }
     }
-    if (agora <= lim && !f.morto) { f.morto = true; sujar(f.id, 'morto'); ditos.push('💀 morreu (limite ' + lim + ' PV)'); }
+    if (agora <= lim && regra(f, 'desafiando') && !f.regras.desafiando) { ditos.push('fora do jogo até a próxima cena (não desafiava a morte)'); }
+    else if (agora <= lim && !f.morto) { f.morto = true; sujar(f.id, 'morto'); ditos.push('💀 morreu (limite ' + lim + ' PV)'); }
     if (antes <= 0 && agora > 0) {
       const a = tiraCond(f, 'Inconsciente'), b = tiraCond(f, 'Sangrando');
       if (a || b) { sujar(f.id, 'condicoes'); ditos.push('recobrou a consciência'); }
@@ -5325,10 +5373,144 @@
   function faixaVital(f) {
     const pv = pvAtual(f);
     if (pv > 0) return '';
+    if (regra(f, 'morteAlternativa') && !f.morto) return blocoMorte(f);
     const lim = limiteMorte(pvMax(f));
+    if (pv <= lim && !f.morto && regra(f, 'desafiando') && !f.regras.desafiando) return '<p class="fi-vital">💤 <strong>Fora do jogo</strong> até a próxima cena — não estava desafiando a morte. <small>Heróis de Arton, p. 297</small></p>';
     if (pv <= lim || f.morto) return '<p class="fi-vital fi-vital--morto">💀 <strong>Morto</strong> — os PV chegaram a ' + pv + ' (o limite é ' + lim + '). <small>Tormenta20, p. 236</small></p>';
     return '<p class="fi-vital">🩸 <strong>Caído</strong> — com 0 PV ou menos fica inconsciente e sangrando (Constituição CD 15 no início do turno). ' +
       'Morre em <strong>' + lim + ' PV</strong>. Estabiliza com Cura (CD 15) ou qualquer cura de 1 PV. <small>Tormenta20, p. 236</small></p>';
+  }
+  // ═══ ⚖ AS REGRAS OPCIONAIS DA MESA NA FICHA (01/12/2026) ═══════════
+  const NOMES_FER = ['Força', 'Destreza', 'Constituição', 'Inteligência', 'Sabedoria', 'Carisma'];
+  function sortearFerimento() { return '🩸 ferimento permanente: −1 em ' + NOMES_FER[window.GA_Dados.rolar(6) - 1] + ' (baixe no atributo; só Desejo ou Intervenção Divina curam)'; }
+  //  "CD 10 +2 para cada vez além da primeira … e +2 para cada teste que já realizou nessa cena"
+  function cdMorte(f) { const m = f.regras.morte; return 10 + 2 * Math.max(0, m.vezes - 1) + 2 * m.testes; }
+  function blocoMorte(f) {
+    const m = f.regras.morte;
+    return '<div class="fi-vital">☠ <strong>' + (m.moribundo === false ? 'Inconsciente, fora de perigo' : 'Moribundo') + '</strong> — ' +
+      (m.moribundo === false ? 'estável. ' : 'teste no início do seu turno e ao sofrer dano. Cura (primeiros socorros) com a mesma CD ' + cdMorte(f) + ' estabiliza. ') +
+      '<small>Heróis de Arton, p. 300</small><div class="ro-linha">' +
+      (m.moribundo === false ? '' : '<button type="button" class="fi-add fi-add--menor" data-acao="ro-morte">🎲 Teste de Morte (CD ' + cdMorte(f) + ')</button><button type="button" class="fi-add fi-add--menor" data-acao="ro-estabilizar">✚ Recebeu primeiros socorros</button>') +
+      '</div><span class="fi-res" data-res="ro-morte" hidden></span></div>';
+  }
+  function testeDeMorte(f) {
+    const cd = cdMorte(f), m = f.regras.morte, r = rolar(d20(atr(f, 'con')), quem(f) + ' · Teste de Morte (CD ' + cd + ')', 'ro-morte');
+    if (!r) return;
+    const d = r.total - cd; m.testes++;
+    let t;
+    if (d <= -10) { f.morto = true; sujar(f.id, 'morto'); t = '💀 morreu'; }
+    else if (d <= -5) {
+      if (regra(f, 'ferimentos')) t = sortearFerimento();
+      else { f.regras.lesoes = (f.regras.lesoes || 0) + 1; t = '🩹 sofre uma lesão e continua moribundo'; }
+    } else if (d < 0) t = 'continua moribundo';
+    else if (d >= 5) { m.moribundo = false; f.pv.atual = 1; tiraCond(f, 'Inconsciente'); sujar(f.id, 'pv'); sujar(f.id, 'condicoes'); t = '✔ acorda com 1 PV'; }
+    else { m.moribundo = false; t = '✔ estável: acorda em ' + window.GA_Dados.rolar(4) + ' hora(s) com 1 PV'; }
+    sujar(f.id, 'regras'); dizerRegra(f, 'Teste de Morte: ' + r.total + ' contra ' + cd + ' — ' + t);
+  }
+  let recadoRegra = { id: '', t: '' };
+  function dizerRegra(f, t) {
+    recadoRegra = { id: f.id, t: t };
+    if (window.GA_Rolagens) window.GA_Rolagens.publicar({ criatura: '⚖ ' + quem(f), pericia: '', formula: esc(t), tipo: 'critico' });
+    salvar(); render();
+  }
+  function tipoCritico(a) {
+    const t = semAcento(String((a && a.tipo) || ''));
+    return /corte/.test(t) ? 'corte' : /impacto/.test(t) ? 'impacto' : /perfura/.test(t) ? 'perfuracao' : /acido|eletric|essencia|fogo|frio|psiq|trevas/.test(t) ? 'energia' : 'corte';
+  }
+  let roEscolha = { tipo: '', local: '' };
+  function blocoRegrasAtaque(f) {
+    const R = window.GA_RegrasMesa, G = window.GA_CRITICOS;
+    if (!R) return '';
+    const tem = k => regra(f, k), p = [];
+    if (G && (tem('efeitosCriticos') || tem('mirados') || tem('falhas'))) {
+      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, mult = multiplicadorCritico(a.critico);
+      const ops = (l, v) => l.map(o => '<option value="' + o.key + '"' + (o.key === v ? ' selected' : '') + '>' + esc(o.rot) + '</option>').join('');
+      p.push('<div class="ro-linha"><select class="fi-sel fi-sel--mini" data-ro="tipo" aria-label="Tipo de dano">' + ops(G.TIPO_OPCOES, roEscolha.tipo || tipoCritico(a)) + '</select>' +
+        '<select class="fi-sel fi-sel--mini" data-ro="local" aria-label="Parte do corpo">' + ops(G.LOCAL_OPCOES, roEscolha.local || (tem('mirados') && (f.situacao || {}).miraCabeca ? 'cabeca' : '')) + '</select>' +
+        (tem('efeitosCriticos') ? '<button type="button" class="fi-add fi-add--menor" data-acao="ro-efeito" title="1d10 de localização (se não mirou) e 1d10 de severidade, com o modificador do multiplicador">💥 Efeito crítico' + (a.nome ? ' de ' + esc(a.nome) : '') + ' (×' + mult + ')</button>' : '') +
+        (tem('mirados') ? '<button type="button" class="fi-add fi-add--menor" data-acao="ro-mira" title="Acertou o ataque mirado e causou dano">🎯 Efeito da mira</button>' : '') +
+        (tem('mirados') && !tem('efeitosCriticos') ? '<button type="button" class="fi-add fi-add--menor" data-acao="ro-mira2">🎯 Mira com crítico</button>' : '') +
+        (tem('falhas') ? '<button type="button" class="fi-add fi-add--menor" data-acao="ro-falha">💀 Falha crítica (1d100)</button>' : '') + '</div>');
+    }
+    if (tem('escalando')) {
+      const alvo = f.regras.escaladaAlvo, n = f.regras.escalada;
+      p.push('<div class="ro-linha"><b>🧗 Escalar</b> <select class="fi-sel fi-sel--mini" data-ro="escala" aria-label="Tamanho da criatura">' + [[1, 'Grande'], [2, 'Enorme'], [4, 'Colossal']].map(x => '<option value="' + x[0] + '"' + (x[0] === alvo ? ' selected' : '') + '>' + x[1] + ' (' + x[0] + ')</option>').join('') + '</select>' +
+        '<span>' + n + ' de ' + alvo + (n >= alvo ? ' — <b>na cabeça</b>' : '') + '</span><label>Reflexos dela <input class="fi-num fi-num--mini" type="number" data-ro="reflexos" placeholder="total"></label>' +
+        '<label title="Você tem deslocamento de escalada"><input type="checkbox" data-ro="garras"> +5 escalada</label>' +
+        '<button type="button" class="fi-add fi-add--menor" data-acao="ro-escalar" data-p="atletismo">🎲 Atletismo</button><button type="button" class="fi-add fi-add--menor" data-acao="ro-escalar" data-p="acrobacia">🎲 Acrobacia</button>' +
+        (n ? '<button type="button" class="fi-add fi-add--menor" data-acao="ro-descer">↺ Desceu</button>' : '') + '</div>');
+    }
+    if (tem('desafiando')) p.push('<div class="ro-linha">' + (f.regras.desafiando ? '🔥 <b>Desafiando a morte</b>: limite de PM +2; se chegar ao limite de PV, morre de verdade. <button type="button" class="fi-add fi-add--menor" data-acao="ro-desafio-fim">Acabou a cena</button>'
+      : '<button type="button" class="fi-add fi-add--menor" data-acao="ro-desafiar" title="Só quando há risco real de morrer. Rola 2d6 PM temporários por patamar">🔥 Desafiar a morte</button>') + '</div>');
+    if (tem('morteAlternativa') && (f.regras.morte.vezes || f.regras.morte.testes)) p.push('<div class="ro-linha">☠ Nesta cena: moribundo ' + f.regras.morte.vezes + '×, ' + f.regras.morte.testes + ' teste(s). <button type="button" class="fi-add fi-add--menor" data-acao="ro-morte-zera">Nova cena</button></div>');
+    const lem = R.lista.filter(r => (r.k === 'armasAgeis' || r.k === 'maisAgeis' || r.k === 'oportunidade' || r.k === 'lancinante' || r.k === 'acoesRapidas' || r.k === 'intercalado' || r.k === 'posicionamento' || r.k === 'saqueLimitado') && tem(r.k));
+    if (lem.length) p.push('<div class="ro-linha">📖 ' + lem.map(r => '<span title="' + esc(r.t) + '">' + esc(r.n) + '</span>').join(' · ') + '</div>');
+    if (recadoRegra.id === f.id && recadoRegra.t) p.push('<p class="ro-res" role="status">' + esc(recadoRegra.t) + '</p>');
+    return p.length ? '<div class="ro-bloco"><b>⚖ Regras da mesa</b> <button type="button" class="fi-add fi-add--menor" data-rm-abrir>ver todas</button>' + p.join('') + '</div>' : '';
+  }
+  let ultimoAtaque = 0;
+  function acaoRegra(acao, btn, f) {
+    const G = window.GA_CRITICOS, bl = btn.closest('.ro-bloco'), v = k => { const x = bl && bl.querySelector('[data-ro="' + k + '"]'); return x ? x.value : ''; };
+    if (acao === 'ro-morte') return testeDeMorte(f);
+    if (acao === 'ro-estabilizar') { f.regras.morte.moribundo = false; sujar(f.id, 'regras'); salvar(); return render(); }
+    if (acao === 'ro-morte-zera') { f.regras.morte = { vezes: pvAtual(f) <= 0 ? 1 : 0, testes: 0, moribundo: f.regras.morte.moribundo !== false && pvAtual(f) <= 0 }; sujar(f.id, 'regras'); salvar(); return render(); }
+    if (acao === 'ro-desafiar') {
+      const n = { 'iniciante': 1, 'veterano': 2, 'campeão': 3, 'lenda': 4 }[patamar(nivel(f))];
+      const r = window.GA_Rolagens.rolarEPublicar((2 * n) + 'd6', quem(f) + ' · Desafiando a Morte (PM temporários)');
+      f.regras.desafiando = true; f.pm.temp = (f.pm.temp || 0) + r.total; f.regras.pmDesafio = r.total;
+      sujar(f.id, 'regras'); sujar(f.id, 'pm');
+      return dizerRegra(f, '🔥 desafia a morte: +' + r.total + ' PM temporários e +2 no limite de PM até o fim da cena');
+    }
+    if (acao === 'ro-desafio-fim') {
+      f.regras.desafiando = false; f.pm.temp = Math.max(0, (f.pm.temp || 0) - (f.regras.pmDesafio || 0)); f.regras.pmDesafio = 0;
+      sujar(f.id, 'regras'); sujar(f.id, 'pm'); return dizerRegra(f, 'deixou de desafiar a morte');
+    }
+    if (acao === 'ro-descer') { f.regras.escalada = 0; if (f.situacao) delete f.situacao.naCabeca; sujar(f.id, 'regras'); sujar(f.id, 'situacao'); salvar(); return render(); }
+    if (acao === 'ro-escalar') {
+      const ref = parseInt(v('reflexos'), 10), g = bl.querySelector('[data-ro="garras"]'), bon = g && g.checked ? 5 : 0, P = D.pericia(btn.dataset.p);
+      if (isNaN(ref)) { const x = bl.querySelector('[data-ro="reflexos"]'); if (x) x.focus(); return; }
+      const r = window.GA_Rolagens.rolarEPublicar(d20(valorPericia(f, P.chave) + bon), quem(f) + ' · escalar criatura (' + P.nome + ')');
+      const topo = f.regras.escalada >= f.regras.escaladaAlvo;
+      let t = r.total + ' contra ' + ref + ': ';
+      if (r.total > ref) { if (topo) t += 'continua na cabeça'; else { f.regras.escalada++; t += 'sobe (' + f.regras.escalada + ' de ' + f.regras.escaladaAlvo + ')'; } }
+      else if (r.total <= ref - 5) {
+        const n = f.regras.escalada; t += 'cai, fica caído e adjacente';
+        if (n) { const d = window.GA_Rolagens.rolarEPublicar((2 * n) + 'd6', quem(f) + ' · queda da criatura'); t += ' — ' + d.total + ' de dano de impacto (aplique com a sua RD)'; }
+        f.regras.escalada = 0; if (poeCond(f, 'Caído')) sujar(f.id, 'condicoes');
+      } else t += topo ? 'continua na cabeça' : 'não consegue subir';
+      f.situacao = f.situacao || {};
+      if (f.regras.escalada >= f.regras.escaladaAlvo) f.situacao.naCabeca = true; else delete f.situacao.naCabeca;
+      sujar(f.id, 'regras'); sujar(f.id, 'situacao'); return dizerRegra(f, '🧗 ' + t);
+    }
+    if (!G) return;
+    if (acao === 'ro-falha') { const d = window.GA_Dados.rolar(100); return dizerRegra(f, '💀 Falha crítica (1d100 = ' + d + '): ' + G.FALHAS[d - 1]); }
+    const tipo = v('tipo') || 'corte'; let local = v('local'), como = '';
+    const mirado = !!local;
+    if (!mirado && acao === 'ro-efeito' && regra(f, 'mirados') && (f.situacao || {}).miraMembro) return pedirParte(bl);
+    if (!mirado && acao !== 'ro-efeito') return pedirParte(bl);
+    if (!mirado) { const d = window.GA_Dados.rolar(10), e = G.LOCAL.find(l => d >= l.min && d <= l.max); local = e.key; como = e.rot + ' (1d10 = ' + d + ')'; }
+    else como = G.LOCAL_ROT[local] + ' (mirado)';
+    let faixa = acao === 'ro-mira' ? 0 : 1, sev = '';
+    if (acao === 'ro-efeito') {
+      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, m = Math.min(5, Math.max(2, multiplicadorCritico(a.critico) + ((f.situacao || {}).naCabeca && regra(f, 'escalando') ? 1 : 0)));
+      const d = window.GA_Dados.rolar(10), mod = G.SEV_MOD['x' + m] || 0;
+      faixa = G.faixaSeveridade(d + mod); sev = ', severidade ' + (d + mod) + ' (1d10 = ' + d + (mod ? ' +' + mod : '') + ')';
+    }
+    //  "cumulativos com os das severidades inferiores"
+    const L = G.TABELA[tipo][local], antes = L.slice(0, faixa).map(x => x.txt);
+    roEscolha = { tipo: tipo, local: mirado ? local : '' };
+    return dizerRegra(f, '💥 ' + como + sev + ': ' + L[faixa].txt + (antes.length ? ' — e também: ' + antes.join('; ') : ''));
+  }
+  function pedirParte(bl) { const x = bl && bl.querySelector('[data-ro="local"]'); if (x) { x.focus(); x.title = 'Escolha a parte do corpo'; } }
+  //  RD: a do livro (a maior das gerais) e a combinada (p. 304)
+  function rdTotal(f) {
+    let g = 0, a = 0, e = 0;
+    (f.reducoes || []).forEach(x => {
+      const n = parseInt(x.valor, 10) || 0;
+      if (x.peca === 'armadura') a = Math.max(a, n); else if (x.peca === 'escudo') e = Math.max(e, n);
+      else if (!semAcento(x.do_).trim() || /^(geral|todo|tudo|dano)/.test(semAcento(x.do_).trim())) g = Math.max(g, n);
+    });
+    return regra(f, 'rdCombinada') && a && e ? { v: Math.max(g, a + e), t: 'armadura ' + a + ' + escudo ' + e + (g > a + e ? '; a geral ' + g + ' é maior' : '') } : { v: Math.max(g, a, e), t: '' };
   }
   function estadoAmigo(f, a) {
     const pv = pvAmigoAtual(f, a), max = pvAmigoMax(f, a);
@@ -7774,6 +7956,7 @@
                     data-acao="item-texto" data-i="${i}"
                     title="${it.aberto ? 'Fechar o texto deste item' : 'Escrever sobre este item — o que ele faz, o encanto, a habilidade que custa PM'}"
                     aria-pressed="${!!it.aberto}">✎</button>
+            <button type="button" class="fi-mini" data-ts-entregar="${esc(it.id)}" data-ficha="${esc(f.id)}" title="Compartilhar ou entregar a alguém da mesa" aria-label="Compartilhar ou entregar ${esc(it.nome || 'este item')}">🤝</button>
             <button type="button" class="fi-mini fi-mini--x" data-acao="tira-item" data-i="${i}" title="Tirar do inventário">✕</button>
           </span>
           ${it.aberto ? `
@@ -7809,6 +7992,7 @@
                    data-campo="carga.outros" data-der="eco:carga.outros"></label>
         </div>
         <p class="fi-conta fi-inv-conta-max" data-der="cargamaxconta">${contaCargaMax(f)}</p>
+        ${window.GA_Tesouro ? window.GA_Tesouro.faixa(f.id) : ''}
         <div class="fi-inv-cab">
           <span>Item</span><span>Quantas</span><span>Espaços</span><span>Ocupa</span><span>Anotação</span><span>Ordem</span><span></span>
         </div>
@@ -7824,6 +8008,7 @@
           <label class="fi-extra fi-extra--tibar"><span>💰 Tibares (T$)</span>
             <input class="fi-num" type="number" min="0" step="0.1" value="${f.tibares}" data-campo="tibares"
                    title="O dinheiro do personagem"></label>
+          <button type="button" class="fi-add fi-add--menor" data-ts-entregar="" data-dinheiro data-ficha="${esc(f.id)}">🤝 Dar T$ ou itens</button>
           <button type="button" class="fi-moeda-chave ${f.moedasPesam ? 'fi-moeda-chave--on' : ''}"
                   data-acao="moedas-pesam" aria-pressed="${!!f.moedasPesam}"
                   title="${f.moedasPesam
@@ -8880,6 +9065,7 @@
       f.regras.defesaEpica = !f.regras.defesaEpica;
       sujar(f.id, 'regras'); salvar(); return render();
     }
+    if (/^ro-/.test(acao)) return acaoRegra(acao, btn, f);
     if (acao === 'cond-auto') {
       if (!f.regras) f.regras = {};
       f.regras.condAuto = !f.regras.condAuto;
@@ -9653,7 +9839,8 @@
     // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
     if (acao === 'rolar-pericia') {
       const p = D.pericia(btn.dataset.p);
-      if (p) rolar(d20(valorPericia(f, p.chave)), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]), 'per:' + p.chave);
+      const cob = p && p.chave === 'reflexos' && regra(f, 'coberturaLeve') && (f.situacao || {}).cobReflexos ? 5 : 0;
+      if (p) rolar(d20(valorPericia(f, p.chave) + cob), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]) + (cob ? ' (cobertura leve +5)' : ''), 'per:' + p.chave, cob ? 'Com cobertura +5' : '');
       return;
     }
     if (acao === 'rolar-ataque') {
@@ -9666,6 +9853,9 @@
       }
       const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + (a.nome || 'ataque') +
         (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''));
+      ultimoAtaque = +btn.dataset.i; roEscolha = { tipo: '', local: '' };
+      const natural = r && ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
+      if (natural === 1 && regra(f, 'falhas') && resultados[slot]) { resultados[slot].detalhe += ' · <strong>💀 1 natural: role a Falha crítica</strong>'; pintarResultado(slot); }
       //  camuflagem / cegueira: o d10 de falha vai junto, e a pílula diz o veredito
       if (r && st.falha && resultados[slot] && window.GA_Dados) {
         const d10 = window.GA_Dados.rolar(10), limite = st.falha / 10;
@@ -9676,12 +9866,14 @@
     }
     if (acao === 'situacao') {
       const k = btn.dataset.k;
-      if (!SITUACOES.concat(SITUACOES_ALVO).some(x => x.k === k)) return;
+      if (!TODAS_SIT.some(x => x.k === k)) return;
       f.situacao = f.situacao || {};
       if (f.situacao[k]) delete f.situacao[k]; else f.situacao[k] = true;
       //  camuflagem leve e total não valem juntas
       if (k === 'camLeve' && f.situacao.camLeve) delete f.situacao.camTotal;
       if (k === 'camTotal' && f.situacao.camTotal) delete f.situacao.camLeve;
+      if (k === 'miraMembro' && f.situacao.miraMembro) delete f.situacao.miraCabeca;
+      if (k === 'miraCabeca' && f.situacao.miraCabeca) delete f.situacao.miraMembro;
       sujar(f.id, 'situacao'); salvar(); return render();
     }
     if (acao === 'poder-magica') {
@@ -9712,7 +9904,8 @@
     if (acao === 'rolar-critico') {
       const i = +btn.dataset.i, a = f.ataques[i];
       if (!a || !a.dano.trim()) return;
-      const mult = multiplicadorCritico(a.critico);
+      ultimoAtaque = i;
+      const mult = multiplicadorCritico(a.critico) + (regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
       const r = danoDoAtaque(a);
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
@@ -10424,6 +10617,7 @@
   const NOMES_GRUPO = {
     nome: 'nome', jogador: 'jogador', raca: 'raça', origem: 'origem', divindade: 'divindade',
     fundamentalista: 'fundamentalista', dogma: 'dogma',
+    recibos: 'recibos do tesouro', regras: 'regras opcionais',
     tamanho: 'tamanho', deslocamento: 'deslocamento', deslocMods: 'penalidades de deslocamento',
     classes: 'classes e níveis', atributos: 'atributos', atributosTemp: 'atributos temporários',
     pv: 'PV', pm: 'PM', defesa: 'Defesa', equipDefesa: 'armadura e escudo',
@@ -11584,6 +11778,12 @@
     secao.addEventListener('click', aoClicar);
     secao.addEventListener('input', aoEntrada);
     secao.addEventListener('change', aoMudar);
+    secao.addEventListener('change', e => {
+      const k = e.target.dataset && e.target.dataset.ro, f = fichaAberta(); if (!k || !f) return;
+      if (k === 'escala') { f.regras.escaladaAlvo = +e.target.value; sujar(f.id, 'regras'); salvar(); render(); }
+      else if (k === 'tipo' || k === 'local') roEscolha[k] = e.target.value;
+    });
+    if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => { if (!digitando()) render(); });
     secao.addEventListener('focusin', aoFocarCampo);
     //  Fechar o popover do breakdown: clique fora dele (que não seja num
     //  ⓘ, pois esse é o próprio gatilho), Esc, ou a janela mudando de
@@ -11668,7 +11868,7 @@
   }
   const bauPortas = {
     fichas: () => fichasDoBau().map(({ f, dono }) => ({
-      id: f.id, nome: f.nome || 'Ficha sem nome', minha: !dono, aberta: f.id === dados.aberta,
+      id: f.id, nome: f.nome || 'Ficha sem nome', minha: !dono, daMesa: !!f.mesa, aberta: f.id === dados.aberta,
       tibares: f.tibares || 0, carga: cargaUsada(f), limite: cargaMax(f),
       inventario: f.inventario.map(i => ({ id: i.id, nome: i.nome, qtd: i.qtd, espacos: i.espacos, cada: i.cada, obs: i.obs, notas: i.notas })),
     })),
@@ -11682,24 +11882,57 @@
     tirar: function (fichaId, itemId, qtd) {
       const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
       if (!it) return null;
-      const f = x.f, grupos = ['inventario'];
-      if (qtd >= it.qtd) {
-        const p = pecasDoItem(f, it);
-        f.inventario.splice(f.inventario.indexOf(it), 1);
-        if (p.ataque) { f.ataques.splice(f.ataques.indexOf(p.ataque), 1); grupos.push('ataques'); }
-        ['armadura', 'escudo'].forEach(k => {
-          if (p[k]) { f.equipDefesa[k] = { nome: '', defesa: 0, penalidade: 0, ativo: true, notas: '', aberto: false }; grupos.push('equipDefesa'); }
-        });
-      } else {
-        if (it.cada === false) it.espacos = arredonda(it.espacos * (it.qtd - qtd) / it.qtd);
-        it.qtd -= qtd;
-      }
+      const grupos = ['inventario'];
+      tirarDaMochila(x.f, it, qtd, grupos);
+      return fecharBau(x, grupos);
+    },
+    //  ── 🎁 o tesouro em custódia (js/tesouro.js) ──
+    //  null = a ficha não está neste aparelho (ou não é minha)
+    temRecibo: function (fichaId, op) {
+      const x = daListaDoBau(fichaId);
+      return x && !x.dono ? x.f.recibos.indexOf(op) >= 0 : null;
+    },
+    //  Sai tudo de uma vez, com o recibo na MESMA gravação — ou não sai nada.
+    entregar: function (fichaId, op, lista, t) {
+      const x = daListaDoBau(fichaId);
+      if (!x || x.dono) return null;
+      const f = x.f, its = lista.map(l => f.inventario.find(i => i.id === l.id));
+      if (its.some((it, k) => !it || it.qtd < lista[k].n) || (f.tibares || 0) < (t || 0)) return null;
+      const grupos = ['inventario', 'recibos'];
+      lista.forEach((l, k) => tirarDaMochila(f, its[k], l.n, grupos));
+      if (t) { f.tibares = arredonda((f.tibares || 0) - t); grupos.push('tibares'); }
+      f.recibos.push(op);
+      return fecharBau(x, grupos);
+    },
+    //  Repetir o mesmo recibo não põe de novo: devolve como se tivesse posto.
+    receber: function (fichaId, op, itens, t) {
+      const x = daListaDoBau(fichaId);
+      if (!x || x.dono) return null;
+      const f = x.f, grupos = ['inventario', 'recibos'];
+      if (f.recibos.indexOf(op) >= 0) return { nome: f.nome || 'Ficha sem nome', carga: cargaUsada(f), limite: cargaMax(f), repetido: true };
+      itens.forEach(i => porNaMochila(f, i, grupos));
+      if (t) { f.tibares = arredonda((f.tibares || 0) + t); grupos.push('tibares'); }
+      f.recibos.push(op);
       return fecharBau(x, grupos);
     },
     por: function (fichaId, item) {
       const x = daListaDoBau(fichaId);
       if (!x) return null;
-      const f = x.f, grupos = ['inventario'];
+      const grupos = ['inventario'];
+      porNaMochila(x.f, item, grupos);
+      return fecharBau(x, grupos);
+    },
+    tibares: function (fichaId, delta) {
+      const x = daListaDoBau(fichaId);
+      if (!x) return null;
+      const novo = arredonda((x.f.tibares || 0) + delta);
+      if (novo < 0) return null;
+      x.f.tibares = novo;
+      return fecharBau(x, ['tibares']);
+    },
+    catalogo: catalogoDaLoja,
+  };
+  function porNaMochila(f, item, grupos) {
       const igual = item.cada !== false && f.inventario.find(i => i.cada !== false && mesmoNome(i.nome, item.nome) &&
         i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas));
       if (igual) { igual.qtd += item.qtd; if (!igual.notas) igual.notas = item.notas || ''; }
@@ -11717,18 +11950,20 @@
         f.equipDefesa[k] = normalizar({ equipDefesa: { [k]: p[k] } }).equipDefesa[k];
         grupos.push('equipDefesa');
       });
-      return fecharBau(x, grupos);
-    },
-    tibares: function (fichaId, delta) {
-      const x = daListaDoBau(fichaId);
-      if (!x) return null;
-      const novo = arredonda((x.f.tibares || 0) + delta);
-      if (novo < 0) return null;
-      x.f.tibares = novo;
-      return fecharBau(x, ['tibares']);
-    },
-    catalogo: catalogoDaLoja,
-  };
+  }
+  function tirarDaMochila(f, it, qtd, grupos) {
+      if (qtd >= it.qtd) {
+        const p = pecasDoItem(f, it);
+        f.inventario.splice(f.inventario.indexOf(it), 1);
+        if (p.ataque) { f.ataques.splice(f.ataques.indexOf(p.ataque), 1); grupos.push('ataques'); }
+        ['armadura', 'escudo'].forEach(k => {
+          if (p[k]) { f.equipDefesa[k] = { nome: '', defesa: 0, penalidade: 0, ativo: true, notas: '', aberto: false }; grupos.push('equipDefesa'); }
+        });
+      } else {
+        if (it.cada === false) it.espacos = arredonda(it.espacos * (it.qtd - qtd) / it.qtd);
+        it.qtd -= qtd;
+      }
+  }
 
   window.GA_Ficha = {
     bau: bauPortas,                    // 📦 o baú da base (js/bau.js)

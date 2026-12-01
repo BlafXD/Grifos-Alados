@@ -3589,7 +3589,7 @@
       caixasHtml += `
         <div class="mz-campo">
           <label class="mz-rotulo">${cx.rotulo}</label>
-          ${corpo}${cx.chave === 'pericias' ? notaPericiasHtml(cr, ds) : ''}
+          ${corpo}${cx.chave === 'pericias' ? notaPericiasHtml(cr, ds) : ''}${cx.chave === 'recompensas' ? `<button type="button" class="ga-btn-sec ts-botao-rec" data-ts-criatura="${esc(cr.nome || '')}" title="Uma linha por coisa: 1.000 T$, 2x Poção de Curar Ferimentos…">🎁 Disparar este tesouro</button>` : ''}
         </div>`;
     });
     const condicoes = CAIXAS.find(c => c.chave === 'condicoes');
