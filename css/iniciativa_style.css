@@ -298,6 +298,25 @@
 .ga-ini-add input[type="text"]   { flex: 1 1 6rem; }
 .ga-ini-add input[type="number"] { flex: 0 0 3.2rem; text-align: center; }
 
+/* ⏳ montada, esperando a iniciativa dos personagens (02/12/2026): a vez
+   ainda não é de ninguém. Tinta forte (o --text-dim do noturno reprova o
+   contraste) e a faixa dourada na esquerda, a mesma da vez. */
+.ga-ini-espera {
+  margin: 0.35rem 0.5rem 0.2rem;
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid var(--gold, #c9a227);
+  border-radius: var(--raio);
+  background: color-mix(in srgb, var(--gold, #c9a227) 10%, transparent);
+  font-family: var(--ga-fonte-nota);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.ga-ini-espera .ga-ini-btn { margin-top: 0.3rem; }
+/* o selo da linha que ainda não rolou: o mesmo feitio do 😱 surpreso */
+.ga-ini-falta { margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 3px; font-size: 0.75em;
+  background: var(--faixa); color: var(--faixa-tinta); white-space: nowrap; }
+
 /* a prévia de qual cena vai entrar, ANTES de montar */
 .ga-ini-prev {
   font-family: var(--ga-fonte-nota);

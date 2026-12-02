@@ -167,6 +167,10 @@
   let ref = null, cb = null, salaLigada = '';
   let lista = [];             // as últimas rolagens, mais antiga primeiro
   let mesa = null;            // último estado do GA_Mesa
+  //  quem quer saber quando chega rolagem nova: a iniciativa (o valor que o
+  //  jogador rolou na ficha entra sozinho) e o 🦉 Owlbear (02/12/2026)
+  const ouvintes = [];
+  function avisar() { ouvintes.forEach(fn => { try { fn(); } catch (e) {} }); }
 
   function db() { return window.GA_Mesa ? window.GA_Mesa.db() : null; }
 
@@ -183,11 +187,14 @@
       lista = Object.keys(v).map(k => Object.assign({ id: k }, v[k]))
         .sort((a, b2) => (a.quando || 0) - (b2.quando || 0));
       render();
+      avisar();
     }, err => console.warn('[rolagens]', err && err.message));
   }
   function desligar() {
     if (ref && cb) { try { ref.off('value', cb); } catch (e) {} }
+    const tinha = lista.length;
     ref = null; cb = null; salaLigada = ''; lista = [];
+    if (tinha) avisar();
   }
 
   // ── AS ROLAGENS ESCONDIDAS (15/09/2026) ──────────────────────────
@@ -253,6 +260,10 @@
       formula:  String(entrada.formula || ''),
       tipo:     String(entrada.tipo || 'chat'),
     };
+    //  ⚔ a Iniciativa rolada NA FICHA leva o total e a ficha: a iniciativa do
+    //  mestre põe o número sozinha na linha daquele personagem (02/12/2026)
+    if (typeof entrada.ini === 'number' && isFinite(entrada.ini)) linha.ini = entrada.ini;
+    if (entrada.fichaId) linha.fichaId = String(entrada.fichaId).slice(0, 80);
     if (emSegredo()) return esconder(linha);
     linha.quando = firebase.database.ServerValue.TIMESTAMP;
     b.ref('mesas/' + mesa.mesaId + '/rolagens').push(linha)
@@ -270,6 +281,7 @@
     if (l.length > LIMITE) l.splice(0, l.length - LIMITE);
     guardarOcultas();
     render();
+    avisar();
     return id;
   }
 
@@ -289,12 +301,15 @@
     }
     revelando[id] = true;
     render();
-    return b.ref('mesas/' + s + '/rolagens').push({
+    const lin = {
       uid: o.uid, autor: o.autor, criatura: o.criatura, pericia: o.pericia,
       formula: o.formula, tipo: o.tipo,
       quando: firebase.database.ServerValue.TIMESTAMP,
       roladaEm: o.quando,
-    }).then(() => {
+    };
+    if (typeof o.ini === 'number') lin.ini = o.ini;
+    if (o.fichaId) lin.fichaId = o.fichaId;
+    return b.ref('mesas/' + s + '/rolagens').push(lin).then(() => {
       delete revelando[id];
       if (Array.isArray(ocultas[s])) ocultas[s] = ocultas[s].filter(x => x.id !== id);
       guardarOcultas();
@@ -318,9 +333,12 @@
   // Rola e publica em um passo — é o que o painel e os botões usam.
   //  Sem `rotulo` não se põe "criatura" nenhuma: a linha do autor já diz
   //  quem rolou, e repetir o nome logo abaixo era só eco.
-  function rolarEPublicar(expr, rotulo) {
+  //  `extra` (opcional): { ini: true, fichaId } — a rolagem é a Iniciativa de
+  //  uma ficha; o total vai junto para a lista do mestre se preencher sozinha.
+  function rolarEPublicar(expr, rotulo, extra) {
     const r = avaliar(expr);            // estoura se a expressão não presta
-    publicar({ criatura: rotulo ? '🎲 ' + rotulo : '', pericia: expr, formula: r.detalhe, tipo: 'chat' });
+    publicar({ criatura: rotulo ? '🎲 ' + rotulo : '', pericia: expr, formula: r.detalhe, tipo: 'chat',
+      ini: extra && extra.ini ? r.total : undefined, fichaId: extra && extra.ini ? extra.fichaId : undefined });
     //  🎲 o dado rola na tela, com som (26/11/2026) — ficha, Combates, todo
     //  🎯/💥 passa por aqui. Só mostra: o número já saiu acima.
     try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rotulo, expr); } catch (e) {}
@@ -372,6 +390,7 @@
     emSegredo: emSegredo,
     esconder: ligarSegredo,             // esconder(true) liga, esconder(false) desliga
     revelar: revelar, revelarTodas: revelarTodas,
+    aoMudar: fn => { if (typeof fn === 'function') ouvintes.push(fn); },
   };
 
   // ═══ 3. O PAINEL FLUTUANTE ════════════════════════════════════════

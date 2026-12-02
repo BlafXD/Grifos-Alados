@@ -81,10 +81,13 @@
       const k = chaveNome(c.nome);
       let n = c.nome;
       if (rep[k] > 1) { cont[k] = (cont[k] || 0) + 1; n = c.nome + ' ' + cont[k]; }
+      const rs = c.resist || {};
       criaturas[c.id] = limpo({
         n: String(nomeNaIni[c.id] || n).slice(0, 60),
         pv: limpo({ a: num(c.pv && c.pv.atual), m: num(c.pv && c.pv.max) }),
         c: (c.condicoes || []).slice(0, 12), ...desloc(c.deslocAgora, c.desloc), x: c.morto ? 'morto' : undefined,
+        //  🛡 Fortitude, Reflexos e Vontade: o ⚡ resolver da área rola com eles
+        r: vazioVira(limpo({ f: num(rs.fortitude), r: num(rs.reflexos), v: num(rs.vontade) })),
       });
     });
     const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
@@ -93,7 +96,11 @@
       nome: String((mesa && mesa.mesa && mesa.mesa.nome) || '').slice(0, 80),
       fichas: vazioVira(fichas), criaturas: vazioVira(criaturas),
       ini: ini ? limpo({ r: ini.rodada || 1, vez: ref(ini.vez), prox: ref(ini.prox),
-        ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto })) }) : undefined,
+        ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto })),
+        //  ⏳ montada, esperando a iniciativa destes (a vez ainda não é de ninguém)
+        esp: (ini.esperando || []).slice(0, 40).map(x => String(x).slice(0, 60)) }) : undefined,
+      //  🎲 as últimas rolagens da mesa: o Owlbear avisa todo mundo (só as públicas)
+      rol: rolagensParaMapa(),
       conds: (C && C.condicoes ? C.condicoes() : []).map(c => c.nome),
       //  ✨ os 🔆 efeitos em área da mesa, para a área do mapa se ligar a um deles.
       //  `ef: 1` = a lista JÁ CHEGOU do banco desta mesa: só aí "sumiu da lista"
@@ -101,6 +108,27 @@
       efeitos: vazioVira(efeitosParaMapa()),
       ef: window.GA_EfeitosArea && window.GA_EfeitosArea.lidoDe && window.GA_EfeitosArea.lidoDe() === sala() ? 1 : undefined,
     });
+  }
+  //  🎲 As rolagens do log da mesa (js/rolagens.js) que o Owlbear mostra: as 6
+  //  últimas, com quem rolou, o quê e o total (o último <strong> da conta). As
+  //  escondidas (🙈) nunca foram para o banco — e não vêm para cá.
+  function rolagensParaMapa() {
+    const R = window.GA_Rolagens;
+    if (!R || !R.lista) return undefined;
+    const l = R.lista().filter(r => r && r.id && typeof r.quando === 'number').slice(-6).map(r => {
+      const f = String(r.formula || ''), tots = [...f.matchAll(/<strong>\s*([−-]?[0-9]+(?:[.,][0-9]+)?)\s*<\/strong>/g)];
+      const t = tots.length ? Number(tots[tots.length - 1][1].replace('−', '-').replace(',', '.')) : undefined;
+      return limpo({
+        id: String(r.id).slice(0, 40), a: String(r.autor || '').slice(0, 40),
+        c: String(r.criatura || '').replace(/^🎲\s*/, '').slice(0, 80), p: String(r.pericia || '').slice(0, 60),
+        t: Number.isFinite(t) ? t : undefined,
+        nat: /mz-d20-max/.test(f) ? 20 : /mz-d20-min/.test(f) ? 1 : undefined,
+        //  a hora da rolagem: o Owlbear só avisa as recentes (abrir a sala não
+        //  despeja as velhas na tela de todo mundo)
+        q: r.quando,
+      });
+    });
+    return l.length ? l : undefined;
   }
   function efeitosParaMapa() {
     const E = window.GA_EfeitosArea, saida = {};
@@ -195,10 +223,16 @@
       const nomes = Object.values(alvos).map(a => a.nome).join(', ') || 'ninguém dentro';
       const falhou = e => { if (e) console.warn('[owlbear] área:', e); };
       if (!ef) {
-        //  ✨ área nova com nome: o 🔆 nasce agora, com o id que a área já carrega
+        //  ✨ área nova com nome: o 🔆 nasce agora, com o id que a área já carrega.
+        //  O ± de cada lado vai junto (o ⚡ da ficha nasce com o número certo),
+        //  e quem lançou (o personagem do token de onde ela saiu).
         if (!p.nome) return 'o efeito em área desta área não existe mais';
-        E.criarDoMapa(id, { nome: p.nome, bonus: p.bonus, contra: p.contra, alvos: alvos }, falhou);
-        return '✨ ' + String(p.nome).slice(0, 60) + ' no mapa: ' + nomes;
+        const mod = x => (x && typeof x === 'object' && Number(x.v) ? { v: Math.max(-99, Math.min(99, Math.round(Number(x.v)))), alc: String(x.alc || 'tudo').slice(0, 20) } : null);
+        const novo = { nome: p.nome, bonus: p.bonus, contra: p.contra, alvos: alvos };
+        if (mod(p.ma) || mod(p.mi)) novo.mod = { aliado: mod(p.ma), inimigo: mod(p.mi) };
+        if (p.autor) novo.autor = String(p.autor).slice(0, 40);
+        E.criarDoMapa(id, novo, falhou);
+        return '✨ ' + String(p.nome).slice(0, 60) + (p.autor ? ' (de ' + String(p.autor).slice(0, 40) + ')' : '') + ' no mapa: ' + nomes;
       }
       E.trocarAlvos(id, alvos, falhou);
       return '✨ ' + (ef.nome || 'área') + ': ' + nomes;
@@ -219,6 +253,9 @@
     if (alvo.t === 'c') {
       const C = window.GA_Combates;
       if (!C || !C.aplicar) return '';
+      //  a criatura do card não guarda PV temporário: o mestre anota à mão
+      if (tipo === 'temp') return nomeAlvo + ': +' + n(p.valor) + ' PV temporários — a criatura não guarda PV temporário no card; anote à mão';
+      if (tipo === 'teste') return '';      // a criatura o mestre rola no próprio Owlbear
       const acao = { porQue };
       if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
       else if (tipo === 'cura') acao.cura = n(p.valor);
@@ -231,12 +268,44 @@
       const F = window.GA_Ficha;
       const f = (F && F.grupo ? F.grupo() : []).find(x => x.id === alvo.id);
       if (!f) return nomeAlvo + ': a ficha não está ativa nesta mesa';
+      //  🎯 O TESTE DE RESISTÊNCIA DA ÁREA (⚡ resolver do Owlbear, 02/12/2026):
+      //  o jogador recebe o pop-up de sempre (js/disparos.js) com a CD de quem
+      //  lançou, à vista; rola com o bônus da ficha dele, e a própria ficha
+      //  aplica o que vier — falhou: tudo (e a condição); passou: metade do
+      //  dano (ou nada). O dano chega como SUGESTÃO: ele confere RD antes.
+      if (tipo === 'teste') {
+        const TESTES = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+        const chaveT = Object.prototype.hasOwnProperty.call(TESTES, p.teste) ? p.teste : '';
+        if (!chaveT) return '';
+        const cd = Math.max(1, Math.min(99, Math.round(Number(p.cd) || 0)));
+        const dano = n(p.valor), metade = p.passou === 'nada' ? 0 : Math.floor(dano / 2);
+        const tipoDano = String(p.tipoDano || '').slice(0, 30), cond = String(p.cond || '').slice(0, 40);
+        const deTxt = (dano ? dano + ' de dano' + (tipoDano ? ' de ' + tipoDano : '') : '') + (cond ? (dano ? ' e ' : '') + cond : '');
+        const passaTxt = dano ? (metade ? 'passou: ' + metade : 'passou: nada') : 'passou: sem ' + cond;
+        const se = (d, c) => { const o = {}; if (d) { o.dano = d; if (tipoDano) o.tipoDano = tipoDano; } if (c) o.condicao = c; return Object.keys(o).length ? o : null; };
+        const disp = {
+          tipo: 'rolagem', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(),
+          lote: 'ow' + String(p.lote || Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40),
+          fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80),
+          alvo: { tipo: 'pericia', chave: chaveT, rotulo: TESTES[chaveT] }, cd: cd,
+          motivo: ((porQue || 'Área do mapa') + ' — falhou: ' + (deTxt || 'o efeito') + ' · ' + passaTxt).slice(0, 160),
+          porQue: (porQue || 'pelo Owlbear').slice(0, 60),
+        };
+        const sf = se(dano, cond), sp = se(metade, '');
+        if (sf) disp.seFalhar = sf;
+        if (sp) disp.sePassar = sp;
+        db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/d' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)).set(disp)
+          .catch(e => console.warn('[owlbear] teste:', e && e.message));
+        return f.nome + ': 🎯 ' + TESTES[chaveT] + ' CD ' + cd + ' — o jogador rola na ficha';
+      }
       const acao = { porQue: porQue || 'pelo Owlbear' };
       if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
       else if (tipo === 'cura') acao.cura = n(p.valor);
       else if (tipo === 'cond') { if (p.tirar) acao.tirarCondicao = String(p.cond || '').slice(0, 40); else acao.condicao = String(p.cond || '').slice(0, 40); }
       //  🦶 +X m nesta cena: vira um ⚡ efeito de deslocamento na ficha (o jogador vê e desliga)
       else if (tipo === 'desloc') acao.efeito = { fonte: 'Deslocamento (mesa)', valor: n(p.valor), alcance: 'deslocamento', duracao: 'cena' };
+      //  🛡 PV temporários da área: somam aos atuais e são os primeiros a sair (p. 105)
+      else if (tipo === 'temp') acao.pvTemp = n(p.valor);
       else return '';
       //  a ficha do próprio mestre, aberta aqui: aplica direto
       if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
@@ -408,6 +477,7 @@
     if (window.GA_Combates && window.GA_Combates.aoMudar) window.GA_Combates.aoMudar(agendar);
     if (window.GA_FichasAtivas && window.GA_FichasAtivas.aoMudar) window.GA_FichasAtivas.aoMudar(agendar);
     if (window.GA_EfeitosArea && window.GA_EfeitosArea.aoMudar) window.GA_EfeitosArea.aoMudar(agendar);
+    if (window.GA_Rolagens && window.GA_Rolagens.aoMudar) window.GA_Rolagens.aoMudar(agendar);   // 🎲 rolou: o Owlbear avisa
     setInterval(agendar, 5000);                     // rede de segurança: só grava se mudou
     setInterval(batimento, 60000);
     setInterval(() => { pintar(); pintarModal(); }, 15000);   // o "visto há…" envelhece

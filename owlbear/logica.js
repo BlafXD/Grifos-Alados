@@ -25,6 +25,7 @@ export const K = {
   EXT: ID + '/ext',        // no jogador: a extensão carregou aqui
   AREA: ID + '/area',      // na área desenhada: { nome, forma, m, efeito, lado, cor } — o mestre move e gira
   AREATXT: ID + '/areaTxt', // no rótulo preso à área
+  ROL: ID + '/rolagens',   // na sala: as últimas rolagens do Grifos (o mestre publica, todos avisam)
 };
 export const VERSAO = '1.0.0';
 export const DESENHO = 5;   // muda quando o jeito de desenhar muda: os desenhos antigos são refeitos
@@ -101,8 +102,9 @@ export function lerCodigo(txt) {
 
 // ── O QUE O GRIFOS PUBLICA ─────────────────────────────────────────
 //  mesa = { fichas: { id: {n, j, pv:{a,m,t}, pm:{a,m}, c:[...], d, x} },
-//           criaturas: { id: {n, pv:{a,m}, c:[...], d, x} },
-//           ini: { r, vez:{t,id,n}, prox:{t,id,n}, ordem:[{n,t,id,vez,morto}] } }
+//           criaturas: { id: {n, pv:{a,m}, c:[...], d, x, r:{f,r,v}} },   r = Fortitude, Reflexos, Vontade
+//           ini: { r, vez:{t,id,n}, prox:{t,id,n}, ordem:[{n,t,id,vez,morto}], esp:[nomes] },
+//           rol: [{ id, a, c, p, t, nat }] }   esp = montada, esperando quem ainda não rolou
 export function entidades(mesa) {
   const l = [];
   const m = mesa || {};
@@ -202,6 +204,67 @@ export const LADOS_AREA = Object.freeze({
   inimigos: 'Todos como inimigos',
 });
 export const CORES_AREA = Object.freeze({ ouro: '#ffd23f', vermelho: '#e5533d', azul: '#4aa3ff', verde: '#5cc46a', roxo: '#b07cff' });
+
+// ── O QUE A ÁREA FAZ (02/12/2026, pedido dele) ─────────────────────
+//  "Muitas das coisas já existem": em vez de escrever o efeito à mão, a
+//  área escolhe do que a ficha já entende —
+//   · ENQUANTO ESTIVER DENTRO: ± em perícias, ataque e dano, Defesa ou
+//     deslocamento, para os aliados e/ou para os inimigos (vira o 🔆 do
+//     Grifos e o ⚡ do painel da ficha já com o número certo);
+//   · NA HORA (uma vez, quando a área é posta): dano (com o tipo), cura, PV
+//     temporários e condição — com ou sem teste de resistência (Fortitude,
+//     Reflexos, Vontade) e a CD de quem lançou. Quem passa sofre metade (ou
+//     nada). O dano é SUGESTÃO: o mestre confere resistências antes.
+export const TESTES_AREA = Object.freeze({ fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' });
+//  os alcances do ⚡ da ficha (js/ficha.js, EFEITO_ALCANCES), menos "uma perícia"
+export const ALCANCES_MOD = Object.freeze({ tudo: 'perícias, ataque e dano', pericias: 'perícias', ataquedano: 'ataque e dano', defesa: 'Defesa', deslocamento: 'deslocamento' });
+export const QUEM_AREA = Object.freeze({ todos: 'Todos dentro', inimigos: 'Só os inimigos', aliados: 'Só os aliados' });
+//  os mesmos tipos do 🎯 controlador do Grifos (js/disparos.js)
+export const TIPOS_DANO = Object.freeze(['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas']);
+const temChave = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+function inteiro(v, min, max) {
+  if (v === '' || v == null) return null;
+  const n = Math.round(Number(String(v).replace('−', '-').replace(',', '.')));
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
+}
+//  ± enquanto estiver dentro: { v: −99…99 (0 = nada), alc }
+export function limparMod(o) {
+  if (!o || typeof o !== 'object') return null;
+  const v = inteiro(o.v, -99, 99);
+  return v ? { v, alc: temChave(ALCANCES_MOD, o.alc) ? o.alc : 'tudo' } : null;
+}
+//  "+2 em perícias, ataque e dano"; "−1,5 m de deslocamento"… o texto que o
+//  🔆 mostra na ficha (o jogador pode trocar por outro no formulário)
+export function textoDoMod(mod) {
+  const m = limparMod(mod);
+  if (!m) return '';
+  const s = (m.v < 0 ? '−' : '+') + Math.abs(m.v);
+  return m.alc === 'deslocamento' ? s + ' m de deslocamento' : m.alc === 'defesa' ? s + ' na Defesa' : s + ' em ' + ALCANCES_MOD[m.alc];
+}
+//  O que acontece NA HORA, conferido. Sem nada (nem dano, nem cura, nem PV
+//  temporário, nem condição): null. Teste sem CD não é teste.
+export function limparHora(h) {
+  if (!h || typeof h !== 'object') return null;
+  const dano = exprDado(h.dano), cura = exprDado(h.cura), temp = inteiro(h.temp, 0, 999) || 0;
+  const cond = String(h.cond == null ? '' : h.cond).trim().slice(0, 40);
+  if (!dano && !cura && !temp && !cond) return null;
+  const cd = inteiro(h.cd, 1, 99);
+  const teste = temChave(TESTES_AREA, h.teste) && cd && (dano || cond) ? h.teste : '';
+  return {
+    dano, tipo: dano && TIPOS_DANO.includes(h.tipo) ? h.tipo : '', cura, temp, cond,
+    teste, cd: teste ? cd : 0, passou: teste && h.passou === 'nada' ? 'nada' : 'metade',
+    quem: temChave(QUEM_AREA, h.quem) ? h.quem : 'todos',
+  };
+}
+//  Os dados já rolados quando a área foi posta: { dano: { t, d }, cura: { t, d } }
+export function limparRolado(r) {
+  if (!r || typeof r !== 'object') return null;
+  const um = x => (x && typeof x === 'object' && Number.isFinite(Number(x.t)) ? { t: Math.max(0, Math.min(9999, Math.round(Number(x.t)))), d: String(x.d == null ? '' : x.d).slice(0, 160) } : null);
+  const o = {}, dano = um(r.dano), cura = um(r.cura);
+  if (dano) o.dano = dano;
+  if (cura) o.cura = cura;
+  return dano || cura ? o : null;
+}
 //  O que a área guarda no metadado, já conferido (ele vem da cena: qualquer
 //  extensão ou cópia pode ter mexido)
 export function limparArea(m) {
@@ -217,7 +280,88 @@ export function limparArea(m) {
     lado: Object.prototype.hasOwnProperty.call(LADOS_AREA, o.lado) ? o.lado : 'pj',
     cor: Object.prototype.hasOwnProperty.call(CORES_AREA, o.cor) ? o.cor : 'ouro',
     bonus: txt(o.bonus, 240), contra: txt(o.contra, 240),
+    //  quem pôs (o nome do personagem do token de onde ela saiu, ou o do jogador)
+    de: txt(o.de, 40),
+    //  o token de onde o cone ou a linha SAI: quem lança não é atingido pelo próprio sopro
+    origem: /^[A-Za-z0-9_-]{1,64}$/.test(String(o.origem || '')) ? String(o.origem) : '',
+    ma: limparMod(o.ma), mi: limparMod(o.mi),
+    hora: limparHora(o.hora), rolado: limparRolado(o.rolado),
+    resolvido: !!o.resolvido,
   };
+}
+
+// ── OS DADOS DA EXTENSÃO ─────────────────────────────────────────────
+//  "6d12", "2d8+4", "21": só somas de dados e números (é o que dano e cura
+//  pedem). Devolve a expressão arrumada, ou '' se não é uma.
+export function exprDado(txt) {
+  const s = String(txt == null ? '' : txt).toLowerCase().replace(/\s+/g, '').replace(/[−–]/g, '-');
+  if (!s || s.length > 40 || !/^[+-]?(\d{0,3}d\d{1,4}|\d{1,4})([+-](\d{0,3}d\d{1,4}|\d{1,4}))*$/.test(s)) return '';
+  for (const t of s.match(/\d*d\d+/g) || []) {
+    const [q, l] = t.split('d');
+    if ((q !== '' && (+q < 1 || +q > 100)) || +l < 2 || +l > 1000) return '';
+  }
+  return s.replace(/^\+/, '');
+}
+//  Rola a expressão: { t: total (nunca abaixo de 0), d: '6d12 (8, 7, 6, 5, 4, 4) + 3' }
+export function rolarExpr(txt, rnd = Math.random) {
+  const s = exprDado(txt);
+  if (!s) return null;
+  let t = 0;
+  const partes = [];
+  for (const [, sinal, termo] of s.matchAll(/([+-]?)(\d*d\d+|\d+)/g)) {
+    const neg = sinal === '-';
+    let v, d;
+    if (termo.includes('d')) {
+      const [q, l] = termo.split('d');
+      const rs = Array.from({ length: q === '' ? 1 : +q }, () => 1 + Math.floor(rnd() * +l));
+      v = rs.reduce((a, b) => a + b, 0);
+      d = (q === '' ? 1 : +q) + 'd' + l + ' (' + rs.join(', ') + ')';
+    } else { v = +termo; d = termo; }
+    t += neg ? -v : v;
+    partes.push((partes.length ? (neg ? ' − ' : ' + ') : neg ? '−' : '') + d);
+  }
+  return { t: Math.max(0, t), d: partes.join('') };
+}
+export const d20 = (rnd = Math.random) => 1 + Math.floor(rnd() * 20);
+
+// ── ⚡ RESOLVER A ÁREA NA HORA ────────────────────────────────────────
+//  Quem a área pega de saída, pelo "em quem" (todos, só inimigos, só aliados)
+export function pegaNaHora(rel, quem) { return quem === 'inimigos' ? rel === 'inimigo' : quem === 'aliados' ? rel === 'aliado' : true; }
+//  T20 arredonda para baixo. Sem teste (ou não rolou ainda: null): o dano todo.
+export function danoSugerido(total, passou, regra) {
+  const t = Math.max(0, Math.round(Number(total) || 0));
+  if (passou !== true) return t;
+  return regra === 'nada' ? 0 : Math.floor(t / 2);
+}
+//  "💥 34 de fogo · Reflexos CD 18 reduz à metade" — para o aviso e o cartão
+export function resumoDaHora(h, rolado) {
+  const hora = limparHora(h);
+  if (!hora) return '';
+  const r = limparRolado(rolado) || {}, p = [];
+  if (hora.dano) p.push('💥 ' + (r.dano ? r.dano.t : hora.dano) + (hora.tipo ? ' de ' + hora.tipo : ''));
+  if (hora.cura) p.push('✚ ' + (r.cura ? r.cura.t : hora.cura) + ' PV');
+  if (hora.temp) p.push('🛡 ' + hora.temp + ' PV temporários');
+  if (hora.cond) p.push('🌀 ' + hora.cond);
+  if (hora.teste) p.push(TESTES_AREA[hora.teste] + ' CD ' + hora.cd + (hora.passou === 'nada' ? ' evita' : ' reduz à metade'));
+  return p.join(' · ');
+}
+
+// ── 🎲 AS ROLAGENS DO GRIFOS NA SALA ─────────────────────────────────
+//  O resumo traz as últimas (`rol`); o mestre as põe no metadado da sala e
+//  cada um avisa as que ainda não viu. Conferidas: vêm do banco e da sala.
+export function limparRolagens(l) {
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  return (Array.isArray(l) ? l : []).filter(r => r && typeof r === 'object' && /^[A-Za-z0-9_-]{1,40}$/.test(String(r.id || ''))).slice(-8).map(r => {
+    const o = { id: String(r.id), a: txt(r.a, 40), c: txt(r.c, 80), p: txt(r.p, 60) };
+    if (Number.isFinite(Number(r.t)) && r.t !== '' && r.t != null) o.t = Math.round(Number(r.t) * 100) / 100;
+    if (r.nat === 20 || r.nat === 1) o.nat = r.nat;
+    if (Number.isFinite(Number(r.q)) && Number(r.q) > 0) o.q = Math.round(Number(r.q));
+    return o;
+  });
+}
+export function textoDaRolagem(r) {
+  const quem = r.c || r.a || 'alguém';
+  return '🎲 ' + quem + (r.p ? ' · ' + r.p : '') + (r.t != null ? ': ' + String(r.t).replace('.', ',') : '') + (r.nat === 20 ? ' ✨ 20 natural!' : r.nat === 1 ? ' 💀 1 natural' : '');
 }
 export function unidadesPorMetro(grade) {
   const c = celulasFrac(1, grade && grade.escala);
@@ -256,6 +400,8 @@ export function dentroDaArea(pt, area) {
 export function quemEstaDentro(area, tokens, mesa, lado) {
   const saida = [];
   for (const t of tokens || []) {
+    //  o cone e a linha saem DO token de quem lança: ele não está "dentro"
+    if (area && area.origem && t.id === area.origem) continue;
     const lig = ligacao(t), e = dadoDe(lig, mesa);
     if (!e) continue;
     const c = (t.b && t.b.center) || t.position;
@@ -295,6 +441,10 @@ export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
     if (!existe) {
       if (!aCriar) { if (confiavel) (a.nasce ? out.tirar : out.soltar).push(a.id); continue; }
       criar[a.efeito] = { nome: a.nome || 'Área', bonus: a.bonus || '', contra: a.contra || '' };
+      //  o ± de cada lado (vira o ⚡ da ficha já com o número) e quem lançou
+      if (a.ma) criar[a.efeito].ma = a.ma;
+      if (a.mi) criar[a.efeito].mi = a.mi;
+      if (a.de) criar[a.efeito].autor = a.de;
     }
     vivas.push(a);
   }

@@ -51,6 +51,9 @@
   let turnoVisto;             // combatente + rodada já vistos: não repete o aviso de turno
   let refs = [], salaLigada = '';
   let recado = '';            // aviso de uma vez só, no lugar da lista vazia
+  //  ⏳ quando a lista foi MONTADA (02/12/2026): a Iniciativa rolada na ficha
+  //  depois disso (com 2 min de folga) vira o número da linha sozinha
+  let montadaEm = 0;
 
   //  A lista deste navegador é POR CAMPANHA (faxina de 25/11/2026): era uma
   //  chave só, e o combate velho da bancada aparecia em qualquer campanha.
@@ -90,7 +93,7 @@
   function baseVal() { return 'mesas/' + mesa.mesaId + '/iniciativaValores'; }
 
   // ── A LISTA DESTE NAVEGADOR ──────────────────────────────────────
-  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; }
+  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; montadaEm = 0; }
   //  O carimbo vai com cada escrita: o do servidor na mesa, o do relógio aqui fora.
   function carimbo() {
     return (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
@@ -100,6 +103,7 @@
     try {
       localStorage.setItem(LOCAL_KEY, JSON.stringify({
         linhas: linhas, valores: valores, atual: atual, rodada: rodada, atualizadoEm: (quando = Date.now()),
+        montadaEm: montadaEm || undefined,
       }));
     } catch (e) {}
   }
@@ -111,6 +115,7 @@
       atual   = (j && j.atual)   || null;
       rodada  = (j && j.rodada)  || 1;
       quando  = (j && j.atualizadoEm) || 0;
+      montadaEm = (j && typeof j.montadaEm === 'number') ? j.montadaEm : 0;
     } catch (e) { zerar(); }
     // A carga inicial só registra o turno. O primeiro clique em passar
     // já é um turno novo, inclusive quando só resta um combatente vivo.
@@ -237,11 +242,13 @@
       atual = (v && v.atual) || null;
       rodada = (v && v.rodada) || 1;
       quando = (v && typeof v.atualizadoEm === 'number') ? v.atualizadoEm : 0;
+      montadaEm = (v && typeof v.montadaEm === 'number') ? v.montadaEm : 0;
       aoMudarAtual();
+      preencherDasRolagens();
     });
     // os valores são só do mestre — assinar sendo jogador daria um
     // "permission denied" no console a cada carga, e por nada
-    if (mando()) ligar(baseVal(), v => { valores = v || {}; });
+    if (mando()) ligar(baseVal(), v => { valores = v || {}; preencherDasRolagens(); });
   }
 
   // ── A LISTA ──────────────────────────────────────────────────────
@@ -253,6 +260,14 @@
       .sort((a, b) => ((a.morto ? 1 : 0) - (b.morto ? 1 : 0)) || ((a.ordem || 0) - (b.ordem || 0)));
   }
   function quantas() { return Object.keys(linhas).length; }
+  //  ⏳ MONTADA, ESPERANDO (02/12/2026, pedido dele): a lista existe mas a vez
+  //  ainda não é de ninguém — falta a iniciativa de algum personagem. Antes a
+  //  vez ia na hora para o topo (a criatura que já tinha rolado), e o jogador
+  //  que tirou mais depois ficava para trás.
+  function esperando() { return quantas() > 0 && !atual; }
+  //  os nomes de quem falta (a marca ⏳ é pública; o número, não)
+  function faltamNomes() { return emOrdem().filter(l => l.espera && !l.morto).map(l => l.nome); }
+  function todosRolaram(lista) { return lista.some(l => !l.morto) && lista.every(l => l.morto || l.valor != null); }
   //  A ORDEM DE PASSAR A VEZ é a da lista, SEM afundar os mortos (revisão
   //  de 25/11/2026). A tela mostra o 💀 no fim, mas quem morre NO PRÓPRIO
   //  turno continua marcando o lugar dele na rodada: procurar o "próximo"
@@ -495,7 +510,9 @@
     }
 
     if (!novas.length) return render();
-    gravarLista(novas);
+    //  ⏳ a vez só começa quando todo personagem tiver número (ou o mestre
+    //  apertar ▶ Começar já) — com quem tirou mais, já em ordem
+    gravarLista(novas, { esperar: true, montada: true });
   }
 
   // Ordena por valor (maior primeiro), desempatando pelo modificador —
@@ -518,14 +535,19 @@
   //                  "ordenar" (revisão de 25/11/2026: ✕, ＋ e 🐾 desfaziam
   //                  a ordem feita à mão);
   //    atual/rodada — quem fica com a vez e em que rodada (tirar quem está
-  //                  jogando passa a vez adiante, e não para o topo).
+  //                  jogando passa a vez adiante, e não para o topo);
+  //    esperar     — ⏳ ninguém fica com a vez enquanto houver personagem vivo
+  //                  sem número (as linhas dele levam a marca `espera`). Quem
+  //                  mexe na lista ESPERANDO (＋, ✕, ⇅) continua esperando;
+  //    montada     — a lista nasceu agora (o carimbo `montadaEm`).
   function gravarLista(lista, opc) {
     if (!mando()) return;
     const o = (opc && typeof opc === 'object') ? opc : { manterAtual: !!opc };
     const manterAtual = !!o.manterAtual;
+    const esperar = !!o.esperar || (manterAtual && esperando());
     const ordenada = o.preservar ? lista.slice() : ordenar(lista);
     const publico = { linhas: {}, rodada: o.rodada || (manterAtual ? (rodada || 1) : 1), atualizadoEm: carimbo() };
-    const secreto = {};
+    const secreto = {}, faltam = [];
     ordenada.forEach((l, i) => {
       const id = l.id || ('l' + Date.now().toString(36) + i.toString(36));
       const linha = { nome: String(l.nome || ''), tipo: l.tipo === 'jogador' ? 'jogador' : 'criatura', ordem: i };
@@ -541,16 +563,24 @@
       if (l.criaturaId) linha.criaturaId = String(l.criaturaId);
       publico.linhas[id] = linha;
       secreto[id] = { valor: (l.valor == null ? null : l.valor), mod: l.mod || 0 };
+      if (esperar && !l.morto && l.valor == null) faltam.push(id);
     });
     const ids = Object.keys(publico.linhas);
     const pedido = o.atual !== undefined ? o.atual : (manterAtual ? atual : null);
     //  sem pedido, a vez abre no 1º que pode agir (nem 💀, nem 😱 na 1ª rodada)
     const primeiro = ids.find(id => !publico.linhas[id].morto && !(publico.linhas[id].surpreso && publico.rodada === 1)) || ids[0];
-    publico.atual = (pedido && ids.indexOf(pedido) >= 0) ? pedido : (ids.length ? primeiro : null);
+    if (faltam.length) {
+      //  ⏳ montada, esperando: a vez não é de ninguém ainda
+      faltam.forEach(id => { publico.linhas[id].espera = true; });
+      publico.atual = null; publico.rodada = 1;
+    } else publico.atual = (pedido && ids.indexOf(pedido) >= 0) ? pedido : (ids.length ? primeiro : null);
+    if (o.montada) publico.montadaEm = carimbo();
+    else if (montadaEm) publico.montadaEm = montadaEm;
 
     if (local()) {
       linhas = publico.linhas; valores = secreto;
       atual = publico.atual;   rodada = publico.rodada;
+      if (o.montada) montadaEm = publico.montadaEm;
       aoMudarAtual();
       salvarLocal(); return render();
     }
@@ -571,8 +601,15 @@
     }));
   }
 
+  //  ▶ COMEÇAR (com a lista ⏳ esperando): ordena pelo valor e a vez vai para
+  //  quem tirou mais. Quem ainda não rolou fica no fim, sem o ⏳ — o número
+  //  dele ainda pode ser digitado (e o ⇅ Ordenar o põe no lugar).
+  function comecar(lista, atualPedido) {
+    gravarLista(lista || listaAtual(), atualPedido ? { atual: atualPedido } : {});
+  }
   function passarTurno() {
     if (!mando()) return;
+    if (esperando()) return comecar();
     const p = idSeguinte();
     if (!p) return;
     const patch = p.virou ? { atual: p.proximo, rodada: (rodada || 1) + 1 } : { atual: p.proximo };
@@ -595,20 +632,80 @@
     gravar(patch);
   }
 
-  function mudarValor(id, valor) {
+  //  Um ou mais números de uma vez ({ linhaId: valor | null }). Com a lista ⏳
+  //  esperando, o ÚLTIMO número que faltava começa o combate: ordena e dá a
+  //  vez a quem tirou mais. Vários juntos numa escrita só: dois jogadores que
+  //  rolam no mesmo instante não começam o combate cada um com a sua conta.
+  function porValores(mapa) {
     if (!mando()) return;
-    const n = parseInt(valor, 10);
-    const v = isNaN(n) ? null : n;
+    const ids = Object.keys(mapa || {}).filter(id => linhas[id]);
+    if (!ids.length) return;
+    const espera = esperando();
+    if (espera) {
+      const lista = listaAtual().map(l => (ids.indexOf(l.id) >= 0 ? Object.assign(l, { valor: mapa[l.id] }) : l));
+      if (todosRolaram(lista)) return comecar(lista);
+    }
     if (local()) {
-      if (!valores[id]) valores[id] = { valor: null, mod: 0 };
-      valores[id].valor = v;
+      ids.forEach(id => {
+        if (!valores[id]) valores[id] = { valor: null, mod: 0 };
+        valores[id].valor = mapa[id];
+        if (espera) { if (mapa[id] == null && !linhas[id].morto) linhas[id].espera = true; else delete linhas[id].espera; }
+      });
       return salvarLocal();   // sem render: o campo está sob o dedo dele
     }
     const b = db(); if (!b) return;
-    b.ref(baseVal() + '/' + id + '/valor').set(v)
+    const patch = {};
+    ids.forEach(id => {
+      patch['iniciativaValores/' + id + '/valor'] = mapa[id];
+      if (espera) patch['iniciativa/linhas/' + id + '/espera'] = mapa[id] == null && !linhas[id].morto ? true : null;
+    });
+    b.ref('mesas/' + mesa.mesaId).update(patch)
       .catch(e => console.warn('[iniciativa] não deu para mudar o valor:', e && e.message));
   }
-  function reordenar() { gravarLista(listaAtual(), true); }
+  function mudarValor(id, valor) {
+    const n = parseInt(valor, 10);
+    porValores({ [id]: isNaN(n) ? null : n });
+  }
+  //  ⇅ ORDENAR. No COMEÇO do combate (1ª rodada, a vez ainda com o primeiro a
+  //  agir), a vez acompanha o novo topo: o número do jogador chegou depois, e
+  //  quem tirou mais age primeiro. Com o combate andando, a vez fica onde está.
+  function reordenar() {
+    if (esperando()) return gravarLista(listaAtual(), true);
+    const rod = rodada || 1;
+    const podem = emOrdemDeTurno().filter(l => !l.morto && !(l.surpreso && rod === 1));
+    const noComeco = rod === 1 && podem.length > 0 && podem[0].id === atual;
+    gravarLista(listaAtual(), noComeco ? {} : true);
+  }
+
+  //  🎲 A INICIATIVA ROLADA NA FICHA ENTRA SOZINHA (02/12/2026, pedido dele).
+  //  O jogador clica em Iniciativa na ficha; a rolagem vai para o log da mesa
+  //  com o total e a ficha (`ini` e `fichaId`, js/rolagens.js), e a lista do
+  //  mestre põe o número na linha daquele personagem — só se ela ainda está
+  //  SEM número (o que o mestre digitou manda) e só rolagem feita depois de
+  //  montar (com 2 min de folga: quem rola assim que o mestre anuncia). Cada
+  //  rolagem vale uma vez; a do mestre escondida (🙈) também conta.
+  const usadas = new Set();
+  let preenchendo = 0;
+  function preencherDasRolagens() {
+    clearTimeout(preenchendo);
+    preenchendo = setTimeout(() => {
+      const R = window.GA_Rolagens;
+      if (!R || !mando() || local() || !naMesa() || !montadaEm || !quantas()) return;
+      const todas = (R.lista ? R.lista() : []).concat(R.ocultas ? R.ocultas() : [])
+        .sort((a, b) => (a.quando || 0) - (b.quando || 0));
+      const mapa = {};
+      todas.forEach(r => {
+        if (!r || typeof r.ini !== 'number' || !r.fichaId || usadas.has(r.id)) return;
+        if (typeof r.quando !== 'number' || r.quando < montadaEm - 120000) return;
+        const id = Object.keys(linhas).find(k => linhas[k].fichaId === r.fichaId && !linhas[k].morto);
+        //  sem a linha de valores ainda (a escuta não chegou): espera a próxima vez
+        if (!id || !valores[id] || valores[id].valor != null || mapa[id] !== undefined) return;
+        usadas.add(r.id);
+        mapa[id] = Math.round(r.ini);
+      });
+      if (Object.keys(mapa).length) porValores(mapa);
+    }, 80);
+  }
 
   //  ── ARRASTAR PARA REORDENAR (12/11/2026) ───────────────────────
   //  Pedido dele ("fica apertando botão... demora muito"). Mexe no `ordem`
@@ -865,6 +962,13 @@
     if (acao === 'desce')   return mover(id, 1);
     if (acao === 'morto') {
       const al = linhas[id]; if (!al) return;
+      if (esperando()) {
+        //  ⏳ tirar da luta o último que faltava também começa o combate
+        const lista = listaAtual().map(l => (l.id === id ? Object.assign(l, { morto: !al.morto }) : l));
+        if (todosRolaram(lista)) return comecar(lista);
+        const semValor = !(valores[id] && valores[id].valor != null);
+        return gravar({ ['linhas/' + id + '/morto']: !al.morto, ['linhas/' + id + '/espera']: !al.morto || !semValor ? null : true });
+      }
       return gravar({ ['linhas/' + id + '/morto']: !al.morto });
     }
     if (acao === 'surpreso') {
@@ -895,7 +999,8 @@
     if (acao === 'tira')    return remover(id);
     if (acao === 'ordena')  return reordenar();
     if (acao === 'add')     return acrescentarDoCampo();
-    if (acao === 'vez') return gravar({ atual: id });    // clicar numa linha dá a vez a ela
+    //  clicar numa linha dá a vez a ela (com a lista ⏳ esperando: começa por ela)
+    if (acao === 'vez') return esperando() ? comecar(null, id) : gravar({ atual: id });
   }
   function aoMudar(e) {
     const campo = e.target.closest('input[data-ini-valor]');
@@ -984,6 +1089,8 @@
         '<span class="ga-ini-txt">' + esc(l.nome) + '</span>' +
         (l.surpreso && (rodada || 1) === 1
           ? '<span class="ga-ini-surpresa" title="Surpreendido (p. 231): desprevenido (−5 na Defesa e em Reflexos) e não age na 1ª rodada">😱 surpreso</span>' : '') +
+        (l.espera && !atual && !l.morto
+          ? '<span class="ga-ini-falta" title="Ainda sem iniciativa: role Iniciativa na ficha (o número vai sozinho para a lista)">⏳ rolar</span>' : '') +
       '</button>' +
       '<span class="ga-ini-pvcel">' + pvHtml(l, fichas) + '</span>' + controles +
     '</li>';
@@ -1049,8 +1156,18 @@
       //  é o que faz a pessoa já ir pegando os dados.
       const seg = temLista ? idSeguinte() : null;
       const prox = (seg && atual) ? seg.proximo : null;
+      //  ⏳ montada, esperando a iniciativa de alguém: a vez ainda não é de ninguém
+      const faltam = temLista && !atual ? faltamNomes() : [];
+      const espera = !temLista || atual ? ''
+        : mando()
+          ? '<p class="ga-ini-espera" role="status">⏳ ' + (faltam.length
+              ? 'Esperando a iniciativa de <strong>' + esc(faltam.join(', ')) + '</strong>. Quem rolar Iniciativa na ficha entra sozinho (ou digite o número); com o último, a vez começa com quem tirou mais.'
+              : 'Pronta para começar.') +
+            ' <button type="button" class="ga-ini-btn ga-ini-btn--forte" data-ini="passar" title="Ordena pelos valores e dá a vez a quem tirou mais — quem ainda não rolou fica no fim">▶ Começar já</button></p>'
+          : '<p class="ga-ini-espera" role="status">⏳ Rolem a <strong>Iniciativa</strong> na ficha: o número vai sozinho para o mestre.' +
+            (faltam.length ? ' Falta: <strong>' + esc(faltam.join(', ')) + '</strong>.' : '') + '</p>';
       corpo = temLista
-        ? '<ol class="ga-ini-lista' + (mando() ? ' ga-ini-lista--mando' : '') + '">' +
+        ? espera + '<ol class="ga-ini-lista' + (mando() ? ' ga-ini-lista--mando' : '') + '">' +
             lista.map((l, i) => linhaHtml(l, i, fichas, l.id === prox && l.id !== atual)).join('') +
           '</ol>' +
           (prox && linhas[prox] && prox !== atual
@@ -1138,7 +1255,7 @@
         '<button type="button" class="ga-ini-tit" data-ini="toggle" title="Recolher / abrir">⚔ Iniciativa' +
           (temLista ? ' <span class="ga-ini-rodada">rodada ' + rodada + '</span>' : '') + '</button>' +
         (aberto && mando() && temLista
-          ? '<button type="button" class="ga-ini-passar" data-ini="passar" title="Passar o turno">▶</button>' : '') +
+          ? '<button type="button" class="ga-ini-passar" data-ini="passar" title="' + (atual ? 'Passar o turno' : 'Começar já: a vez vai para quem tirou mais') + '">▶</button>' : '') +
         '<button type="button" class="ga-ini-x" data-ini="toggle" title="' + (aberto ? 'Recolher' : 'Abrir') + '">' +
           (aberto ? '▾' : '▴') + '</button>' +
         (comBotao ? '<button type="button" class="ga-ini-x" data-ini="fechar" ' +
@@ -1205,6 +1322,8 @@
     //  porta de sempre, e o `mando()` lá dentro é o porteiro.
     podePassar: mando,
     passar: passarTurno,
+    //  ⏳ montada e esperando a iniciativa de alguém (o ▶ começa)
+    esperando: esperando,
     //  A lista de combatentes de agora — para o seletor de alvos dos
     //  "efeitos em área" (js/efeitos-area.js). Só nome, tipo e os elos com
     //  a ficha; nada de valor rolado (que é secreto do mestre).
@@ -1227,6 +1346,8 @@
         vez: ref(linhas[atual] ? Object.assign({ id: atual }, linhas[atual]) : null),
         prox: ref(seg && linhas[seg.proximo] ? Object.assign({ id: seg.proximo }, linhas[seg.proximo]) : null),
         ordem: lista.map(l => Object.assign(ref(l), { vez: l.id === atual, morto: !!l.morto })),
+        //  ⏳ montada, esperando: quem ainda não rolou (a vez é null até lá)
+        esperando: atual ? [] : faltamNomes(),
       };
     },
     aoMudar: function (fn) { if (typeof fn === 'function') ouvintesFora.push(fn); },
@@ -1321,9 +1442,16 @@
     });
   }
 
+  let rolagensLigadas = false;
+  function ligarRolagens() {
+    if (rolagensLigadas || !window.GA_Rolagens || !window.GA_Rolagens.aoMudar) return;
+    rolagensLigadas = true;
+    window.GA_Rolagens.aoMudar(preencherDasRolagens);
+  }
   function init(segundaChance) {
     ligarFicha();
     ligarEfeitos();
+    ligarRolagens();
     if (window.GA_Mesa) {
       window.GA_Mesa.aoMudar(function (e) { mesa = e; assinar(); render(); });
       return;

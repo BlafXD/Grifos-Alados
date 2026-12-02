@@ -20,7 +20,7 @@ function ficha() {
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {} });
   for (const a of ['condicoes-data.js', 'ficha-data.js', 'ficha.js']) {
     let s = fs.readFileSync(path.join(__dirname, '../js', a), 'utf8');
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { deslocComCondicoes, deslocamentoAgora, deslocamento, sincronizarDeArea, marcaDaArea }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { deslocComCondicoes, deslocamentoAgora, deslocamento, sincronizarDeArea, marcaDaArea, aoClicar }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   return { api: window.GA_Ficha, t: window.__t, window };
@@ -132,4 +132,41 @@ test('✨ a área do mapa cria o 🔆 (de "o mestre"), e a criatura é achada pe
   assert.equal(erro, 'id inválido');
   E.trocarAlvos('naoexiste', {}, e => { erro = e; });
   assert.match(erro, /não existe/);
+});
+
+// ═══ 02/12/2026: a área do mapa com o NÚMERO, o autor e o PV temporário ═══
+test('✨ a área do mapa guarda o ± de cada lado (conferido) e quem a lançou', () => {
+  const E = efeitosArea();
+  E.criarDoMapa('owSopro', { nome: 'Canção', bonus: '+1 em perícias', contra: '', autor: 'Lucas',
+    mod: { aliado: { v: '1.4', alc: 'pericias' }, inimigo: { v: -300, alc: 'inventado' } },
+    alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh' }, ow_c_c1: { rel: 'inimigo', nome: 'Goblin', criaturaId: 'c1' } } }, () => {});
+  const ef = E.ativos().owSopro;
+  assert.equal(ef.de, 'Lucas', 'a área do jogador leva o nome do personagem');
+  assert.deepEqual(json(ef.mod), { aliado: { v: 1, alc: 'pericias' }, inimigo: { v: -99, alc: 'tudo' } }, 'arredondado, no teto, alcance inventado vira "tudo"');
+  assert.deepEqual(json(E.paraFicha({ id: 'bh', nome: 'Bhardo' })[0].mod), { v: 1, alc: 'pericias' }, 'o aliado recebe o do lado dele');
+  assert.deepEqual(json(E.paraNome('Goblin', 'c1')[0].mod), { v: -99, alc: 'tudo' }, 'e o inimigo, o dele');
+  E.criarDoMapa('owNevoa', { nome: 'Névoa', mod: { aliado: { v: 0 }, inimigo: { v: 'x' } }, alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh' } } }, () => {});
+  assert.equal(E.ativos().owNevoa.mod, undefined, 'sem número que valha: nada de ±');
+  assert.equal(E.paraFicha({ id: 'bh', nome: 'Bhardo' }).find(e => e.id === 'owNevoa').mod, null);
+});
+test('⚡ puxar a área com o número: nasce somando, com o valor e o alcance certos; sem número, só lembrete', () => {
+  const { api, t, window } = ficha();
+  const efs = [{ id: 'owS', nome: 'Canção', de: 'Lucas', rel: 'aliado', texto: '+1 em perícias', mod: { v: 1, alc: 'pericias' } },
+    { id: 'ea9', nome: 'Oração', de: 'o mestre', rel: 'aliado', texto: '+2 em tudo', mod: null }];
+  window.GA_EfeitosArea = { lidoDe: () => '@local', ativos: () => ({ owS: {}, ea9: {} }), paraFicha: () => efs };
+  api.criarEabrir({ id: 'a', nome: 'Aria', classes: [{ classe: 'bardo', nivel: 1 }] });
+  const clicar = id => t.aoClicar({ target: { closest: () => ({ dataset: { acao: 'efeito-puxar', id } }) } });
+  clicar('owS'); clicar('ea9'); clicar('owS');
+  const f = api.minhasFichas()[0];
+  assert.deepEqual(json(f.efeitosEmJogo.map(e => [e.fonte, e.valor, e.alcance, e.somar, e.deArea])),
+    [['Canção (Lucas)', 1, 'pericias', true, 'owS'], ['Oração (o mestre)', 2, 'tudo', false, 'ea9']], 'o segundo clique na mesma área não duplica');
+});
+test('🛡 PV temporários de fora: somam, mesmo acima do máximo (p. 105)', () => {
+  const { api } = ficha();
+  api.criarEabrir({ id: 'a', nome: 'Aria', classes: [{ classe: 'bardo', nivel: 1 }] });
+  const msg = api.aplicarDeFora('a', { porQue: 'Escudo da Fé', pvTemp: 10 });
+  api.aplicarDeFora('a', { porQue: 'de novo', pvTemp: 5 });
+  const f = api.minhasFichas()[0];
+  assert.equal(f.pv.temp, 15);
+  assert.ok(msg.includes('+10 PV temporários (agora 10)'), msg);
 });

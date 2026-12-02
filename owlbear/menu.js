@@ -35,8 +35,20 @@ function render() {
   else if (!st.mesa) h = '<p class="apagado">Esperando o Grifos publicar a mesa…</p>';
   else if (!toks.length) h = '<p class="apagado">Selecione um token.</p>';
   else h = toks.length === 1 ? htmlUm(toks[0]) : htmlVarios();
+  //  o campo em que se digitava volta com o texto, o foco e o MESMO ponto do
+  //  cursor (antes o cursor ia para o começo a cada redesenho)
   const foco = document.activeElement, id = foco && foco.id, val = id && 'value' in foco ? foco.value : null;
-  if (c._h !== h) { c._h = h; c.innerHTML = h; if (id && $(id)) { $(id).focus(); if (val != null) $(id).value = val; } }
+  let a0 = null, a1 = null;
+  try { if (foco && foco.tagName === 'INPUT') { a0 = foco.selectionStart; a1 = foco.selectionEnd; } } catch (e) {}
+  if (c._h !== h) {
+    c._h = h; c.innerHTML = h;
+    const novo = id ? $(id) : null;
+    if (novo) {
+      novo.focus({ preventScroll: true });
+      if (val != null && novo.value !== val) novo.value = val;
+      if (a0 != null) { try { novo.setSelectionRange(a0, a1); } catch (e) {} }
+    }
+  }
   pintarLista();
 }
 function controles(conds) {

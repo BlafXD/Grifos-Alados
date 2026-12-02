@@ -1845,11 +1845,13 @@
   //  pílula nasce ao lado do nome delas —, mas embaixo de um ataque são
   //  três pílulas empilhadas, e só com números não se sabia qual era qual
   //  (pedido dele, 11/09/2026).
-  function rolar(expr, rotulo, slot, curto) {
+  //  `extra` vai para o log da mesa: { ini: true, fichaId } marca a Iniciativa
+  //  (o mestre recebe o número na lista sem digitar — 02/12/2026).
+  function rolar(expr, rotulo, slot, curto, extra) {
     if (!window.GA_Rolagens || !window.GA_Dados) return null;
     let r = null;
     try {
-      r = window.GA_Rolagens.rolarEPublicar(expr, rotulo);
+      r = window.GA_Rolagens.rolarEPublicar(expr, rotulo, extra);
       resultados[slot] = { total: r.total, detalhe: r.detalhe, curto: curto || '' };
       historico.unshift({
         quando: Date.now(), rotulo: rotulo, expr: expr,
@@ -1907,7 +1909,8 @@
     const p = D.pericia(chave);
     if (!p) return null;
     const cob = p.chave === 'reflexos' && regra(f, 'coberturaLeve') && (f.situacao || {}).cobReflexos ? 5 : 0;
-    const r = rolar(d20(valorPericia(f, p.chave) + cob), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]) + (cob ? ' (cobertura leve +5)' : ''), slot, cob ? 'Com cobertura +5' : '');
+    const r = rolar(d20(valorPericia(f, p.chave) + cob), quem(f) + ' · ' + nomeRolado(p, f.pericias[p.chave]) + (cob ? ' (cobertura leve +5)' : ''), slot, cob ? 'Com cobertura +5' : '',
+      p.chave === 'iniciativa' ? { ini: true, fichaId: f.id } : undefined);
     return r ? { nome: p.nome + (cob ? ' (cobertura +5)' : ''), r: r, detalhe: r.detalhe } : null;
   }
   //  Dano (ou crítico) de um ataque: a mesma conta nos três lugares.
@@ -3937,6 +3940,12 @@
         (x.de ? esc(x.de) : 'sem nome') + '</span>').join('')}</p>`;
   }
 
+  //  O painel do turno aberto agora (ou null). O que muda a ficha DE FORA
+  //  com ele aberto — dano ou PV temporários de uma área do 🦉 mapa, a
+  //  consequência de um teste — refaz as barras dele também (02/12/2026:
+  //  o Lucas levou 11 de fogo e a caixa continuava dizendo 40/55).
+  let repintarTurnoAberto = null;
+
   //  `forcado` é o botão 🌀 do cartão Vida & Mana: abre o painel na mão,
   //  fora de combate e mesmo com o "não abrir sozinho" ligado.
   function avisoDeTurno(f, rodada, forcado) {
@@ -4062,13 +4071,22 @@
     };
     //  O PV e o PM mudaram dentro da caixa (gastou mana, sofreu fogo):
     //  as duas barras do topo se refazem no lugar, sem fechar nada.
-    const repintarVitais = () => {
+    const repintarVitais = (fx) => {
       const cx = overlay.querySelector('.fi-turno-vitais');
       if (!cx) return;
       const molde = document.createElement('div');
-      molde.innerHTML = painelVitais(f);
+      molde.innerHTML = painelVitais(fx || f);
       const novo = molde.querySelector('.fi-turno-vitais');
       if (novo) cx.innerHTML = novo.innerHTML;
+      //  a linha das condições, logo abaixo (entra, sai ou muda)
+      const cAntes = overlay.querySelector('.fi-turno-conds'), cNovo = molde.querySelector('.fi-turno-conds');
+      if (cAntes && cNovo) cAntes.innerHTML = cNovo.innerHTML;
+      else if (cAntes) cAntes.remove();
+      else if (cNovo) cx.insertAdjacentElement('afterend', cNovo);
+    };
+    repintarTurnoAberto = fx => {
+      if (!overlay.isConnected) { repintarTurnoAberto = null; return; }
+      if (fx && fx.id === f.id) repintarVitais(fx);
     };
     const dadoDe = row => {
       const inp = row.querySelector('[data-dado]');
@@ -10314,14 +10332,17 @@
       const e = efeitosDaFicha(f).find(x => x.id === btn.dataset.id);
       if (!e) return;
       if (f.efeitosEmJogo.some(x => x.deArea === e.id)) return;   // já puxado
+      //  a área do 🦉 mapa traz o NÚMERO e o alcance (02/12/2026): nasce certo e
+      //  já somando; a marcada à mão continua palpite do texto e só lembrete
+      const m = e.mod && Number(e.mod.v) ? e.mod : null;
       f.efeitosEmJogo.push({
         id: novoId(),
         fonte: e.nome + (e.de ? ' (' + e.de + ')' : ''),
-        valor: valorDoTextoDeArea(e.texto),
-        alcance: 'tudo',
+        valor: m ? Math.round(Number(m.v)) : valorDoTextoDeArea(e.texto),
+        alcance: m && EFEITO_ALCANCES.some(a => a.v === m.alc) ? m.alc : 'tudo',
         pericia: '',
         duracao: duracaoDeArea(e.duracao),
-        somar: false,            // opt-in: só lembrete até o jogador ligar o ∑
+        somar: !!m,              // sem o número: opt-in, só lembrete até o jogador ligar o ∑
         ativo: true,
         deArea: e.id,
       });
@@ -12503,6 +12524,7 @@
         }
       }
       salvar(); render();
+      if (repintarTurnoAberto) repintarTurnoAberto(f);
       return (acharCond(k) || {}).nome || String(acao.condicao);
     },
     aplicarDeFora: function (fichaId, acao) {
@@ -12521,6 +12543,13 @@
         aplicarCura(f, 'pv', n(acao.cura));        // o mesmo caminho do ✚ da ficha (teto, PV manchado, histórico)
         const ganho = pvAtual(f) - antes;
         partes.push(ganho ? '+' + ganho + ' PV' : 'PV já no máximo');
+      }
+      //  🛡 PV TEMPORÁRIOS (a área do 🦉 mapa, 02/12/2026): "são somados a seus
+      //  pontos atuais, mesmo que ultrapassem o máximo" e saem primeiro (p. 105)
+      if (n(acao.pvTemp)) {
+        f.pv.temp = (Number(f.pv.temp) || 0) + n(acao.pvTemp);
+        sujar(f.id, 'pv');
+        partes.push('+' + n(acao.pvTemp) + ' PV temporários (agora ' + f.pv.temp + ')');
       }
       if (acao.condicao) {
         const k = chaveCond(String(acao.condicao));
@@ -12556,6 +12585,7 @@
       }
       if (!partes.length) return '';
       salvar(); render();
+      if (repintarTurnoAberto) repintarTurnoAberto(f);
       return partes.join(' · ');
     },
   };

@@ -2809,13 +2809,19 @@
     salvar(); render();
   }
   //  O teste de uma perícia do topo da ficha, com o que a mesa soma.
-  function testeDaCriatura(cr, si, stat, sub) {
-    const v = cr.stats[stat] || {}, bruto = parseInt(sub ? v[sub] : (String(v.atual).trim() !== '' ? v.atual : v.padrao), 10);
+  //  `modDoTeste` é a mesma conta SEM rolar: o 🦉 Owlbear mostra o bônus de
+  //  Fortitude/Reflexos/Vontade de cada criatura no ⚡ resolver da área
+  //  (02/12/2026) — e `ok: false` quando a ficha não tem o número.
+  function modDoTeste(cr, si, stat, sub) {
+    const v = (cr.stats && cr.stats[stat]) || {}, bruto = parseInt(sub ? v[sub] : (String(v.atual == null ? '' : v.atual).trim() !== '' ? v.atual : v.padrao), 10);
     const mod = isNaN(bruto) ? 0 : bruto, dist = bonusVivosDistincao(cr).porStat[stat] || 0;
     const cob = stat === 'reflexos' && (cr.situacao || {}).cobReflexos && regraCr(si, 'coberturaLeve') ? 5 : 0, les = penLesaoCr(cr, si);
-    const total = mod + dist + cob - les, dado = rolarDado(20);
     const partes = [dist ? (dist >= 0 ? '+ ' : '− ') + Math.abs(dist) + ' distinção' : '', cob ? '+ 5 cobertura leve' : '', les ? '− ' + les + ' lesões' : ''].filter(Boolean);
-    return { dado: dado, mod: total, total: dado + total, nota: partes.length ? ' (' + mod + ' base ' + partes.join(' ') + ')' : '' };
+    return { ok: !isNaN(bruto), mod: mod + dist + cob - les, nota: partes.length ? ' (' + mod + ' base ' + partes.join(' ') + ')' : '' };
+  }
+  function testeDaCriatura(cr, si, stat, sub) {
+    const m = modDoTeste(cr, si, stat, sub), dado = rolarDado(20);
+    return { dado: dado, mod: m.mod, total: dado + m.mod, nota: m.nota };
   }
 
   function chipsSituacaoCr(cr, ds, si) {
@@ -8266,10 +8272,20 @@
   }
   //  "45", "-3", "45 (6d10+12)" → o número do começo; vazio → nada
   function numeroDoPv(v) { const m = String(v == null ? '' : v).trim().match(/^[-−]?[0-9]+/); return m ? Number(m[0].replace('−', '-')) : null; }
+  //  Em que sessão a criatura mora (as regras da mesa são da campanha dela)
+  function sessaoDaCriatura(id) {
+    for (let si = 0; si < dados.sessoes.length; si++) {
+      if ((dados.sessoes[si].cenas || []).some(c => (c.criaturas || []).some(x => x.id === id))) return si;
+    }
+    return -1;
+  }
   function emCombate() {
     return criaturasDaLuta().map(cr => {
       const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
       const max = numeroDoPv(pv.padrao), atual = numeroDoPv(pv.atual);
+      //  🛡 os testes de resistência, já com o que a mesa soma (o ⚡ resolver do Owlbear rola com eles)
+      const si = sessaoDaCriatura(cr.id), resist = {};
+      ['fortitude', 'reflexos', 'vontade'].forEach(k => { const m = modDoTeste(cr, si, k); if (m.ok) resist[k] = m.mod; });
       return {
         id: cr.id, nome: cr.nome || '(criatura sem nome)',
         pv: { atual: atual == null ? max : atual, max: max },
@@ -8277,6 +8293,7 @@
         desloc: metrosDe(String(d.atual || '').trim() || d.padrao),
         //  🦶 o de AGORA: as condições do livro mexem nele (a mesma regra da ficha)
         deslocAgora: deslocDaCriatura(cr, metrosDe(String(d.atual || '').trim() || d.padrao)),
+        resist: resist,
         morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
       };
     });

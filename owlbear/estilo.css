@@ -68,3 +68,45 @@ details > summary { cursor: pointer; color: var(--obr-apagado); margin-top: 12px
 #f-area > input[type=text] { display: block; width: 100%; margin-top: 6px; }
 label.campo { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
 label.campo select { width: 100%; }
+/* ✨ o que a área faz (02/12/2026): botões que ligam os campos */
+.rotulo-ef { margin: 10px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--obr-apagado); }
+.dica-modelo { font-size: 12px; margin-top: 6px; }
+.chips-ef { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip-ef { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--linha); background: transparent; color: var(--obr-tinta); font-size: 12.5px; font-weight: 600; }
+.chip-ef:hover, .chip-ef:focus-visible { border-color: var(--ouro); outline: none; }
+.chip-ef.on { background: color-mix(in srgb, var(--ouro) 22%, transparent); border-color: var(--ouro); }
+.linha-ef { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.linha-ef > span { width: 1.3em; text-align: center; flex: none; }
+.linha-ef input[type=text] { flex: 1 1 6em; }
+.linha-ef select { flex: 0 1 auto; }
+.linha-ef label.cd, .linha-ef label.mod { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.linha-ef label.cd input { width: 3.2em; text-align: center; }
+.linha-ef label.mod { flex: 1 1 0; }
+.linha-ef label.mod input { width: 100%; min-width: 3em; text-align: center; }
+/* ⚡ o resolver do mestre: a área com efeito na hora */
+.cartao--resolver { border: 1px solid color-mix(in srgb, var(--ruim) 60%, transparent); }
+.res-resumo { font-weight: 600; margin-top: 6px; }
+.res-det { font-size: 12px; overflow-wrap: anywhere; }
+.res-lista { margin-top: 6px; }
+.res-linha { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--linha); }
+.res-linha:last-child { border-bottom: 0; }
+.res-linha.fora { opacity: 0.55; }
+.res-nome { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.res-nome input { accent-color: var(--ouro); flex: none; }
+.res-ficha { white-space: nowrap; }
+.res-dano { width: 3.6em; text-align: center; flex: none; }
+.res-dado { flex: none; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; background: transparent; font-weight: 700; font-size: 12.5px; }
+.res-dado.ok { color: var(--bom); }
+.res-dado.ruim { color: var(--ruim); }
+.cartao--feito { border: 1px solid color-mix(in srgb, var(--bom) 50%, transparent); }
+ul.feito { margin: 6px 0 0; padding-left: 18px; }
+ul.feito li + li { margin-top: 2px; }
+/* 🎲 as rolagens do Grifos */
+.rolagens { list-style: none; margin: 0; padding: 0; }
+.rolagens li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--linha); }
+.rolagens li:last-child { border-bottom: 0; }
+.rolagens li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rolagens li small { display: block; }
+.rolagens li b { flex: none; }
+.rolagens li.nat20 b { color: var(--bom); }
+.rolagens li.nat1 b { color: var(--ruim); }

@@ -120,13 +120,31 @@
       else if (d.tipo === 'aplicar' && !d.aplicado && recente(d)) { tratados.add(id); aplicarDoMestre(id, d); }
       else if (d.tipo === 'efeito' && !d.resposta && recente(d)) { tratados.add(id); popupEfeito(id, d); }
     });
+    //  🎯 O TESTE COM CONSEQUÊNCIA (o ⚡ resolver do 🦉 Owlbear, 02/12/2026): o
+    //  pedido traz o que acontece se passar (`sePassar`) e se falhar
+    //  (`seFalhar`). Rolou, a própria ficha aplica, como um "aplicar" do mestre:
+    //  a condição entra, o dano chega como SUGESTÃO (o cartão de sempre, com a
+    //  RD). A transação do `aplicado` deixa uma aba só fazer isso.
+    Object.keys(caixa).forEach(id => {
+      const d = caixa[id];
+      if (!d || d.tipo !== 'rolagem' || !(d.seFalhar || d.sePassar) || d.aplicado || tratados.has('cons:' + id)) return;
+      if (!d.resposta || typeof d.resposta.total !== 'number' || !recente(d)) return;
+      if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) return;
+      tratados.add('cons:' + id);
+      const acao = acaoDoTeste(d);
+      if (!acao.dano && !acao.condicao) {
+        reivindicar(id, 'aplicado', { em: Date.now(), msg: 'passou: nada acontece', danoPendente: false });
+        return;
+      }
+      aplicarDoMestre(id, Object.assign({}, d, { acao: acao }));
+    });
     //  dano sugerido que ficou sem decisão (F5, aba fechada): volta a aparecer
     Object.keys(caixa).forEach(id => {
       const d = caixa[id];
-      if (!d || d.tipo !== 'aplicar' || !d.aplicado || !d.aplicado.danoPendente || d.danoDecidido || tratados.has('sug:' + id)) return;
+      if (!d || (d.tipo !== 'aplicar' && d.tipo !== 'rolagem') || !d.aplicado || !d.aplicado.danoPendente || d.danoDecidido || tratados.has('sug:' + id)) return;
       if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId)) || !recente(d)) return;
       tratados.add('sug:' + id); tratados.add(id);
-      mostrarAplicado(id, d, d.acao || {}, '');
+      mostrarAplicado(id, d, d.tipo === 'rolagem' ? acaoDoTeste(d) : (d.acao || {}), '');
     });
     //  Respondido em OUTRA aba (ou apagado pelo mestre): o cartão daqui some.
     Object.keys(abertos).forEach(id => {
@@ -136,6 +154,16 @@
       if (id !== idReal) { if (!dr || dr.danoDecidido) { fecharCartao(c); delete abertos[id]; } return; }
       if (!d || d.resposta || d.aplicado) { fecharCartao(c); delete abertos[id]; }
     });
+  }
+  //  O que o teste respondido manda fazer: passou → `sePassar`, falhou → `seFalhar`
+  function passouNoTeste(d) { return !!(d.resposta && typeof d.resposta.total === 'number' && typeof d.cd === 'number' && d.resposta.total >= d.cd); }
+  function acaoDoTeste(d) {
+    const passou = passouNoTeste(d), c = (passou ? d.sePassar : d.seFalhar) || {};
+    const n = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0)));
+    const acao = { porQue: (String(d.porQue || (d.alvo && d.alvo.rotulo) || 'Teste').slice(0, 60) + (passou ? ' — passou' : ' — falhou')).slice(0, 80) };
+    if (n(c.dano)) { acao.dano = n(c.dano); if (c.tipoDano) acao.tipoDano = String(c.tipoDano).slice(0, 30); }
+    if (c.condicao) acao.condicao = String(c.condicao).slice(0, 40);
+    return acao;
   }
   //  REIVINDICAR, não só escrever: com a página aberta em duas abas (ou no
   //  celular e no computador), as duas recebem o mesmo pedido. A transação
@@ -246,6 +274,12 @@
       }
       let veredito = '';
       if (typeof d.cd === 'number') veredito = total >= d.cd ? ' — ✔ passou!' : ' — ✖ não passou';
+      //  🎯 com consequência (área do 🦉 mapa): diz já o que vem
+      if (typeof d.cd === 'number' && (d.seFalhar || d.sePassar)) {
+        const cc = (total >= d.cd ? d.sePassar : d.seFalhar) || {};
+        const partes = [cc.dano ? cc.dano + ' de dano' + (cc.tipoDano ? ' de ' + cc.tipoDano : '') + ' (sugestão)' : '', cc.condicao ? cc.condicao : ''].filter(Boolean);
+        veredito += partes.length ? ' → ' + partes.join(' e ') : ' → nada acontece';
+      }
       res.hidden = false;
       res.innerHTML = 'Resultado: <strong>' + total + '</strong> <small>(1d20 ' + d20Html(d20) + ' ' + esc(sinal(bonus)) +
         (extra ? ' ' + esc(sinal(extra)) : '') + ')</small>' + esc(veredito) + '<br><small>enviado ao mestre</small>';
@@ -434,9 +468,12 @@
     return ls.map(l => {
       const primeiro = l.itens[0] || {};
       const cd = cdDe(primeiro);
+      //  ⚡ o teste que já traz a consequência (área do 🦉 mapa): a ficha aplica
+      //  sozinha ao rolar — o "Aplicar" daqui daria o dano duas vezes
+      const auto = l.itens.some(d => d.seFalhar || d.sePassar);
       const linhas = l.itens.map(d => {
         const r = d.resposta;
-        const ap = l.aplicados.filter(a => a.fichaId === d.fichaId).map(a => {
+        const ap = l.aplicados.filter(a => a.fichaId === d.fichaId).concat(auto && d.aplicado ? [Object.assign({}, d, { acao: acaoDoTeste(d) })] : []).map(a => {
           const partes = [];
           if (a.aplicado && a.aplicado.msg) partes.push('🌀 ' + a.aplicado.msg);
           if (a.acao && a.acao.dano) partes.push(a.danoDecidido ? (a.danoDecidido.valor ? '💥 aplicou ' + a.danoDecidido.valor + ' de ' + a.acao.dano + ' sugeridos' : '💥 não aplicou os ' + a.acao.dano + ' sugeridos') : '💥 ' + a.acao.dano + ' sugeridos — esperando o jogador');
@@ -464,6 +501,7 @@
             ${primeiro.motivo ? ' · ' + esc(primeiro.motivo) : ''} <small>${resp}/${l.itens.length} rolaram</small></p>
           <ul class="gd-linhas">${linhas}</ul>
           ${resumo}
+          ${auto ? `<p class="gd-mini">⚡ Este teste veio do 🦉 Owlbear com a consequência pronta: a ficha de cada um aplica sozinha ao rolar (o dano chega como sugestão).</p>` : `
           <div class="gd-aplicar">
             <span class="gd-aplicar-tit">💥 Dano</span>
             <input type="text" class="gd-in-curto" data-gd-dano placeholder="ex.: 6d6 ou 21" aria-label="Dano (número ou dado)">
@@ -477,7 +515,7 @@
             <label>por <input type="number" min="0" step="1" class="gd-in-mini" data-gd-turnos placeholder="turnos" aria-label="Quantos turnos"> turnos</label>
             <span class="gd-mini">O dano vai como sugestão: o jogador confere RD e magias antes de aplicar.</span>
             <button type="button" class="gd-btn gd-btn--forte" data-gd-aplicar="${esc(l.id)}">Aplicar</button>
-          </div>
+          </div>`}
         </div>`;
     }).join('');
   }

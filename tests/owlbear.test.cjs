@@ -167,7 +167,8 @@ test('lógica: a área de magia — em metros, girada e esticada, e quem está d
 test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)', async () => {
   const L = await logica();
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
-    { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '' });
+    { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
+      de: '', origem: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
   assert.equal(L.limparArea({ contra: 'x'.repeat(300) }).contra.length, 240);
   assert.equal(L.limparArea({ forma: 'constructor' }).forma, 'circulo', 'nada de propriedade herdada');
@@ -245,7 +246,7 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0 } = {}) {
+function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
   const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [] };
   const window = {
@@ -272,6 +273,8 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
         ordem: [{ id: 'l1', nome: 'Bhardo', tipo: 'jogador', fichaId: 'bh', criaturaId: '', vez: true, morto: false }, { id: 'l2', nome: 'Goblin 2', tipo: 'criatura', fichaId: '', criaturaId: 'c2', vez: false, morto: true }, { id: 'l3', nome: 'Zé (à mão)', tipo: 'jogador', fichaId: '', criaturaId: '', vez: false, morto: false }] } : ini),
       podePassar: () => true, passar: () => { feitos.passar++; }, aoMudar() {}, quantas: () => emCombate, abrir: () => { feitos.abrir++; },
     },
+    //  🎲 o log de rolagens da mesa (js/rolagens.js)
+    GA_Rolagens: rolagens === undefined ? undefined : { lista: () => json(rolagens), aoMudar() {} },
     //  os 🔆 efeitos em área (js/efeitos-area.js): só o que a ponte usa, anotado
     GA_EfeitosArea: efeitos === undefined ? undefined : {
       ativos: () => json(efeitos), lidoDe: () => lidoDe, aoMudar() {},
@@ -407,14 +410,14 @@ const criatura = (id, nome, pv, extra = {}) => Object.assign({ id, nome, nd: '1'
 
 test('GA_Combates: quem está na luta, com PV, condições, deslocamento e morte', () => {
   const C = combates({ painel: ['a', 'b'], sessoes: [{ mesa: '', cenas: [{ nome: 'Cripta', criaturas: [
-    criatura('a', 'Goblin', ['', '7'], { condicoesAtivas: ['abalado'] }),
+    criatura('a', 'Goblin', ['', '7'], { condicoesAtivas: ['abalado'], stats: { pv: { padrao: '7', atual: '' }, deslocamento: { padrao: '9m', atual: '' }, fortitude: { padrao: '+4', atual: '' }, reflexos: { padrao: '+2', atual: '+3' }, vontade: { padrao: '—', atual: '' } } }),
     criatura('b', 'Ogro', ['-3', '50 (6d10+17)'], { statusMorte: { vivo: false, detalhe: '' }, stats: { pv: { padrao: '50 (6d10+17)', atual: '-3' }, deslocamento: { padrao: '12m', atual: '7,5 m' } } }),
     criatura('c', 'Fora', ['1', '1']),
   ] }] }] });
   assert.deepEqual(json(C.emCombate()), [
-    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, morto: false },
-    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, morto: true },
-  ], 'só as fixadas no Painel; PV vazio = cheio; o número da frente vale');
+    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false },
+    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true },
+  ], 'só as fixadas no Painel; PV vazio = cheio; o número da frente vale; resistência sem número (—) fica de fora');
 });
 test('GA_Combates: dano, cura com teto, condição que entra e sai — pelo Owlbear', () => {
   const g = criatura('a', 'Goblin', ['7', '7']);
@@ -557,4 +560,238 @@ test('regras: o "visto" da extensão (para o Grifos saber que o Owlbear está li
   assert.equal(escrever(OW + '/visto', { em: 5, quem: 'GM', hack: 1 }, null, b), false);
   assert.equal(escrever('mesas/s1/owlbear/ChaveErradaChaveErrada12/visto', { em: 5 }, null, b), false);
   assert.equal(ler(OW + '/visto', 'm', b), true);
+});
+
+// ═══ 02/12/2026: A ÁREA QUE FAZ ALGO NA HORA, A INICIATIVA QUE ESPERA, AS ROLAGENS NO MAPA ═══
+test('lógica: o efeito NA HORA da área — dano, cura, PV temporário, condição, teste e CD', async () => {
+  const L = await logica();
+  assert.equal(L.limparHora(null), null);
+  assert.equal(L.limparHora({ teste: 'reflexos', cd: 18 }), null, 'teste sem efeito nenhum não é nada');
+  assert.deepEqual(L.limparHora({ dano: ' 6d12 ', tipo: 'fogo', teste: 'reflexos', cd: '18' }),
+    { dano: '6d12', tipo: 'fogo', cura: '', temp: 0, cond: '', teste: 'reflexos', cd: 18, passou: 'metade', quem: 'todos' });
+  assert.equal(L.limparHora({ dano: '2d6', teste: 'reflexos' }).teste, '', 'teste sem CD não é teste');
+  assert.equal(L.limparHora({ dano: '2d6', tipo: 'plasma' }).tipo, '', 'tipo inventado sai');
+  assert.equal(L.limparHora({ cura: '2d8', teste: 'vontade', cd: 15 }).teste, '', 'cura não pede teste');
+  assert.equal(L.limparHora({ cond: 'Caído', teste: 'fortitude', cd: 120, passou: 'nada', quem: 'inimigos' }).cd, 99);
+  assert.equal(L.limparHora({ temp: 'dez' }), null);
+  assert.equal(L.limparHora({ temp: 12, quem: 'constructor' }).quem, 'todos', 'nada de propriedade herdada');
+  // os dados
+  assert.deepEqual(['6d12', '2d8 + 4', '21', 'd20', '1d6-1', '−3+2d4'].map(L.exprDado), ['6d12', '2d8+4', '21', 'd20', '1d6-1', '-3+2d4']);
+  assert.deepEqual(['6d', '0d6', '2d8*3', '101d6', '2d1', '', 'abc', '1d6;alert(1)'].map(L.exprDado), ['', '', '', '', '', '', '', '']);
+  let i = 0; const seq = [0.5, 0.99, 0];
+  assert.deepEqual(L.rolarExpr('3d12+3', () => seq[i++]), { t: 7 + 12 + 1 + 3, d: '3d12 (7, 12, 1) + 3' });
+  assert.deepEqual(L.rolarExpr('1d4-10', () => 0), { t: 0, d: '1d4 (1) − 10' }, 'nunca abaixo de zero');
+  assert.equal(L.rolarExpr('6d', () => 0), null);
+  // metade para baixo, nada, ou tudo
+  assert.equal(L.danoSugerido(35, true, 'metade'), 17);
+  assert.equal(L.danoSugerido(35, true, 'nada'), 0);
+  assert.equal(L.danoSugerido(35, false, 'metade'), 35);
+  assert.equal(L.danoSugerido(35, null, 'metade'), 35, 'sem rolar ainda: o todo');
+  assert.equal(L.resumoDaHora({ dano: '6d12', tipo: 'fogo', teste: 'reflexos', cd: 18 }, { dano: { t: 34, d: 'x' } }), '💥 34 de fogo · Reflexos CD 18 reduz à metade');
+  assert.equal(L.resumoDaHora({ cura: '2d8', temp: 5, cond: 'Abençoado' }, null), '✚ 2d8 PV · 🛡 5 PV temporários · 🌀 Abençoado');
+  assert.equal(L.resumoDaHora({ cond: 'Caído', teste: 'fortitude', cd: 15, passou: 'nada' }), '🌀 Caído · Fortitude CD 15 evita');
+  // quem a área pega na hora
+  assert.deepEqual(['aliado', 'inimigo'].map(r => [L.pegaNaHora(r, 'todos'), L.pegaNaHora(r, 'inimigos'), L.pegaNaHora(r, 'aliados')]), [[true, false, true], [true, true, false]]);
+});
+test('lógica: o ± enquanto dentro — o número, o alcance e o texto da ficha', async () => {
+  const L = await logica();
+  assert.deepEqual(L.limparMod({ v: '+2' }), { v: 2, alc: 'tudo' });
+  assert.deepEqual(L.limparMod({ v: '−3', alc: 'defesa' }), { v: -3, alc: 'defesa' });
+  assert.equal(L.limparMod({ v: 0 }), null); assert.equal(L.limparMod({ v: 'x' }), null);
+  assert.deepEqual(L.limparMod({ v: 500, alc: 'pericia' }), { v: 99, alc: 'tudo' }, '"uma perícia" pede o nome dela: não vale aqui');
+  assert.equal(L.textoDoMod({ v: 2 }), '+2 em perícias, ataque e dano');
+  assert.equal(L.textoDoMod({ v: -2, alc: 'pericias' }), '−2 em perícias');
+  assert.equal(L.textoDoMod({ v: 3, alc: 'deslocamento' }), '+3 m de deslocamento');
+  assert.equal(L.textoDoMod({ v: 1, alc: 'defesa' }), '+1 na Defesa');
+  assert.equal(L.textoDoMod({ v: '' }), '');
+});
+test('lógica: o cone sai de quem lança — e não o pega; a área nova leva o ± e o autor', async () => {
+  const L = await logica();
+  const t = [ligado(tok('lu', 'Lucas', 0), { t: 'f', id: 'lu', n: 'Lucas' }), ligado(tok('g', 'Goblin', 300), { t: 'c', id: 'g1', n: 'Goblin 1' })];
+  const mesa = { fichas: { lu: { n: 'Lucas' } }, criaturas: { g1: { n: 'Goblin 1' } } };
+  const cone = { x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 }, forma: 'poligono', pontos: [[0, 0], [900, -450], [900, 450]] };
+  assert.deepEqual(L.quemEstaDentro(cone, t, mesa, 'pj').map(x => x.n), ['Lucas', 'Goblin 1'], 'sem origem: a ponta conta');
+  assert.deepEqual(L.quemEstaDentro(Object.assign({ origem: 'lu' }, cone), t, mesa, 'pj').map(x => x.n), ['Goblin 1'], 'com origem: quem lança fica fora');
+  const p = L.planoDasAreas([{ id: 'A', efeito: 'owN', nasce: true, criado: false, nome: 'Canção', bonus: '+1', contra: '', ma: { v: 1, alc: 'pericias' }, mi: null, de: 'Lucas', dentro: [] }], {}, true, {});
+  assert.deepEqual(json(p.pedidos), [{ efeito: 'owN', alvos: {}, nome: 'Canção', bonus: '+1', contra: '', ma: { v: 1, alc: 'pericias' }, autor: 'Lucas' }]);
+});
+test('lógica: as rolagens do Grifos na sala — conferidas, as 8 últimas, e o texto do aviso', async () => {
+  const L = await logica();
+  const l = L.limparRolagens([{ id: 'ok1', a: 'ana', c: 'Bhardo · Luta', p: '1d20+5', t: '17', nat: 20, q: 1000.4 }, { id: '../x', a: 'b' }, null, { id: 'ok2', t: '', nat: 7 }]);
+  assert.deepEqual(json(l), [{ id: 'ok1', a: 'ana', c: 'Bhardo · Luta', p: '1d20+5', t: 17, nat: 20, q: 1000 }, { id: 'ok2', a: '', c: '', p: '' }]);
+  assert.equal(L.limparRolagens(Array.from({ length: 12 }, (_, i) => ({ id: 'r' + i }))).length, 8);
+  assert.equal(L.textoDaRolagem(l[0]), '🎲 Bhardo · Luta · 1d20+5: 17 ✨ 20 natural!');
+  assert.equal(L.textoDaRolagem({ a: 'ana', t: 2.5 }), '🎲 ana: 2,5');
+});
+test('ponte: o resumo leva as resistências das criaturas, quem falta rolar e as últimas rolagens', async () => {
+  const p = ponte({
+    criaturas: [{ id: 'c1', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: [], desloc: 9, resist: { fortitude: 2, reflexos: 4 }, morto: false }],
+    ini: { rodada: 1, vez: null, prox: null, ordem: [{ id: 'l1', nome: 'Goblin', tipo: 'criatura', criaturaId: 'c1', vez: false, morto: false }, { id: 'l2', nome: 'Bhardo', tipo: 'jogador', fichaId: 'bh', vez: false, morto: false }], esperando: ['Bhardo'] },
+    rolagens: [
+      { id: 'r0', quando: 1, autor: 'ana', criatura: '🎲 Bhardo · Percepção', pericia: '1d20+3', formula: '1d20 (<span class="mz-d20-min">1</span>) + 3 = <strong>4</strong>' },
+      { id: 'r1', quando: 2, autor: 'ana', criatura: '🎲 Bhardo · Iniciativa', pericia: '1d20+10', formula: '1d20 (<span class="mz-d20-max">20</span>) + 10 = <strong>30</strong>' },
+      { id: 'sem-hora', autor: 'x', formula: '<strong>1</strong>' },
+    ],
+  });
+  await espera();
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.deepEqual(m.criaturas.c1.r, { f: 2, r: 4 }, 'Fortitude e Reflexos; a Vontade que a ficha não tem fica de fora');
+  assert.deepEqual(m.ini.esp, ['Bhardo']);
+  assert.equal(m.ini.vez, undefined, '⏳ ninguém na vez ainda');
+  assert.deepEqual(m.rol, [{ id: 'r0', a: 'ana', c: 'Bhardo · Percepção', p: '1d20+3', t: 4, nat: 1, q: 1 }, { id: 'r1', a: 'ana', c: 'Bhardo · Iniciativa', p: '1d20+10', t: 30, nat: 20, q: 2 }], 'o total é o último número em negrito; a sem hora não vai');
+});
+test('ponte: 🎯 o teste de resistência da área — o jogador rola na ficha, com o que acontece se passar e se falhar', async () => {
+  const p = ponte(); await espera();
+  const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1 }, v));
+  await ped('t1', { tipo: 'teste', teste: 'reflexos', cd: 18, passou: 'metade', valor: 35, tipoDano: 'fogo', cond: 'Em Chamas', porQue: 'Sopro (de Lucas)', lote: 'S1', alvo: { t: 'f', id: 'bh', n: 'Bhardo' } });
+  await espera();
+  const d = Object.values(p.banco.pegar('mesas/s1/disparos/ana'))[0];
+  assert.deepEqual([d.tipo, d.fichaId, d.cd, d.alvo, d.lote, d.porQue], ['rolagem', 'bh', 18, { tipo: 'pericia', chave: 'reflexos', rotulo: 'Reflexos' }, 'owS1', 'Sopro (de Lucas)']);
+  assert.deepEqual([d.seFalhar, d.sePassar], [{ dano: 35, tipoDano: 'fogo', condicao: 'Em Chamas' }, { dano: 17, tipoDano: 'fogo' }], 'falhou: tudo e a condição; passou: metade para baixo, sem a condição');
+  assert.match(d.motivo, /Sopro \(de Lucas\) — falhou: 35 de dano de fogo e Em Chamas · passou: 17/);
+  await ped('t2', { tipo: 'teste', teste: 'vontade', cd: 15, passou: 'nada', cond: 'Apavorado', alvo: { t: 'f', id: 'bh' } });
+  await espera();
+  const d2 = Object.values(p.banco.pegar('mesas/s1/disparos/ana')).find(x => x.cd === 15);
+  assert.deepEqual([d2.seFalhar, d2.sePassar], [{ condicao: 'Apavorado' }, undefined], 'passou no "evita": nada');
+  await ped('t3', { tipo: 'teste', teste: 'carisma', cd: 15, valor: 3, alvo: { t: 'f', id: 'bh' } });
+  await ped('t4', { tipo: 'teste', teste: 'reflexos', cd: 15, valor: 3, alvo: { t: 'c', id: 'c1' } });
+  await espera();
+  assert.equal(Object.keys(p.banco.pegar('mesas/s1/disparos/ana')).length, 2, 'teste inventado não vai');
+  assert.equal(p.feitos.combate.length, 0, 'a criatura o mestre rola no Owlbear: aqui não muda nada');
+});
+test('ponte: 🛡 PV temporários — o personagem recebe pela caixa; a criatura não guarda', async () => {
+  const p = ponte(); await espera();
+  const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1 }, v));
+  await ped('a', { tipo: 'temp', valor: 10, porQue: 'Escudo', alvo: { t: 'f', id: 'bh', n: 'Bhardo' } });
+  await ped('b', { tipo: 'temp', valor: 5, alvo: { t: 'f', id: 'meu' } });
+  await ped('c', { tipo: 'temp', valor: 5, alvo: { t: 'c', id: 'c3', n: 'Ogro' } });
+  await espera();
+  const d = Object.values(p.banco.pegar('mesas/s1/disparos/ana'))[0];
+  assert.deepEqual([d.tipo, d.acao], ['aplicar', { porQue: 'Escudo', pvTemp: 10 }]);
+  assert.deepEqual(json(p.feitos.deFora), [['meu', { porQue: 'pelo Owlbear', pvTemp: 5 }]]);
+  assert.equal(p.feitos.combate.length, 0);
+});
+test('ponte: ✨ a área nova traz o ± de cada lado e quem lançou', async () => {
+  const p = ponte({ efeitos: {} }); await espera();
+  await p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/x').set({ em: 1, tipo: 'area', efeito: 'owZ', nome: 'Canção', bonus: '+1 em perícias', contra: '',
+    ma: { v: 1, alc: 'pericias' }, autor: 'Lucas', alvos: { f_bh: { t: 'f', id: 'bh', n: 'Bhardo', rel: 'aliado' } } });
+  await espera();
+  const [o, id, d] = p.feitos.area[0];
+  assert.deepEqual([o, id, d.nome, d.mod, d.autor], ['criar', 'owZ', 'Canção', { aliado: { v: 1, alc: 'pericias' }, inimigo: null }, 'Lucas']);
+  await p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/y').set({ em: 1, tipo: 'area', efeito: 'owW', nome: 'Névoa', alvos: {} });
+  await espera();
+  assert.ok(!('mod' in p.feitos.area[1][2]) && !('autor' in p.feitos.area[1][2]), 'sem ± nem autor: nada a mais');
+});
+
+//  A iniciativa NA MESA (com o banco de mentira): montar espera os jogadores
+function iniciativaNaMesa({ cena, fichas, rolagens }) {
+  const banco = bancoFalso({ mesas: { s1: {} } }), fila = [];
+  let ouvinteRol = null;
+  const window = { GA_esc: s => String(s ?? ''), GA_Ficha: { avisoTurno() {}, visiveis: () => fichas }, GA_Dados: { rolar: () => 10 },
+    GA_Combates: { cenaParaIniciativa: () => cena },
+    GA_Rolagens: { lista: () => json(rolagens.publicas), ocultas: () => json(rolagens.ocultas || []), aoMudar(fn) { ouvinteRol = fn; } },
+    GA_Mesa: { db: () => banco, aoMudar(cb) { cb({ mesaId: 's1', souMembro: true, transmite: true, usuario: { uid: 'm' }, membros: { m: { papel: 'mestre' }, ana: { papel: 'jogador' }, beto: { papel: 'jogador' } } }); } } };
+  const node = () => ({ innerHTML: '', className: '', classList: { add() {}, remove() {} }, addEventListener() {}, remove() {}, contains() { return false; }, querySelector() { return null; }, querySelectorAll() { return []; } });
+  const storage = new Map();
+  vm.runInNewContext(fs.readFileSync(path.join(raiz, 'js/iniciativa.js'), 'utf8'), {
+    window, console, confirm: () => true, setTimeout: fn => { fila.push(fn); return fila.length; }, clearTimeout() {},
+    firebase: { database: { ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } } },
+    localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
+    document: { readyState: 'complete', activeElement: null, getElementById: id => (id === 'monstros' ? {} : null), createElement: node, body: { insertBefore() {}, appendChild() {} } },
+  }, { filename: 'iniciativa.js' });
+  const rodar = () => { for (let i = 0; i < 50 && fila.length; i++) fila.shift()(); };
+  return { I: window.GA_Iniciativa, banco, rodar, rolou: () => { ouvinteRol && ouvinteRol(); rodar(); } };
+}
+test('iniciativa: ⏳ montar ESPERA a rolagem dos jogadores — e a Iniciativa rolada na ficha entra sozinha', () => {
+  const rolagens = { publicas: [] };
+  const fichas = [{ id: 'lu', nome: 'Lucas', dono: 'ana', des: 3, mesa: 's1', pv: { atual: 20, max: 20, temp: 0 } }, { id: 'zo', nome: 'Zoe', dono: 'beto', des: 1, mesa: 's1', pv: { atual: 9, max: 9, temp: 0 } }];
+  const n = iniciativaNaMesa({ cena: { nome: 'Cripta', criaturas: [{ id: 'g1', nome: 'Goblin', mod: 10 }] }, fichas, rolagens });
+  n.rodar();
+  n.I.abrir(); n.rodar();
+  assert.equal(n.I.esperando(), true, 'montada sem a vez de ninguém');
+  let f = n.I.paraFora();
+  assert.equal(f.vez, null);
+  assert.deepEqual(json(f.esperando), ['Lucas', 'Zoe']);
+  assert.ok(!n.banco.pegar('mesas/s1/iniciativa/atual'), 'o goblin (20) não pegou a vez sozinho');
+  assert.equal(n.banco.pegar('mesas/s1/iniciativa/montadaEm'), 999, 'o carimbo de quando montou');
+  const linhaDe = nome => Object.entries(n.banco.pegar('mesas/s1/iniciativa/linhas')).find(([, l]) => l.nome === nome);
+  assert.equal(linhaDe('Lucas')[1].espera, true, 'a marca ⏳ é pública (o número, não)');
+  // o Lucas rola Iniciativa na ficha: 30 — entra sozinho; falta a Zoe
+  rolagens.publicas.push({ id: 'r1', quando: 1000, ini: 30, fichaId: 'lu', uid: 'ana' });
+  n.rolou();
+  assert.equal(n.banco.pegar('mesas/s1/iniciativaValores/' + linhaDe('Lucas')[0] + '/valor'), 30);
+  assert.equal(linhaDe('Lucas')[1].espera, undefined);
+  assert.deepEqual(json(n.I.paraFora().esperando), ['Zoe']);
+  assert.equal(n.I.esperando(), true);
+  // a mesma rolagem não vale duas vezes; rolagem sem ficha não entra
+  rolagens.publicas.push({ id: 'r2', quando: 1001, ini: 5, uid: 'beto' });
+  n.rolou();
+  assert.equal(n.I.esperando(), true);
+  // a Zoe rola (a do mestre, escondida, também valeria): o último número começa o combate — com quem tirou mais
+  rolagens.ocultas = [{ id: 'r3', quando: 1002, ini: 12, fichaId: 'zo' }];
+  n.rolou();
+  assert.equal(n.I.esperando(), false, 'todo mundo rolou: começou');
+  f = n.I.paraFora();
+  assert.equal(f.vez.nome, 'Lucas', 'o Lucas (30) age antes do goblin (20)');
+  assert.deepEqual(json(f.ordem.map(l => l.nome)), ['Lucas', 'Goblin', 'Zoe']);
+  assert.ok(Object.values(n.banco.pegar('mesas/s1/iniciativa/linhas')).every(l => !l.espera), 'nenhuma marca ⏳ sobra');
+  // rolar de novo depois de começar não mexe em nada
+  rolagens.publicas.push({ id: 'r4', quando: 1003, ini: 1, fichaId: 'lu' });
+  n.rolou();
+  assert.equal(n.banco.pegar('mesas/s1/iniciativaValores/' + linhaDe('Lucas')[0] + '/valor'), 30, 'o número que já está fica');
+});
+test('iniciativa: ▶ Começar já — quem não rolou fica no fim, e o mestre pode digitar depois', () => {
+  const fichas = [{ id: 'lu', nome: 'Lucas', dono: 'ana', des: 3, mesa: 's1', pv: { atual: 20, max: 20, temp: 0 } }];
+  const n = iniciativaNaMesa({ cena: { nome: 'Cripta', criaturas: [{ id: 'g1', nome: 'Goblin', mod: 2 }] }, fichas, rolagens: { publicas: [] } });
+  n.rodar(); n.I.abrir(); n.rodar();
+  assert.equal(n.I.esperando(), true);
+  n.I.passar();      // o ▶ (no Grifos ou o "Começar já" do Owlbear)
+  const f = n.I.paraFora();
+  assert.equal(f.vez.nome, 'Goblin');
+  assert.deepEqual(json(f.esperando), []);
+  assert.equal(n.I.esperando(), false);
+});
+test('iniciativa: rolagem de ANTES de montar (mais de 2 min) não entra', () => {
+  const rolagens = { publicas: [{ id: 'velha', quando: 999 - 200000, ini: 25, fichaId: 'lu' }] };
+  const n = iniciativaNaMesa({ cena: { nome: 'C', criaturas: [{ id: 'g1', nome: 'Goblin', mod: 0 }] }, fichas: [{ id: 'lu', nome: 'Lucas', dono: 'ana', mesa: 's1', pv: { atual: 20, max: 20, temp: 0 } }], rolagens });
+  n.rodar(); n.I.abrir(); n.rodar(); n.rolou();
+  assert.equal(n.I.esperando(), true, 'a velha ficou de fora');
+});
+
+test('regras: os pedidos do ⚡ resolver — teste, PV temporário, o ± e o autor', { skip: SEM }, () => {
+  const b = bancoR();
+  const ok = (v, msg) => assert.equal(escrever(OW + '/pedidos/n2', v, null, b), true, msg);
+  const nao = (v, msg) => assert.equal(escrever(OW + '/pedidos/n2', v, null, b), false, msg);
+  ok(pedido({ tipo: 'teste', teste: 'reflexos', cd: 18, passou: 'metade', valor: 35, tipoDano: 'fogo', cond: 'Em Chamas', lote: 'a1b2-c3', alvo: { t: 'f', id: 'bh', n: 'Bhardo' } }), '🎯 teste');
+  ok(pedido({ tipo: 'temp', valor: 10 }), '🛡 PV temporários');
+  ok({ tipo: 'area', em: 5, efeito: 'ow1', nome: 'Canção', ma: { v: 2, alc: 'pericias' }, mi: { v: -2, alc: 'tudo' }, autor: 'Lucas' }, 'a área com o ± e o autor');
+  nao(pedido({ tipo: 'teste', teste: 'carisma', cd: 18 }), 'teste inventado');
+  nao(pedido({ tipo: 'teste', teste: 'reflexos', cd: 100 }), 'CD fora');
+  nao(pedido({ tipo: 'teste', teste: 'reflexos', cd: 18, passou: 'tudo' }), 'passou inventado');
+  nao({ tipo: 'area', em: 5, efeito: 'ow1', ma: { v: 2, alc: 'tudo', extra: 1 } }, 'campo inventado no ±');
+  nao({ tipo: 'area', em: 5, efeito: 'ow1', mi: { v: 500, alc: 'tudo' } }, '± fora');
+  nao({ tipo: 'area', em: 5, efeito: 'ow1', autor: 'x'.repeat(41) }, 'autor comprido');
+});
+test('regras: o "se falhar / se passar" do teste só o mestre manda (o jogador só responde)', { skip: SEM }, () => {
+  const b = bancoR({ disparos: { ana: { d1: { tipo: 'rolagem', de: 'm', fichaId: 'bh', cd: 18, seFalhar: { dano: 35 } } } } });
+  const d = { tipo: 'rolagem', de: 'm', fichaId: 'bh', cd: 18, alvo: { tipo: 'pericia', chave: 'reflexos', rotulo: 'Reflexos' }, seFalhar: { dano: 35, condicao: 'Caído' }, sePassar: { dano: 17 }, porQue: 'Sopro' };
+  assert.equal(escrever('mesas/s1/disparos/ana/d2', d, 'm', b), true, 'o mestre');
+  assert.equal(escrever('mesas/s1/disparos/ana/d2', d, 'aux', b), true, 'o auxiliar');
+  assert.equal(escrever('mesas/s1/disparos/ana/d2', Object.assign({}, d, { de: 'ana', tipo: 'efeito' }), 'ana', b), false, 'o jogador não manda consequência');
+  assert.equal(escrever('mesas/s1/disparos/ana/d1/resposta', { d20: 12, bonus: 4, total: 16, em: 9 }, 'ana', b), true, 'o jogador responde o dele');
+  assert.equal(escrever('mesas/s1/disparos/ana/d1/aplicado', { em: 9, msg: '', danoPendente: true }, 'ana', b), true, 'e marca o que a ficha aplicou');
+  assert.equal(escrever('mesas/s1/disparos/ana/d2', Object.assign({}, d, { porQue: 'x'.repeat(61) }), 'm', b), false, 'motivo comprido');
+});
+test('disparos: o teste respondido decide sozinho — falhou leva tudo e a condição; passou, o que o mestre pôs', () => {
+  const window = { GA_esc: s => String(s ?? '') };
+  const src = fs.readFileSync(path.join(raiz, 'js/disparos.js'), 'utf8').replace('window.GA_Disparos = {', 'window.__t = { acaoDoTeste, passouNoTeste }; window.GA_Disparos = {');
+  vm.runInNewContext(src, { window, console, document: { readyState: 'complete', addEventListener() {} }, setTimeout: () => 0, clearTimeout() {} }, { filename: 'disparos.js' });
+  const { acaoDoTeste, passouNoTeste } = window.__t;
+  const d = r => ({ cd: 18, porQue: 'Sopro (de Lucas)', alvo: { rotulo: 'Reflexos' }, resposta: r === undefined ? undefined : { total: r },
+    seFalhar: { dano: 35, tipoDano: 'fogo', condicao: 'Em Chamas' }, sePassar: { dano: 17, tipoDano: 'fogo' } });
+  assert.deepEqual([passouNoTeste(d(18)), passouNoTeste(d(17)), passouNoTeste(d())], [true, false, false], 'empatar com a CD é passar');
+  assert.deepEqual(json(acaoDoTeste(d(12))), { porQue: 'Sopro (de Lucas) — falhou', dano: 35, tipoDano: 'fogo', condicao: 'Em Chamas' });
+  assert.deepEqual(json(acaoDoTeste(d(25))), { porQue: 'Sopro (de Lucas) — passou', dano: 17, tipoDano: 'fogo' });
+  assert.deepEqual(json(acaoDoTeste(Object.assign(d(25), { sePassar: undefined }))), { porQue: 'Sopro (de Lucas) — passou' }, 'passou no "evita": nada');
+  assert.equal(acaoDoTeste(Object.assign(d(2), { seFalhar: { dano: -5 } })).dano, undefined, 'dano negativo não vira cura');
 });

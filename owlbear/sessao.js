@@ -31,9 +31,25 @@ export function prefs(papel) {
   return { seguir: typeof p.seguir === 'boolean' ? p.seguir : papel === 'GM', avisar: typeof p.avisar === 'boolean' ? p.avisar : true,
     //  ⏸ o mestre tira do mapa tudo o que a extensão desenhou (antes de desligá-la na
     //  sala: o que ela desenhou fica travado na cena, e sem ela ninguém apaga)
-    pausa: p.pausa === true };
+    pausa: p.pausa === true,
+    //  🎲 aviso das rolagens do Grifos (e das áreas postas) no canto do Owlbear
+    avisarRol: typeof p.avisarRol === 'boolean' ? p.avisarRol : true };
 }
-export function gravarPrefs(p) { gravar(CH_PREF, JSON.stringify({ seguir: !!p.seguir, avisar: !!p.avisar, pausa: !!p.pausa })); avisarFundo(); }
+export function gravarPrefs(p) { gravar(CH_PREF, JSON.stringify({ seguir: !!p.seguir, avisar: !!p.avisar, pausa: !!p.pausa, avisarRol: !!p.avisarRol })); avisarFundo(); }
+
+// ── ✨ OS MODELOS DE ÁREA (02/12/2026): a área posta fica guardada pelo nome
+//  NESTE navegador — da próxima vez, escolher "Sopro" na lista já preenche
+//  forma, tamanho, dano, teste e CD. Os 30 mais recentes.
+const CH_MOD = 'grifosOwlbear.modelos';
+export function modelos() { try { const l = JSON.parse(ler(CH_MOD)); return Array.isArray(l) ? l.filter(x => x && typeof x.nome === 'string') : []; } catch (e) { return []; } }
+export function guardarModelo(cfg) {
+  const nome = String(cfg && cfg.nome || '').trim().slice(0, 60);
+  if (!nome) return;
+  const l = modelos().filter(x => L.norm(x.nome) !== L.norm(nome));
+  l.unshift(Object.assign({}, cfg, { nome }));
+  gravar(CH_MOD, JSON.stringify(l.slice(0, 30)));
+}
+export function esquecerModelo(nome) { gravar(CH_MOD, JSON.stringify(modelos().filter(x => L.norm(x.nome) !== L.norm(nome)))); }
 
 // ── O RESUMO DA MESA, AO VIVO ──
 export function sessao(aoMudar) {
@@ -98,6 +114,14 @@ export async function porToken(ent) {
 //  ✨ PÔR UMA ÁREA NO MAPA: a forma em metros pela escala da grade, com o nome
 //  escrito num rótulo preso a ela. No token selecionado (e, se pedir, presa a
 //  ele: anda junto) ou no meio da tela. O mestre arrasta e gira à vontade.
+//  (02/12/2026) O jogador também põe a dele; a área leva o que faz NA HORA
+//  (`hora`: dano, cura, PV temporários, condição, teste e CD), com os dados
+//  já rolados aqui (`rolado`), e o ± de cada lado enquanto estiver dentro
+//  (`ma`/`mi`). O cone e a linha que saem de um token não pegam quem lança
+//  (`origem`).
+export async function podePorArea() {
+  try { return await OBR.player.hasPermission('DRAWING_CREATE'); } catch (e) { return true; }
+}
 export async function criarArea(cfg) {
   const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
   const upm = L.unidadesPorMetro({ dpi, escala: escala && escala.parsed });
@@ -115,8 +139,16 @@ export async function criarArea(cfg) {
   //  nasce: o 🔆 nasce com a área (o fundo pede ao Grifos para criá-lo e, depois de
   //  visto lá, marca `criado`); senão, `efeito` é um 🔆 que já existia (ou nenhum)
   const nasce = cfg.efeito === 'novo', efeito = nasce ? novoIdDeEfeito() : String(cfg.efeito || '').slice(0, 60);
-  const meta = { [L.K.AREA]: L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
-    bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '' }) };
+  //  o que faz na hora: os dados rolam AGORA (todo mundo vê o mesmo número)
+  const hora = L.limparHora(cfg.hora), rolado = {};
+  if (hora && hora.dano) rolado.dano = L.rolarExpr(hora.dano);
+  if (hora && hora.cura) rolado.cura = L.rolarExpr(hora.cura);
+  const daPonta = cfg.forma === 'cone' || cfg.forma === 'linha';
+  const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
+    bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '',
+    de: cfg.de, origem: daPonta && cfg.noToken ? cfg.noToken : '',
+    ma: nasce ? cfg.ma : null, mi: nasce ? cfg.mi : null, hora, rolado });
+  const meta = { [L.K.AREA]: dados };
   const vis = cfg.visivel !== false;
   let b = f.forma === 'circulo'
     ? buildShape().shapeType('CIRCLE').width(f.r * 2).height(f.r * 2)
@@ -126,21 +158,39 @@ export async function criarArea(cfg) {
   if (cfg.presa && cfg.noToken) b = b.attachedTo(cfg.noToken).disableAttachmentBehavior(['ROTATION', 'SCALE']);
   const area = b.build();
   const alto = f.forma === 'circulo' ? f.r : f.forma === 'poligono' && cfg.forma === 'quadrado' ? f.pontos[2][1] : 0;
-  const rot = buildLabel().plainText('✨ ' + nome + ' · ' + L.fmtMetros(m)).position({ x: pos.x, y: pos.y - alto })
-    .pointerDirection('DOWN').pointerWidth(0).pointerHeight(0).fontSize(13).fontWeight(700).fillColor('#ffffff').padding(4)
-    .backgroundColor('#24283b').backgroundOpacity(0.85).cornerRadius(6).maxViewScale(2.5).minViewScale(0.6)
-    .attachedTo(area.id).disableAttachmentBehavior(['ROTATION', 'SCALE']).layer('TEXT').locked(true).disableHit(true).visible(vis)
-    .name('Grifos Alados').metadata({ [L.K.AREATXT]: { area: area.id } }).build();
-  await OBR.scene.items.addItems([area, rot]);
-  return area;
+  const itens = [area];
+  //  o rótulo com o nome (sem a permissão de texto, a área vai sem ele)
+  let comTexto = true;
+  try { comTexto = await OBR.player.hasPermission('TEXT_CREATE'); } catch (e) {}
+  if (comTexto) {
+    itens.push(buildLabel().plainText('✨ ' + nome + ' · ' + L.fmtMetros(m) + (dados.de ? ' · ' + dados.de : '')).position({ x: pos.x, y: pos.y - alto })
+      .pointerDirection('DOWN').pointerWidth(0).pointerHeight(0).fontSize(13).fontWeight(700).fillColor('#ffffff').padding(4)
+      .backgroundColor('#24283b').backgroundOpacity(0.85).cornerRadius(6).maxViewScale(2.5).minViewScale(0.6)
+      .attachedTo(area.id).disableAttachmentBehavior(['ROTATION', 'SCALE']).layer('TEXT').locked(true).disableHit(true).visible(vis)
+      .name('Grifos Alados').metadata({ [L.K.AREATXT]: { area: area.id } }).build());
+  }
+  await OBR.scene.items.addItems(itens);
+  return { area, dados };
 }
 export async function tirarArea(id) { await OBR.scene.items.deleteItems([id]); }
+//  ⚡ resolvida: o efeito na hora já foi aplicado (ou o mestre disse "agora não")
+export async function marcarResolvida(id) {
+  await OBR.scene.items.updateItems([id], its => { for (const it of its) if (it.metadata[L.K.AREA]) it.metadata[L.K.AREA].resolvido = true; });
+}
+//  🎯 mirar com o mouse: o fundo (que vive enquanto a sala está aberta) cuida
+export function mirarArea(id) {
+  return OBR.broadcast.sendMessage(L.ID + '/mirar', { id }, { destination: 'LOCAL' }).catch(() => {});
+}
 function novoIdDeEfeito() { return 'ow' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 //  A área como a lógica a enxerga (posição, giro, escala e a forma de agora)
 export function geometriaDaArea(it) {
   const m = it.metadata && it.metadata[L.K.AREA];
   if (!m) return null;
-  const g = Object.assign(L.limparArea(m), { id: it.id, forma: 'circulo', x: it.position.x, y: it.position.y, rot: it.rotation || 0, escala: it.scale || { x: 1, y: 1 }, visivel: it.visible !== false });
+  //  `forma` vira a GEOMETRIA (círculo ou polígono, para a conta de quem está
+  //  dentro); `feitio` guarda o que o mestre escolheu (cone, linha, quadrado…)
+  const limpa = L.limparArea(m);
+  const g = Object.assign(limpa, { feitio: limpa.forma, id: it.id, forma: 'circulo', x: it.position.x, y: it.position.y, rot: it.rotation || 0, escala: it.scale || { x: 1, y: 1 }, visivel: it.visible !== false,
+    autorId: String(it.createdUserId || '') });
   if (it.type === 'CURVE') { g.forma = 'poligono'; g.pontos = (it.points || []).map(p => [p.x, p.y]); }
   else g.r = (it.width || 0) / 2;
   return g;

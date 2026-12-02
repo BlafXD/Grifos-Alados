@@ -189,6 +189,8 @@
       saida.push({
         id: id, nome: ef.nome || 'efeito', de: ef.de || '', rel: rel,
         texto: texto, duracao: ef.duracao || '',
+        //  ± o número do lado dele, quando a área do mapa o trouxe ({ v, alc })
+        mod: (ef.mod && (rel === 'inimigo' ? ef.mod.inimigo : ef.mod.aliado)) || null,
         // cura/dano por turno vale para qualquer um marcado (aliado ou
         // inimigo) — é uma zona que afeta quem está nela, não um bônus
         // de lado. Quem aplica é a PRÓPRIA ficha, no aviso do seu turno
@@ -225,6 +227,7 @@
       saida.push({
         id: id, nome: ef.nome || 'efeito', de: ef.de || '', rel: rel,
         texto: rel === 'inimigo' ? (ef.contrario || '') : (ef.bonus || ''),
+        mod: (ef.mod && (rel === 'inimigo' ? ef.mod.inimigo : ef.mod.aliado)) || null,
         duracao: ef.duracao || '', porTurno: ef.porTurno || '', porTurnoTipo: ef.porTurnoTipo || '',
         criadoEm: ef.criadoEm || 0,
       });
@@ -609,13 +612,31 @@
   function criarDoMapa(id, d, aoTerminar) {
     if (!idValido(id)) { if (aoTerminar) aoTerminar('id inválido'); return; }
     if (efeitos[id]) { trocarAlvos(id, (d && d.alvos) || {}, aoTerminar); return; }
-    gravar(id, {
+    const novo = {
       nome: String(d.nome || 'Área').trim().slice(0, 60) || 'Área',
       bonus: String(d.bonus || '').trim().slice(0, 240), contrario: String(d.contra || '').trim().slice(0, 240),
       duracao: String(d.duracao || '').trim().slice(0, 40), magia: '', porTurno: '', porTurnoTipo: '',
-      //  "de o mestre": o nome da conta do mestre (às vezes o e-mail) não vai para a ficha de ninguém
-      de: 'o mestre', autorUid: meuUid(), alvos: d.alvos || {}, criadoEm: Date.now(), doMapa: true,
-    }, aoTerminar);
+      //  "de o mestre": o nome da conta do mestre (às vezes o e-mail) não vai para a
+      //  ficha de ninguém. A área que um JOGADOR pôs leva o nome do personagem dele.
+      de: String(d.autor || '').trim().slice(0, 40) || 'o mestre', autorUid: meuUid(), alvos: d.alvos || {}, criadoEm: Date.now(), doMapa: true,
+    };
+    //  ± O NÚMERO de cada lado (02/12/2026): o «⚡ Somar no painel» da ficha nasce
+    //  com o valor e o alcance certos, já somando — sem adivinhar pelo texto
+    const mod = limparModDoMapa(d.mod);
+    if (mod) novo.mod = mod;
+    gravar(id, novo, aoTerminar);
+  }
+  const ALCANCES_DO_MAPA = ['tudo', 'pericias', 'ataquedano', 'defesa', 'deslocamento'];
+  function limparModDoMapa(m) {
+    if (!m || typeof m !== 'object') return null;
+    const um = x => {
+      const v = x && Math.round(Number(x.v));
+      return v && isFinite(v) ? { v: Math.max(-99, Math.min(99, v)), alc: ALCANCES_DO_MAPA.indexOf(x.alc) >= 0 ? x.alc : 'tudo' } : null;
+    };
+    const o = {}, a = um(m.aliado), i = um(m.inimigo);
+    if (a) o.aliado = a;
+    if (i) o.inimigo = i;
+    return a || i ? o : null;
   }
   function trocarAlvos(id, alvos, aoTerminar) {
     if (!efeitos[id]) { if (aoTerminar) aoTerminar('o efeito não existe mais'); return; }
