@@ -1,0 +1,26 @@
+/* ═══ 🦉 OWLBEAR (js/owlbear.js) — a aba da doca do mestre ═══════════ */
+.ow-corpo { display: flex; flex-direction: column; gap: 0.9rem; max-width: 52rem; }
+.ow-p { margin: 0; line-height: 1.55; color: var(--ink); }
+.ow-sutil { color: var(--ink-faded); font-size: 0.95rem; }
+.ow-intro { display: flex; flex-direction: column; gap: 0.8rem; align-items: flex-start; }
+.ow-erro { margin: 0; padding: 0.5rem 0.7rem; color: var(--carmim); border-left: 3px solid var(--carmim); background: var(--parchment2); font-weight: 600; }
+.ow-estado { display: flex; gap: 0.7rem; align-items: center; padding: 0.7rem 0.9rem; background: var(--parchment2); border: 1px solid var(--gold-dim); }
+.ow-luz { flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--ink-faded); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.06); }
+.ow-estado--ok .ow-luz { background: var(--verde); box-shadow: 0 0 0 3px rgba(46, 107, 52, 0.18); }
+.ow-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.8rem; }
+.ow-passo { display: flex; gap: 0.7rem; align-items: flex-start; line-height: 1.5; color: var(--ink); }
+.ow-n { flex: none; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font-weight: 700; color: var(--faixa-tinta); background: var(--faixa); }
+.ow-passo > div { min-width: 0; flex: 1; }
+.ow-linha { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.ow-linha .ga-btn-sec, .ow-linha .ga-btn-principal { padding: 0.3rem 0.7rem; }
+.ow-cod { flex: 1 1 16rem; min-width: 0; padding: 0.35rem 0.55rem; font-size: 0.9rem; overflow-wrap: anywhere; color: var(--ink); background: var(--parchment2); border: 1px solid var(--gold-dim); }
+.ow-mais summary { cursor: pointer; color: var(--rust-dark); font-weight: 600; }
+.ow-lista { margin: 0.5rem 0 0; padding-left: 1.2rem; line-height: 1.55; color: var(--ink); }
+.ow-lista li + li { margin-top: 0.3rem; }
+.ow-log { padding: 0.6rem 0.8rem; background: var(--parchment2); border-left: 3px solid var(--gold-dim); color: var(--ink); }
+.ow-log ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.ow-fim { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--gold-dim); }
+.ow-desligar { color: var(--carmim); }
+@media (max-width: 760px) {
+  .ow-cod { flex-basis: 100%; }
+}

@@ -1,0 +1,328 @@
+// ═══════════════════════════════════════════════════════════════════
+//  OWLBEAR/LOGICA.JS — a parte da extensão que não fala com ninguém.
+//  Sem Owlbear, sem rede, sem DOM: só contas. É o que os testes do Node
+//  exercitam (tests/owlbear.test.cjs), e o resto da extensão só junta isto
+//  com o Owlbear (fundo.js, painel.js, menu.js) e com o banco (banco.js).
+//
+//  AS TRÊS REGRAS QUE MANDAM AQUI (pedido dele, 01/12/2026):
+//  1. Token só mostra ficha LIGADA À MÃO. O nome do token vira, no máximo,
+//     uma SUGESTÃO que o mestre confirma — nome escrito com pressa erra.
+//  2. Número de PV nunca vai para a tela de jogador nenhum: nem de criatura
+//     (inimiga ou aliada), nem do personagem dos outros. PV e condições são
+//     desenhos LOCAIS do mestre (OBR.scene.local), que nem saem do aparelho.
+//  3. O que o jogador vê (a auréola de quem joga, o alcance de deslocamento
+//     de um PERSONAGEM, e — se o mestre ligar — as condições aparentes)
+//     segue a visibilidade do próprio token: token escondido, desenho
+//     escondido.
+// ═══════════════════════════════════════════════════════════════════
+
+export const ID = 'com.grifosalados';
+export const K = {
+  LIGA: ID + '/liga',      // no token: { t: 'f' | 'c', id, n } — a ligação feita pelo mestre
+  ITEM: ID + '/item',      // nos desenhos da extensão: { chave, v, sig }
+  OPC: ID + '/opcoes',     // na sala: o que os jogadores veem
+  VEZ: ID + '/vez',        // na sala: de quem é a vez (só nomes), para o painel dos jogadores
+  EXT: ID + '/ext',        // no jogador: a extensão carregou aqui
+};
+export const VERSAO = '1.0.0';
+export const DESENHO = 4;   // muda quando o jeito de desenhar muda: os desenhos antigos são refeitos
+
+export const OPCOES_PADRAO = Object.freeze({
+  aureola: true,      // jogadores veem a auréola amarela de quem está na vez
+  alcance: true,      // desenhar o alcance de deslocamento de quem está na vez
+  alcanceJog: true,   // ...e os jogadores veem o alcance quando é a vez de um PERSONAGEM
+  condJog: false,     // jogadores veem as condições aparentes (sem número nenhum)
+  pm: false,          // o rótulo do mestre mostra o PM dos personagens
+});
+export function opcoes(o) {
+  const r = { ...OPCOES_PADRAO };
+  if (o && typeof o === 'object') for (const k of Object.keys(OPCOES_PADRAO)) if (typeof o[k] === 'boolean') r[k] = o[k];
+  return r;
+}
+
+// ── NOMES ──────────────────────────────────────────────────────────
+export function norm(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+//  "Goblin 3" → "goblin"; "Kobold Arqueiro 12" → "kobold arqueiro"
+export function base(s) { return norm(s).replace(/ ?[0-9]+$/, '').trim(); }
+export function numeroDe(s) { const m = norm(s).match(/([0-9]+)$/); return m ? parseInt(m[1], 10) : null; }
+
+export function jaroWinkler(a, b) {
+  if (a === b) return 1;
+  if (!a.length || !b.length) return 0;
+  const janela = Math.max(0, Math.floor(Math.max(a.length, b.length) / 2) - 1);
+  const ma = new Array(a.length).fill(false), mb = new Array(b.length).fill(false);
+  let iguais = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = Math.max(0, i - janela); j < Math.min(b.length, i + janela + 1); j++) {
+      if (mb[j] || a[i] !== b[j]) continue;
+      ma[i] = mb[j] = true; iguais++; break;
+    }
+  }
+  if (!iguais) return 0;
+  let k = 0, trocas = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (!ma[i]) continue;
+    while (!mb[k]) k++;
+    if (a[i] !== b[k]) trocas++;
+    k++;
+  }
+  const jaro = (iguais / a.length + iguais / b.length + (iguais - trocas / 2) / iguais) / 3;
+  let prefixo = 0;
+  while (prefixo < 4 && prefixo < a.length && prefixo < b.length && a[prefixo] === b[prefixo]) prefixo++;
+  return jaro + prefixo * 0.1 * (1 - jaro);
+}
+//  0 a 1. Pega o erro de digitação ("Bardo" × "Bhardo") e o nome curto do
+//  token contra o nome inteiro da ficha ("Bhardo" × "Bhardo Pedra-Negra").
+export function parecido(a, b) {
+  const x = norm(a), y = norm(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  const px = x.split(' ')[0], py = y.split(' ')[0];
+  const primeiro = px.length >= 3 && px === py ? 0.9 : 0;
+  //  o erro de digitação no PRIMEIRO nome, com o resto omitido
+  //  ("Bardo" × "Bhardo Pedra-Negra") — vale um pouco menos que o nome todo
+  const primeiroParecido = px.length >= 4 && py.length >= 4 ? jaroWinkler(px, py) * 0.96 : 0;
+  return Math.max(jaroWinkler(x, y), jaroWinkler(x.replace(/ /g, ''), y.replace(/ /g, '')), primeiro, primeiroParecido);
+}
+
+// ── O CÓDIGO DA MESA ───────────────────────────────────────────────
+//  O mestre copia do Grifos (🎛 Mestre → 🦉 Owlbear) e cola uma vez no
+//  painel da extensão: "<sala>.<chave>". A chave abre só o resumo da mesa.
+export function lerCodigo(txt) {
+  const m = String(txt == null ? '' : txt).trim().match(/^([A-Za-z0-9_-]{1,64})[.]([A-Za-z0-9]{20,40})$/);
+  return m ? { sala: m[1], chave: m[2] } : null;
+}
+
+// ── O QUE O GRIFOS PUBLICA ─────────────────────────────────────────
+//  mesa = { fichas: { id: {n, j, pv:{a,m,t}, pm:{a,m}, c:[...], d, x} },
+//           criaturas: { id: {n, pv:{a,m}, c:[...], d, x} },
+//           ini: { r, vez:{t,id,n}, prox:{t,id,n}, ordem:[{n,t,id,vez,morto}] } }
+export function entidades(mesa) {
+  const l = [];
+  const m = mesa || {};
+  for (const [id, e] of Object.entries(m.fichas || {})) if (e && typeof e === 'object') l.push({ t: 'f', id, ...e });
+  for (const [id, e] of Object.entries(m.criaturas || {})) if (e && typeof e === 'object') l.push({ t: 'c', id, ...e });
+  return l;
+}
+export function ligacao(token) {
+  const v = token && token.metadata && token.metadata[K.LIGA];
+  return v && (v.t === 'f' || v.t === 'c') && typeof v.id === 'string' && v.id ? v : null;
+}
+export function dadoDe(lig, mesa) {
+  if (!lig || !mesa) return null;
+  const grupo = lig.t === 'f' ? mesa.fichas : mesa.criaturas;
+  const e = grupo && Object.prototype.hasOwnProperty.call(grupo, lig.id) ? grupo[lig.id] : null;
+  return e && typeof e === 'object' ? { t: lig.t, id: lig.id, ...e } : null;
+}
+export const mesmaRef = (a, b) => !!(a && b && a.t === b.t && a.id === b.id);
+export function nomeDoToken(t) { return String((t && t.text && t.text.plainText) || (t && t.name) || '').trim(); }
+
+// ── SUGESTÕES (o nome AJUDA, nunca liga sozinho) ───────────────────
+//  Um a um: o token sem ligação parecido o bastante com UMA ficha/criatura
+//  livre, sem concorrente perto. Em grupo: três tokens "Goblin" e as
+//  criaturas "Goblin 1, 2, 3" — da esquerda para a direita, num clique.
+export function sugestoes(tokens, ents, minimo = 0.86) {
+  const ligados = new Set(tokens.map(ligacao).filter(Boolean).map(l => l.t + ':' + l.id));
+  const livresT = tokens.filter(t => !ligacao(t) && nomeDoToken(t));
+  const livresE = ents.filter(e => !ligados.has(e.t + ':' + e.id) && e.n);
+  const grupos = [], usadosT = new Set(), usadosE = new Set();
+  //  em grupo primeiro: é o caso em que o um-a-um empata
+  const porBaseT = new Map(), porBaseE = new Map();
+  for (const t of livresT) { const b = base(nomeDoToken(t)); if (b) porBaseT.set(b, (porBaseT.get(b) || []).concat(t)); }
+  for (const e of livresE) { if (e.t !== 'c' || numeroDe(e.n) == null) continue; const b = base(e.n); porBaseE.set(b, (porBaseE.get(b) || []).concat(e)); }
+  for (const [b, ts] of porBaseT) {
+    const es = porBaseE.get(b);
+    if (!es || ts.length < 2 || es.length < 2) continue;
+    if (ts.some(t => numeroDe(nomeDoToken(t)) != null)) continue;   // "Goblin 2" no token: vai no um a um
+    const tOrd = ts.slice().sort((p, q) => ((p.position || {}).x - (q.position || {}).x) || ((p.position || {}).y - (q.position || {}).y));
+    const eOrd = es.slice().sort((p, q) => numeroDe(p.n) - numeroDe(q.n));
+    const n = Math.min(tOrd.length, eOrd.length);
+    const pares = [];
+    for (let i = 0; i < n; i++) { pares.push({ token: tOrd[i].id, ent: { t: eOrd[i].t, id: eOrd[i].id, n: eOrd[i].n } }); usadosT.add(tOrd[i].id); usadosE.add(eOrd[i].t + ':' + eOrd[i].id); }
+    grupos.push({ base: b, rotulo: eOrd[0].n.replace(/ ?[0-9]+$/, ''), pares, sobra: tOrd.length - n });
+  }
+  const um = [];
+  for (const t of livresT) {
+    if (usadosT.has(t.id)) continue;
+    const notas = livresE.filter(e => !usadosE.has(e.t + ':' + e.id)).map(e => ({ e, nota: parecido(nomeDoToken(t), e.n) })).sort((p, q) => q.nota - p.nota);
+    if (!notas.length || notas[0].nota < minimo) continue;
+    if (notas[1] && notas[0].nota - notas[1].nota < 0.04) continue;   // empate: não adivinha
+    um.push({ token: t.id, tokenNome: nomeDoToken(t), ent: { t: notas[0].e.t, id: notas[0].e.id, n: notas[0].e.n }, nota: notas[0].nota, exato: notas[0].nota === 1 });
+  }
+  //  duas sugestões para a mesma ficha: nenhuma das duas vale
+  const conta = new Map();
+  for (const s of um) { const k = s.ent.t + ':' + s.ent.id; conta.set(k, (conta.get(k) || 0) + 1); }
+  return { um: um.filter(s => conta.get(s.ent.t + ':' + s.ent.id) === 1), grupos };
+}
+
+// ── DESLOCAMENTO NA GRADE DO PRÓPRIO MAPA ──────────────────────────
+//  A métrica é a que o mestre escolheu no Owlbear (a mesma da régua dele):
+//  quantos quadrados cabem no deslocamento, pela ESCALA da grade da cena.
+const UN_METRO = new Set(['m', 'metro', 'metros', 'mt', 'mts']);
+const UN_PE = new Set(['ft', 'pe', 'pes', 'feet', 'foot']);
+const UN_QUADRADO = new Set(['q', 'sq', 'quadrado', 'quadrados', 'square', 'squares', 'casa', 'casas', 'cell', 'cells']);
+export function celulas(metros, escala) {
+  const m = Number(metros);
+  if (!Number.isFinite(m) || m < 0 || !escala) return null;
+  const mult = Number(escala.multiplier), u = norm(escala.unit || '');
+  if (!(mult > 0)) return null;
+  let emUnidade;
+  if (!u || UN_METRO.has(u)) emUnidade = m;
+  else if (UN_PE.has(u)) emUnidade = m / 0.3048;
+  else if (UN_QUADRADO.has(u)) emUnidade = m / 1.5;       // T20: um quadrado = 1,5 m
+  else return null;                                        // unidade que não sei converter: não desenho errado
+  return Math.floor(emUnidade / mult + 1e-9);
+}
+//  O contorno, em QUADRADOS, a partir do centro do token. O "+ ½" é a casa
+//  onde o token já está. ALTERNATING = 1ª diagonal 1, 2ª diagonal 2…
+export function contorno(n, metrica, tipoGrade) {
+  const h = n + 0.5;
+  if (tipoGrade && tipoGrade !== 'SQUARE') return { forma: 'circulo', r: h };
+  switch (metrica) {
+    case 'EUCLIDEAN': return { forma: 'circulo', r: h };
+    case 'MANHATTAN': return { forma: 'poligono', pontos: [[h, 0], [0, h], [-h, 0], [0, -h]] };
+    case 'ALTERNATING': {
+      const k = (2 * h) / 3;
+      return { forma: 'poligono', pontos: [[h, 0], [k, k], [0, h], [-k, k], [-h, 0], [-k, -k], [0, -h], [k, -k]] };
+    }
+    default: return { forma: 'poligono', pontos: [[h, h], [-h, h], [-h, -h], [h, -h]] };   // CHEBYSHEV
+  }
+}
+
+// ── O QUE CADA RÓTULO DIZ ──────────────────────────────────────────
+export function corDoPv(a, m) {
+  if (a == null) return '#4a4f63';      // sem número (criatura sem PV anotado)
+  if (!(a > 0)) return '#3d3d3d';
+  const p = m > 0 ? a / m : 1;
+  return p > 0.5 ? '#2e6b34' : p > 0.25 ? '#9a6a12' : '#9c2a1f';
+}
+//  pv = { a, m, t }, pm = { a, m } — objeto, porque o banco transforma
+//  lista com buraco (um null) em objeto
+const pvA = e => (e && e.pv && typeof e.pv.a === 'number' ? e.pv.a : null);
+const pvM = e => (e && e.pv && typeof e.pv.m === 'number' ? e.pv.m : null);
+function estado(e) {
+  const a = pvA(e);
+  return e.x === 'morto' ? '💀 Morto' : (a != null && a <= 0) ? 'Caído' : '';
+}
+export function pvTexto(e) { const a = pvA(e), m = pvM(e); return (a == null ? '?' : a) + '/' + (m == null ? '?' : m); }
+export function corDe(e) { return corDoPv(pvA(e), pvM(e)); }
+//  só o MESTRE vê este
+export function textoMestre(e, o) {
+  const t = e.pv && e.pv.t;
+  let l1 = '❤ ' + pvTexto(e) + (t ? ' +' + t : '');
+  if (o && o.pm && e.pm && typeof e.pm.a === 'number') l1 += '   ✦ ' + e.pm.a + '/' + (e.pm.m == null ? '?' : e.pm.m);
+  const c = [estado(e)].concat(e.c || []).filter(Boolean);
+  return c.length ? l1 + '\n' + c.slice(0, 3).join(' · ') + (c.length > 3 ? ' +' + (c.length - 3) : '') : l1;
+}
+//  o que o jogador pode ver: o que o personagem dele ENXERGA — nada de número
+export function textoAparente(e) {
+  const c = [estado(e)].concat(e.c || []).filter(Boolean);
+  return c.length ? c.slice(0, 3).join(' · ') + (c.length > 3 ? ' +' + (c.length - 3) : '') : '';
+}
+
+// ── O PLANO DE DESENHO ─────────────────────────────────────────────
+//  ctx = { tokens: [{id, visible, b: bounds, ...}], mesa, opc, grade: {dpi, escala, metrica, tipo},
+//          vez: token|null, prox: token|null, inicioVez: {x, y}|null }
+//  Devolve a lista do que DEVERIA estar desenhado. Cada item diz em que
+//  camada mora: 'local' (só no aparelho do mestre) ou 'cena' (todo mundo,
+//  respeitando o visível). Número de PV só sai em 'local'.
+export function plano(ctx) {
+  const o = opcoes(ctx.opc), dpi = (ctx.grade && ctx.grade.dpi) || 150, saida = [];
+  const r = v => Math.round(v * 10) / 10;
+  for (const t of ctx.tokens || []) {
+    const e = dadoDe(ligacao(t), ctx.mesa);
+    if (!e || !t.b) continue;
+    saida.push({ chave: t.id + ':pv', camada: 'local', tipo: 'rotulo', token: t.id, visivel: true,
+      texto: textoMestre(e, o), cor: corDe(e),
+      x: r(t.b.center.x), y: r(t.b.max.y + dpi * 0.02), fonte: 15 });
+    const ap = o.condJog ? textoAparente(e) : '';
+    if (ap) saida.push({ chave: t.id + ':aparente', camada: 'cena', tipo: 'aparente', token: t.id, visivel: !!t.visible,
+      texto: ap, x: r(t.b.center.x), y: r(t.b.min.y - dpi * 0.02), fonte: 13 });
+  }
+  const vez = ctx.vez, prox = ctx.prox;
+  if (vez && vez.b) {
+    const d = Math.min(vez.b.width, vez.b.height);
+    const camada = o.aureola ? 'cena' : 'local', vis = o.aureola ? !!vez.visible : true;
+    saida.push({ chave: vez.id + ':brilho', camada, tipo: 'anel', token: vez.id, visivel: vis, x: r(vez.b.center.x), y: r(vez.b.center.y),
+      d: r(d * 1.32), cor: '#ffd23f', traco: r(Math.max(10, dpi * 0.14)), opac: 0.35 });
+    saida.push({ chave: vez.id + ':aureola', camada, tipo: 'anel', token: vez.id, visivel: vis, x: r(vez.b.center.x), y: r(vez.b.center.y),
+      d: r(d * 1.14), cor: '#ffd23f', traco: r(Math.max(5, dpi * 0.05)), opac: 1 });
+    const e = dadoDe(ligacao(vez), ctx.mesa);
+    const n = o.alcance && e && ctx.grade ? celulas(e.d, ctx.grade.escala) : null;
+    if (n != null && n > 0) {
+      const c = contorno(n, ctx.grade.metrica, ctx.grade.tipo), centro = ctx.inicioVez || vez.b.center;
+      //  o alcance de um PERSONAGEM o jogador vê; o de criatura, só o mestre
+      const doJog = e.t === 'f' && o.alcanceJog, camadaA = doJog ? 'cena' : 'local', visA = doJog ? !!vez.visible : true;
+      const alto = c.r != null ? c.r : Math.max(...c.pontos.map(p => Math.abs(p[1])));
+      saida.push({ chave: vez.id + ':alcance', camada: camadaA, tipo: 'alcance', token: vez.id, visivel: visA,
+        x: r(centro.x), y: r(centro.y), forma: c.forma, raio: c.r != null ? r(c.r * dpi) : undefined,
+        pontos: c.pontos ? c.pontos.map(([px, py]) => [r(px * dpi), r(py * dpi)]) : undefined });
+      saida.push({ chave: vez.id + ':alcanceTxt', camada: camadaA, tipo: 'nota', token: vez.id, visivel: visA,
+        texto: '🦶 ' + fmtMetros(e.d) + ' · ' + n + (n === 1 ? ' quadrado' : ' quadrados'),
+        x: r(centro.x), y: r(centro.y - alto * dpi - dpi * 0.05), fonte: 14 });
+    }
+  }
+  if (prox && prox.b && (!vez || prox.id !== vez.id)) {
+    const d = Math.min(prox.b.width, prox.b.height);
+    saida.push({ chave: prox.id + ':prox', camada: 'local', tipo: 'anel', token: prox.id, visivel: true, x: r(prox.b.center.x), y: r(prox.b.center.y),
+      d: r(d * 1.12), cor: '#cfe8ff', traco: r(Math.max(3, dpi * 0.025)), opac: 0.9, tracejado: true });
+  }
+  return saida;
+}
+export function fmtMetros(m) { const n = Number(m); return Number.isFinite(n) ? String(n).replace('.', ',') + ' m' : '?'; }
+//  a "assinatura" do desenho: mudou, refaz; igual, deixa quieto
+export function sig(item) {
+  const c = { ...item }; delete c.chave; delete c.camada;
+  return JSON.stringify(c);
+}
+//  existentes: [{ id, attachedTo, metadata: { [K.ITEM]: { chave, v, sig } } }]
+export function diferenca(desejados, existentes) {
+  const porChave = new Map(desejados.map(d => [d.chave, d]));
+  const apagar = [], manter = new Set();
+  for (const it of existentes) {
+    const m = it.metadata && it.metadata[K.ITEM];
+    const d = m && porChave.get(m.chave);
+    if (!d || manter.has(m.chave) || m.v !== DESENHO || m.sig !== sig(d)) { apagar.push(it.id); continue; }
+    manter.add(m.chave);
+  }
+  return { apagar, criar: desejados.filter(d => !manter.has(d.chave)) };
+}
+
+// ── A VEZ ──────────────────────────────────────────────────────────
+//  Só token LIGADO ganha auréola. Sem ligação, o painel avisa o mestre.
+export function tokenDe(ref, tokens) {
+  if (!ref || !ref.id) return null;
+  return (tokens || []).find(t => mesmaRef(ligacao(t), ref)) || null;
+}
+
+// ── O BANCO (eventos do REST do Firebase) ──────────────────────────
+//  "put" troca o que está no caminho; "patch" mistura os filhos.
+export function aplicarEvento(raiz, caminho, dado, mistura) {
+  const ps = String(caminho || '/').split('/').filter(Boolean);
+  const copia = v => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+  if (!ps.length) {
+    if (!mistura) return copia(dado);
+    const r = raiz && typeof raiz === 'object' ? copia(raiz) : {};
+    for (const [k, v] of Object.entries(dado || {})) { if (v === null) delete r[k]; else r[k] = copia(v); }
+    return r;
+  }
+  const r = raiz && typeof raiz === 'object' ? copia(raiz) : {};
+  let o = r;
+  for (const k of ps.slice(0, -1)) { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }
+  const ult = ps[ps.length - 1];
+  if (mistura) {
+    const alvo = o[ult] && typeof o[ult] === 'object' ? o[ult] : (o[ult] = {});
+    for (const [k, v] of Object.entries(dado || {})) { if (v === null) delete alvo[k]; else alvo[k] = copia(v); }
+  } else if (dado === null) delete o[ult];
+  else o[ult] = copia(dado);
+  return r;
+}
+
+export function idade(ms) {
+  if (!(ms >= 0)) return '';
+  const s = Math.round(ms / 1000);
+  return s < 60 ? 'há ' + s + ' s' : s < 3600 ? 'há ' + Math.round(s / 60) + ' min' : 'há ' + Math.round(s / 3600) + ' h';
+}

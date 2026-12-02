@@ -1,0 +1,113 @@
+// ═══════════════════════════════════════════════════════════════════
+//  OWLBEAR/SESSAO.JS — o que o fundo, o painel e o menu do token dividem:
+//  o código da mesa (guardado NESTE navegador, por sala do Owlbear), as
+//  preferências de cada um, a escuta do resumo, os pedidos ao Grifos, e as
+//  mãos no Owlbear (ligar token, ir até ele, o tema).
+// ═══════════════════════════════════════════════════════════════════
+import OBR, { buildImage } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
+import * as L from './logica.js';
+import { baseDoBanco, caminhoDa, acompanhar, mandar, AGORA } from './banco.js';
+export { OBR, L };
+
+const CH_COD = 'grifosOwlbear.codigo@', CH_PREF = 'grifosOwlbear.prefs';
+function ler(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function gravar(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function avisarFundo() { OBR.broadcast.sendMessage(L.ID + '/religar', { em: Date.now() }, { destination: 'LOCAL' }).catch(() => {}); }
+
+// ── O CÓDIGO DA MESA: só no navegador do mestre, um por sala do Owlbear ──
+export function codigoDaSala() { return L.lerCodigo(ler(CH_COD + OBR.room.id)); }
+export function guardarCodigo(txt) {
+  const c = L.lerCodigo(txt);
+  if (!c) return null;
+  if (!gravar(CH_COD + OBR.room.id, c.sala + '.' + c.chave)) return null;
+  avisarFundo();
+  return c;
+}
+export function esquecerCodigo() { gravar(CH_COD + OBR.room.id, null); avisarFundo(); }
+
+// ── PREFERÊNCIAS DE CADA UM (não vão para a sala) ──
+export function prefs(papel) {
+  let p = {}; try { p = JSON.parse(ler(CH_PREF)) || {}; } catch (e) {}
+  return { seguir: typeof p.seguir === 'boolean' ? p.seguir : papel === 'GM', avisar: typeof p.avisar === 'boolean' ? p.avisar : true,
+    //  ⏸ o mestre tira do mapa tudo o que a extensão desenhou (antes de desligá-la na
+    //  sala: o que ela desenhou fica travado na cena, e sem ela ninguém apaga)
+    pausa: p.pausa === true };
+}
+export function gravarPrefs(p) { gravar(CH_PREF, JSON.stringify({ seguir: !!p.seguir, avisar: !!p.avisar, pausa: !!p.pausa })); avisarFundo(); }
+
+// ── O RESUMO DA MESA, AO VIVO ──
+export function sessao(aoMudar) {
+  const cod = codigoDaSala(), base = baseDoBanco();
+  const st = { cod, base, estado: !base ? 'semBanco' : cod ? 'conectando' : 'sem', mesa: null, recebidoEm: 0 };
+  if (!cod || !base) { aoMudar(st); return { st, fechar() {} }; }
+  const h = acompanhar(base, caminhoDa(cod) + '/mesa',
+    v => { st.mesa = v && typeof v === 'object' ? v : null; st.recebidoEm = Date.now(); aoMudar(st); },
+    e => { st.estado = e; aoMudar(st); });
+  return { st, fechar: () => h.fechar() };
+}
+async function quem() { try { return String(await OBR.player.getName()).slice(0, 40); } catch (e) { return ''; } }
+export async function pedir(st, p) {
+  if (!st || !st.cod) throw new Error('sem o código da mesa');
+  return mandar(st.base, caminhoDa(st.cod) + '/pedidos', 'POST', Object.assign({ em: AGORA, de: await quem() }, p));
+}
+export async function marcarVisto(st) {
+  if (!st || !st.cod) return null;
+  return mandar(st.base, caminhoDa(st.cod) + '/visto', 'PUT', { em: AGORA, quem: await quem(), v: L.VERSAO });
+}
+
+// ── AS MÃOS NO OWLBEAR ──
+export const ehToken = i => (i.layer === 'CHARACTER' || i.layer === 'MOUNT') && i.type === 'IMAGE';
+export function tokens() { return OBR.scene.items.getItems(ehToken); }
+//  liga (ou desliga, com ent = null) — e a ficha/criatura só fica com UM
+//  token: se outro estava ligado a ela, ele perde a ligação
+export async function ligar(pares) {
+  const todos = await tokens(), mudar = new Map();
+  for (const { token, ent } of pares) {
+    mudar.set(token, ent || null);
+    if (ent) for (const t of todos) if (t.id !== token && L.mesmaRef(L.ligacao(t), ent) && !mudar.has(t.id)) mudar.set(t.id, null);
+  }
+  if (!mudar.size) return;
+  await OBR.scene.items.updateItems([...mudar.keys()], its => {
+    for (const it of its) {
+      const ent = mudar.get(it.id);
+      if (ent) it.metadata[L.K.LIGA] = { t: ent.t, id: ent.id, n: String(ent.n || '').slice(0, 60) };
+      else delete it.metadata[L.K.LIGA];
+    }
+  });
+}
+//  🖼 PÔR NO MAPA: o mestre escolhe a imagem no acervo do próprio Owlbear (a
+//  busca já vem com o nome da ficha) e o token nasce no meio da tela, na
+//  grade, JÁ LIGADO — escolher e ligar num passo só.
+export async function porToken(ent) {
+  const imgs = await OBR.assets.downloadImages(false, String(ent.n || ''), 'CHARACTER');
+  const d = imgs && imgs[0];
+  if (!d) return null;
+  const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+  const meio = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
+  const [inicio, dpi, ja] = await Promise.all([OBR.scene.grid.snapPosition(meio), OBR.scene.grid.getDpi(), tokens()]);
+  //  não cai em cima de outro token: anda casa a casa para a direita
+  const lugar = { ...inicio };
+  for (let i = 0; i < 30 && ja.some(t => Math.abs(t.position.x - lugar.x) < dpi / 2 && Math.abs(t.position.y - lugar.y) < dpi / 2); i++) lugar.x += dpi;
+  const it = buildImage(d.image, d.grid).name(d.name || String(ent.n || 'Token')).text(d.text).textItemType(d.textItemType)
+    .visible(d.visible !== false).locked(!!d.locked).rotation(d.rotation || 0).scale(d.scale || { x: 1, y: 1 })
+    .position(lugar).layer(d.type === 'MOUNT' ? 'MOUNT' : 'CHARACTER').build();
+  await OBR.scene.items.addItems([it]);
+  await ligar([{ token: it.id, ent }]);
+  return it;
+}
+export async function irAte(tokenId, quadrados = 4) {
+  const [b, dpi] = await Promise.all([OBR.scene.items.getItemBounds([tokenId]), OBR.scene.grid.getDpi()]);
+  const m = dpi * quadrados;
+  await OBR.viewport.animateToBounds({ min: { x: b.center.x - m, y: b.center.y - m }, max: { x: b.center.x + m, y: b.center.y + m }, width: 2 * m, height: 2 * m, center: b.center });
+}
+export async function aplicarTema() {
+  const pinta = t => {
+    const r = document.documentElement.style;
+    r.setProperty('--obr-fundo', t.background.default); r.setProperty('--obr-papel', t.background.paper);
+    r.setProperty('--obr-tinta', t.text.primary); r.setProperty('--obr-apagado', t.text.secondary);
+    r.setProperty('--obr-cor', t.primary.main);
+    document.documentElement.dataset.tema = t.mode === 'LIGHT' ? 'claro' : 'escuro';
+  };
+  try { pinta(await OBR.theme.getTheme()); OBR.theme.onChange(pinta); } catch (e) {}
+}
+export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

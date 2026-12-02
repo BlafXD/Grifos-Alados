@@ -1,0 +1,344 @@
+// ═══════════════════════════════════════════════════════════════════
+//  OWLBEAR.JS — 🦉 a ponte do Grifos com o Owlbear Rodeo (01/12/2026).
+//  Carregado só na página do mestre (index.html); vira a aba 🦉 Owlbear da
+//  doca (🎛 Mestre).
+//
+//  O QUE ISTO FAZ. Enquanto o mestre joga no Owlbear, este arquivo publica
+//  um RESUMO da mesa — o PV, o PM e as condições de cada ficha ativa e de
+//  cada criatura da luta, o deslocamento, e a vez da iniciativa — e executa
+//  o que a extensão do Owlbear pede (dano, cura, condição, passar a vez).
+//
+//  A CHAVE DA MESA. O resumo mora em `mesas/<sala>/owlbear/<chave>/mesa`,
+//  e o banco só deixa ler quem sabe a chave (a mesma que está guardada em
+//  `mesas/<sala>/owlbearChave`, que só o mestre e o auxiliar leem). O mestre
+//  copia o "código da mesa" (`<sala>.<chave>`) e cola UMA vez na extensão,
+//  no navegador dele. Ninguém faz login dentro do Owlbear; os jogadores
+//  nunca recebem a chave — e por isso nunca recebem número de PV nenhum.
+//  Trocar o código derruba na hora quem estava lendo com o velho.
+//
+//  QUEM ESCREVE A FICHA continua sendo o dono: o dano que o mestre dá pelo
+//  token de um jogador chega como o disparo de sempre (js/disparos.js, a
+//  sugestão que o jogador confere); a condição e a cura entram direto. A
+//  criatura é do mestre: muda aqui mesmo (GA_Combates.aplicar).
+// ═══════════════════════════════════════════════════════════════════
+(function () {
+  'use strict';
+  const esc = window.GA_esc;
+  const MANIFEST = () => location.origin + '/owlbear/manifest.json';
+  let mesa = null;
+  let chave = '', refChave = null, cbChave = null, salaChave = '';
+  let refVisto = null, cbVisto = null, visto = null;
+  let refPedidos = null, cbPedidos = null;
+  let ultimo = '', timer = 0, erro = '', publicadoEm = 0;
+  const tratados = new Set();
+  let botao = null, modal = null, mostrarCodigo = false;
+  const log = [];     // o que veio do Owlbear nesta sessão (para a aba)
+
+  function db() { return window.GA_Mesa ? window.GA_Mesa.db() : null; }
+  function sala() { return (mesa && mesa.mesaId) || ''; }
+  function mando() { return !!(mesa && mesa.souMembro && mesa.transmite && sala() && db()); }
+  function meuUid() { return (mesa && mesa.usuario && mesa.usuario.uid) || ''; }
+  function meuNome() { const u = mesa && mesa.usuario; return (u && (u.displayName || String(u.email || '').split('@')[0])) || 'O mestre'; }
+  function base() { return 'mesas/' + sala() + '/owlbear/' + chave; }
+  function ativo() { return mando() && !!chave; }
+  function carimbo() {
+    return (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
+      ? firebase.database.ServerValue.TIMESTAMP : Date.now();
+  }
+  function gerarChave() {
+    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', a = new Uint8Array(32);
+    crypto.getRandomValues(a);
+    return Array.from(a, b => abc[b % 62]).join('');
+  }
+  const codigo = () => (sala() && chave ? sala() + '.' + chave : '');
+  const chaveNome = s => String(s || '').trim().toLowerCase();
+
+  // ═══ O RESUMO ═════════════════════════════════════════════════════
+  //  Pequeno de propósito: só o que a extensão desenha. Objetos em vez de
+  //  listas com buraco (o banco transforma lista com null em objeto).
+  function num(v) { return typeof v === 'number' && Number.isFinite(v) ? v : undefined; }
+  function resumo() {
+    const F = window.GA_Ficha, C = window.GA_Combates, I = window.GA_Iniciativa;
+    const fichas = {}, criaturas = {};
+    (F && F.grupo ? F.grupo() : []).forEach(f => {
+      fichas[f.id] = limpo({
+        n: String(f.nome || 'Personagem').slice(0, 60), j: String(f.jogador || '').slice(0, 60),
+        pv: limpo({ a: num(f.pv && f.pv.atual), m: num(f.pv && f.pv.max), t: num(f.pv && f.pv.temp) || undefined }),
+        pm: limpo({ a: num(f.pm && f.pm.atual), m: num(f.pm && f.pm.max) }),
+        c: (f.condicoes || []).concat((f.livres || []).filter(x => x.indexOf('✋') !== 0).map(x => x.replace(/^✎ /, ''))).slice(0, 12).map(x => String(x).slice(0, 40)),
+        d: num(f.desloc), x: f.morto ? 'morto' : undefined,
+      });
+    });
+    const ini = I && I.paraFora ? I.paraFora() : null;
+    const nomeNaIni = {};
+    (ini ? ini.ordem : []).forEach(l => { if (l.criaturaId) nomeNaIni[l.criaturaId] = l.nome; });
+    const lista = C && C.emCombate ? C.emCombate() : [];
+    //  três goblins viram "Goblin 1, 2, 3", como na iniciativa — e o nome da
+    //  linha manda quando a linha existe
+    const rep = {}, cont = {};
+    lista.forEach(c => { const k = chaveNome(c.nome); rep[k] = (rep[k] || 0) + 1; });
+    lista.forEach(c => {
+      const k = chaveNome(c.nome);
+      let n = c.nome;
+      if (rep[k] > 1) { cont[k] = (cont[k] || 0) + 1; n = c.nome + ' ' + cont[k]; }
+      criaturas[c.id] = limpo({
+        n: String(nomeNaIni[c.id] || n).slice(0, 60),
+        pv: limpo({ a: num(c.pv && c.pv.atual), m: num(c.pv && c.pv.max) }),
+        c: (c.condicoes || []).slice(0, 12), d: num(c.desloc), x: c.morto ? 'morto' : undefined,
+      });
+    });
+    const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
+    return limpo({
+      v: 1,
+      nome: String((mesa && mesa.mesa && mesa.mesa.nome) || '').slice(0, 80),
+      fichas: vazioVira(fichas), criaturas: vazioVira(criaturas),
+      ini: ini ? limpo({ r: ini.rodada || 1, vez: ref(ini.vez), prox: ref(ini.prox),
+        ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto })) }) : undefined,
+      conds: (C && C.condicoes ? C.condicoes() : []).map(c => c.nome),
+    });
+  }
+  function limpo(o) { Object.keys(o).forEach(k => { if (o[k] === undefined || o[k] === null || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; }); return o; }
+  function vazioVira(o) { return Object.keys(o).length ? o : undefined; }
+
+  function agendar() { clearTimeout(timer); timer = setTimeout(publicar, 200); }
+  function publicar() {
+    if (!ativo()) return;
+    let r;
+    try { r = resumo(); } catch (e) { console.warn('[owlbear] resumo:', e && e.message); return; }
+    const j = JSON.stringify(r);
+    if (j === ultimo) return;
+    ultimo = j;
+    r.em = carimbo();
+    db().ref(base() + '/mesa').set(r)
+      .then(() => { erro = ''; publicadoEm = Date.now(); pintarModal(); })
+      .catch(e => { ultimo = ''; erro = recusa(e); pintarModal(); });
+  }
+  //  sem mudança nenhuma, a extensão ainda precisa saber que o Grifos está aberto
+  function batimento() { if (ativo() && ultimo) db().ref(base() + '/mesa/em').set(carimbo()).catch(() => {}); }
+  function recusa(e) {
+    return /permission/i.test(String(e && (e.code || e.message)))
+      ? 'O banco recusou: cole as regras novas do Firebase (Inútil/firebase-rules.json).'
+      : 'Não deu para gravar: ' + String((e && e.message) || e).slice(0, 120);
+  }
+
+  // ═══ OS PEDIDOS QUE VÊM DO OWLBEAR ════════════════════════════════
+  //  Cada pedido é reivindicado numa transação (duas abas do mestre não
+  //  aplicam o mesmo dano duas vezes) e some depois de executado.
+  function tratar(id, p) {
+    if (tratados.has(id) || !p || p.feito) return;
+    tratados.add(id);
+    const r = db().ref(base() + '/pedidos/' + id);
+    r.transaction(cur => (cur && !cur.feito ? Object.assign({}, cur, { feito: meuUid() || 'mestre' }) : undefined))
+      .then(res => {
+        if (!res || !res.committed) return;
+        let msg = '';
+        try { msg = executar(p); } catch (e) { msg = '⚠ ' + ((e && e.message) || e); }
+        log.unshift({ em: Date.now(), msg: msg || 'nada mudou' });
+        log.length = Math.min(log.length, 8);
+        r.remove().catch(() => {});
+        agendar(); pintarModal();
+      })
+      .catch(e => { tratados.delete(id); console.warn('[owlbear] pedido:', e && e.message); });
+  }
+  function executar(p) {
+    const tipo = String(p.tipo || ''), alvo = p.alvo || {}, I = window.GA_Iniciativa;
+    if (tipo === 'passar') {
+      if (!(I && I.podePassar && I.podePassar())) return 'a iniciativa não está com você';
+      I.passar(); return '▶ passou a vez';
+    }
+    const n = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0)));
+    const porQue = String(p.porQue || '').slice(0, 60);
+    const nomeAlvo = String(alvo.n || '').slice(0, 60);
+    if (alvo.t === 'c') {
+      const C = window.GA_Combates;
+      if (!C || !C.aplicar) return '';
+      const acao = { porQue };
+      if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
+      else if (tipo === 'cura') acao.cura = n(p.valor);
+      else if (tipo === 'cond') { acao.condicao = String(p.cond || '').slice(0, 40); acao.tirar = !!p.tirar; }
+      const m = C.aplicar(String(alvo.id || ''), acao);
+      return m ? nomeAlvo + ': ' + m : '';
+    }
+    if (alvo.t === 'f') {
+      const F = window.GA_Ficha;
+      const f = (F && F.grupo ? F.grupo() : []).find(x => x.id === alvo.id);
+      if (!f) return nomeAlvo + ': a ficha não está ativa nesta mesa';
+      const acao = { porQue: porQue || 'pelo Owlbear' };
+      if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
+      else if (tipo === 'cura') acao.cura = n(p.valor);
+      else if (tipo === 'cond') { if (p.tirar) acao.tirarCondicao = String(p.cond || '').slice(0, 40); else acao.condicao = String(p.cond || '').slice(0, 40); }
+      else return '';
+      //  a ficha do próprio mestre, aberta aqui: aplica direto
+      if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
+      //  a do jogador: o disparo de sempre — a condição e a cura entram
+      //  sozinhas; o dano chega como sugestão, e o jogador confere e aplica
+      const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + id).set({
+        tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: 'owlbear',
+        fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
+      }).catch(e => console.warn('[owlbear] disparo:', e && e.message));
+      return f.nome + ': enviado ' + (acao.dano ? '(o jogador confere o dano)' : '');
+    }
+    return '';
+  }
+
+  // ═══ AS ESCUTAS ═══════════════════════════════════════════════════
+  function desligarDeChave() {
+    if (refVisto && cbVisto) try { refVisto.off('value', cbVisto); } catch (e) {}
+    if (refPedidos && cbPedidos) try { refPedidos.off('value', cbPedidos); } catch (e) {}
+    refVisto = cbVisto = refPedidos = cbPedidos = null; visto = null;
+  }
+  function ligarDaChave() {
+    desligarDeChave();
+    if (!ativo()) return;
+    const b = db();
+    refVisto = b.ref(base() + '/visto');
+    cbVisto = refVisto.on('value', s => { visto = s.val(); pintarModal(); pintar(); }, () => {});
+    refPedidos = b.ref(base() + '/pedidos');
+    cbPedidos = refPedidos.on('value', s => { const v = s.val() || {}; Object.keys(v).forEach(id => tratar(id, v[id])); }, () => {});
+  }
+  function religar() {
+    if (!mando()) {
+      if (refChave && cbChave) try { refChave.off('value', cbChave); } catch (e) {}
+      refChave = cbChave = null; salaChave = ''; chave = ''; desligarDeChave(); return;
+    }
+    if (salaChave === sala() && refChave) return;
+    if (refChave && cbChave) try { refChave.off('value', cbChave); } catch (e) {}
+    salaChave = sala();
+    refChave = db().ref('mesas/' + sala() + '/owlbearChave');
+    cbChave = refChave.on('value', s => {
+      const v = s.val(), nova = typeof v === 'string' && /^[A-Za-z0-9]{20,40}$/.test(v) ? v : '';
+      if (nova === chave) return;
+      chave = nova; ultimo = ''; tratados.clear();
+      ligarDaChave(); agendar(); pintar(); pintarModal();
+    }, e => { erro = recusa(e); pintarModal(); });
+  }
+
+  // ═══ LIGAR, TROCAR, DESLIGAR ═════════════════════════════════════
+  function ativar() {
+    if (!mando()) return;
+    const nova = gerarChave();
+    db().ref('mesas/' + sala() + '/owlbearChave').set(nova).catch(e => { erro = recusa(e); pintarModal(); });
+  }
+  function trocar() {
+    if (!mando() || !chave) return;
+    if (!window.confirm('Trocar o código da mesa?\n\nO Owlbear que usa o código de agora para de receber na hora; é preciso colar o novo na extensão.')) return;
+    const patch = { owlbearChave: gerarChave() };
+    patch['owlbear/' + chave] = null;
+    db().ref('mesas/' + sala()).update(patch).catch(e => { erro = recusa(e); pintarModal(); });
+  }
+  function desligar() {
+    if (!mando() || !chave) return;
+    if (!window.confirm('Desligar o Owlbear desta mesa?\n\nO resumo some do banco e a extensão deixa de receber. Dá para ligar de novo depois (com um código novo).')) return;
+    const patch = { owlbearChave: null };
+    patch['owlbear/' + chave] = null;
+    db().ref('mesas/' + sala()).update(patch).catch(e => { erro = recusa(e); pintarModal(); });
+  }
+  function copiar(txt, botaoEl) {
+    const ok = () => { if (botaoEl) { const t = botaoEl.textContent; botaoEl.textContent = '✓ Copiado'; setTimeout(() => { botaoEl.textContent = t; }, 1600); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, () => window.prompt('Copie:', txt));
+    else window.prompt('Copie:', txt);
+  }
+
+  // ═══ A ABA 🦉 OWLBEAR ════════════════════════════════════════════
+  function estadoVisto() {
+    if (!visto || typeof visto.em !== 'number') return { ok: false, txt: 'O Owlbear ainda não se ligou com este código.' };
+    const s = Math.max(0, Math.round((Date.now() - visto.em) / 1000));
+    const quando = s < 60 ? 'agora' : s < 3600 ? 'há ' + Math.round(s / 60) + ' min' : 'há ' + Math.round(s / 3600) + ' h';
+    return { ok: s < 90, txt: (s < 90 ? 'Conectado ' : 'Visto ') + quando + (visto.quem ? ' — ' + String(visto.quem).slice(0, 40) : '') };
+  }
+  function contagem() {
+    let r = null; try { r = ultimo ? JSON.parse(ultimo) : null; } catch (e) {}
+    if (!r) return '';
+    const nf = Object.keys(r.fichas || {}).length, nc = Object.keys(r.criaturas || {}).length;
+    const vez = r.ini && r.ini.vez ? ' · vez de <strong>' + esc(r.ini.vez.n) + '</strong>' : '';
+    return nf + (nf === 1 ? ' personagem' : ' personagens') + ', ' + nc + (nc === 1 ? ' criatura' : ' criaturas') + vez;
+  }
+  function htmlModal() {
+    if (!mando()) return '<p class="ow-p">Entre na mesa como mestre (ou auxiliar) para ligar o Owlbear.</p>';
+    const v = estadoVisto();
+    const passo = (n, t) => '<li class="ow-passo"><span class="ow-n">' + n + '</span><div>' + t + '</div></li>';
+    if (!chave) {
+      return `<div class="ow-intro">
+        <p class="ow-p"><strong>Leve a mesa do Grifos para o mapa do Owlbear.</strong> Você liga cada token à ficha (ou à criatura) e o Owlbear passa a mostrar, <strong>só para você</strong>, o PV e as condições em cima de cada um — e para todos, a <strong>auréola amarela</strong> em quem está na vez, com o alcance de deslocamento na grade do próprio mapa.</p>
+        <p class="ow-p ow-sutil">Os jogadores não veem número de PV de ninguém: nem das criaturas, nem dos outros personagens.</p>
+        <button type="button" class="ga-btn-principal" data-ow="ativar">🦉 Ligar ao Owlbear</button>
+        ${erro ? '<p class="ow-erro" role="alert">' + esc(erro) + '</p>' : ''}
+      </div>`;
+    }
+    const cod = codigo(), oculto = cod.replace(/[.].*$/, '.') + '•'.repeat(12);
+    return `<div class="ow-estado ${v.ok ? 'ow-estado--ok' : ''}" role="status"><span class="ow-luz" aria-hidden="true"></span>
+        <div><strong>${esc(v.txt)}</strong><br><span class="ow-sutil">Publicando: ${contagem() || 'aguardando a mesa…'}</span></div></div>
+      ${erro ? '<p class="ow-erro" role="alert">' + esc(erro) + '</p>' : ''}
+      <ol class="ow-passos">
+        ${passo(1, `<strong>Instale a extensão</strong> (uma vez só): no Owlbear, Perfil → Extensions → <em>Manage</em> → <strong>+</strong> e cole:
+          <div class="ow-linha"><code class="ow-cod">${esc(MANIFEST())}</code><button type="button" class="ga-btn-sec" data-ow="copiar-link">Copiar</button></div>`)}
+        ${passo(2, `<strong>Ligue na sala</strong>: Perfil → o lápis da sala → Extensões → ligue <em>Grifos Alados</em>. Os jogadores recebem sozinhos, sem instalar nada.`)}
+        ${passo(3, `<strong>Cole o código da mesa</strong> no botão <em>Grifos Alados</em> do Owlbear (o escudo dourado, no alto à esquerda):
+          <div class="ow-linha"><code class="ow-cod">${esc(mostrarCodigo ? cod : oculto)}</code>
+          <button type="button" class="ga-btn-sec" data-ow="ver">${mostrarCodigo ? '🙈 Esconder' : '👁 Mostrar'}</button>
+          <button type="button" class="ga-btn-principal" data-ow="copiar-cod">Copiar o código</button></div>
+          <p class="ow-sutil">O código abre o PV de todo mundo: <strong>é só seu</strong>, não mande para os jogadores.</p>`)}
+      </ol>
+      <details class="ow-mais"><summary>O que acontece lá</summary>
+        <ul class="ow-lista">
+          <li>Nada liga sozinho pelo nome: no Owlbear você <strong>liga cada token</strong> (botão direito → Grifos Alados). O nome parecido só vira sugestão, e você confirma.</li>
+          <li>Na vez de cada um: <strong>auréola amarela</strong>, a sua câmera vai até o token, e o alcance de deslocamento aparece pela grade e pela régua do mapa.</li>
+          <li>Dano, cura e condição pelo token: a criatura muda aqui; o personagem recebe o disparo de sempre (o dano chega como sugestão e o jogador confere).</li>
+          <li>Deixe esta aba do Grifos aberta enquanto joga (pode ficar em segundo plano): é ela que manda os números.</li>
+          <li>Antes de desligar a extensão numa sala, marque <em>⏸ Pausar os desenhos</em> nas opções do Owlbear: o que ela desenhou fica travado no mapa, e sem ela ninguém apaga.</li>
+        </ul>
+      </details>
+      ${log.length ? '<div class="ow-log"><strong>Do Owlbear agora há pouco</strong><ul>' + log.map(l => '<li>' + esc(l.msg) + '</li>').join('') + '</ul></div>' : ''}
+      <div class="ow-fim"><button type="button" class="ga-btn-sec" data-ow="trocar">🔁 Trocar o código</button>
+        <button type="button" class="ga-btn-sec ow-desligar" data-ow="desligar">Desligar o Owlbear</button></div>`;
+  }
+  function pintarModal() {
+    if (!modal || !modal.isConnected) return;
+    const c = modal.querySelector('[data-ow-corpo]');
+    if (!c) return;
+    const h = htmlModal(), a = document.activeElement;
+    //  quem está digitando num campo daqui não perde o que escreveu; botão com foco não segura nada
+    if (c._h === h || (c.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    c._h = h; c.innerHTML = h;
+  }
+  function abrir() {
+    modal = window.GA_abrirModal('<div class="ga-modal-cab"><span>🦉 Owlbear</span><button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div><div class="ow-corpo" data-ow-corpo></div>');
+    modal.querySelector('.ga-modal').classList.add('ow-aba');
+    modal.addEventListener('click', e => {
+      const b = e.target.closest('[data-ow]'); if (!b) return;
+      const a = b.dataset.ow;
+      if (a === 'ativar') ativar();
+      else if (a === 'copiar-link') copiar(MANIFEST(), b);
+      else if (a === 'copiar-cod') copiar(codigo(), b);
+      else if (a === 'ver') { mostrarCodigo = !mostrarCodigo; const c = modal.querySelector('[data-ow-corpo]'); c._h = ''; pintarModal(); }
+      else if (a === 'trocar') trocar();
+      else if (a === 'desligar') desligar();
+    });
+    pintarModal();
+  }
+  //  o lançador mora na coluna da mesa; a doca o veste de aba
+  function pintar() {
+    const col = window.GA_ColunaMesa ? window.GA_ColunaMesa() : null;
+    if (!col) return;
+    if (!mando()) { if (botao) botao.remove(); return; }
+    if (!botao) { botao = document.createElement('button'); botao.type = 'button'; botao.id = 'gaOwlbear'; botao.className = 'ga-lanc'; botao.addEventListener('click', abrir); }
+    const on = chave && estadoVisto().ok;
+    const h = '<span class="ga-lanc-ico" aria-hidden="true">🦉</span><span class="ga-lanc-tit">Owlbear</span>' + (on ? '<span class="ga-lanc-selo" title="Conectado">●</span>' : '');
+    if (botao._h !== h) { botao._h = h; botao.innerHTML = h; }
+    if (!botao.parentNode) col.appendChild(botao);
+  }
+
+  function init() {
+    if (window.GA_Mesa && window.GA_Mesa.aoMudar) window.GA_Mesa.aoMudar(m => { mesa = m || {}; religar(); pintar(); agendar(); });
+    if (window.GA_Ficha && window.GA_Ficha.escutar) window.GA_Ficha.escutar(agendar);
+    if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar) window.GA_Iniciativa.aoMudar(agendar);
+    if (window.GA_Combates && window.GA_Combates.aoMudar) window.GA_Combates.aoMudar(agendar);
+    if (window.GA_FichasAtivas && window.GA_FichasAtivas.aoMudar) window.GA_FichasAtivas.aoMudar(agendar);
+    setInterval(agendar, 5000);                     // rede de segurança: só grava se mudou
+    setInterval(batimento, 60000);
+    setInterval(() => { pintar(); pintarModal(); }, 15000);   // o "visto há…" envelhece
+  }
+  window.GA_Owlbear = { abrir: abrir, _resumo: resumo, _executar: executar, codigo: codigo };
+  if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
+})();

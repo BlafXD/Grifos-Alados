@@ -378,6 +378,7 @@
   let _sujo = false;   // esta aba tem edição ainda não gravada? (ver GA_SyncAbas)
   function _gravar() {
     if (window.GA_guardar(STORAGE_KEY, JSON.stringify(dados))) _sujo = false;
+    avisarLuta();     // 🦉 o Owlbear refaz o resumo da luta
   }
   // gravação adiada — evita escrever no disco a cada tecla digitada
   function salvar() {
@@ -8207,11 +8208,30 @@
     if (!ref) return foraDaCampanha ? nada : null;
     const c = dados.sessoes[ref.si].cenas[ref.ci];
     if (!c) return foraDaCampanha ? nada : null;
-    //  SÓ QUEM ESTÁ NO PAINEL (26/11/2026). Pedido dele: a cena tem várias
-    //  criaturas, mas nem todas entram na luta — e o PNJ aliado criado na
-    //  hora também tem de entrar. Então: havendo criatura fixada (◫) no
-    //  Painel de combate, a iniciativa monta com AS FIXADAS (de qualquer
-    //  cena desta campanha). Painel vazio = a cena inteira, como antes.
+    const fixadas = criaturasFixadas();
+    const doPainel = fixadas.length > 0;
+    return {
+      nome: c.nome || 'Cena',
+      doPainel: doPainel,
+      foraDaCampanha: false,
+      largada: null,
+      criaturas: (doPainel ? fixadas : (c.criaturas || [])).map(cr => ({
+        //  o id vai junto para a linha da iniciativa saber QUAL criatura ela é
+        //  (o 🦉 Owlbear põe a auréola no token ligado a ela)
+        id: cr.id,
+        nome: cr.nome || '(criatura sem nome)',
+        // o modificador de Iniciativa da ficha; em T20 ele é o valor de
+        // Destreza da criatura, então serve também de desempate
+        mod: parseInt(((cr.stats || {}).iniciativa || {}).padrao, 10) || 0,
+      })),
+    };
+  }
+  //  SÓ QUEM ESTÁ NO PAINEL (26/11/2026). Pedido dele: a cena tem várias
+  //  criaturas, mas nem todas entram na luta — e o PNJ aliado criado na
+  //  hora também tem de entrar. Então: havendo criatura fixada (◫) no
+  //  Painel de combate, a iniciativa monta com AS FIXADAS (de qualquer
+  //  cena desta campanha). Painel vazio = a cena inteira, como antes.
+  function criaturasFixadas() {
     const conectada = (window.GA_Mesa && window.GA_Mesa.mesaId()) || '';
     const fixadas = [];
     (dados.painel || []).forEach(id => {
@@ -8224,20 +8244,85 @@
         });
       });
     });
-    const doPainel = fixadas.length > 0;
-    return {
-      nome: c.nome || 'Cena',
-      doPainel: doPainel,
-      foraDaCampanha: false,
-      largada: null,
-      criaturas: (doPainel ? fixadas : (c.criaturas || [])).map(cr => ({
-        nome: cr.nome || '(criatura sem nome)',
-        // o modificador de Iniciativa da ficha; em T20 ele é o valor de
-        // Destreza da criatura, então serve também de desempate
-        mod: parseInt(((cr.stats || {}).iniciativa || {}).padrao, 10) || 0,
-      })),
-    };
+    return fixadas;
   }
+
+  //  ── 🦉 AS CRIATURAS DA LUTA, PARA O OWLBEAR (01/12/2026) ────────
+  //  As MESMAS que a iniciativa monta (as fixadas no Painel, ou a cena
+  //  inteira), com os números de combate: PV, condições, deslocamento e se
+  //  morreu. E a porta para o mestre mexer nelas de dentro do Owlbear —
+  //  dano, cura, condição — pelos mesmos caminhos dos botões da ficha
+  //  (histórico de jogo, imunidade que barra condição, salvar).
+  function criaturasDaLuta() {
+    const fixadas = criaturasFixadas();
+    if (fixadas.length) return fixadas;
+    const r = refCenaCompativel();
+    const c = r.ref && dados.sessoes[r.ref.si] && dados.sessoes[r.ref.si].cenas[r.ref.ci];
+    return (c && c.criaturas) || [];
+  }
+  function metrosDe(txt) {
+    const m = String(txt == null ? '' : txt).match(/([0-9]+(?:[.,][0-9]+)?)/);
+    return m ? Number(m[1].replace(',', '.')) : null;
+  }
+  //  "45", "-3", "45 (6d10+12)" → o número do começo; vazio → nada
+  function numeroDoPv(v) { const m = String(v == null ? '' : v).trim().match(/^[-−]?[0-9]+/); return m ? Number(m[0].replace('−', '-')) : null; }
+  function emCombate() {
+    return criaturasDaLuta().map(cr => {
+      const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
+      const max = numeroDoPv(pv.padrao), atual = numeroDoPv(pv.atual);
+      return {
+        id: cr.id, nome: cr.nome || '(criatura sem nome)',
+        pv: { atual: atual == null ? max : atual, max: max },
+        condicoes: (cr.condicoesAtivas || []).map(ch => (COND_POR_CHAVE[ch] || {}).nome).filter(Boolean),
+        desloc: metrosDe(String(d.atual || '').trim() || d.padrao),
+        morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
+      };
+    });
+  }
+  function chaveDaCondicao(txt) {
+    const t = String(txt == null ? '' : txt).trim();
+    if (COND_POR_CHAVE[t]) return t;
+    const n = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const c = CONDICOES.find(x => n(x.nome) === n(t));
+    return c ? c.chave : '';
+  }
+  function aplicarNaCriatura(id, acao) {
+    const cr = acharPorId(id);
+    if (!cr || !cr.stats || !acao) return '';
+    const partes = [], n = v => Math.max(0, Math.round(Number(v) || 0)), porQue = String(acao.porQue || '').slice(0, 60);
+    const pv = cr.stats.pv;
+    if (pv && (n(acao.dano) || n(acao.cura))) {
+      const max = numeroDoPv(pv.padrao), atual0 = numeroDoPv(pv.atual), atual = atual0 == null ? max : atual0;
+      if (atual != null) {
+        const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['stats.pv.atual']);
+        let novo = atual;
+        if (n(acao.dano)) { novo -= n(acao.dano); partes.push('−' + n(acao.dano) + ' PV' + (acao.tipoDano ? ' de ' + String(acao.tipoDano).slice(0, 30) : '')); }
+        if (n(acao.cura)) { novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura))); partes.push('+' + n(acao.cura) + ' PV'); }
+        pv.atual = String(novo);
+        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — pelo Owlbear', antes, cr);
+      }
+    }
+    if (acao.condicao) {
+      const ch = chaveDaCondicao(acao.condicao);
+      if (ch) {
+        if (!Array.isArray(cr.condicoesAtivas)) cr.condicoesAtivas = [];
+        const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['condicoesAtivas']);
+        const i = cr.condicoesAtivas.indexOf(ch);
+        if (acao.tirar) { if (i >= 0) { cr.condicoesAtivas.splice(i, 1); partes.push('sem ' + COND_POR_CHAVE[ch].nome); } }
+        else if (i < 0) {
+          cr.condicoesAtivas.push(ch);
+          aplicarBloqueiosImunidade(cr);       // imune não fica com a condição
+          partes.push(cr.condicoesAtivas.indexOf(ch) >= 0 ? COND_POR_CHAVE[ch].nome : 'imune a ' + COND_POR_CHAVE[ch].nome);
+        }
+        if (antes && partes.length) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, 'Alterou condição ' + ch + ' — pelo Owlbear', antes, cr);
+      }
+    }
+    if (!partes.length) return '';
+    salvar(); render();
+    return partes.join(' · ');
+  }
+  const ouvintesLuta = [];
+  function avisarLuta() { ouvintesLuta.forEach(fn => { try { fn(); } catch (e) {} }); }
   //  ── QUANDO UMA CAMPANHA É ENCERRADA (29/10/2026) ───────────────
   //  Encerrar uma campanha apaga a SALA no banco, e nada do que o
   //  mestre preparou: as sessões, as cenas, as criaturas e as anotações
@@ -8338,6 +8423,11 @@
     soltarDaCampanha: soltarDaCampanha,
     contarDaCampanha: contarDaCampanha,
     trazerSessaoPara: trazerSessaoPara,
+    //  🦉 o Owlbear (js/owlbear.js): quem está na luta, mexer nela, e o aviso
+    emCombate: emCombate,
+    aplicar: aplicarNaCriatura,
+    condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
+    aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
   };
 
   //  ── FIXAR TODA A CENA NO PAINEL (17/10/2026) ───────────────────
@@ -8446,7 +8536,7 @@
     window.GA_SyncAbas({
       chave: STORAGE_KEY,
       sujo: () => _sujo,
-      recarregar: () => { carregar(); render(); }
+      recarregar: () => { carregar(); render(); avisarLuta(); }
     });
 
     // vida do veículo alterada na aba Viagem → atualiza o campo aqui (sem re-render)

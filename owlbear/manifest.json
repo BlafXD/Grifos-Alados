@@ -1,0 +1,17 @@
+{
+  "name": "Grifos Alados",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "A mesa do Grifos Alados no mapa: PV e condições só para o mestre, auréola de quem está na vez e alcance de deslocamento.",
+  "author": "Grifos Alados",
+  "homepage_url": "https://grifos-alados.vercel.app/",
+  "icon": "/owlbear/icone.svg",
+  "background_url": "/owlbear/fundo.html",
+  "action": {
+    "title": "Grifos Alados",
+    "icon": "/owlbear/icone.svg",
+    "popover": "/owlbear/painel.html",
+    "width": 400,
+    "height": 640
+  }
+}

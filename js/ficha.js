@@ -12473,6 +12473,11 @@
           partes.push('condição ' + acharCond(k).nome);
         }
       }
+      //  🦉 o mestre tirou a condição pelo Owlbear (01/12/2026)
+      if (acao.tirarCondicao) {
+        const k = chaveCond(String(acao.tirarCondicao)), i = f.condicoes.indexOf(k);
+        if (i >= 0) { f.condicoes.splice(i, 1); sujar(f.id, 'condicoes'); partes.push('condição ' + ((acharCond(k) || {}).nome || acao.tirarCondicao) + ' retirada'); }
+      }
       //  dano POR TURNO da condição (veneno, chamas…): entra como um efeito
       //  "outros" que o aviso de início de turno rola e conta para baixo
       if (acao.condicao && acao.condTurno && acao.condTurno.dado) {

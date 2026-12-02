@@ -43,6 +43,9 @@
   let linhas = {};            // id → { nome, tipo, ordem }
   let valores = {};           // id → { valor, mod }   (só o mestre)
   let atual = null, rodada = 1;
+  //  🦉 quem escuta a lista de fora (js/owlbear.js): avisado a cada redesenho
+  const ouvintesFora = [];
+  function avisarFora() { ouvintesFora.forEach(fn => { try { fn(); } catch (e) {} }); }
   let quando = 0;             // última mexida na lista (para o "⏸ parado desde…")
   const PARADO_MS = 6 * 60 * 60 * 1000;   // seis horas sem mexer = combate parado
   let turnoVisto;             // combatente + rodada já vistos: não repete o aviso de turno
@@ -413,7 +416,7 @@
       let nome = cr.nome;
       if (repetidos[k] > 1) { contados[k] = (contados[k] || 0) + 1; nome = cr.nome + ' ' + contados[k]; }
       const d = window.GA_Dados ? window.GA_Dados.rolar(20) : 0;
-      novas.push({ nome: nome, tipo: 'criatura', valor: d + (cr.mod || 0), mod: cr.mod || 0 });
+      novas.push({ nome: nome, tipo: 'criatura', valor: d + (cr.mod || 0), mod: cr.mod || 0, criaturaId: cr.id || '' });
     });
 
     // os jogadores entram sempre, mesmo sem valor: a lista tem de mostrar
@@ -533,6 +536,9 @@
       // dono dela e o mestre, pela regra do banco.
       if (l.uid) linha.uid = String(l.uid);
       if (l.fichaId) linha.fichaId = String(l.fichaId);
+      //  a criatura do Painel de combate que esta linha é (o 🦉 Owlbear acha
+      //  o token dela por aqui, e não pelo nome)
+      if (l.criaturaId) linha.criaturaId = String(l.criaturaId);
       publico.linhas[id] = linha;
       secreto[id] = { valor: (l.valor == null ? null : l.valor), mod: l.mod || 0 };
     });
@@ -559,7 +565,7 @@
   function listaAtual() {
     return emOrdem().map(l => ({
       id: l.id, nome: l.nome, tipo: l.tipo, morto: !!l.morto, surpreso: !!l.surpreso,
-      uid: l.uid || '', fichaId: l.fichaId || '',
+      uid: l.uid || '', fichaId: l.fichaId || '', criaturaId: l.criaturaId || '',
       valor: (valores[l.id] && valores[l.id].valor != null) ? valores[l.id].valor : null,
       mod: (valores[l.id] && valores[l.id].mod) || 0,
     }));
@@ -1015,6 +1021,7 @@
 
   function render() {
     conferirLista();
+    avisarFora();       // 🦉 quem está de fora (o Owlbear) refaz a vez
     const lista = emOrdem();
     const temLista = lista.length > 0;
     // Quem vê o painel:
@@ -1204,9 +1211,25 @@
     combatentes: function () {
       return emOrdem().map(function (l) {
         return { id: l.id, nome: l.nome, tipo: l.tipo || 'criatura',
-                 fichaId: l.fichaId || '', uid: l.uid || '' };
+                 fichaId: l.fichaId || '', uid: l.uid || '', criaturaId: l.criaturaId || '' };
       });
     },
+    //  🦉 O OWLBEAR (01/12/2026): de quem é a vez, quem vem depois e a ordem,
+    //  com o ELO de cada linha (ficha ou criatura) — é por ele que a auréola
+    //  acha o token. Nada de valor rolado. E o aviso de quando muda.
+    paraFora: function () {
+      const lista = emOrdem();
+      if (!lista.length) return null;
+      const seg = atual ? idSeguinte() : null;
+      const ref = l => (l ? { id: l.id, nome: l.nome, tipo: l.tipo || 'criatura', fichaId: l.fichaId || '', criaturaId: l.criaturaId || '' } : null);
+      return {
+        rodada: rodada || 1,
+        vez: ref(linhas[atual] ? Object.assign({ id: atual }, linhas[atual]) : null),
+        prox: ref(seg && linhas[seg.proximo] ? Object.assign({ id: seg.proximo }, linhas[seg.proximo]) : null),
+        ordem: lista.map(l => Object.assign(ref(l), { vez: l.id === atual, morto: !!l.morto })),
+      };
+    },
+    aoMudar: function (fn) { if (typeof fn === 'function') ouvintesFora.push(fn); },
   };
 
   // ⚠ O GA_Mesa nasce no mesa.js, que é carregado DEPOIS deste arquivo

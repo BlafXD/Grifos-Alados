@@ -15,6 +15,7 @@
     { k: 'ctl', id: 'gaControlador', r: '🎯 Controlador' },
     { k: 'tes', id: 'gaTesouro', r: '🎁 Disparador' },
     { k: 'car', id: 'gaCartas', r: '🖼️ Cartas' },
+    { k: 'owl', id: 'gaOwlbear', r: '🦉 Owlbear' },
     { k: 'efe', id: 'gaEfeitosLanc', r: '🔆 Efeito / condição' },
     { k: 'rel', id: 'gaRelogios', r: '⏱ Relógios' },
     { k: 'rol', id: 'gaRolagens', r: '🎲 Rolagens', dentro: true },
