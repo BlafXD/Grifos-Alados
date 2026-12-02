@@ -75,6 +75,11 @@ label.campo select { width: 100%; }
 .chip-ef { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--linha); background: transparent; color: var(--obr-tinta); font-size: 12.5px; font-weight: 600; }
 .chip-ef:hover, .chip-ef:focus-visible { border-color: var(--ouro); outline: none; }
 .chip-ef.on { background: color-mix(in srgb, var(--ouro) 22%, transparent); border-color: var(--ouro); }
+/* ⚡ as áreas rápidas e o aviso da mira (02/12) */
+.rapidas { margin: 8px 0 6px; }
+.rapidas > small { display: block; margin-bottom: 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--obr-apagado); }
+.rapidas > small .apagado { text-transform: none; letter-spacing: 0; }
+.aviso--mira { border-left-color: var(--ouro); background: color-mix(in srgb, var(--ouro) 12%, transparent); }
 .linha-ef { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
 .linha-ef > span { width: 1.3em; text-align: center; flex: none; }
 .linha-ef input[type=text] { flex: 1 1 6em; }

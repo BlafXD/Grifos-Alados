@@ -122,20 +122,58 @@ export async function porToken(ent) {
 export async function podePorArea() {
   try { return await OBR.player.hasPermission('DRAWING_CREATE'); } catch (e) { return true; }
 }
-export async function criarArea(cfg) {
+//  A forma, o tamanho e de onde a área sai — o mesmo para a PRÉVIA da mira e
+//  para a área de verdade. `cfg.pos`/`cfg.rot` vêm da mira (onde o clique
+//  deixou); sem eles: no token (ou no meio da tela) e, o cone e a linha que
+//  saem de um token, apontando para o adversário mais perto.
+async function moldeDaArea(cfg) {
   const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
   const upm = L.unidadesPorMetro({ dpi, escala: escala && escala.parsed });
   if (!upm) throw new Error('a escala da grade desta cena não está em metros, pés ou quadrados');
   const m = Math.max(0.5, Math.min(300, Number(cfg.metros) || 0));
   const f = L.formaDaArea(cfg.forma, m, upm);
   if (!f) throw new Error('escreva o tamanho em metros');
-  let pos;
-  if (cfg.noToken) pos = (await OBR.scene.items.getItemBounds([cfg.noToken])).center;
-  else {
+  let pos = cfg.pos && Number.isFinite(cfg.pos.x) && Number.isFinite(cfg.pos.y) ? { x: cfg.pos.x, y: cfg.pos.y } : null;
+  if (!pos && cfg.noToken) pos = (await OBR.scene.items.getItemBounds([cfg.noToken])).center;
+  if (!pos) {
     const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
     pos = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
   }
-  const cor = L.CORES_AREA[cfg.cor] || L.CORES_AREA.ouro, nome = String(cfg.nome || 'Área').trim().slice(0, 60) || 'Área';
+  const gira = cfg.forma === 'cone' || cfg.forma === 'linha';
+  let rot = 0;
+  if (gira) rot = Number.isFinite(cfg.rot) ? cfg.rot : cfg.noToken ? (await rumoDe(cfg.noToken, pos)) || 0 : 0;
+  const cor = Object.prototype.hasOwnProperty.call(L.CORES_AREA, cfg.cor) ? L.CORES_AREA[cfg.cor] : L.CORES_AREA.ouro;
+  return { dpi, m, f, pos, gira, rot, cor, traco: Math.max(3, Math.round(dpi * 0.03)) };
+}
+//  o adversário mais perto de quem lança (L.rumoInicial), em graus
+async function rumoDe(tokenId, pos) {
+  try {
+    const todos = await tokens(), eu = todos.find(t => t.id === tokenId), lig = eu ? L.ligacao(eu) : null;
+    const outros = todos.filter(t => t.id !== tokenId && t.position)
+      .map(t => { const l = L.ligacao(t); return { x: t.position.x, y: t.position.y, t: l ? l.t : '', visivel: t.visible !== false }; });
+    return L.rumoInicial(pos, lig ? lig.t : '', outros);
+  } catch (e) { return null; }
+}
+//  o corpo (círculo ou polígono), na posição e no giro do molde
+function corpoDaArea(md) {
+  const b = md.f.forma === 'circulo'
+    ? buildShape().shapeType('CIRCLE').width(md.f.r * 2).height(md.f.r * 2)
+    : buildCurve().points(md.f.pontos.map(([x, y]) => ({ x, y }))).closed(true).tension(0);
+  return b.position(md.pos).rotation(md.rot);
+}
+//  🎯 A PRÉVIA da mira: a mesma forma, tracejada, SÓ neste aparelho
+//  (OBR.scene.local) — o fundo gira ou leva com o mouse até o clique
+export const PREVIA = L.ID + '/previa';
+export async function previaDaArea(cfg) {
+  const md = await moldeDaArea(cfg);
+  const item = corpoDaArea(md).fillColor(md.cor).fillOpacity(0.1).strokeColor(md.cor).strokeOpacity(0.95).strokeWidth(md.traco)
+    .strokeDash([md.traco * 3, md.traco * 2]).layer('DRAWING').locked(true).disableHit(true)
+    .name('Grifos Alados: mira').metadata({ [PREVIA]: true }).build();
+  return { item, gira: md.gira, centro: { ...md.pos }, rot: md.rot, pos: { ...md.pos }, geo: md.f, cor: md.cor, traco: md.traco };
+}
+export async function criarArea(cfg) {
+  const md = await moldeDaArea(cfg), { m, pos, cor } = md;
+  const nome = String(cfg.nome || 'Área').trim().slice(0, 60) || 'Área';
   //  nasce: o 🔆 nasce com a área (o fundo pede ao Grifos para criá-lo e, depois de
   //  visto lá, marca `criado`); senão, `efeito` é um 🔆 que já existia (ou nenhum)
   const nasce = cfg.efeito === 'novo', efeito = nasce ? novoIdDeEfeito() : String(cfg.efeito || '').slice(0, 60);
@@ -143,21 +181,18 @@ export async function criarArea(cfg) {
   const hora = L.limparHora(cfg.hora), rolado = {};
   if (hora && hora.dano) rolado.dano = L.rolarExpr(hora.dano);
   if (hora && hora.cura) rolado.cura = L.rolarExpr(hora.cura);
-  const daPonta = cfg.forma === 'cone' || cfg.forma === 'linha';
   const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
     bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '',
-    de: cfg.de, origem: daPonta && cfg.noToken ? cfg.noToken : '',
+    de: cfg.de, origem: md.gira && cfg.noToken ? cfg.noToken : '',
     ma: nasce ? cfg.ma : null, mi: nasce ? cfg.mi : null, hora, rolado });
   const meta = { [L.K.AREA]: dados };
   const vis = cfg.visivel !== false;
-  let b = f.forma === 'circulo'
-    ? buildShape().shapeType('CIRCLE').width(f.r * 2).height(f.r * 2)
-    : buildCurve().points(f.pontos.map(([x, y]) => ({ x, y }))).closed(true).tension(0);
-  b = b.position(pos).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(Math.max(3, Math.round(dpi * 0.03)))
+  let b = corpoDaArea(md).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(md.traco)
     .layer('DRAWING').visible(vis).name('Área: ' + nome).metadata(meta);
   if (cfg.presa && cfg.noToken) b = b.attachedTo(cfg.noToken).disableAttachmentBehavior(['ROTATION', 'SCALE']);
   const area = b.build();
-  const alto = f.forma === 'circulo' ? f.r : f.forma === 'poligono' && cfg.forma === 'quadrado' ? f.pontos[2][1] : 0;
+  //  o rótulo fica na PONTA do cone e da linha (não sai do lugar quando ela gira)
+  const alto = md.f.forma === 'circulo' ? md.f.r : md.f.forma === 'poligono' && cfg.forma === 'quadrado' ? md.f.pontos[2][1] : 0;
   const itens = [area];
   //  o rótulo com o nome (sem a permissão de texto, a área vai sem ele)
   let comTexto = true;
@@ -172,14 +207,31 @@ export async function criarArea(cfg) {
   await OBR.scene.items.addItems(itens);
   return { area, dados };
 }
+//  ✨ Põe a área e conta a todos o número que rolou (a escondida, não)
+export async function porAreaNoMapa(cfg) {
+  const r = await criarArea(cfg);
+  const resumo = r.dados.hora ? L.resumoDaHora(r.dados.hora, r.dados.rolado) : '';
+  if (resumo && cfg.visivel !== false) {
+    OBR.broadcast.sendMessage(L.ID + '/rolou', { txt: '✨ ' + (r.dados.de ? r.dados.de + ' · ' : '') + r.dados.nome + ': ' + resumo }, { destination: 'ALL' }).catch(() => {});
+  }
+  return Object.assign(r, { resumo });
+}
 export async function tirarArea(id) { await OBR.scene.items.deleteItems([id]); }
 //  ⚡ resolvida: o efeito na hora já foi aplicado (ou o mestre disse "agora não")
 export async function marcarResolvida(id) {
   await OBR.scene.items.updateItems([id], its => { for (const it of its) if (it.metadata[L.K.AREA]) it.metadata[L.K.AREA].resolvido = true; });
 }
-//  🎯 mirar com o mouse: o fundo (que vive enquanto a sala está aberta) cuida
+//  🎯 mirar com o mouse: o fundo (que vive enquanto a sala está aberta) cuida.
+//  A área NOVA é mirada antes de existir: o fundo põe a prévia e, no clique,
+//  a área de verdade — e responde em `/posta` com o mesmo `pedido`.
 export function mirarArea(id) {
   return OBR.broadcast.sendMessage(L.ID + '/mirar', { id }, { destination: 'LOCAL' }).catch(() => {});
+}
+export function mirarNovaArea(cfg, pedido) {
+  return OBR.broadcast.sendMessage(L.ID + '/mirar-nova', { cfg, pedido }, { destination: 'LOCAL' });
+}
+export function cancelarMira() {
+  return OBR.broadcast.sendMessage(L.ID + '/mirar-cancelar', {}, { destination: 'LOCAL' }).catch(() => {});
 }
 function novoIdDeEfeito() { return 'ow' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 //  A área como a lógica a enxerga (posição, giro, escala e a forma de agora)

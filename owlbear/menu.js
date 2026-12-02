@@ -23,7 +23,7 @@ OBR.onReady(async () => {
   pegar();
 });
 
-const pill = e => '<span class="pv" style="background:' + L.corDe(e) + '">' + esc(L.pvTexto(e)) + '</span>';
+const pill = e => '<span class="pv" style="background:' + L.corDe(e) + '">' + esc(L.pvTexto(e)) + (e.pv && e.pv.t > 0 ? ' <small>+' + esc(e.pv.t) + '</small>' : '') + '</span>';
 const alvos = () => toks.map(t => ({ t, lig: L.ligacao(t), e: L.dadoDe(L.ligacao(t), st && st.mesa) })).filter(x => x.e);
 
 function render() {

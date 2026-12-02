@@ -164,6 +164,27 @@ test('lógica: a área de magia — em metros, girada e esticada, e quem está d
   assert.deepEqual(quem('inimigos').map(x => x[1]), ['inimigo', 'inimigo']);
   bh.b = B(700, 0); assert.deepEqual(quem('pj').map(x => x[0]), ['og'], 'o centro do token manda (a caixa, quando há)');
 });
+test('lógica: 🎯 a mira — o cone gira em volta da ponta (Shift de 45 em 45°), o círculo anda, e nasce mirando o adversário', async () => {
+  const L = await logica();
+  const o = { x: 100, y: 100 };
+  assert.deepEqual(L.miraPara(true, o, { x: 100, y: 400 }), { rotation: 90 }, 'mouse abaixo: 90°');
+  assert.deepEqual(L.miraPara(true, o, { x: -200, y: 110 }), { rotation: 178.09 });
+  assert.deepEqual(L.miraPara(true, o, { x: -200, y: 110 }, true), { rotation: 180 }, 'com Shift: a direção da grade mais perto');
+  assert.deepEqual(L.miraPara(true, o, { x: 400, y: -150 }, true), { rotation: -45 });
+  assert.equal(L.miraPara(true, o, { x: 100.5, y: 100 }), null, 'em cima da própria ponta: não gira');
+  assert.deepEqual(L.miraPara(false, o, { x: 7, y: 8 }), { position: { x: 7, y: 8 } }, 'o círculo vai até o mouse');
+  assert.equal(L.miraPara(true, o, null), null);
+  assert.equal(L.miraPara(false, o, { x: NaN, y: 1 }), null);
+  //  o rumo inicial: o adversário mais perto, nunca o do mesmo lado
+  const ana = { x: 150, y: 0, t: 'f' }, gob = { x: 0, y: 300, t: 'c' }, solto = { x: -200, y: 0, t: '' }, escondido = { x: 0, y: -50, t: 'c', visivel: false };
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, 'f', [ana, gob, solto, escondido]), 90, 'personagem mira a criatura (a escondida não conta)');
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, 'c', [ana, gob, solto]), 0, 'criatura mira o personagem');
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, 'f', [ana, solto]), 180, 'sem criatura: o token sem ligação');
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, 'f', [ana]), null, 'só aliados: fica para a direita');
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, '', [ana, gob]), 0, 'quem lança sem ligação: o mais perto');
+  assert.equal(L.rumoInicial({ x: 0, y: 0 }, 'f', [{ x: 0, y: 0, t: 'c' }]), null, 'em cima de quem lança não dá rumo');
+  assert.equal(L.rumoInicial(null, 'f', [gob]), null);
+});
 test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)', async () => {
   const L = await logica();
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),

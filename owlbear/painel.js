@@ -14,7 +14,7 @@
 //  Grifos aparecem aqui.
 // ═══════════════════════════════════════════════════════════════════
 import { OBR, L, sessao, prefs, gravarPrefs, guardarCodigo, esquecerCodigo, codigoDaSala, pedir, tokens, ligar, porToken, irAte, aplicarTema, esc,
-  criarArea, tirarArea, marcarResolvida, mirarArea, podePorArea, modelos, guardarModelo, esquecerModelo, geometriaDaArea } from './sessao.js';
+  porAreaNoMapa, tirarArea, marcarResolvida, mirarArea, mirarNovaArea, cancelarMira, podePorArea, modelos, guardarModelo, esquecerModelo, geometriaDaArea } from './sessao.js';
 
 const $ = id => document.getElementById(id);
 let papel = 'PLAYER', s = null, st = null, toks = [], sel = [], opc = L.opcoes(), vezJog = null, rolSala = null, meuId = '';
@@ -43,6 +43,9 @@ let escolhendoEm = 0;
 //  ... nem com o botão do mouse APERTADO: o redesenho entre o apertar e o soltar
 //  troca o botão por outro igual, e o clique se perde (o 🌀 que não ligava)
 let apertadoEm = 0;
+//  🎯 a área que espera o clique no mapa (o fundo mostra a prévia e põe):
+//  { pedido, modelo, ok: o fundo respondeu } — o formulário só limpa quando ela nasce
+let mirando = null, vigiaMira = 0;
 
 OBR.onReady(async () => {
   aplicarTema();
@@ -72,6 +75,13 @@ OBR.onReady(async () => {
     if (papel === 'GM' && JSON.stringify(codigoDaSala()) !== JSON.stringify((st && st.cod) || null)) ligarSessao(); else render();
   });
   OBR.broadcast.onMessage(L.ID + '/areas', ev => { areas = Array.isArray(ev.data) ? ev.data : []; render(); });
+  OBR.broadcast.onMessage(L.ID + '/posta', ev => respostaDaMira(ev && ev.data));
+  OBR.broadcast.onMessage(L.ID + '/mira-dentro', ev => {
+    const d = ev && ev.data;
+    if (!d || !mirando || d.pedido !== mirando.pedido || !Array.isArray(d.n)) return;
+    mirando.dentro = d.n.map(x => String(x).slice(0, 40)); mirando.mais = +d.mais || 0;
+    render();
+  });
   OBR.broadcast.sendMessage(L.ID + '/pedir-areas', {}, { destination: 'LOCAL' }).catch(() => {});
   document.body.addEventListener('input', digitar);
   document.body.addEventListener('click', clicar);
@@ -84,6 +94,8 @@ OBR.onReady(async () => {
   document.body.addEventListener('pointerup', soltou, true);
   document.body.addEventListener('pointercancel', soltou, true);
   document.body.addEventListener('keydown', ev => { if (ev.target && ev.target.tagName === 'SELECT') escolhendoEm = Date.now(); }, true);
+  //  o Esc com o foco AQUI (acabou de clicar no botão) também cancela a mira
+  document.body.addEventListener('keydown', ev => { if (ev.key === 'Escape' && mirando) { ev.preventDefault(); pararMira(); } });
   document.body.addEventListener('submit', enviar);
   document.body.addEventListener('toggle', ev => { const d = ev.target; if (d && d.dataset && d.dataset.dt) abertos[d.dataset.dt] = d.open; }, true);
   ligarSessao();
@@ -124,9 +136,12 @@ function render() {
   }
   if (sc) sc.scrollTop = topoAntes;
 }
-const pill = e => '<span class="pv" style="background:' + L.corDe(e) + '">' + esc(L.pvTexto(e)) + '</span>';
+//  ❤ 29/55, e os PV temporários (+17) como no rótulo do token
+const pill = e => '<span class="pv" style="background:' + L.corDe(e) + '">' + esc(L.pvTexto(e)) + (e.pv && e.pv.t > 0 ? ' <small>+' + esc(e.pv.t) + '</small>' : '') + '</span>';
 const linha = (esq, dir) => '<div class="linha"><div class="nome">' + esq + '</div><div class="acoes">' + dir + '</div></div>';
 const umToken = () => sel.length === 1 && toks.some(t => t.id === sel[0]);
+//  🎯 vai mirar antes de pôr? (a aura PRESA ao token não anda: essa vai direto)
+const vaiMirar = () => !!fa.mirar && !((fa.forma === 'circulo' || fa.forma === 'quadrado') && fa.presa && fa.noToken && umToken());
 const sinal = n => (n < 0 ? '−' : '+') + Math.abs(n);
 
 function chip() {
@@ -368,7 +383,8 @@ function htmlFormArea(mestre, m) {
   const botao = (k, txt, dica) => '<button type="button" class="chip-ef' + (fa[k] ? ' on' : '') + '" data-chip="' + k + '" aria-pressed="' + (fa[k] ? 'true' : 'false') + '" title="' + esc(dica) + '">' + txt + '</button>';
   const val = k => ' value="' + esc(fa[k]) + '"';
   const naHora = fa.chDano || fa.chCura || fa.chTemp || fa.chCond;
-  let h = '<details data-dt="novaArea"' + (abertos.novaArea ? ' open' : '') + '><summary>＋ Pôr uma área' + (mestre ? '' : ' (magia, sopro, aura…)') + '</summary>'
+  let h = (mirando && !abertos.novaArea ? htmlMirando() : '') + htmlRapidas(mods, temTok, ligSel)
+    + '<details data-dt="novaArea"' + (abertos.novaArea ? ' open' : '') + '><summary>＋ Pôr uma área' + (mestre ? '' : ' (magia, sopro, aura…)') + '</summary>'
     + '<form id="f-area" class="cartao" novalidate autocomplete="off">'
     + '<div class="grade-area">'
     + '<input id="fa-nome" data-fa="nome" type="text" maxlength="60" list="dl-modelos" placeholder="Nome: Sopro, Bola de Fogo, Oração…" aria-label="Nome da área"' + val('nome') + ' class="largo">'
@@ -425,15 +441,45 @@ function htmlFormArea(mestre, m) {
   h += caixa('data-fa', 'noToken', fa.noToken && temTok, 'No token selecionado' + (temTok ? (ligSel ? ' <small>(' + esc(ligSel.n) + ')</small>' : '') : ' <small>(nenhum: vai para o meio da tela)</small>'),
       fa.forma === 'cone' || fa.forma === 'linha' ? 'O cone e a linha saem dele — e não pegam quem lança' : '')
     + (fa.noToken && temTok ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
-    + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse depois de pôr', 'O cone e a linha giram para onde o mouse aponta; o círculo e o quadrado andam com ele. Clique para fixar, Esc desfaz.')
+    + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse antes de pôr', 'A área aparece tracejada e segue o mouse: o cone e a linha giram (Shift: de 45 em 45°), o círculo e o quadrado andam. Clique no mapa para pôr; Esc cancela. Sem mirar, o cone sai apontando para o adversário mais perto.')
     + (mestre ? caixa('data-fa', 'escondida', fa.escondida, 'Escondida dos jogadores') : '')
-    + '<div class="acoes"><button class="btn btn--cheio">✨ Pôr no mapa</button>'
+    + htmlMirando()
+    + '<div class="acoes"><button class="btn btn--cheio">' + (mirando ? '🎯 Mirar de novo' : vaiMirar() ? '🎯 Mirar e pôr' : '✨ Pôr no mapa') + '</button>'
     + (mods.some(x => L.norm(x.nome) === L.norm(fa.nome)) ? '<button type="button" class="btn btn--mini" data-a="modelo-esquecer" title="Tirar este nome da lista de áreas já usadas">Esquecer “' + esc(fa.nome.trim()) + '”</button>' : '')
     + '</div>'
     + (naHora ? '<p class="apagado">' + (mestre ? 'O efeito na hora aparece no alto deste painel para você rolar o teste das criaturas e aplicar.' : 'O mestre recebe a área para rolar o teste das criaturas e aplicar; quem tem ficha rola o próprio teste no Grifos.') + ' O dano é sugestão: resistências contam.</p>' : '')
     + '<p class="apagado">Arraste e gire a área no próprio mapa quando quiser. Quem tem o centro do token dentro dela conta.</p>'
     + '</form></details>';
   return h;
+}
+//  🎯 a área esperando o clique no mapa: o nome, quem está na mira agora e o cancelar
+function htmlMirando() {
+  if (!mirando) return '';
+  const d = mirando.dentro;
+  return '<div class="aviso aviso--mira">🎯 <b>Clique no mapa</b> para pôr ' + esc(mirando.nome) + '. '
+    + '<button type="button" class="btn btn--mini" data-a="mira-cancelar" title="Nada é posto; o formulário fica como está">✕ Cancelar</button>'
+    + (d ? '<br><small>' + (d.length ? 'Na mira: <b>' + esc(d.join(', ')) + '</b>' + (mirando.mais ? ' +' + mirando.mais : '') : 'Ninguém na mira ainda') + '</small>' : '') + '</div>';
+}
+//  ⚡ ÁREAS RÁPIDAS: as últimas usadas neste navegador, num clique — preenche
+//  o formulário e já mira (ou põe direto, se o modelo é sem 🎯)
+function resumoDoModelo(mo) {
+  const forma = Object.prototype.hasOwnProperty.call(L.FORMAS_AREA, mo.forma) ? L.FORMAS_AREA[mo.forma].split(' ')[0] : 'Área';
+  const p = [forma + ' ' + String(mo.m || '?').replace('.', ',') + ' m'];
+  if (mo.chDano && mo.dano) p.push('💥 ' + mo.dano + (mo.tipo ? ' de ' + mo.tipo : ''));
+  if (mo.chCura && mo.cura) p.push('✚ ' + mo.cura);
+  if (mo.chTemp && mo.temp) p.push('🛡 +' + mo.temp + ' PV temp.');
+  if (mo.chCond && mo.cond) p.push('🌀 ' + mo.cond);
+  if ((mo.chDano || mo.chCond) && Object.prototype.hasOwnProperty.call(L.TESTES_AREA, mo.teste)) p.push(L.TESTES_AREA[mo.teste] + ' CD ' + mo.cd);
+  if (mo.chMod) p.push('± enquanto dentro');
+  return p.join(' · ');
+}
+function htmlRapidas(mods, temTok, ligSel) {
+  const l = mods.slice(0, 5);
+  if (!l.length) return '';
+  const quem = temTok ? (ligSel ? 'saindo de ' + ligSel.n : 'saindo do token selecionado') : 'no meio da tela — selecione antes o token de quem lança';
+  return '<div class="rapidas"><small>⚡ Rápidas <span class="apagado">· ' + esc(quem) + '</span></small><div class="chips-ef">'
+    + l.map(mo => '<button type="button" class="chip-ef" data-a="rapida" data-n="' + esc(mo.nome) + '" title="' + esc(resumoDoModelo(mo)) + ' — clique: ' + (mo.mirar === false ? 'põe direto' : 'mira e põe') + '">'
+      + (mo.mirar === false ? '✨ ' : '🎯 ') + esc(mo.nome) + '</button>').join('') + '</div></div>';
 }
 function htmlSugestoes() {
   if (!sug.um.length && !sug.grupos.length) return '';
@@ -609,6 +655,12 @@ async function clicar(ev) {
     if (a === 'trocar-cod' || a === 'esquecer') { esquecerCodigo(); ligarSessao(); return; }
     if (a === 'area-ir') return await irAte(b.dataset.id, 6);
     if (a === 'area-mirar') return mirarArea(b.dataset.id);
+    if (a === 'mira-cancelar') return pararMira();
+    if (a === 'rapida') {
+      if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }
+      digitouEm = 0;
+      return await porArea();
+    }
     if (a === 'area-sel') {
       const ar = areas.find(x => x.id === b.dataset.id);
       const ids = ar ? ar.dentro.map(x => x.token).filter(Boolean) : [];
@@ -700,24 +752,63 @@ async function porArea() {
   let de = lig && lig.n ? lig.n : '';
   if (!de && !mestre) { try { de = String(await OBR.player.getName()).slice(0, 40); } catch (e) {} }
   const visivel = mestre ? !fa.escondida : true;
-  try {
-    const { area, dados } = await criarArea({ nome, forma: fa.forma, metros, cor: fa.cor, efeito, lado: fa.lado, bonus: fa.bonus, contra: fa.contra,
-      ma, mi, hora, de, noToken, presa: fa.presa, visivel });
-    guardarModelo(modeloDoForm());
-    const resumo = dados.hora ? L.resumoDaHora(dados.hora, dados.rolado) : '';
-    //  o número rolado vai para todo mundo (a área escondida, não)
-    if (resumo && visivel) OBR.broadcast.sendMessage(L.ID + '/rolou', { txt: '✨ ' + (de ? de + ' · ' : '') + nome + ': ' + resumo }, { destination: 'ALL' }).catch(() => {});
-    dizer('✨ ' + nome + ' no mapa' + (resumo ? ' — ' + resumo : '') + (efeito === 'novo' ? ' · o 🔆 nasce no Grifos' : ''));
-    if (fa.mirar) mirarArea(area.id);
-    //  a próxima área começa LIMPA (antes o nome velho ficava e o novo grudava
-    //  nele: "SoproBola de Fogo"). Repetir é escolher o nome na lista do campo.
-    //  Ficam só as escolhas de jeito: no token, mirar e o lado.
-    const fica = { noToken: fa.noToken, mirar: fa.mirar, lado: fa.lado };
-    Object.assign(fa, FA_PADRAO, fica);
-    quemAuto = true; bonusAuto = true; contraAuto = true;
-    abertos.novaArea = false;
+  const cfg = { nome, forma: fa.forma, metros, cor: fa.cor, efeito, lado: fa.lado, bonus: fa.bonus, contra: fa.contra,
+    ma, mi, hora, de, noToken, presa: fa.presa, visivel };
+  //  🎯 (02/12/2026, pedido dele) MIRAR ANTES DE PÔR: o fundo mostra a prévia
+  //  tracejada seguindo o mouse e, no clique, põe a área já virada (só aí os
+  //  dados rolam). A aura PRESA ao token não anda: essa vai direto.
+  if (vaiMirar()) {
+    const pedido = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    mirando = { pedido, nome, modelo: modeloDoForm(), ok: false };
+    const aindaEsta = () => mirando && mirando.pedido === pedido;
+    //  o fundo responde na hora; calado, ele não está rodando
+    clearTimeout(vigiaMira);
+    vigiaMira = setTimeout(() => {
+      if (!aindaEsta() || mirando.ok) return;
+      mirando = null; render();
+      dizer('A mira não começou: recarregue a sala (F5) e tente de novo — ou desligue o 🎯 para pôr direto.', false);
+    }, 3000);
+    dizer('🎯 Aponte no mapa e clique para pôr ' + nome + ' — Esc cancela');
     render();
+    try { await mirarNovaArea(cfg, pedido); }
+    catch (e) { if (aindaEsta()) { mirando = null; clearTimeout(vigiaMira); render(); dizer('Não deu: ' + ((e && e.message) || e), false); } }
+    return;
+  }
+  try {
+    const r = await porAreaNoMapa(cfg);
+    concluirArea(r.dados.nome, r.resumo, r.dados.nasce, modeloDoForm());
   } catch (e) { dizer('Não deu: ' + ((e && e.message) || e), false); }
+}
+//  A área nasceu: guarda o modelo, conta o que rolou e o formulário volta LIMPO
+//  (antes o nome velho ficava e o novo grudava nele: "SoproBola de Fogo").
+//  Repetir é escolher o nome na lista do campo. Ficam só as escolhas de
+//  jeito: no token, mirar e o lado.
+function concluirArea(nome, resumo, nasce, modelo) {
+  if (modelo) guardarModelo(modelo);
+  dizer('✨ ' + nome + ' no mapa' + (resumo ? ' — ' + resumo : '') + (nasce ? ' · o 🔆 nasce no Grifos' : ''));
+  const fica = { noToken: fa.noToken, mirar: fa.mirar, lado: fa.lado };
+  Object.assign(fa, FA_PADRAO, fica);
+  quemAuto = true; bonusAuto = true; contraAuto = true;
+  abertos.novaArea = false;
+  digitouEm = 0;
+  render();
+}
+//  O fundo respondeu sobre a mira: começou, pôs, cancelou ou não deu
+function respostaDaMira(d) {
+  if (!d || !mirando || d.pedido !== mirando.pedido) return;
+  if (d.recebido || d.mirando) { mirando.ok = true; return; }
+  const mo = mirando.modelo;
+  mirando = null; clearTimeout(vigiaMira);
+  if (d.ok) return concluirArea(String(d.nome || ''), String(d.resumo || ''), !!d.nasce, mo);
+  render();
+  dizer(d.cancelada ? '🎯 Cancelado: nada foi posto (o formulário ficou como estava).' : 'Não deu: ' + (d.erro || 'a área não foi posta'), !!d.cancelada);
+}
+function pararMira() {
+  if (!mirando) return;
+  mirando = null; clearTimeout(vigiaMira);
+  cancelarMira();
+  render();
+  dizer('🎯 Cancelado: nada foi posto (o formulário ficou como estava).');
 }
 function enviar(ev) {
   ev.preventDefault();

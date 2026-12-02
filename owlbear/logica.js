@@ -380,6 +380,35 @@ export function formaDaArea(forma, metros, upm) {
   if (forma === 'linha') return { forma: 'poligono', pontos: [[0, -w / 2], [L, -w / 2], [L, w / 2], [0, w / 2]] };
   return { forma: 'circulo', r: L };
 }
+//  🎯 (02/12/2026, pedido dele: "o cone nascia com a ponta à esquerda e a
+//  abertura à direita") A área com o mouse em `p`: o cone e a linha GIRAM em
+//  volta da ponta — com Shift, de 45 em 45° (as 8 direções da grade); o
+//  círculo e o quadrado ANDAM até o mouse. Em cima da própria ponta, nada.
+export function miraPara(gira, centro, p, passo) {
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+  if (!gira) return { position: { x: p.x, y: p.y } };
+  const dx = p.x - centro.x, dy = p.y - centro.y;
+  if (Math.hypot(dx, dy) <= 1) return null;
+  let g = (Math.atan2(dy, dx) * 180) / Math.PI;
+  if (passo) g = Math.round(g / 45) * 45;
+  return { rotation: Math.round(g * 100) / 100 };
+}
+//  Para onde o cone e a linha NASCEM apontando, antes do mouse chegar ao mapa
+//  (e quando ninguém mira): para o adversário mais perto — personagem mira a
+//  criatura, criatura mira o personagem; sem nenhum, o token SEM ligação mais
+//  perto (o do mesmo lado nunca). Quem lança sem ligação: o token mais perto.
+//  `outros` = [{ x, y, t, visivel }]; o escondido não conta (entregaria onde
+//  está). Ninguém: null (fica para a direita).
+export function rumoInicial(origem, t, outros) {
+  if (!origem) return null;
+  const alvo = t === 'f' ? 'c' : t === 'c' ? 'f' : '';
+  const vale = (outros || []).filter(o => o && o.visivel !== false && Number.isFinite(o.x) && Number.isFinite(o.y) && Math.hypot(o.x - origem.x, o.y - origem.y) > 1);
+  const deLado = alvo ? vale.filter(o => o.t === alvo) : [];
+  const pool = !alvo ? vale : deLado.length ? deLado : vale.filter(o => !o.t);
+  let melhor = null, dist = Infinity;
+  for (const o of pool) { const d = Math.hypot(o.x - origem.x, o.y - origem.y); if (d < dist) { dist = d; melhor = o; } }
+  return melhor ? Math.round((Math.atan2(melhor.y - origem.y, melhor.x - origem.x) * 18000) / Math.PI) / 100 : null;
+}
 //  O ponto da cena está dentro da área? `area` = { x, y, rot (graus), escala:{x,y}, forma, r | pontos }
 export function dentroDaArea(pt, area) {
   if (!pt || !area) return false;

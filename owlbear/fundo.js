@@ -13,11 +13,12 @@
 //
 //  (02/12/2026) EM TODOS: o aviso das 🎲 rolagens do Grifos (o mestre põe as
 //  últimas na sala), o aviso da área posta com dano/teste, e a 🎯 mira com o
-//  mouse da área recém-posta. NO MESTRE: a área com efeito NA HORA abre o
-//  painel (o ⚡ resolver) e põe o número no escudo.
+//  mouse — a área nova é mirada ANTES de existir e nasce já virada no clique.
+//  NO MESTRE: a área com efeito NA HORA abre o painel (o ⚡ resolver) e põe o
+//  número no escudo.
 // ═══════════════════════════════════════════════════════════════════
 import { buildLabel, buildShape, buildCurve } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea } from './sessao.js';
+import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea, previaDaArea, porAreaNoMapa, PREVIA } from './sessao.js';
 
 let papel = 'PLAYER', s = null, mesa = null, cenaPronta = false, grade = null, opc = L.opcoes();
 let chaveVez = '', inicioVez = null, vezJogPublicada = '', vezJogVista = '', viEspera = false, espJogVista = '';
@@ -45,11 +46,25 @@ OBR.onReady(async () => {
     const t = ev && ev.data && typeof ev.data.txt === 'string' ? ev.data.txt.slice(0, 200) : '';
     if (t && prefs(papel).avisarRol) OBR.notification.show(t, 'INFO').catch(() => {});
   });
-  OBR.broadcast.onMessage(L.ID + '/mirar', ev => { if (ev && ev.data && ev.data.id) mirar(String(ev.data.id)).catch(e => console.warn('[grifos] mirar:', e)); });
+  OBR.broadcast.onMessage(L.ID + '/mirar', ev => { if (ev && ev.data && ev.data.id) naFila(() => mirar(String(ev.data.id))); });
+  //  🎯 a área NOVA, mirada antes de existir (o painel manda o que ela é)
+  OBR.broadcast.onMessage(L.ID + '/mirar-nova', ev => {
+    const d = ev && ev.data;
+    if (!d || !d.cfg || typeof d.cfg !== 'object') return;
+    const pedido = String(d.pedido || '').slice(0, 40);
+    responder({ pedido, recebido: true });   // o painel sabe na hora que o fundo está vivo
+    naFila(() => mirarNova(d.cfg, pedido));
+  });
+  OBR.broadcast.onMessage(L.ID + '/mirar-cancelar', () => naFila(() => terminarMira(true)));
 
   cenaPronta = await OBR.scene.isReady();
-  if (cenaPronta) await lerGrade();
-  OBR.scene.onReadyChange(async r => { cenaPronta = r; chaveVez = ''; inicioVez = null; if (r) await lerGrade(); agendar(); });
+  if (cenaPronta) { await lerGrade(); limparPrevias(); }   // a prévia de uma mira que ficou pela metade
+  OBR.scene.onReadyChange(async r => {
+    cenaPronta = r; chaveVez = ''; inicioVez = null;
+    if (!r && mira) naFila(() => terminarMira(true, true));   // trocou de cena no meio da mira
+    if (r) await lerGrade();
+    agendar();
+  });
   OBR.scene.grid.onChange(async () => { await lerGrade(); agendar(); });
   OBR.scene.items.onChange(() => agendar());
   //  o painel guardou outro código (ou esqueceu): reconecta. Preferência
@@ -248,69 +263,183 @@ function ouvirRolagens(v) {
 }
 
 // ── 🎯 MIRAR A ÁREA COM O MOUSE ─────────────────────────────────────
-//  Logo depois de pôr: o cone e a linha GIRAM para onde o mouse aponta (a
-//  ponta fica no lugar); o círculo e o quadrado ANDAM com ele. Um clique
-//  fixa; Esc desfaz. Uma ferramenta de vez, que some quando termina.
+//  (02/12/2026, pedido dele: "o cone nascia com a ponta fina à esquerda e a
+//  abertura à direita") A área NOVA é mirada ANTES de existir: uma prévia
+//  tracejada (só neste aparelho) sai do token já apontando para o adversário
+//  mais perto e segue o mouse; o CLIQUE põe a área de verdade, já virada — só
+//  aí os dados rolam e o mestre recebe. Esc (ou trocar de ferramenta) cancela:
+//  nada é posto. A área que JÁ está no mapa (o 🎯 do painel) gira ou anda do
+//  mesmo jeito, e ali o Esc desfaz. O cone e a linha giram em volta da ponta
+//  (Shift: de 45 em 45°); o círculo e o quadrado andam com o mouse (Shift:
+//  encaixa na grade, no canto ou no meio da casa). Enquanto mira, quem está
+//  dentro ganha um anel (só neste aparelho) e o nome no painel — dá para ver
+//  quem vai ser pego ANTES de pôr. Uma ferramenta de vez, que some quando
+//  termina; tudo numa fila (duas miras pedidas juntas não se atropelam).
 const FERR = L.ID + '/mirar', MODO = L.ID + '/mirar-modo';
-let mira = null;
-async function mirar(id) {
+let mira = null, ferrAntes = null, filaMira = Promise.resolve(), preparando = 0, ferrNaBarra = false;
+const naFila = fn => (filaMira = filaMira.then(fn).catch(e => console.warn('[grifos] mirar:', e)));
+const responder = x => OBR.broadcast.sendMessage(L.ID + '/posta', x, { destination: 'LOCAL' }).catch(() => {});
+async function limparPrevias() {
+  try {
+    const v = await OBR.scene.local.getItems(i => !!(i.metadata && i.metadata[PREVIA]));
+    if (v.length) await OBR.scene.local.deleteItems(v.map(i => i.id));
+  } catch (e) {}
+}
+//  Uma mira começando: a ferramenta da anterior fica na barra (a nova usa a
+//  mesma) — e, se a nova não vingar, sai no fim
+async function preparar(fn) {
+  preparando++;
+  try { return await fn(); }
+  finally { preparando--; if (!mira && ferrNaBarra) soltarFerramenta(ferrAntes, false); }
+}
+const mirar = id => preparar(async () => {
   if (mira) await terminarMira(true);
   const [it] = await OBR.scene.items.getItems([id]);
   const a = it && it.metadata && it.metadata[L.K.AREA];
   if (!a) return;
-  const gira = a.forma === 'cone' || a.forma === 'linha';
+  const gira = a.forma === 'cone' || a.forma === 'linha', pos = { ...it.position }, g = geometriaDaArea(it);
+  await comecarMira({ api: OBR.scene.items, id, gira, nome: a.nome, nova: null, centro: pos, pos, rot: it.rotation || 0, pos0: pos, rot0: it.rotation || 0,
+    geo: g, escala: g.escala, origem: a.origem || '', cor: (it.style && it.style.strokeColor) || it.strokeColor || L.CORES_AREA.ouro,
+    traco: (it.style && it.style.strokeWidth) || it.strokeWidth || 4 });
+});
+const mirarNova = (cfg, pedido) => preparar(async () => {
+  if (mira) await terminarMira(true);
+  await limparPrevias();
+  let p = null, m = null;
+  try {
+    p = await previaDaArea(cfg);
+    await OBR.scene.local.addItems([p.item]);
+    m = { api: OBR.scene.local, id: p.item.id, gira: p.gira, nome: String(cfg.nome || ''), nova: cfg, pedido, centro: p.centro, pos: p.pos, rot: p.rot,
+      geo: p.geo, escala: { x: 1, y: 1 }, origem: p.gira && cfg.noToken ? String(cfg.noToken) : '', cor: p.cor, traco: p.traco };
+    await comecarMira(m);
+    responder({ pedido, mirando: true });
+  } catch (e) {
+    //  não deu para mirar (a escala da grade, o token sumiu…): nada fica no mapa
+    if (m && mira === m) { m.fim = true; mira = null; }
+    if (p) await OBR.scene.local.deleteItems([p.item.id]).catch(() => {});
+    responder({ pedido, erro: String((e && e.message) || e) });
+  }
+});
+async function comecarMira(m) {
   let antes = null;
   try { antes = await OBR.tool.getActiveTool(); } catch (e) {}
-  mira = { id, gira, antes, rot0: it.rotation || 0, pos0: { ...it.position }, centro: { ...it.position }, ultimo: 0, pendente: null, fim: false };
-  const mover = p => {
-    if (!mira || mira.fim) return;
-    mira.pendente = p;
-    const agora = Date.now();
-    if (agora - mira.ultimo < 70) return;
-    mira.ultimo = agora;
-    aplicarMira(mira.pendente).catch(() => {});
-  };
+  if (antes === FERR) antes = ferrAntes;   // uma mira emendada na outra: volta à de ANTES das duas
+  ferrAntes = antes;
+  mira = Object.assign(m, { antes, ultimo: 0, pendente: null, atraso: 0, fim: false, aneis: new Map(), dentroK: null, alvos: null });
+  const fimDa = (desfazer, jaSaiu) => naFila(() => (mira === m ? terminarMira(desfazer, jaSaiu) : null));
+  ferrNaBarra = true;
   await OBR.tool.create({ id: FERR, icons: [{ icon: '/owlbear/icone.svg', label: 'Mirar a área (Grifos)', filter: { activeTools: [FERR] } }], defaultMode: MODO });
   await OBR.tool.createMode({
     id: MODO, icons: [{ icon: '/owlbear/icone.svg', label: 'Mirar', filter: { activeTools: [FERR] } }],
     cursors: [{ cursor: 'crosshair' }], preventDrag: { dragging: true },
-    onToolMove: (ctx, ev) => mover(ev.pointerPosition),
-    onToolClick: (ctx, ev) => { mover(ev.pointerPosition); terminarMira(false).catch(() => {}); return false; },
-    onKeyDown: (ctx, ev) => { if (ev.key === 'Escape') terminarMira(true).catch(() => {}); },
-    onDeactivate: () => { if (mira && !mira.fim) terminarMira(false, true).catch(() => {}); },
+    onToolMove: (ctx, ev) => mover(m, ev.pointerPosition, ev.shiftKey),
+    onToolClick: (ctx, ev) => { mover(m, ev.pointerPosition, ev.shiftKey); fimDa(false); return false; },
+    onKeyDown: (ctx, ev) => { if (ev.key === 'Escape') fimDa(true); },
+    //  saiu pela barra de ferramentas: a área nova não nasce; a que já estava fica onde ficou
+    onDeactivate: () => { if (mira === m && !m.fim) fimDa(!!m.nova, true); },
   });
   await OBR.tool.activateTool(FERR);
-  OBR.notification.show(gira ? '🎯 Mova o mouse para apontar a área; clique para fixar (Esc desfaz)' : '🎯 Mova o mouse para levar a área; clique para fixar (Esc desfaz)').catch(() => {});
+  //  quem pode estar na mira (o escondido, só o mestre vê)
+  m.alvos = await alvosDaMira();
+  if (mira === m) contarDentro(m).catch(() => {});
+  const nome = m.nome ? ' ' + m.nome : ' a área';
+  OBR.notification.show('🎯 ' + (m.gira ? 'Aponte' : 'Leve') + ' com o mouse e clique para ' + (m.nova ? 'pôr' : 'fixar') + nome
+    + (m.gira ? ' (Shift: de 45 em 45°)' : ' (Shift: encaixa na grade)') + ' — Esc ' + (m.nova ? 'cancela' : 'desfaz')).catch(() => {});
 }
-async function aplicarMira(p) {
-  if (!mira || !p) return;
-  const { id, gira, centro } = mira;
-  await OBR.scene.items.updateItems([id], its => {
-    for (const it of its) {
-      if (gira) {
-        const dx = p.x - centro.x, dy = p.y - centro.y;
-        if (Math.hypot(dx, dy) > 1) it.rotation = (Math.atan2(dy, dx) * 180) / Math.PI;
-      } else it.position = { x: p.x, y: p.y };
-    }
+//  o mouse andou: guarda o ponto e redesenha no máximo a cada 30 ms (a prévia é
+//  local) ou 70 ms (a área da cena passa pelo Owlbear) — sempre com o MAIS NOVO
+function mover(m, p, passo) {
+  if (mira !== m || m.fim || !p) return;
+  m.pendente = { x: p.x, y: p.y, passo: !!passo };
+  if (m.atraso) return;
+  const falta = Math.max(0, m.ultimo + (m.nova ? 30 : 70) - Date.now());
+  m.atraso = setTimeout(() => {
+    m.atraso = 0;
+    if (mira !== m || m.fim) return;
+    m.ultimo = Date.now();
+    aplicarMira(m).catch(() => {});
+  }, falta);
+}
+//  para onde vai, com o ponto mais novo (Shift: o círculo e o quadrado encaixam na grade)
+async function alvoDaMira(m) {
+  const p = m.pendente, v = L.miraPara(m.gira, m.centro, p, p && p.passo);
+  if (v && v.position && p.passo) { try { return { position: await OBR.scene.grid.snapPosition(v.position, 1, true, true) }; } catch (e) {} }
+  return v;
+}
+async function aplicarMira(m) {
+  const v = await alvoDaMira(m);
+  if (!v || mira !== m || m.fim) return;
+  if (v.rotation != null) m.rot = v.rotation; else m.pos = v.position;
+  await m.api.updateItems([m.id], its => { for (const it of its) Object.assign(it, v); });
+  contarDentro(m).catch(() => {});
+}
+//  🎯 QUEM ESTÁ NA MIRA: o centro de cada token dentro da forma de agora (a
+//  mesma conta do painel) — um anel em cada um e os nomes para o painel
+async function alvosDaMira() {
+  try {
+    const todos = (await tokens()).filter(t => papel === 'GM' || t.visible !== false);
+    return await Promise.all(todos.map(async t => {
+      let b = null;
+      try { b = await OBR.scene.items.getItemBounds([t.id]); } catch (e) {}
+      const lig = L.ligacao(t);
+      return { id: t.id, c: b ? b.center : t.position, w: b ? Math.max(b.width, b.height) : (grade && grade.dpi) || 150, n: String((lig && lig.n) || L.nomeDoToken(t) || 'token').slice(0, 40) };
+    }));
+  } catch (e) { return []; }
+}
+async function contarDentro(m) {
+  if (!m.alvos || !m.geo) return;
+  const g = Object.assign({}, m.geo, { x: m.pos.x, y: m.pos.y, rot: m.rot, escala: m.escala || { x: 1, y: 1 } });
+  const dentro = m.alvos.filter(t => !(m.gira && t.id === m.origem) && L.dentroDaArea(t.c, g));
+  const k = dentro.map(t => t.id).join(',');
+  if (k === m.dentroK || mira !== m || m.fim) return;
+  m.dentroK = k;
+  const quer = new Set(dentro.map(t => t.id)), sair = [];
+  for (const [tid, aid] of m.aneis) if (!quer.has(tid)) { sair.push(aid); m.aneis.delete(tid); }
+  const novos = dentro.filter(t => !m.aneis.has(t.id)).map(t => {
+    const d = t.w * 1.18;
+    const it = buildShape().shapeType('CIRCLE').width(d).height(d).position(t.c).fillColor(m.cor).fillOpacity(0.14).strokeColor(m.cor).strokeOpacity(1)
+      .strokeWidth(Math.max(3, m.traco)).layer('ATTACHMENT').locked(true).disableHit(true).name('Grifos Alados: na mira').metadata({ [PREVIA]: true }).build();
+    m.aneis.set(t.id, it.id);
+    return it;
   });
+  if (sair.length) await OBR.scene.local.deleteItems(sair).catch(() => {});
+  if (novos.length) {
+    await OBR.scene.local.addItems(novos).catch(() => {});
+    //  a mira terminou enquanto os anéis iam: eles não ficam para trás
+    if (m.fim || mira !== m) { await OBR.scene.local.deleteItems(novos.map(i => i.id)).catch(() => {}); return; }
+  }
+  OBR.broadcast.sendMessage(L.ID + '/mira-dentro', { pedido: m.pedido || '', n: dentro.map(t => t.n).slice(0, 12), mais: Math.max(0, dentro.length - 12) }, { destination: 'LOCAL' }).catch(() => {});
 }
 async function terminarMira(desfazer, jaSaiu) {
-  if (!mira || mira.fim) return;
   const m = mira;
-  m.fim = true;
-  if (desfazer) await OBR.scene.items.updateItems([m.id], its => { for (const it of its) { it.rotation = m.rot0; it.position = m.pos0; } }).catch(() => {});
-  else if (m.pendente) {
-    //  o último ponto (o que o respiro de 70 ms pulou)
-    const p = m.pendente;
-    mira = m; m.fim = false; await aplicarMira(p).catch(() => {}); m.fim = true;
-  }
-  mira = null;
-  //  a ferramenta de antes volta, e a nossa sai da barra (se uma mira nova
-  //  não começou nesse meio-tempo: ela usa a mesma ferramenta)
+  if (!m || m.fim) return;
+  m.fim = true; clearTimeout(m.atraso); mira = null;
+  if (m.aneis.size) OBR.scene.local.deleteItems([...m.aneis.values()]).catch(() => {});
+  //  onde o clique deixou (em cima da própria ponta: o giro de agora)
+  const v = desfazer ? null : await alvoDaMira(m);
+  if (v) { if (v.rotation != null) m.rot = v.rotation; else m.pos = v.position; }
+  if (m.nova && desfazer) {
+    await OBR.scene.local.deleteItems([m.id]).catch(() => {});
+    responder({ pedido: m.pedido, cancelada: true });
+  } else if (m.nova) {
+    //  a de verdade nasce ANTES da prévia sair (nada pisca); os dados rolam aqui
+    try {
+      const r = await porAreaNoMapa(Object.assign({}, m.nova, { pos: m.pos, rot: m.rot }));
+      responder({ pedido: m.pedido, ok: true, id: r.area.id, nome: r.dados.nome, resumo: r.resumo, nasce: r.dados.nasce });
+    } catch (e) { responder({ pedido: m.pedido, erro: String((e && e.message) || e) }); }
+    await OBR.scene.local.deleteItems([m.id]).catch(() => {});
+  } else if (desfazer) await m.api.updateItems([m.id], its => { for (const it of its) { it.rotation = m.rot0; it.position = m.pos0; } }).catch(() => {});
+  else if (v) await m.api.updateItems([m.id], its => { for (const it of its) Object.assign(it, v); }).catch(() => {});
+  soltarFerramenta(m.antes, jaSaiu);
+}
+//  a ferramenta de antes volta, e a nossa sai da barra — se uma mira nova não
+//  começou (nem está começando) nesse meio-tempo: ela usa a mesma ferramenta
+function soltarFerramenta(antes, jaSaiu) {
   setTimeout(async () => {
-    if (mira) return;
-    try { if (!jaSaiu) await OBR.tool.activateTool(m.antes || 'rodeo.owlbear.tool/move'); } catch (e) {}
-    if (mira) return;
+    if (mira || preparando) return;
+    try { if (!jaSaiu) await OBR.tool.activateTool(antes || 'rodeo.owlbear.tool/move'); } catch (e) {}
+    if (mira || preparando) return;
+    ferrNaBarra = false;
     try { await OBR.tool.removeMode(MODO); } catch (e) {}
     try { await OBR.tool.remove(FERR); } catch (e) {}
   }, 0);
