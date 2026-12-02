@@ -41,8 +41,12 @@ function render() {
 }
 function controles(conds) {
   const opts = (st.mesa.conds || []).map(n => '<option>' + esc(n) + '</option>').join('');
-  return '<div class="grade2"><input id="valor" type="number" min="1" max="999" inputmode="numeric" placeholder="Quanto?" aria-label="Valor de dano ou cura">'
+  return '<div class="grade2"><input id="valor" type="number" min="1" max="999" inputmode="numeric" placeholder="Quanto?" aria-label="Valor de dano, cura ou metros">'
     + '<button class="btn btn--cheio" data-a="dano">💥 Dano</button><button class="btn" data-a="cura">✚ Cura</button></div>'
+    //  🦶 metros a mais de deslocamento NESTA cena (Velocidade, uma bênção, a mesa
+    //  decidiu): no personagem vira um ⚡ efeito que o jogador vê e desliga;
+    //  na criatura, o deslocamento "atual" do card
+    + '<div class="acoes"><button class="btn" data-a="desloc" title="Soma estes metros ao deslocamento nesta cena (no personagem, vira um ⚡ efeito na ficha)">🦶 + metros nesta cena</button></div>'
     + (opts ? '<div class="grade2"><select id="cond" aria-label="Condição">' + opts + '</select><button class="btn" data-a="cond" style="grid-column:span 2">＋ Condição</button></div>' : '')
     + (conds && conds.length ? '<div class="conds">' + conds.map(n => '<span class="cond">' + esc(n) + '<button data-a="tirar" data-cond="' + esc(n) + '" title="Tirar ' + esc(n) + '" aria-label="Tirar ' + esc(n) + '">✕</button></span>').join('') + '</div>' : '');
 }
@@ -50,7 +54,8 @@ function htmlUm(t) {
   const lig = L.ligacao(t), e = L.dadoDe(lig, st.mesa), ini = st.mesa.ini;
   let h = '<div class="topo"><h1>' + esc(L.nomeDoToken(t) || 'Token') + '</h1>' + (e ? pill(e) : '') + '</div>';
   if (e) {
-    h += '<p>🔗 <b>' + esc(e.n) + '</b> <small>· ' + (e.t === 'f' ? 'personagem' + (e.j ? ' de ' + esc(e.j) : '') : 'criatura') + (e.d != null ? ' · 🦶 ' + esc(L.fmtMetros(e.d)) : '') + '</small></p>';
+    h += '<p>🔗 <b>' + esc(e.n) + '</b> <small>· ' + (e.t === 'f' ? 'personagem' + (e.j ? ' de ' + esc(e.j) : '') : 'criatura') + (e.d != null ? ' · 🦶 ' + esc(L.fmtMetros(e.d)) + (e.db != null ? ' (base ' + esc(L.fmtMetros(e.db)) + ')' : '') : '') + '</small>'
+      + (e.dn ? '<small style="display:block">' + esc(e.dn) + '</small>' : '') + '</p>';
     h += controles(e.c);
     if (e.t === 'f') h += '<p class="apagado">O dano chega ao jogador como sugestão: ele confere RD e magias, e aplica.</p>';
     if (ini && L.mesmaRef(ini.vez, lig)) h += '<div class="acoes"><button class="btn" data-a="passar">▶ Passar a vez</button></div>';
@@ -127,6 +132,14 @@ async function clicar(ev) {
       await Promise.all(xs.map(x => pedir(st, { tipo: a, valor: v, porQue: 'pelo Owlbear', alvo: { t: x.e.t, id: x.e.id, n: x.e.n } })));
       const jog = xs.some(x => x.e.t === 'f') && a === 'dano';
       dizer((a === 'dano' ? '💥 −' : '✚ +') + v + ' PV em ' + (xs.length === 1 ? xs[0].e.n : xs.length + ' alvos') + (jog ? ' (personagem: o jogador confere)' : ''));
+      if ($('valor')) $('valor').value = '';
+    }
+    else if (a === 'desloc') {
+      const v = parseInt(($('valor') || {}).value, 10);
+      if (!(v > 0 && v <= 999)) { dizer('Escreva quantos metros (ex.: 9).', false); ocupado = false; return; }
+      const xs = alvos();
+      await Promise.all(xs.map(x => pedir(st, { tipo: 'desloc', valor: v, porQue: 'pelo Owlbear', alvo: { t: x.e.t, id: x.e.id, n: x.e.n } })));
+      dizer('🦶 +' + v + ' m nesta cena em ' + (xs.length === 1 ? xs[0].e.n : xs.length + ' alvos'));
       if ($('valor')) $('valor').value = '';
     }
     else if (a === 'cond' || a === 'tirar') {

@@ -5,12 +5,16 @@
 //  e o que os jogadores veem.
 //  JOGADOR: a ordem da iniciativa (só nomes) e a câmera/aviso dele.
 // ═══════════════════════════════════════════════════════════════════
-import { OBR, L, sessao, prefs, gravarPrefs, guardarCodigo, esquecerCodigo, codigoDaSala, pedir, tokens, ligar, porToken, irAte, aplicarTema, esc } from './sessao.js';
+import { OBR, L, sessao, prefs, gravarPrefs, guardarCodigo, esquecerCodigo, codigoDaSala, pedir, tokens, ligar, porToken, irAte, aplicarTema, esc, criarArea, tirarArea } from './sessao.js';
 
 const $ = id => document.getElementById(id);
 let papel = 'PLAYER', s = null, st = null, toks = [], sel = [], opc = L.opcoes(), vezJog = null;
 //  o que está aberto (opções, código) sobrevive ao redesenho do painel
-const abertos = { opcoes: false, codigo: false };
+const abertos = { opcoes: false, codigo: false, novaArea: false };
+//  ✨ as áreas no mapa (o fundo conta quem está dentro e manda) e o formulário
+//  da área nova — guardado aqui, para o redesenho não apagar o que se digitou
+let areas = [];
+const fa = { nome: '', forma: 'circulo', m: '9', cor: 'ouro', efeito: 'novo', bonus: '', contra: '', lado: 'pj', noToken: true, presa: false, escondida: false };
 let sug = { um: [], grupos: [] }, velhas = [];
 
 OBR.onReady(async () => {
@@ -34,6 +38,9 @@ OBR.onReady(async () => {
   OBR.broadcast.onMessage(L.ID + '/religar', () => {
     if (papel === 'GM' && JSON.stringify(codigoDaSala()) !== JSON.stringify((st && st.cod) || null)) ligarSessao(); else render();
   });
+  OBR.broadcast.onMessage(L.ID + '/areas', ev => { areas = Array.isArray(ev.data) ? ev.data : []; render(); });
+  OBR.broadcast.sendMessage(L.ID + '/pedir-areas', {}, { destination: 'LOCAL' }).catch(() => {});
+  document.body.addEventListener('input', ev => { const i = ev.target; if (i.dataset && i.dataset.fa && i.type !== 'checkbox') fa[i.dataset.fa] = i.value; });
   document.body.addEventListener('click', clicar);
   document.body.addEventListener('change', mudar);
   document.body.addEventListener('submit', enviar);
@@ -83,7 +90,7 @@ function htmlMestre() {
   sug = L.sugestoes(toks, ents);
   velhas = toks.filter(t => L.ligacao(t) && !L.dadoDe(L.ligacao(t), m));
   return topo() + (m.nome ? '<p class="apagado">Mesa: <b>' + esc(m.nome) + '</b></p>' : '') + htmlFrescor(m) + htmlVez(m)
-    + htmlSugestoes() + htmlListas(m, ents) + htmlVelhas() + htmlOpcoes() + rodape();
+    + htmlAreas(m) + htmlSugestoes() + htmlListas(m, ents) + htmlVelhas() + htmlOpcoes() + rodape();
 }
 function htmlLigar(negado) {
   return `<div class="cartao"><p><b>Ligue esta sala à mesa do Grifos</b></p>
@@ -100,7 +107,8 @@ function htmlFrescor(m) {
 }
 function htmlVez(m) {
   const ini = m.ini;
-  if (!ini || !ini.vez) return '<div class="cartao"><p class="apagado">⚔ Sem combate na iniciativa do Grifos.</p></div>';
+  if (!ini || !ini.vez) return '<div class="cartao"><p class="apagado">⚔ Sem combate na iniciativa do Grifos.</p>'
+    + '<div class="acoes"><button class="btn btn--cheio" data-a="montar" title="Monta a iniciativa no Grifos: as criaturas do Painel de combate e os personagens da mesa">⚔ Montar a iniciativa</button></div></div>';
   const t = L.tokenDe(ini.vez, toks), e = L.dadoDe(ini.vez, m);
   let h = '<div class="cartao cartao--vez"><div class="topo"><div><small>⚔ Na vez · rodada ' + (ini.r || 1) + '</small><div class="vez-nome">' + esc(ini.vez.n) + '</div></div>' + (e ? pill(e) : '') + '</div>';
   h += '<div class="acoes">' + (t ? '<button class="btn" data-a="ir" data-tok="' + esc(t.id) + '">📍 Ir até</button>' : '') + '<button class="btn btn--cheio" data-a="passar">▶ Passar a vez</button></div>';
@@ -113,6 +121,59 @@ function htmlVez(m) {
       : '<div class="aviso">Esta linha da iniciativa foi escrita à mão: não tem ficha nem criatura do Painel por trás, então não há token para achar.</div>';
   }
   return h + '</div>';
+}
+// ── ✨ ÁREAS DE MAGIA ─────────────────────────────────────────────────
+//  No lugar do círculo feito à mão: a área sai em METROS, na escala da grade,
+//  com o nome escrito. Ligada a um 🔆 efeito em área do Grifos, quem está
+//  dentro vira o alvo dele — e o ⚡ que o jogador puxou liga e desliga sozinho.
+function htmlAreas(m) {
+  const efs = m.efeitos || {};
+  let h = '<h2>✨ Áreas no mapa</h2>';
+  if (areas.length) {
+    h += '<div class="cartao">' + areas.map(a => {
+      const al = a.dentro.filter(x => x.rel === 'aliado').map(x => x.n), ini = a.dentro.filter(x => x.rel === 'inimigo').map(x => x.n);
+      const elo = !a.efeito ? 'só desenho'
+        : a.nasce && !a.criado ? '⏳ criando o 🔆 no Grifos…'
+        : a.ligadoA ? '🔆 ' + esc(a.ligadoA) : '🔆 esperando o Grifos';
+      const quem = !a.dentro.length ? 'ninguém dentro'
+        : [al.length ? '🛡 ' + esc(al.join(', ')) : '', ini.length ? '⚔ ' + esc(ini.join(', ')) : ''].filter(Boolean).join(' · ');
+      const titulo = 'Dentro: ' + (a.dentro.map(x => x.n + (x.rel === 'inimigo' ? ' (inimigo)' : ' (aliado)')).join(', ') || 'ninguém');
+      return linha('<b>✨ ' + esc(a.nome) + '</b> <small>' + esc(L.FORMAS_AREA[a.forma] ? L.FORMAS_AREA[a.forma].split(' ')[0] : '') + ' ' + esc(L.fmtMetros(a.m))
+          + (a.visivel ? '' : ' · 🙈 escondida') + ' · ' + elo + '</small><small title="' + esc(titulo) + '">' + quem + '</small>',
+        '<button class="btn btn--mini" data-a="area-ir" data-id="' + esc(a.id) + '" title="Ir até a área">📍</button>'
+        + '<button class="btn btn--mini" data-a="area-sel" data-id="' + esc(a.id) + '"' + (a.dentro.length ? '' : ' disabled') + ' title="Selecionar no mapa quem está dentro — depois, botão direito num deles → Grifos Alados: dano, cura ou condição em todos">🎯</button>'
+        + '<button class="btn btn--mini btn--perigo" data-a="area-tirar" data-id="' + esc(a.id) + '" title="' + (a.nasce ? 'Tirar a área e encerrar o 🔆 dela no Grifos' : 'Tirar a área do mapa') + '">🗑</button>');
+    }).join('') + '</div>';
+  }
+  //  o formulário da área nova
+  const opEf = Object.keys(efs).map(id => '<option value="' + esc(id) + '"' + (fa.efeito === id ? ' selected' : '') + '>' + esc(efs[id].n) + '</option>').join('');
+  if (fa.efeito && fa.efeito !== 'novo' && !efs[fa.efeito]) fa.efeito = 'novo';
+  const op = (obj, atual) => Object.keys(obj).map(k => '<option value="' + k + '"' + (atual === k ? ' selected' : '') + '>' + esc(obj[k]) + '</option>').join('');
+  const cores = { ouro: 'Dourada', vermelho: 'Vermelha', azul: 'Azul', verde: 'Verde', roxo: 'Roxa' };
+  const temTok = umToken();
+  h += '<details data-dt="novaArea"' + (abertos.novaArea ? ' open' : '') + '><summary>＋ Pôr uma área de magia</summary><form id="f-area" class="cartao">'
+    + '<div class="grade-area">'
+    + '<input id="fa-nome" data-fa="nome" type="text" maxlength="60" placeholder="Nome: Oração, Bola de Fogo…" aria-label="Nome da área" value="' + esc(fa.nome) + '" class="largo">'
+    + '<select id="fa-forma" data-fa="forma" aria-label="Forma">' + op(L.FORMAS_AREA, fa.forma) + '</select>'
+    + '<label class="metros"><input id="fa-m" data-fa="m" type="number" min="1" max="300" step="1.5" inputmode="decimal" aria-label="Tamanho em metros" value="' + esc(fa.m) + '"> m</label>'
+    + '<select id="fa-cor" data-fa="cor" aria-label="Cor" class="largo">' + op(cores, fa.cor) + '</select>'
+    + '</div>'
+    + '<label class="campo"><small>No Grifos</small><select id="fa-efeito" data-fa="efeito">'
+    + '<option value="novo"' + (fa.efeito === 'novo' ? ' selected' : '') + '>🔆 Criar o efeito em área com este nome</option>'
+    + (opEf ? '<optgroup label="Ligar a um 🔆 que já existe">' + opEf + '</optgroup>' : '')
+    + '<option value=""' + (fa.efeito === '' ? ' selected' : '') + '>Só desenho (não marca ninguém)</option></select></label>'
+    + (fa.efeito === 'novo'
+      ? '<input id="fa-bonus" data-fa="bonus" type="text" maxlength="240" placeholder="Nos aliados (opcional): +2 em perícias e dano" aria-label="O que faz nos aliados" value="' + esc(fa.bonus) + '">'
+        + '<input id="fa-contra" data-fa="contra" type="text" maxlength="240" placeholder="Nos inimigos (opcional): −2 em perícias e dano" aria-label="O que faz nos inimigos" value="' + esc(fa.contra) + '">'
+      : '')
+    + (fa.efeito ? '<label class="campo"><small>Quem é aliado e quem é inimigo</small><select id="fa-lado" data-fa="lado">' + op(L.LADOS_AREA, fa.lado) + '</select></label>' : '')
+    + caixa('data-fa', 'noToken', fa.noToken && temTok, 'No token selecionado' + (temTok ? '' : ' <small>(nenhum: vai para o meio da tela)</small>'))
+    + (fa.noToken && temTok ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
+    + caixa('data-fa', 'escondida', fa.escondida, 'Escondida dos jogadores')
+    + '<div class="acoes"><button class="btn btn--cheio">✨ Pôr no mapa</button></div>'
+    + '<p class="apagado">Arraste e gire a área no próprio mapa (o cone e a linha saem da ponta, para a direita). Quem tem o centro do token dentro dela conta.</p>'
+    + '</form></details>';
+  return h;
 }
 function htmlSugestoes() {
   if (!sug.um.length && !sug.grupos.length) return '';
@@ -154,7 +215,8 @@ function htmlOpcoes() {
     + caixa('data-pref', 'avisar', p.avisar, 'Avisar quando muda a vez')
     + caixa('data-pref', 'pausa', p.pausa, '⏸ Pausar os desenhos no mapa', 'Tira auréola, alcance e rótulos. Use antes de desligar a extensão na sala: o que ela desenhou fica travado na cena.')
     + '<small>No mapa</small>'
-    + caixa('data-opc', 'alcance', opc.alcance, 'Alcance de deslocamento de quem está na vez', 'Pela grade e pela métrica da cena (a mesma da régua)')
+    + caixa('data-opc', 'alcance', opc.alcance, 'Alcance de deslocamento de quem está na vez', 'Pela grade e pela métrica da cena (a mesma da régua), com as condições e os ⚡ de deslocamento')
+    + caixa('data-opc', 'alcance2', opc.alcance2, 'E o dobro, mais apagado (andar duas vezes)')
     + caixa('data-opc', 'pm', opc.pm, 'PM no seu rótulo dos personagens')
     + '<small>O que os jogadores veem</small>'
     + caixa('data-opc', 'aureola', opc.aureola, 'A auréola amarela de quem está na vez')
@@ -191,6 +253,7 @@ async function clicar(ev) {
   try {
     if (a === 'ir') return await irAte(b.dataset.tok);
     if (a === 'passar') { await pedir(st, { tipo: 'passar' }); return dizer('▶ Pedido enviado ao Grifos'); }
+    if (a === 'montar') { await pedir(st, { tipo: 'montar' }); return dizer('⚔ Pedido enviado: o Grifos monta a iniciativa'); }
     if (a === 'ligar-sel') {
       if (!umToken()) return dizer('Selecione UM token no mapa.', false);
       await ligar([{ token: sel[0], ent: { t: b.dataset.t, id: b.dataset.id, n: b.dataset.n } }]);
@@ -206,15 +269,46 @@ async function clicar(ev) {
     if (a === 'sug-todas') { const pares = sug.um.map(x => ({ token: x.token, ent: x.ent })).concat(...sug.grupos.map(g => g.pares)); await ligar(pares); return dizer('🔗 ' + pares.length + ' tokens ligados'); }
     if (a === 'limpar-velhas') { await ligar(velhas.map(t => ({ token: t.id, ent: null }))); return dizer('Ligações antigas desfeitas'); }
     if (a === 'trocar-cod' || a === 'esquecer') { esquecerCodigo(); ligarSessao(); return; }
+    if (a === 'area-ir') return await irAte(b.dataset.id, 6);
+    if (a === 'area-sel') {
+      const ar = areas.find(x => x.id === b.dataset.id);
+      const ids = ar ? ar.dentro.map(x => x.token).filter(Boolean) : [];
+      if (!ids.length) return dizer('Ninguém dentro desta área.', false);
+      await OBR.player.select(ids, true);
+      return dizer('🎯 ' + ids.length + ' selecionado' + (ids.length === 1 ? '' : 's') + ': botão direito num deles → Grifos Alados');
+    }
+    if (a === 'area-tirar') {
+      const ar = areas.find(x => x.id === b.dataset.id);
+      await tirarArea(b.dataset.id);
+      //  a área que nasceu com o 🔆 leva ele junto (é a mesma magia)
+      if (ar && ar.nasce && ar.efeito && st && st.cod) { await pedir(st, { tipo: 'area-fim', efeito: ar.efeito }); return dizer('🗑 ' + ar.nome + ' saiu do mapa e foi encerrada no Grifos'); }
+      return dizer('🗑 Área tirada do mapa');
+    }
   } catch (e) { dizer('Não deu: ' + ((e && e.message) || e), false); }
 }
 async function mudar(ev) {
   const i = ev.target;
+  if (i.dataset.fa) { fa[i.dataset.fa] = i.type === 'checkbox' ? i.checked : i.value; return render(); }
   if (i.dataset.pref) { const p = prefs(papel); p[i.dataset.pref] = i.checked; gravarPrefs(p); return; }
   if (i.dataset.opc && papel === 'GM') { await OBR.room.setMetadata({ [L.K.OPC]: Object.assign({}, opc, { [i.dataset.opc]: i.checked }) }); }
 }
+async function porArea() {
+  const efs = (st && st.mesa && st.mesa.efeitos) || {};
+  const metros = parseFloat(String(fa.m).replace(',', '.'));
+  if (!(metros > 0 && metros <= 300)) return dizer('Escreva o tamanho em metros (ex.: 9).', false);
+  const nome = fa.nome.trim() || (fa.efeito && efs[fa.efeito] ? efs[fa.efeito].n : '');
+  if (!nome) return dizer('Dê um nome à área (ex.: Oração).', false);
+  try {
+    await criarArea({ nome, forma: fa.forma, metros, cor: fa.cor, efeito: fa.efeito, lado: fa.lado, bonus: fa.bonus, contra: fa.contra,
+      noToken: fa.noToken && umToken() ? sel[0] : null, presa: fa.presa, visivel: !fa.escondida });
+    dizer('✨ ' + nome + ' no mapa' + (fa.efeito === 'novo' ? ' — o 🔆 nasce no Grifos' : ''));
+    fa.nome = ''; fa.bonus = ''; fa.contra = '';
+    render();
+  } catch (e) { dizer('Não deu: ' + ((e && e.message) || e), false); }
+}
 function enviar(ev) {
   ev.preventDefault();
+  if (ev.target.id === 'f-area') return porArea();
   if (ev.target.id !== 'f-cod') return;
   const c = guardarCodigo($('cod').value);
   if (!c) return dizer('Esse não é um código da mesa. Ele tem a forma sala.código — copie de novo no Grifos.', false);

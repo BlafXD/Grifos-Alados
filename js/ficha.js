@@ -219,6 +219,9 @@
     { v: 'ataquedano', r: 'Ataque e dano' },
     { v: 'defesa',     r: 'Defesa' },
     { v: 'pericia',    r: 'Uma perícia' },
+    //  🦶 metros a mais (ou a menos) de deslocamento — Velocidade, Asas, o +9 m
+    //  da cena que a mesa dava de cabeça (02/12/2026). Soma no "agora".
+    { v: 'deslocamento', r: 'Deslocamento (m)' },
   ];
   const EFEITO_DURACOES = [
     { v: 'cena',       r: 'Cena' },
@@ -1531,6 +1534,7 @@
       if (alvo === 'ataque')  return a === 'tudo' || a === 'ataquedano';
       if (alvo === 'dano')    return a === 'tudo' || a === 'ataquedano';
       if (alvo === 'defesa')  return a === 'defesa';
+      if (alvo === 'desloc')  return a === 'deslocamento';
       return false;
     });
   }
@@ -2905,6 +2909,7 @@
               <span>Deslocamento</span>
               <span><strong data-der="desloc">${deslocamento(f)}</strong> m (<strong data-der="quadrados">${quadrados(deslocamento(f))}</strong> quadrados)</span>
             </div>
+            <p class="fi-desl-agora" data-der="deslagora" ${linhaDeslocAgora(f) ? '' : 'hidden'}>🦶 ${linhaDeslocAgora(f)}</p>
           </div>
           ${blocoDesloc(f)}
         </div>`;
@@ -3153,6 +3158,41 @@
   function deslocMods(f) { return f.deslocMods || []; }
   function somaDesloc(f) { return deslocMods(f).reduce((s, x) => s + (x.valor || 0), 0); }
   function deslocamento(f) { return Math.max(0, (f.deslocamento || 0) + somaDesloc(f)); }
+  //  🦶 O DESLOCAMENTO DE AGORA (02/12/2026, pedido dele). O da ficha MAIS os ⚡
+  //  efeitos em jogo de deslocamento (ligados e somando), e o que as condições
+  //  fazem com ele pelo texto do livro (Tormenta20, pp. 394–395): imóvel,
+  //  agarrado e paralisado = 0 m; atordoado, pasmo e inconsciente não agem;
+  //  lento (e cego, enredado, exausto, que deixam lento) = metade, arredondada
+  //  para baixo ao 1,5 m; caído = 1,5 m; sobrecarregado = −3 m; enjoado só tem
+  //  UMA ação (não anda duas vezes). É MOSTRA: a base da ficha não muda — o
+  //  🦉 Owlbear desenha o alcance com este número e a ficha diz o porquê.
+  const DESLOC_ZERA = ['imovel', 'agarrado', 'paralisado', 'atordoado', 'pasmo', 'inconsciente'];
+  const DESLOC_METADE = ['lento', 'cego', 'enredado', 'exausto'];
+  function deslocComCondicoes(m, chaves) {
+    const ks = new Set(chaves || []), notas = [];
+    const nome = k => { const c = acharCond(k); return c ? c.nome : k; };
+    let v = Number(m) || 0;
+    if (ks.has('sobrecarregado')) { v -= 3; notas.push('Sobrecarregado −3 m'); }
+    v = Math.max(0, v);
+    const metade = DESLOC_METADE.filter(k => ks.has(k));
+    if (metade.length) { v = Math.floor(v / 2 / 1.5) * 1.5; notas.push(metade.map(nome).join(', ') + ': metade'); }
+    if (ks.has('caido') && v > 1.5) { v = 1.5; notas.push('Caído: 1,5 m'); }
+    const zera = DESLOC_ZERA.filter(k => ks.has(k));
+    if (zera.length) { v = 0; notas.push(zera.map(nome).join(', ') + ': não se move'); }
+    return { m: Math.round(v * 10) / 10, notas: notas, duasAcoes: v > 0 && !ks.has('enjoado') };
+  }
+  function deslocamentoAgora(f) {
+    const efs = efeitosDoAlvo(f, 'desloc').filter(ef => ef.somar && ef.valor);
+    const base = deslocamento(f) + efs.reduce((s, ef) => s + ef.valor, 0);
+    const r = deslocComCondicoes(base, f.condicoes);
+    r.notas = efs.map(ef => (ef.valor > 0 ? '+' : '−') + Math.abs(ef.valor) + ' m ' + (ef.fonte || 'efeito')).concat(r.notas);
+    return r;
+  }
+  function linhaDeslocAgora(f) {
+    const a = deslocamentoAgora(f);
+    if (a.m === deslocamento(f) && !a.notas.length) return '';
+    return 'agora <strong>' + String(a.m).replace('.', ',') + ' m</strong>' + (a.notas.length ? ' (' + esc(a.notas.join(' · ')) + ')' : '') + (a.duasAcoes ? '' : ' — sem andar duas vezes');
+  }
   //  A conta por extenso, do jeito que se explica na mesa: "12 m − 3 m
   //  (armadura pesada) = 9 m". Sem linha nenhuma, não há o que explicar.
   function contaDesloc(f) {
@@ -4504,6 +4544,18 @@
   //  por quanto, em quê (o alcance), por quanto tempo, com ◉ liga/desliga e
   //  ∑ somar. Padrão: só lembrete. O ∑ ligado faz a ficha aplicar o valor
   //  no total (perícia, ataque ou Defesa), e aí o número diz de onde veio.
+  //  🔆 o efeito que veio de uma ÁREA liga e desliga com ela (sincronizarDeArea):
+  //  a marca diz por quê — dentro, fora, ou a área acabou.
+  function marcaDaArea(f, ef) {
+    if (!ef.deArea || !window.GA_EfeitosArea) return '';
+    const existe = !!window.GA_EfeitosArea.ativos()[ef.deArea];
+    const dentro = existe && efeitosDaFicha(f).some(e => e.id === ef.deArea);
+    const txt = dentro ? '🔆 na área' : existe ? '🔆 fora da área' : '🔆 a área acabou';
+    const dica = dentro ? 'Você está na área deste efeito: ele fica ligado sozinho enquanto estiver'
+      : existe ? 'Você saiu da área: o efeito desligou sozinho e volta a ligar se você voltar'
+      : 'O efeito em área foi encerrado — pode tirar esta linha (✕)';
+    return '<span class="fi-efj-area' + (dentro ? '' : ' fi-efj-area--fora') + '" title="' + esc(dica) + '">' + txt + '</span>';
+  }
   function linhaEfeito(f, ef, i) {
     const opsAlc = EFEITO_ALCANCES.map(a =>
       `<option value="${a.v}"${ef.alcance === a.v ? ' selected' : ''}>${a.r}</option>`).join('');
@@ -4522,6 +4574,7 @@
                 title="${ef.ativo ? 'Ativo — clique para desligar (guarda sem apagar)' : 'Desligado — clique para ligar'}">${ef.ativo ? '◉' : '○'}</button>
         <input class="fi-txt fi-efj-fonte" type="text" value="${esc(ef.fonte)}" data-campo="efeitosEmJogo.${i}.fonte"
                placeholder="Oração (criatura), Heroísmo, estátua da praça…" autocomplete="off">
+        ${marcaDaArea(f, ef)}
         <input class="fi-num fi-num--mini fi-efj-valor" type="number" value="${ef.valor}" data-campo="efeitosEmJogo.${i}.valor"
                title="Quanto soma (+) ou tira (−). Só entra na conta com o ∑ ligado.">
         <select class="fi-sel fi-sel--mini fi-efj-alc" data-campo="efeitosEmJogo.${i}.alcance" aria-label="Em que o efeito pega">${opsAlc}</select>
@@ -8598,6 +8651,7 @@
       if (d === 'desloc2')   el.textContent = f.deslocamento;
       if (d === 'quadrados') el.textContent = quadrados(deslocamento(f));
       if (d === 'desloconta') { el.innerHTML = contaDesloc(f); el.hidden = !contaDesloc(f); }
+      if (d === 'deslagora') { const t = linhaDeslocAgora(f); el.innerHTML = t ? '🦶 ' + t : ''; el.hidden = !t; }
       if (d === 'pvconta')   el.innerHTML = contaPv(f);
       if (d === 'defconta')  el.innerHTML = contaDefesa(f);
       if (d === 'penarm') {
@@ -11930,7 +11984,7 @@
       classes: f.classes.map(c => { const C = D.classe(c.classe); return (C ? C.nome : c.classe) + ' ' + c.nivel; }).filter(Boolean).join(' / '),
       pv: { atual: pvAtual(f), max: pvMax(f), temp: f.pv.temp || 0, manchado: manchado(f) },
       pm: { atual: pmAtual(f), max: pmMax(f), temp: f.pm.temp || 0 },
-      defesa: defesa(f), desloc: deslocamento(f), rd: rdTotal(f).v, reducoes: aparas(f.reducoes), resistencias: aparas(f.resistencias), imunidades: aparas(f.imunidades),
+      defesa: defesa(f), desloc: deslocamento(f), deslocAgora: deslocamentoAgora(f), rd: rdTotal(f).v, reducoes: aparas(f.reducoes), resistencias: aparas(f.resistencias), imunidades: aparas(f.imunidades),
       pericias: D.PERICIAS.filter(p => !p.multipla).map(p => ({ k: p.chave, n: p.nome, v: valorPericia(f, p.chave), t: !!(f.pericias[p.chave] || {}).treinada, resist: !!p.resist })),
       oficios: f.oficios.map((o, i) => ({ n: nomeOficio(o), v: valorOficio(f, i) })),
       condicoes: condicoesDa(f).map(x => x.c.nome), livres: condLivres(f).filter(x => x.texto).map(x => (x.tipo === 'sustentada' ? '✋ ' : '✎ ') + x.texto),
@@ -12362,6 +12416,8 @@
     //  que o mestre consulta no meio do jogo. Só leitura, e só o que o banco
     //  já entrega a este navegador (mestre e auxiliar veem as da mesa).
     grupo: grupoDaMesa,
+    //  🦶 a mesma regra de deslocamento para as criaturas (js/monstros.js)
+    deslocComCondicoes: deslocComCondicoes,
     //  🙈 o bônus de um teste de qualquer ficha à vista, para a rolagem secreta
     bonusDe: function (fichaId, alvo) {
       const x = grupoCru().find(y => y.f.id === fichaId);
@@ -12515,8 +12571,39 @@
   function ligarEfeitosArea() {
     if (!window.GA_EfeitosArea || !window.GA_EfeitosArea.aoMudar) return;
     window.GA_EfeitosArea.aoMudar(function () {
+      const mudou = sincronizarDeArea();
+      if (mudou) salvar();
       if (document.getElementById('ficha-content') && fichaAberta()) render();
     });
+    //  a lista pode ter chegado ANTES deste ouvinte (saiu da área com a aba fechada)
+    if (sincronizarDeArea()) salvar();
+  }
+  //  ⚡ LIGA E DESLIGA SOZINHO COM A ÁREA (02/12/2026, pedido dele). O efeito que
+  //  o jogador puxou de um 🔆 efeito em área («⚡ Somar no painel», com o
+  //  `deArea`) fica LIGADO enquanto a área o pega e DESLIGADO quando ele sai —
+  //  saiu da Oração, o +2 para de somar; voltou, soma de novo. A área pode ser
+  //  marcada à mão no 🔆 ou pelo mapa do 🦉 Owlbear. Só as fichas DESTE
+  //  aparelho: quem escreve a ficha continua sendo o dono.
+  function sincronizarDeArea() {
+    const E = window.GA_EfeitosArea;
+    //  só depois que a lista da mesa CHEGOU (no meio da carga, "ninguém na área"
+    //  desligaria tudo para ligar de novo um instante depois)
+    const de = E && E.lidoDe ? E.lidoDe() : '';
+    if (!de) return false;
+    let mudou = false;
+    (dados.fichas || []).forEach(f => {
+      const lista = f && f.efeitosEmJogo;
+      if (!Array.isArray(lista) || !lista.some(ef => ef.deArea)) return;
+      //  a lista lida é a da mesa DESTA ficha (a do navegador, para a ficha sem mesa)
+      if (de === '@local' ? !!f.mesa : f.mesa !== de) return;
+      const ids = new Set(efeitosDaFicha(f).map(e => e.id));
+      lista.forEach(ef => {
+        if (!ef.deArea) return;
+        const dentro = ids.has(ef.deArea);
+        if (ef.ativo !== dentro) { ef.ativo = dentro; sujar(f.id, 'efeitosEmJogo'); mudou = true; }
+      });
+    });
+    return mudou;
   }
   function aoTerminarDeCarregar() {
     ligarEfeitosArea();

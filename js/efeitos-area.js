@@ -40,6 +40,11 @@
   let ref = null, cb = null, salaLigada = '';
   let ouvintes = [];               // quem redesenha quando isto muda
   let ultimoErro = '';
+  //  DE ONDE a lista de agora já foi lida ('' = ainda não chegou; '@local' =
+  //  deste navegador; ou o id da mesa). Quem liga/desliga coisas pela lista
+  //  (o ⚡ da ficha) espera ela chegar — senão "ninguém na área" no meio da
+  //  carga desligaria tudo e ligaria de novo a cada F5.
+  let lidoDe = '';
 
   const LOCAL_KEY = 'grifosAlados.efeitosAreaLocal';
 
@@ -98,16 +103,18 @@
     if (!naMesa() || !b) {
       // fora de mesa: a lista é a deste navegador (o mestre offline)
       desligar();
-      if (salaLigada !== '@local') { salaLigada = '@local'; carregarLocal(); avisar(); }
+      if (salaLigada !== '@local') { salaLigada = '@local'; carregarLocal(); lidoDe = '@local'; avisar(); }
       return;
     }
     const e = est();
     if (salaLigada === e.mesaId) return;
     desligar();
     salaLigada = e.mesaId;
+    lidoDe = '';      // até o banco responder, a lista é de ninguém
     ref = b.ref(base());
     cb = ref.on('value', snap => {
       efeitos = snap.val() || {};
+      lidoDe = e.mesaId;
       avisar();
     }, err => {
       ultimoErro = (err && err.message) || '';
@@ -156,6 +163,7 @@
   //  o mesmo espírito frouxo do fichaDaLinha da iniciativa.
   function alvoBate(alvo, f) {
     if (!alvo || !f) return false;
+    if (alvo.criaturaId) return false;          // alvo que é criatura nunca é ficha, nem com o mesmo nome
     if (alvo.fichaId && alvo.fichaId === f.id) return true;
     const nf = semAcento(f.nome), nj = semAcento(f.jogador);
     const na = semAcento(alvo.nome);
@@ -196,9 +204,12 @@
   //  Como o paraFicha, mas casando por NOME — para a CRIATURA, que não tem
   //  ficha para ler. As criaturas de uma cena têm nome único, e a iniciativa
   //  usa o mesmo nome, então o alvo marcado bate com o nome do card.
-  function paraNome(nome) {
-    if (!nome) return [];
-    const alvo = semAcento(String(nome));
+  //  🦉 O alvo marcado pelo MAPA (a área no Owlbear, 02/12/2026) leva o id da
+  //  criatura: três goblins viram "Goblin 1, 2, 3" na iniciativa, mas o card
+  //  de cada um se chama só "Goblin" — com o id, cada card acha o seu.
+  function paraNome(nome, criaturaId) {
+    if (!nome && !criaturaId) return [];
+    const alvo = semAcento(String(nome || ''));
     const saida = [];
     Object.keys(efeitos).forEach(id => {
       const ef = efeitos[id];
@@ -206,7 +217,9 @@
       let rel = '';
       Object.keys(ef.alvos).forEach(k => {
         const a = ef.alvos[k];
-        if (a && a.rel && a.nome && semAcento(String(a.nome)) === alvo) rel = a.rel;
+        if (!a || !a.rel || a.fichaId) return;     // alvo que é ficha não é criatura
+        const bate = a.criaturaId ? !!criaturaId && a.criaturaId === criaturaId : !!(a.nome && alvo && semAcento(String(a.nome)) === alvo);
+        if (bate) rel = a.rel;
       });
       if (!rel) return;
       saida.push({
@@ -233,6 +246,7 @@
       const a = alvos[k];
       if (!a || !a.rel) continue;
       if (c.fichaId && a.fichaId && c.fichaId === a.fichaId) return a.rel;
+      if (c.criaturaId && a.criaturaId && c.criaturaId === a.criaturaId) return a.rel;
       if (c.uid && a.uid && c.uid === a.uid) return a.rel;
       if (c.nome && semAcento(c.nome) === semAcento(a.nome || '')) return a.rel;
     }
@@ -296,7 +310,7 @@
         : (f && ((c.fichaId && c.fichaId === f.id) || (semAcento(c.nome) === semAcento(f.nome))) ? 'aliado' : 'fora');
       return `
         <div class="ea-alvo" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}"
-             data-ficha="${esc(c.fichaId)}" data-uid="${esc(c.uid)}" data-tipo="${esc(c.tipo)}">
+             data-ficha="${esc(c.fichaId)}" data-uid="${esc(c.uid)}" data-criatura="${esc(c.criaturaId || '')}" data-tipo="${esc(c.tipo)}">
           <span class="ea-alvo-nome">${c.tipo === 'jogador' ? '🧑 ' : '👹 '}${esc(c.nome)}</span>
           <span class="ea-alvo-rel">
             <button type="button" class="ea-rel ea-rel--fora${onIf(rel0 === 'fora')}" data-rel="fora">— fora</button>
@@ -560,6 +574,8 @@
         alvos[row.dataset.id] = {
           rel: rel, nome: row.dataset.nome || '',
           fichaId: row.dataset.ficha || '', uid: row.dataset.uid || '',
+          //  a criatura leva o id do card: "Goblin 2" da iniciativa acha o SEU card "Goblin"
+          criaturaId: row.dataset.criatura || '',
         };
       });
       // editando SEM combatentes na lista de agora: não há como remarcar, e
@@ -585,13 +601,51 @@
     });
   }
 
+  // ── 🦉 O MAPA DO OWLBEAR (02/12/2026) ───────────────────────────
+  //  A área desenhada no mapa cria o 🔆 com o id que ela já carrega (assim os
+  //  dois se acham sem esperar resposta), e quem está dentro dela vira a
+  //  lista de alvos — o mapa manda na lista enquanto a área existir.
+  function idValido(id) { return /^[A-Za-z0-9_-]{4,60}$/.test(String(id || '')); }
+  function criarDoMapa(id, d, aoTerminar) {
+    if (!idValido(id)) { if (aoTerminar) aoTerminar('id inválido'); return; }
+    if (efeitos[id]) { trocarAlvos(id, (d && d.alvos) || {}, aoTerminar); return; }
+    gravar(id, {
+      nome: String(d.nome || 'Área').trim().slice(0, 60) || 'Área',
+      bonus: String(d.bonus || '').trim().slice(0, 240), contrario: String(d.contra || '').trim().slice(0, 240),
+      duracao: String(d.duracao || '').trim().slice(0, 40), magia: '', porTurno: '', porTurnoTipo: '',
+      //  "de o mestre": o nome da conta do mestre (às vezes o e-mail) não vai para a ficha de ninguém
+      de: 'o mestre', autorUid: meuUid(), alvos: d.alvos || {}, criadoEm: Date.now(), doMapa: true,
+    }, aoTerminar);
+  }
+  function trocarAlvos(id, alvos, aoTerminar) {
+    if (!efeitos[id]) { if (aoTerminar) aoTerminar('o efeito não existe mais'); return; }
+    const novo = alvos && Object.keys(alvos).length ? alvos : null;
+    if (naMesa()) {
+      const b = db();
+      if (!b) { if (aoTerminar) aoTerminar('sem conexão'); return; }
+      b.ref(base() + '/' + id + '/alvos').set(novo)
+        .then(() => { if (aoTerminar) aoTerminar(null); })
+        .catch(e => {
+          ultimoErro = e && e.message;
+          console.warn('[efeitos-area] alvos:', ultimoErro);
+          if (aoTerminar) aoTerminar(traduzErro(ultimoErro));
+        });
+      return;
+    }
+    efeitos[id] = Object.assign({}, efeitos[id], { alvos: novo || {} }); salvarLocal(); avisar();
+    if (aoTerminar) aoTerminar(null);
+  }
+
   // ── API ──────────────────────────────────────────────────────────
   window.GA_EfeitosArea = {
     abrirCriar: abrirCriar,
     remover: remover,
+    criarDoMapa: criarDoMapa,
+    trocarAlvos: trocarAlvos,
     paraFicha: paraFicha,
     paraNome: paraNome,
     ativos: function () { return Object.assign({}, efeitos); },
+    lidoDe: function () { return lidoDe; },
     aoMudar: function (fn) { if (typeof fn === 'function') ouvintes.push(fn); },
   };
 
@@ -606,7 +660,7 @@
       return;
     }
     // sem mesa neste site: só a lista local (o mestre offline)
-    carregarLocal(); avisar();
+    carregarLocal(); lidoDe = '@local'; avisar();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init(false));
   else init(false);

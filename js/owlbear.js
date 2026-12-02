@@ -66,7 +66,7 @@
         pv: limpo({ a: num(f.pv && f.pv.atual), m: num(f.pv && f.pv.max), t: num(f.pv && f.pv.temp) || undefined }),
         pm: limpo({ a: num(f.pm && f.pm.atual), m: num(f.pm && f.pm.max) }),
         c: (f.condicoes || []).concat((f.livres || []).filter(x => x.indexOf('✋') !== 0).map(x => x.replace(/^✎ /, ''))).slice(0, 12).map(x => String(x).slice(0, 40)),
-        d: num(f.desloc), x: f.morto ? 'morto' : undefined,
+        ...desloc(f.deslocAgora, f.desloc), x: f.morto ? 'morto' : undefined,
       });
     });
     const ini = I && I.paraFora ? I.paraFora() : null;
@@ -84,18 +84,43 @@
       criaturas[c.id] = limpo({
         n: String(nomeNaIni[c.id] || n).slice(0, 60),
         pv: limpo({ a: num(c.pv && c.pv.atual), m: num(c.pv && c.pv.max) }),
-        c: (c.condicoes || []).slice(0, 12), d: num(c.desloc), x: c.morto ? 'morto' : undefined,
+        c: (c.condicoes || []).slice(0, 12), ...desloc(c.deslocAgora, c.desloc), x: c.morto ? 'morto' : undefined,
       });
     });
     const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
     return limpo({
-      v: 1,
+      v: 2,
       nome: String((mesa && mesa.mesa && mesa.mesa.nome) || '').slice(0, 80),
       fichas: vazioVira(fichas), criaturas: vazioVira(criaturas),
       ini: ini ? limpo({ r: ini.rodada || 1, vez: ref(ini.vez), prox: ref(ini.prox),
         ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto })) }) : undefined,
       conds: (C && C.condicoes ? C.condicoes() : []).map(c => c.nome),
+      //  ✨ os 🔆 efeitos em área da mesa, para a área do mapa se ligar a um deles.
+      //  `ef: 1` = a lista JÁ CHEGOU do banco desta mesa: só aí "sumiu da lista"
+      //  quer dizer "foi encerrado" (no meio da carga, a lista vazia não diz nada)
+      efeitos: vazioVira(efeitosParaMapa()),
+      ef: window.GA_EfeitosArea && window.GA_EfeitosArea.lidoDe && window.GA_EfeitosArea.lidoDe() === sala() ? 1 : undefined,
     });
+  }
+  function efeitosParaMapa() {
+    const E = window.GA_EfeitosArea, saida = {};
+    if (!E || !E.ativos) return saida;
+    const todos = E.ativos();
+    Object.keys(todos).slice(0, 100).forEach(id => {
+      const ef = todos[id];
+      if (ef && typeof ef === 'object') saida[id] = limpo({ n: String(ef.nome || 'efeito').slice(0, 60), m: ef.magia ? String(ef.magia).slice(0, 60) : undefined });
+    });
+    return saida;
+  }
+  //  🦶 o deslocamento que o mapa desenha: o de AGORA (⚡ + condições), com a
+  //  base e o porquê quando mudou, e se dá para andar duas vezes (n2 = não)
+  function desloc(agora, base) {
+    if (!agora || typeof agora.m !== 'number') return { d: num(base) };
+    const o = { d: agora.m };
+    if (num(base) !== undefined && base !== agora.m) o.db = base;
+    if (agora.notas && agora.notas.length) o.dn = agora.notas.join(' · ').slice(0, 90);
+    if (!agora.duasAcoes) o.n2 = true;
+    return o;
   }
   function limpo(o) { Object.keys(o).forEach(k => { if (o[k] === undefined || o[k] === null || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; }); return o; }
   function vazioVira(o) { return Object.keys(o).length ? o : undefined; }
@@ -142,6 +167,48 @@
   }
   function executar(p) {
     const tipo = String(p.tipo || ''), alvo = p.alvo || {}, I = window.GA_Iniciativa;
+    //  ✨ A ÁREA DO MAPA diz quem está dentro dela: vira a lista de alvos do 🔆
+    //  efeito em área ligado a ela — a ficha de quem entrou mostra o efeito (e o
+    //  ⚡ puxado dele liga sozinho); quem saiu, perde. O mapa manda na lista.
+    if (tipo === 'area' || tipo === 'area-fim') {
+      const E = window.GA_EfeitosArea, id = String(p.efeito || '');
+      if (!E || !E.trocarAlvos) return '';
+      const ef = E.ativos()[id];
+      //  🗑 a área que NASCEU no mapa leva o 🔆 junto quando sai dele (é a mesma magia)
+      if (tipo === 'area-fim') {
+        if (!ef) return '';
+        if (!ef.doMapa) return '✨ ' + (ef.nome || 'área') + ': a área saiu do mapa (o 🔆 continua no Grifos)';
+        E.remover(id); return '✨ ' + (ef.nome || 'área') + ': encerrada';
+      }
+      const F = window.GA_Ficha, grupo = F && F.grupo ? F.grupo() : [], alvos = {};
+      const chave = x => String(x).replace(/[.#$\[\]\/]/g, '_').slice(0, 90);   // o que o Firebase não aceita numa chave
+      Object.keys(p.alvos || {}).slice(0, 40).forEach(k => {
+        const a = p.alvos[k] || {}, rel = a.rel === 'inimigo' ? 'inimigo' : 'aliado';
+        if (!a.id) return;
+        if (a.t === 'f') {
+          const f = grupo.find(x => x.id === a.id);
+          alvos['ow_f_' + chave(a.id)] = { rel: rel, nome: String((f && f.nome) || a.n || '').slice(0, 60), fichaId: String(a.id), uid: (f && f.dono) || '' };
+        } else if (a.t === 'c') {
+          alvos['ow_c_' + chave(a.id)] = { rel: rel, nome: String(a.n || '').slice(0, 60), criaturaId: String(a.id) };
+        }
+      });
+      const nomes = Object.values(alvos).map(a => a.nome).join(', ') || 'ninguém dentro';
+      const falhou = e => { if (e) console.warn('[owlbear] área:', e); };
+      if (!ef) {
+        //  ✨ área nova com nome: o 🔆 nasce agora, com o id que a área já carrega
+        if (!p.nome) return 'o efeito em área desta área não existe mais';
+        E.criarDoMapa(id, { nome: p.nome, bonus: p.bonus, contra: p.contra, alvos: alvos }, falhou);
+        return '✨ ' + String(p.nome).slice(0, 60) + ' no mapa: ' + nomes;
+      }
+      E.trocarAlvos(id, alvos, falhou);
+      return '✨ ' + (ef.nome || 'área') + ': ' + nomes;
+    }
+    //  ⚔ montar a iniciativa do Owlbear: a mesma montagem do botão do Grifos
+    if (tipo === 'montar') {
+      if (!(I && I.podePassar && I.podePassar())) return 'a iniciativa não está com você';
+      if (I.quantas && I.quantas()) return 'já há combate na iniciativa';
+      I.abrir(); return '⚔ montou a iniciativa';
+    }
     if (tipo === 'passar') {
       if (!(I && I.podePassar && I.podePassar())) return 'a iniciativa não está com você';
       I.passar(); return '▶ passou a vez';
@@ -156,6 +223,7 @@
       if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
       else if (tipo === 'cura') acao.cura = n(p.valor);
       else if (tipo === 'cond') { acao.condicao = String(p.cond || '').slice(0, 40); acao.tirar = !!p.tirar; }
+      else if (tipo === 'desloc') acao.desloc = n(p.valor);
       const m = C.aplicar(String(alvo.id || ''), acao);
       return m ? nomeAlvo + ': ' + m : '';
     }
@@ -167,6 +235,8 @@
       if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
       else if (tipo === 'cura') acao.cura = n(p.valor);
       else if (tipo === 'cond') { if (p.tirar) acao.tirarCondicao = String(p.cond || '').slice(0, 40); else acao.condicao = String(p.cond || '').slice(0, 40); }
+      //  🦶 +X m nesta cena: vira um ⚡ efeito de deslocamento na ficha (o jogador vê e desliga)
+      else if (tipo === 'desloc') acao.efeito = { fonte: 'Deslocamento (mesa)', valor: n(p.valor), alcance: 'deslocamento', duracao: 'cena' };
       else return '';
       //  a ficha do próprio mestre, aberta aqui: aplica direto
       if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
@@ -283,8 +353,10 @@
       <details class="ow-mais"><summary>O que acontece lá</summary>
         <ul class="ow-lista">
           <li>Nada liga sozinho pelo nome: no Owlbear você <strong>liga cada token</strong> (botão direito → Grifos Alados). O nome parecido só vira sugestão, e você confirma.</li>
-          <li>Na vez de cada um: <strong>auréola amarela</strong>, a sua câmera vai até o token, e o alcance de deslocamento aparece pela grade e pela régua do mapa.</li>
+          <li>Na vez de cada um: <strong>auréola amarela</strong>, a sua câmera vai até o token, e o alcance de deslocamento aparece pela grade e pela régua do mapa — o de <strong>agora</strong>, com as condições (Lento, Caído, Agarrado…) e os ⚡ de deslocamento da ficha, e o dobro mais apagado.</li>
           <li>Dano, cura e condição pelo token: a criatura muda aqui; o personagem recebe o disparo de sempre (o dano chega como sugestão e o jogador confere).</li>
+          <li><strong>🦶 + metros nesta cena</strong> pelo token (Velocidade, uma bênção): no personagem vira um ⚡ de deslocamento de Cena, que o jogador vê e o 🧹 limpa no fim; na criatura, muda o deslocamento atual do card.</li>
+          <li><strong>✨ Áreas de magia</strong> (escudo dourado → Pôr uma área): o círculo, quadrado, cone ou linha sai em metros, com o nome escrito. Ligada a um 🔆 efeito em área, quem está dentro vira o alvo dele — e o ⚡ que o jogador puxou liga e desliga sozinho quando ele entra e sai.</li>
           <li>Deixe esta aba do Grifos aberta enquanto joga (pode ficar em segundo plano): é ela que manda os números.</li>
           <li>Antes de desligar a extensão numa sala, marque <em>⏸ Pausar os desenhos</em> nas opções do Owlbear: o que ela desenhou fica travado no mapa, e sem ela ninguém apaga.</li>
         </ul>
@@ -335,6 +407,7 @@
     if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar) window.GA_Iniciativa.aoMudar(agendar);
     if (window.GA_Combates && window.GA_Combates.aoMudar) window.GA_Combates.aoMudar(agendar);
     if (window.GA_FichasAtivas && window.GA_FichasAtivas.aoMudar) window.GA_FichasAtivas.aoMudar(agendar);
+    if (window.GA_EfeitosArea && window.GA_EfeitosArea.aoMudar) window.GA_EfeitosArea.aoMudar(agendar);
     setInterval(agendar, 5000);                     // rede de segurança: só grava se mudou
     setInterval(batimento, 60000);
     setInterval(() => { pintar(); pintarModal(); }, 15000);   // o "visto há…" envelhece

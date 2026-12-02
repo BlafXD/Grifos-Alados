@@ -12,7 +12,7 @@
 //  mestre — e, se ele quiser, a câmera dele vai junto e chega um aviso.
 // ═══════════════════════════════════════════════════════════════════
 import { buildLabel, buildShape, buildCurve } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala } from './sessao.js';
+import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea } from './sessao.js';
 
 let papel = 'PLAYER', s = null, mesa = null, cenaPronta = false, grade = null, opc = L.opcoes();
 let chaveVez = '', inicioVez = null, vezJogPublicada = '', vezJogVista = '';
@@ -39,6 +39,7 @@ OBR.onReady(async () => {
   OBR.scene.items.onChange(() => agendar());
   //  o painel guardou outro código (ou esqueceu): reconecta. Preferência
   //  mudada não precisa — ela é lida na hora de usar.
+  OBR.broadcast.onMessage(L.ID + '/pedir-areas', () => contarAreas());   // o painel abriu agora
   OBR.broadcast.onMessage(L.ID + '/religar', () => {
     if (JSON.stringify(codigoDaSala()) !== JSON.stringify((s && s.st.cod) || null)) religar(); else agendar();
   });
@@ -48,7 +49,7 @@ OBR.onReady(async () => {
     id: L.ID + '/menu',
     icons: [{ icon: '/owlbear/icone.svg', label: 'Grifos Alados',
       filter: { every: [{ key: 'layer', value: 'CHARACTER', coordinator: '||' }, { key: 'layer', value: 'MOUNT' }], roles: ['GM'] } }],
-    embed: { url: '/owlbear/menu.html', height: 430 },
+    embed: { url: '/owlbear/menu.html', height: 470 },
   });
   religar();
 });
@@ -101,6 +102,44 @@ async function desenhar() {
   const plano = prefs('GM').pausa ? [] : L.plano({ tokens: precisam, mesa, opc, grade, vez: vezTok, prox: proxTok, inicioVez });
   await sincronizar(OBR.scene.local, plano.filter(p => p.camada === 'local'));
   await sincronizar(OBR.scene.items, plano.filter(p => p.camada === 'cena'));
+  await conferirAreas(precisam);
+}
+
+// ── ✨ QUEM ESTÁ EM CADA ÁREA ────────────────────────────────────────
+//  Conta de novo a cada mudança da cena (alguém andou, a área foi arrastada).
+//  O painel recebe a lista; e, se a área está ligada a um 🔆 efeito do
+//  Grifos, quem está dentro vira os alvos dele — mandado só quando muda, e
+//  com um respiro, para não disparar a cada passo do arrasto.
+let areasAgora = [], enviadas = {}, esperaArea = 0;
+async function conferirAreas(tokensComCaixa) {
+  const itens = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]));
+  areasAgora = itens.map(geometriaDaArea).filter(Boolean).map(a => Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado) }));
+  contarAreas();
+  if (!s || !s.st.cod || !mesa) return;
+  clearTimeout(esperaArea);
+  esperaArea = setTimeout(() => { fila = fila.then(mandarAlvos).catch(e => console.warn('[grifos] área:', e)); }, 600);
+}
+function contarAreas() {
+  const efs = (mesa && mesa.efeitos) || {};
+  OBR.broadcast.sendMessage(L.ID + '/areas', areasAgora.map(a => ({ id: a.id, nome: a.nome, forma: a.forma, m: a.m, visivel: a.visivel,
+    efeito: a.efeito, nasce: a.nasce, criado: a.criado, ligadoA: a.efeito && efs[a.efeito] ? efs[a.efeito].n : '',
+    dentro: a.dentro.map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })) })), { destination: 'LOCAL' }).catch(() => {});
+}
+async function mandarAlvos() {
+  if (!s || !s.st.cod || !mesa) return;
+  const p = L.planoDasAreas(areasAgora, mesa.efeitos, mesa.ef === 1, enviadas);
+  //  mexer na cena primeiro: a mudança chama outro desenho, que conta de novo
+  if (p.marcarCriado.length) await OBR.scene.items.updateItems(p.marcarCriado, its => { for (const it of its) it.metadata[L.K.AREA].criado = true; });
+  if (p.soltar.length) await OBR.scene.items.updateItems(p.soltar, its => { for (const it of its) { it.metadata[L.K.AREA].efeito = ''; it.metadata[L.K.AREA].nasce = false; } });
+  if (p.tirar.length) {
+    await OBR.scene.items.deleteItems(p.tirar);
+    OBR.notification.show('✨ ' + p.tirar.length + (p.tirar.length === 1 ? ' área saiu do mapa: o efeito dela foi encerrado no Grifos' : ' áreas saíram do mapa: os efeitos foram encerrados no Grifos')).catch(() => {});
+  }
+  for (const x of p.pedidos) {
+    try { await pedir(s.st, Object.assign({ tipo: 'area' }, x)); }
+    catch (err) { delete p.enviadas[x.efeito]; console.warn('[grifos] área:', err && err.message); }
+  }
+  enviadas = p.enviadas;
 }
 
 function aoMudarVez(ini, vezTok) {
@@ -167,13 +206,15 @@ function construir(d) {
       .attachedTo(d.token).layer('PROP').disableAttachmentBehavior(['ROTATION', 'SCALE']));
   }
   if (d.tipo === 'alcance') {
-    const traco = Math.max(3, Math.round(dpi * 0.03)), tr = [traco * 4, traco * 3];
+    //  o dobro (andar duas vezes) é o mesmo contorno, mais fino e sem preenchimento
+    const traco = Math.max(3, Math.round(dpi * (d.fraco ? 0.02 : 0.03))), tr = d.fraco ? [traco * 2, traco * 3] : [traco * 4, traco * 3];
+    const enche = d.fraco ? 0 : 0.08, linha = d.fraco ? 0.45 : 0.75;
     if (d.forma === 'circulo') {
       return fim(buildShape().shapeType('CIRCLE').width(d.raio * 2).height(d.raio * 2).position({ x: d.x, y: d.y })
-        .fillColor('#ffd23f').fillOpacity(0.08).strokeColor('#ffd23f').strokeOpacity(0.75).strokeWidth(traco).strokeDash(tr).layer('DRAWING'));
+        .fillColor('#ffd23f').fillOpacity(enche).strokeColor('#ffd23f').strokeOpacity(linha).strokeWidth(traco).strokeDash(tr).layer('DRAWING'));
     }
     return fim(buildCurve().points(d.pontos.map(([x, y]) => ({ x, y }))).position({ x: d.x, y: d.y }).closed(true).tension(0)
-      .fillColor('#ffd23f').fillOpacity(0.08).strokeColor('#ffd23f').strokeOpacity(0.75).strokeWidth(traco).strokeDash(tr).layer('DRAWING'));
+      .fillColor('#ffd23f').fillOpacity(enche).strokeColor('#ffd23f').strokeOpacity(linha).strokeWidth(traco).strokeDash(tr).layer('DRAWING'));
   }
   throw new Error('desenho desconhecido: ' + d.tipo);
 }

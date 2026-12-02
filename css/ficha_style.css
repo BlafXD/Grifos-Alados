@@ -2392,6 +2392,12 @@
    pontilhado verde — passar o mouse diz de onde veio ("− 3 Oração") */
 .fi-per-val--efj { text-decoration: underline dotted var(--verde); text-underline-offset: 2px; cursor: help; }
 .fi-efj-item .fi-mini--x { margin-left: auto; }
+/* o efeito que veio de uma 🔆 área liga e desliga com ela: a marca diz por quê */
+.fi-efj-area {
+  flex: 0 0 auto; font-size: 0.72rem; line-height: 1.4; white-space: nowrap;
+  padding: 0 0.4rem; border: 1px solid var(--gold-dim); border-radius: 999px; color: var(--text);
+}
+.fi-efj-area--fora { font-style: italic; border-style: dashed; }
 @media (max-width: 560px) {
   .fi-efj-fonte { flex: 1 1 100%; }
   .fi-efj-item .fi-mini--x { margin-left: 0; }
@@ -3862,6 +3868,10 @@
   color: var(--text-dim);
 }
 .fi-desl-conta strong { font-style: normal; color: var(--rust-dark); }
+/* 🦶 o deslocamento de AGORA (⚡ efeitos de deslocamento + condições do livro) */
+.fi-desl-agora { margin: 0.15rem 0 0; font-family: var(--ga-fonte-nota); font-size: 0.9rem; color: var(--ink); }
+.fi-desl-agora[hidden] { display: none; }
+.fi-desl-agora strong { color: var(--rust-dark); }
 
 /* ── ⚡ LIMITE DE PM POR MAGIA (topo da aba de Magias) ────────────── */
 /*  O teto da p. 224 e as fontes que o aumentam. A caixa das fontes

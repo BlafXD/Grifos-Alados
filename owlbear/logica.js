@@ -23,14 +23,17 @@ export const K = {
   OPC: ID + '/opcoes',     // na sala: o que os jogadores veem
   VEZ: ID + '/vez',        // na sala: de quem é a vez (só nomes), para o painel dos jogadores
   EXT: ID + '/ext',        // no jogador: a extensão carregou aqui
+  AREA: ID + '/area',      // na área desenhada: { nome, forma, m, efeito, lado, cor } — o mestre move e gira
+  AREATXT: ID + '/areaTxt', // no rótulo preso à área
 };
 export const VERSAO = '1.0.0';
-export const DESENHO = 4;   // muda quando o jeito de desenhar muda: os desenhos antigos são refeitos
+export const DESENHO = 5;   // muda quando o jeito de desenhar muda: os desenhos antigos são refeitos
 
 export const OPCOES_PADRAO = Object.freeze({
   aureola: true,      // jogadores veem a auréola amarela de quem está na vez
   alcance: true,      // desenhar o alcance de deslocamento de quem está na vez
   alcanceJog: true,   // ...e os jogadores veem o alcance quando é a vez de um PERSONAGEM
+  alcance2: true,     // ...e o dobro, mais apagado (andar duas vezes)
   condJog: false,     // jogadores veem as condições aparentes (sem número nenhum)
   pm: false,          // o rótulo do mestre mostra o PM dos personagens
 });
@@ -164,7 +167,8 @@ export function sugestoes(tokens, ents, minimo = 0.86) {
 const UN_METRO = new Set(['m', 'metro', 'metros', 'mt', 'mts']);
 const UN_PE = new Set(['ft', 'pe', 'pes', 'feet', 'foot']);
 const UN_QUADRADO = new Set(['q', 'sq', 'quadrado', 'quadrados', 'square', 'squares', 'casa', 'casas', 'cell', 'cells']);
-export function celulas(metros, escala) {
+//  Quantos quadrados (com fração) cabem em tantos metros, pela escala da grade.
+export function celulasFrac(metros, escala) {
   const m = Number(metros);
   if (!Number.isFinite(m) || m < 0 || !escala) return null;
   const mult = Number(escala.multiplier), u = norm(escala.unit || '');
@@ -174,7 +178,138 @@ export function celulas(metros, escala) {
   else if (UN_PE.has(u)) emUnidade = m / 0.3048;
   else if (UN_QUADRADO.has(u)) emUnidade = m / 1.5;       // T20: um quadrado = 1,5 m
   else return null;                                        // unidade que não sei converter: não desenho errado
-  return Math.floor(emUnidade / mult + 1e-9);
+  return emUnidade / mult;
+}
+export function celulas(metros, escala) {
+  const c = celulasFrac(metros, escala);
+  return c == null ? null : Math.floor(c + 1e-9);
+}
+
+// ── ✨ ÁREAS NO MAPA (02/12/2026) ────────────────────────────────────
+//  A área de uma magia, desenhada pela extensão em METROS e na escala da
+//  grade da cena — com o nome escrito (no lugar do círculo de cabeça). Ela
+//  sabe quem está dentro: o token cujo CENTRO cai na área. Ligada a um 🔆
+//  efeito em área do Grifos, a lista de dentro vira os alvos dele.
+export const FORMAS_AREA = Object.freeze({
+  circulo: 'Círculo (raio)', quadrado: 'Quadrado (lado)', cone: 'Cone (comprimento)', linha: 'Linha (comprimento)',
+});
+//  Quem conta como aliado e quem como inimigo dentro da área (o 🔆 dá o
+//  "bônus" ao aliado e o "contrário" ao inimigo):
+export const LADOS_AREA = Object.freeze({
+  pj: 'Personagens aliados · criaturas inimigas',
+  cr: 'Criaturas aliadas · personagens inimigos',
+  aliados: 'Todos como aliados',
+  inimigos: 'Todos como inimigos',
+});
+export const CORES_AREA = Object.freeze({ ouro: '#ffd23f', vermelho: '#e5533d', azul: '#4aa3ff', verde: '#5cc46a', roxo: '#b07cff' });
+//  O que a área guarda no metadado, já conferido (ele vem da cena: qualquer
+//  extensão ou cópia pode ter mexido)
+export function limparArea(m) {
+  const o = m && typeof m === 'object' ? m : {};
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const metros = Number(o.m);
+  return {
+    nome: txt(o.nome, 60) || 'Área',
+    forma: Object.prototype.hasOwnProperty.call(FORMAS_AREA, o.forma) ? o.forma : 'circulo',
+    m: Number.isFinite(metros) && metros > 0 ? Math.min(300, metros) : 1.5,
+    efeito: /^[A-Za-z0-9_-]{1,60}$/.test(String(o.efeito || '')) ? String(o.efeito) : '',
+    nasce: !!o.nasce, criado: !!o.criado,
+    lado: Object.prototype.hasOwnProperty.call(LADOS_AREA, o.lado) ? o.lado : 'pj',
+    cor: Object.prototype.hasOwnProperty.call(CORES_AREA, o.cor) ? o.cor : 'ouro',
+    bonus: txt(o.bonus, 240), contra: txt(o.contra, 240),
+  };
+}
+export function unidadesPorMetro(grade) {
+  const c = celulasFrac(1, grade && grade.escala);
+  return c == null ? null : c * ((grade && grade.dpi) || 150);
+}
+//  Em unidades da cena, a partir do ponto da área (o centro do círculo e do
+//  quadrado; a PONTA do cone e da linha, que miram para a direita até o mestre
+//  girar). O cone abre até ficar tão largo quanto é comprido; a linha tem
+//  1,5 m de largura.
+export function formaDaArea(forma, metros, upm) {
+  const L = Number(metros) * upm;
+  if (!(L > 0)) return null;
+  const w = 1.5 * upm;
+  if (forma === 'quadrado') { const h = L / 2; return { forma: 'poligono', pontos: [[-h, -h], [h, -h], [h, h], [-h, h]] }; }
+  if (forma === 'cone') return { forma: 'poligono', pontos: [[0, 0], [L, -L / 2], [L, L / 2]] };
+  if (forma === 'linha') return { forma: 'poligono', pontos: [[0, -w / 2], [L, -w / 2], [L, w / 2], [0, w / 2]] };
+  return { forma: 'circulo', r: L };
+}
+//  O ponto da cena está dentro da área? `area` = { x, y, rot (graus), escala:{x,y}, forma, r | pontos }
+export function dentroDaArea(pt, area) {
+  if (!pt || !area) return false;
+  const rad = -((area.rot || 0) * Math.PI) / 180, sx = (area.escala && area.escala.x) || 1, sy = (area.escala && area.escala.y) || 1;
+  const dx = pt.x - area.x, dy = pt.y - area.y;
+  const lx = (dx * Math.cos(rad) - dy * Math.sin(rad)) / sx, ly = (dx * Math.sin(rad) + dy * Math.cos(rad)) / sy;
+  if (area.forma === 'circulo') return Math.hypot(lx, ly) <= (area.r || 0) + 1e-6;
+  const p = area.pontos || [];
+  let dentro = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, yi] = p[i], [xj, yj] = p[j];
+    if ((yi > ly) !== (yj > ly) && lx < ((xj - xi) * (ly - yi)) / (yj - yi) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+//  Quem está dentro, já com o lado: 'pj' (padrão) = personagens aliados e
+//  criaturas inimigas; 'aliados' = todos aliados; 'inimigos' = todos inimigos.
+export function quemEstaDentro(area, tokens, mesa, lado) {
+  const saida = [];
+  for (const t of tokens || []) {
+    const lig = ligacao(t), e = dadoDe(lig, mesa);
+    if (!e) continue;
+    const c = (t.b && t.b.center) || t.position;
+    if (!dentroDaArea(c, area)) continue;
+    const rel = lado === 'aliados' ? 'aliado' : lado === 'inimigos' ? 'inimigo'
+      : lado === 'cr' ? (e.t === 'c' ? 'aliado' : 'inimigo') : e.t === 'f' ? 'aliado' : 'inimigo';
+    if (!saida.some(x => x.t === e.t && x.id === e.id)) saida.push({ t: e.t, id: e.id, n: e.n, rel, token: t.id });
+  }
+  return saida;
+}
+//  Os alvos de cada 🔆 efeito pela soma das áreas ligadas a ele: { efeitoId: { k: {t,id,n,rel} } }
+export function alvosPorEfeito(areas) {
+  const saida = {};
+  for (const a of areas || []) {
+    if (!a.efeito) continue;
+    const m = saida[a.efeito] || (saida[a.efeito] = {});
+    for (const x of a.dentro || []) m[(x.t + '_' + x.id).replace(/[.#$\[\]\/]/g, '_').slice(0, 100)] = { t: x.t, id: x.id, n: String(x.n || '').slice(0, 60), rel: x.rel };
+  }
+  return saida;
+}
+//  O que fazer com as áreas diante da lista de 🔆 que o Grifos publicou:
+//   · marcarCriado — a área que nasce com o 🔆 já o vê lá (se ele sumir depois, foi encerrado);
+//   · tirar        — encerrado no Grifos: a área que nasceu com ele sai do mapa;
+//   · soltar       — encerrado no Grifos: a área que só estava ligada a ele fica, sem ligação;
+//   · pedidos      — a lista de quem está dentro, só do 🔆 cuja lista MUDOU desde o último
+//                    envio (`enviadas`: efeito → texto da lista); a área que ainda vai criar o
+//                    🔆 manda também nome e textos. Área que saiu do mapa → lista vazia, uma vez.
+//  `confiavel`: a lista do Grifos já chegou do banco (senão "sumiu" não quer dizer nada).
+export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
+  const lista = efeitos || {}, env = enviadas || {};
+  const out = { marcarCriado: [], tirar: [], soltar: [], pedidos: [], enviadas: {} };
+  const vivas = [], criar = {};
+  for (const a of areas || []) {
+    if (!a.efeito) continue;
+    const existe = !!lista[a.efeito], aCriar = a.nasce && !a.criado;
+    if (aCriar && existe) out.marcarCriado.push(a.id);
+    if (!existe) {
+      if (!aCriar) { if (confiavel) (a.nasce ? out.tirar : out.soltar).push(a.id); continue; }
+      criar[a.efeito] = { nome: a.nome || 'Área', bonus: a.bonus || '', contra: a.contra || '' };
+    }
+    vivas.push(a);
+  }
+  const agora = alvosPorEfeito(vivas);
+  for (const e of Object.keys(agora)) {
+    const j = JSON.stringify(agora[e]);
+    out.enviadas[e] = j;
+    if (env[e] === j) continue;
+    out.pedidos.push(Object.assign({ efeito: e, alvos: agora[e] }, criar[e] || {}));
+  }
+  //  o 🔆 que tinha área e não tem mais (a área foi apagada): esvazia uma vez
+  for (const e of Object.keys(env)) {
+    if (!agora[e] && lista[e] && env[e] !== '{}') out.pedidos.push({ efeito: e, alvos: {} });
+  }
+  return out;
 }
 //  O contorno, em QUADRADOS, a partir do centro do token. O "+ ½" é a casa
 //  onde o token já está. ALTERNATING = 1ª diagonal 1, 2ª diagonal 2…
@@ -252,16 +387,25 @@ export function plano(ctx) {
       d: r(d * 1.14), cor: '#ffd23f', traco: r(Math.max(5, dpi * 0.05)), opac: 1 });
     const e = dadoDe(ligacao(vez), ctx.mesa);
     const n = o.alcance && e && ctx.grade ? celulas(e.d, ctx.grade.escala) : null;
-    if (n != null && n > 0) {
-      const c = contorno(n, ctx.grade.metrica, ctx.grade.tipo), centro = ctx.inicioVez || vez.b.center;
+    if (n != null) {
+      const centro = ctx.inicioVez || vez.b.center;
       //  o alcance de um PERSONAGEM o jogador vê; o de criatura, só o mestre
       const doJog = e.t === 'f' && o.alcanceJog, camadaA = doJog ? 'cena' : 'local', visA = doJog ? !!vez.visible : true;
-      const alto = c.r != null ? c.r : Math.max(...c.pontos.map(p => Math.abs(p[1])));
-      saida.push({ chave: vez.id + ':alcance', camada: camadaA, tipo: 'alcance', token: vez.id, visivel: visA,
+      const extensao = c => (c.r != null ? c.r : Math.max(...c.pontos.map(p => Math.abs(p[1]))));
+      let alto = Math.min(vez.b.width, vez.b.height) / 2 / dpi, dobro = null;
+      const desenho = (chave, c, fraco) => saida.push({ chave: vez.id + chave, camada: camadaA, tipo: 'alcance', token: vez.id, visivel: visA, fraco: !!fraco,
         x: r(centro.x), y: r(centro.y), forma: c.forma, raio: c.r != null ? r(c.r * dpi) : undefined,
         pontos: c.pontos ? c.pontos.map(([px, py]) => [r(px * dpi), r(py * dpi)]) : undefined });
+      if (n > 0) {
+        const c = contorno(n, ctx.grade.metrica, ctx.grade.tipo);
+        desenho(':alcance', c, false); alto = extensao(c);
+        //  andar DUAS vezes (a ação padrão trocada por movimento): o dobro, mais apagado
+        const n2 = !e.n2 && o.alcance2 ? celulas(e.d * 2, ctx.grade.escala) : null;
+        if (n2 && n2 > n) { const c2 = contorno(n2, ctx.grade.metrica, ctx.grade.tipo); desenho(':alcance2', c2, true); alto = extensao(c2); dobro = n2; }
+      }
+      const l1 = n > 0 ? '🦶 ' + fmtMetros(e.d) + ' = ' + n + (n === 1 ? ' quadrado' : ' quadrados') + (dobro ? ' · ×2: ' + dobro : '') : '🦶 0 m';
       saida.push({ chave: vez.id + ':alcanceTxt', camada: camadaA, tipo: 'nota', token: vez.id, visivel: visA,
-        texto: '🦶 ' + fmtMetros(e.d) + ' · ' + n + (n === 1 ? ' quadrado' : ' quadrados'),
+        texto: e.dn ? l1 + '\n' + e.dn : l1,
         x: r(centro.x), y: r(centro.y - alto * dpi - dpi * 0.05), fonte: 14 });
     }
   }

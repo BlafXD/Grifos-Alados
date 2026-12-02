@@ -4,7 +4,7 @@
 //  preferências de cada um, a escuta do resumo, os pedidos ao Grifos, e as
 //  mãos no Owlbear (ligar token, ir até ele, o tema).
 // ═══════════════════════════════════════════════════════════════════
-import OBR, { buildImage } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
+import OBR, { buildImage, buildShape, buildCurve, buildLabel } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
 import * as L from './logica.js';
 import { baseDoBanco, caminhoDa, acompanhar, mandar, AGORA } from './banco.js';
 export { OBR, L };
@@ -94,6 +94,56 @@ export async function porToken(ent) {
   await OBR.scene.items.addItems([it]);
   await ligar([{ token: it.id, ent }]);
   return it;
+}
+//  ✨ PÔR UMA ÁREA NO MAPA: a forma em metros pela escala da grade, com o nome
+//  escrito num rótulo preso a ela. No token selecionado (e, se pedir, presa a
+//  ele: anda junto) ou no meio da tela. O mestre arrasta e gira à vontade.
+export async function criarArea(cfg) {
+  const [dpi, escala] = await Promise.all([OBR.scene.grid.getDpi(), OBR.scene.grid.getScale()]);
+  const upm = L.unidadesPorMetro({ dpi, escala: escala && escala.parsed });
+  if (!upm) throw new Error('a escala da grade desta cena não está em metros, pés ou quadrados');
+  const m = Math.max(0.5, Math.min(300, Number(cfg.metros) || 0));
+  const f = L.formaDaArea(cfg.forma, m, upm);
+  if (!f) throw new Error('escreva o tamanho em metros');
+  let pos;
+  if (cfg.noToken) pos = (await OBR.scene.items.getItemBounds([cfg.noToken])).center;
+  else {
+    const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
+    pos = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
+  }
+  const cor = L.CORES_AREA[cfg.cor] || L.CORES_AREA.ouro, nome = String(cfg.nome || 'Área').trim().slice(0, 60) || 'Área';
+  //  nasce: o 🔆 nasce com a área (o fundo pede ao Grifos para criá-lo e, depois de
+  //  visto lá, marca `criado`); senão, `efeito` é um 🔆 que já existia (ou nenhum)
+  const nasce = cfg.efeito === 'novo', efeito = nasce ? novoIdDeEfeito() : String(cfg.efeito || '').slice(0, 60);
+  const meta = { [L.K.AREA]: L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
+    bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '' }) };
+  const vis = cfg.visivel !== false;
+  let b = f.forma === 'circulo'
+    ? buildShape().shapeType('CIRCLE').width(f.r * 2).height(f.r * 2)
+    : buildCurve().points(f.pontos.map(([x, y]) => ({ x, y }))).closed(true).tension(0);
+  b = b.position(pos).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(Math.max(3, Math.round(dpi * 0.03)))
+    .layer('DRAWING').visible(vis).name('Área: ' + nome).metadata(meta);
+  if (cfg.presa && cfg.noToken) b = b.attachedTo(cfg.noToken).disableAttachmentBehavior(['ROTATION', 'SCALE']);
+  const area = b.build();
+  const alto = f.forma === 'circulo' ? f.r : f.forma === 'poligono' && cfg.forma === 'quadrado' ? f.pontos[2][1] : 0;
+  const rot = buildLabel().plainText('✨ ' + nome + ' · ' + L.fmtMetros(m)).position({ x: pos.x, y: pos.y - alto })
+    .pointerDirection('DOWN').pointerWidth(0).pointerHeight(0).fontSize(13).fontWeight(700).fillColor('#ffffff').padding(4)
+    .backgroundColor('#24283b').backgroundOpacity(0.85).cornerRadius(6).maxViewScale(2.5).minViewScale(0.6)
+    .attachedTo(area.id).disableAttachmentBehavior(['ROTATION', 'SCALE']).layer('TEXT').locked(true).disableHit(true).visible(vis)
+    .name('Grifos Alados').metadata({ [L.K.AREATXT]: { area: area.id } }).build();
+  await OBR.scene.items.addItems([area, rot]);
+  return area;
+}
+export async function tirarArea(id) { await OBR.scene.items.deleteItems([id]); }
+function novoIdDeEfeito() { return 'ow' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+//  A área como a lógica a enxerga (posição, giro, escala e a forma de agora)
+export function geometriaDaArea(it) {
+  const m = it.metadata && it.metadata[L.K.AREA];
+  if (!m) return null;
+  const g = Object.assign(L.limparArea(m), { id: it.id, forma: 'circulo', x: it.position.x, y: it.position.y, rot: it.rotation || 0, escala: it.scale || { x: 1, y: 1 }, visivel: it.visible !== false });
+  if (it.type === 'CURVE') { g.forma = 'poligono'; g.pontos = (it.points || []).map(p => [p.x, p.y]); }
+  else g.r = (it.width || 0) / 2;
+  return g;
 }
 export async function irAte(tokenId, quadrados = 4) {
   const [b, dpi] = await Promise.all([OBR.scene.items.getItemBounds([tokenId]), OBR.scene.grid.getDpi()]);

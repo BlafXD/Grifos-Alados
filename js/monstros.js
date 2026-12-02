@@ -1881,7 +1881,7 @@
   //  mestre liga/desliga e remarca os alvos no painel da Iniciativa (✎).
   function construirBarraEfeitos(cr) {
     if (!cr || !window.GA_EfeitosArea || !window.GA_EfeitosArea.paraNome) return '';
-    const efs = window.GA_EfeitosArea.paraNome(cr.nome) || [];
+    const efs = window.GA_EfeitosArea.paraNome(cr.nome, cr.id) || [];
     if (!efs.length) return '';
     const chips = efs.map(e => {
       const inimigo = e.rel === 'inimigo';
@@ -8275,9 +8275,16 @@
         pv: { atual: atual == null ? max : atual, max: max },
         condicoes: (cr.condicoesAtivas || []).map(ch => (COND_POR_CHAVE[ch] || {}).nome).filter(Boolean),
         desloc: metrosDe(String(d.atual || '').trim() || d.padrao),
+        //  🦶 o de AGORA: as condições do livro mexem nele (a mesma regra da ficha)
+        deslocAgora: deslocDaCriatura(cr, metrosDe(String(d.atual || '').trim() || d.padrao)),
         morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
       };
     });
+  }
+  function deslocDaCriatura(cr, m) {
+    if (m == null) return null;
+    const F = window.GA_Ficha;
+    return F && F.deslocComCondicoes ? F.deslocComCondicoes(m, cr.condicoesAtivas || []) : { m: m, notas: [], duasAcoes: true };
   }
   function chaveDaCondicao(txt) {
     const t = String(txt == null ? '' : txt).trim();
@@ -8300,6 +8307,17 @@
         if (n(acao.cura)) { novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura))); partes.push('+' + n(acao.cura) + ' PV'); }
         pv.atual = String(novo);
         if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — pelo Owlbear', antes, cr);
+      }
+    }
+    //  🦶 metros a mais (ou a menos) NESTA cena: vira o deslocamento "atual" do card
+    //  (vazio = o padrão); o mestre volta ao padrão apagando o campo
+    if (Number(acao.desloc)) {
+      const d = cr.stats.deslocamento || (cr.stats.deslocamento = { padrao: '', atual: '' });
+      const agora = metrosDe(String(d.atual || '').trim() || d.padrao);
+      if (agora != null) {
+        const novo = Math.max(0, agora + Number(acao.desloc));
+        d.atual = String(novo).replace('.', ',') + 'm';
+        partes.push('deslocamento ' + d.atual + ' nesta cena');
       }
     }
     if (acao.condicao) {

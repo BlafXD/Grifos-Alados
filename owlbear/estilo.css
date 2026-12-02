@@ -60,3 +60,11 @@ details > summary { cursor: pointer; color: var(--obr-apagado); margin-top: 12px
 .retorno { min-height: 1.4em; margin-top: 8px; font-size: 13px; }
 .retorno.ok { color: var(--bom); } .retorno.ruim { color: var(--ruim); }
 .grade2 { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; margin-top: 8px; }
+/* ✨ a área de magia nova: nome em cima, forma + metros, a cor embaixo */
+.grade-area { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.grade-area .largo { grid-column: 1 / -1; }
+.grade-area .metros { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.grade-area .metros input { width: 5.2em; }
+#f-area > input[type=text] { display: block; width: 100%; margin-top: 6px; }
+label.campo { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+label.campo select { width: 100%; }
