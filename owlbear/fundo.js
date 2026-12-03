@@ -16,14 +16,20 @@
 //  mouse — a área nova é mirada ANTES de existir e nasce já virada no clique.
 //  NO MESTRE: a área com efeito NA HORA abre o painel (o ⚡ resolver) e põe o
 //  número no escudo.
+//  (02/12/2026, noite) A magia mandada pelo 🎯 da FICHA começa a mira sozinha
+//  no aparelho de quem lança (🙋 você); o 📏 alcance da magia aparece
+//  tracejado e a área não passa dele; e quem pôs a área recebe o ✔ resultado
+//  quando o mestre aplica.
 // ═══════════════════════════════════════════════════════════════════
 import { buildLabel, buildShape, buildCurve } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea, previaDaArea, porAreaNoMapa, PREVIA } from './sessao.js';
+import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea, previaDaArea, porAreaNoMapa, PREVIA,
+  guardarModelo, voce, guardarResultado, podePorArea } from './sessao.js';
 
 let papel = 'PLAYER', s = null, mesa = null, cenaPronta = false, grade = null, opc = L.opcoes();
 let chaveVez = '', inicioVez = null, vezJogPublicada = '', vezJogVista = '', viEspera = false, espJogVista = '';
 let fila = Promise.resolve(), timer = 0, batida = 0;
 const rolVistas = new Set();
+let rolAgora = [];   // as rolagens da sala de agora (o painel pede uma pelo id: 🎯 da ficha)
 
 OBR.onReady(async () => {
   papel = await OBR.player.getRole();
@@ -40,7 +46,27 @@ OBR.onReady(async () => {
   });
   vezJogVista = chaveDaVezJog(md[L.K.VEZ]);   // o que já estava não avisa
   espJogVista = chaveDaEspera(md[L.K.VEZ]);
-  for (const r of L.limparRolagens(md[L.K.ROL] && md[L.K.ROL].l)) rolVistas.add(r.id);
+  rolAgora = L.limparRolagens(md[L.K.ROL] && md[L.K.ROL].l);
+  for (const r of rolAgora) rolVistas.add(r.id);
+  //  🎯 o painel pediu para mirar a magia que uma ficha mandou (o botão dela)
+  OBR.broadcast.onMessage(L.ID + '/mirar-pedido', ev => {
+    const id = ev && ev.data && String(ev.data.id || '');
+    const r = id && rolAgora.find(x => x.id === id);
+    if (r) pedidoDaFicha(r, true); else responder({ pedido: 'f' + id.slice(0, 30), erro: 'esse pedido da ficha já saiu da lista — mande de novo pela ficha' });
+  });
+  //  ✔ o mestre aplicou a área que ESTE aparelho pôs: o resultado fica guardado
+  //  (o painel mostra quando abrir) e chega um aviso
+  OBR.broadcast.onMessage(L.ID + '/resultado', ev => {
+    const d = ev && ev.data;
+    let eu = '';
+    try { eu = OBR.player.id; } catch (e) {}
+    if (!d || !eu || d.para !== eu) return;
+    const res = L.limparResultado(d);
+    if (!res) return;
+    guardarResultado(res);
+    OBR.broadcast.sendMessage(L.ID + '/resultado-chegou', {}, { destination: 'LOCAL' }).catch(() => {});
+    if (prefs(papel).avisarRol) OBR.notification.show(L.textoDoResultado(res), 'SUCCESS').catch(() => {});
+  });
   //  ✨ alguém pôs uma área com dano/teste: o aviso chega a todos
   OBR.broadcast.onMessage(L.ID + '/rolou', ev => {
     const t = ev && ev.data && typeof ev.data.txt === 'string' ? ev.data.txt.slice(0, 200) : '';
@@ -158,7 +184,7 @@ function contarAreas() {
   const efs = (mesa && mesa.efeitos) || {};
   OBR.broadcast.sendMessage(L.ID + '/areas', areasAgora.map(a => ({ id: a.id, nome: a.nome, forma: a.feitio, m: a.m, visivel: a.visivel,
     efeito: a.efeito, nasce: a.nasce, criado: a.criado, ligadoA: a.efeito && efs[a.efeito] ? efs[a.efeito].n : '',
-    de: a.de, origem: a.origem, ma: a.ma, mi: a.mi, hora: a.hora, rolado: a.rolado, resolvido: a.resolvido, autorId: a.autorId,
+    de: a.de, origem: a.origem, ma: a.ma, mi: a.mi, hora: a.hora, rolado: a.rolado, resolvido: a.resolvido, autorId: a.autorId, al: a.al, rq: a.rq,
     dentro: a.dentro.map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })) })), { destination: 'LOCAL' }).catch(() => {});
   avisarPendentes();
 }
@@ -209,9 +235,12 @@ function aoMudarVez(ini, vezTok) {
 //  visível — o escondido não entrega onde está). ⏳ Com a lista montada e
 //  esperando as iniciativas: `esp` (quem falta) e a ordem, sem vez.
 async function publicarVez(ini, vezTok) {
-  const ordem = ini ? (ini.ordem || []).slice(0, 40).map(l => ({ n: l.n || '', vez: !!l.vez, morto: !!l.morto })) : [];
+  //  `f`: a ficha da linha, quando é um personagem — o 🙋 de cada jogador acha a
+  //  própria linha e a própria vez (ids internos: nada de número)
+  const daFicha = r => (r && r.t === 'f' && r.id ? { f: String(r.id) } : {});
+  const ordem = ini ? (ini.ordem || []).slice(0, 40).map(l => ({ n: l.n || '', vez: !!l.vez, morto: !!l.morto, ...daFicha(l) })) : [];
   const v = ini && ini.vez ? {
-    n: ini.vez.n || '', r: ini.r || 1, tok: vezTok && vezTok.visible ? vezTok.id : null, ordem,
+    n: ini.vez.n || '', r: ini.r || 1, tok: vezTok && vezTok.visible ? vezTok.id : null, ordem, ...daFicha(ini.vez),
   } : ini && ordem.length ? { n: '', r: ini.r || 1, tok: null, ordem, esp: (ini.esp || []).slice(0, 40).map(x => String(x).slice(0, 60)) } : null;
   const j = JSON.stringify(v);
   if (j === vezJogPublicada) return;
@@ -232,7 +261,9 @@ function ouvirVez(v) {
   const k = chaveDaVezJog(v);
   if (!k || k === vezJogVista) return;
   vezJogVista = k;
-  if (p.avisar) OBR.notification.show('⚔ Vez de ' + v.n + ' · rodada ' + (v.r || 1)).catch(() => {});
+  //  🙋 a vez é DELE: o aviso é outro (verde), para não passar batido
+  const minha = L.ehMinhaVez(v, voce());
+  if (p.avisar) OBR.notification.show((minha ? '⚔ Sua vez, ' + v.n + '!' : '⚔ Vez de ' + v.n) + ' · rodada ' + (v.r || 1), minha ? 'SUCCESS' : 'DEFAULT').catch(() => {});
   if (p.seguir && v.tok) irAte(v.tok).catch(() => {});
 }
 
@@ -252,14 +283,46 @@ async function publicarRolagens() {
 }
 function ouvirRolagens(v) {
   const l = L.limparRolagens(v && v.l);
+  rolAgora = l;
   //  só as de agora (5 min de folga para o relógio de cada um): o mestre que
   //  abre a sala não despeja as rolagens velhas na tela de ninguém
   const novas = l.filter(r => !rolVistas.has(r.id));
   novas.forEach(r => rolVistas.add(r.id));
   const agora = novas.filter(r => !r.q || Date.now() - r.q < 300000);
+  //  🎯 a magia da ficha: a mira começa sozinha em quem lançou (3 min de folga)
+  for (const r of agora) if (r.ar && (!r.q || Date.now() - r.q < 180000)) pedidoDaFicha(r, false);
   if (!agora.length || !prefs(papel).avisarRol) return;
   //  muitas de uma vez (voltou de um cochilo): só as 3 últimas
   for (const r of agora.slice(-3)) OBR.notification.show(L.textoDaRolagem(r), r.nat === 20 ? 'SUCCESS' : r.nat === 1 ? 'ERROR' : 'DEFAULT').catch(() => {});
+}
+
+// ── 🎯 A MAGIA QUE A FICHA MANDOU MIRAR (02/12/2026, pedido dele) ──────
+//  O jogador clica no 🎯 do cartão da magia no Grifos e, ao voltar ao
+//  Owlbear, a mira já está no mouse: a área do livro, saindo do token ligado
+//  à ficha dele, com o dano (e os aprimoramentos), o teste e a CD da ficha.
+//  Começa SOZINHA só no aparelho de quem lançou — o 🙋 você do painel — e,
+//  no mestre, só no que ele mesmo rolou. Os outros veem o botão no painel
+//  (o mestre mira por quem não está no Owlbear). `forcar`: o botão do painel.
+async function pedidoDaFicha(r, forcar) {
+  const p = L.areaDoPedido(r && r.ar);
+  if (!p) return;
+  if (!forcar) {
+    const v = papel === 'GM' ? null : voce();
+    if (papel === 'GM' ? !r.m : !(v && r.f && v.id === r.f)) return;
+  }
+  const pedido = 'f' + String(r.id).slice(0, 30);
+  if (papel !== 'GM' && !(await podePorArea())) {
+    responder({ pedido, erro: 'o mestre não deixou os jogadores desenharem nesta sala' });
+    OBR.notification.show('🎯 ' + p.nome + ': o mestre não deixou os jogadores desenharem nesta sala (permissão de desenho do Owlbear).', 'WARNING').catch(() => {});
+    return;
+  }
+  let tok = null;
+  try { tok = r.f ? L.tokenDe({ t: 'f', id: r.f }, await tokens()) : null; } catch (e) {}
+  const lig = tok ? L.ligacao(tok) : null;
+  const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: 'ouro', efeito: '', lado: 'pj', bonus: '', contra: '', ma: null, mi: null,
+    hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: false, visivel: true,
+    alcance: p.alcance, rq: r.id, modelo: L.modeloDoPedido(p) };
+  naFila(() => mirarNova(cfg, pedido));
 }
 
 // ── 🎯 MIRAR A ÁREA COM O MOUSE ─────────────────────────────────────
@@ -298,28 +361,68 @@ const mirar = id => preparar(async () => {
   const a = it && it.metadata && it.metadata[L.K.AREA];
   if (!a) return;
   const gira = a.forma === 'cone' || a.forma === 'linha', pos = { ...it.position }, g = geometriaDaArea(it);
+  //  📏 a área com alcance (e quem a lançou ainda no mapa) não passa dele
+  const lim = gira ? null : await limiteDaMira(g.al, g.lt), extras = lim ? [desenhoDoLimite(lim)] : [];
+  if (extras.length) await OBR.scene.local.addItems(extras);
   await comecarMira({ api: OBR.scene.items, id, gira, nome: a.nome, nova: null, centro: pos, pos, rot: it.rotation || 0, pos0: pos, rot0: it.rotation || 0,
     geo: g, escala: g.escala, origem: a.origem || '', cor: (it.style && it.style.strokeColor) || it.strokeColor || L.CORES_AREA.ouro,
-    traco: (it.style && it.style.strokeWidth) || it.strokeWidth || 4 });
+    traco: (it.style && it.style.strokeWidth) || it.strokeWidth || 4, lim, extras: extras.map(i => i.id), encaixe: L.encaixeDaArea(g.feitio, g.m, grade && grade.escala) });
 });
 const mirarNova = (cfg, pedido) => preparar(async () => {
   if (mira) await terminarMira(true);
   await limparPrevias();
-  let p = null, m = null;
+  //  📏 alcance PESSOAL (círculo e quadrado): a área nasce em quem lança — não
+  //  há o que mirar, ela vai direto (a magia da ficha também cai aqui)
+  if (cfg.alcance === 'pessoal' && cfg.noToken && cfg.forma !== 'cone' && cfg.forma !== 'linha') {
+    try {
+      const r = await porAreaNoMapa(cfg);
+      if (cfg.modelo) guardarModelo(cfg.modelo);
+      responder({ pedido, ok: true, id: r.area.id, nome: r.dados.nome, resumo: r.resumo, nasce: r.dados.nasce });
+      OBR.notification.show('✨ ' + r.dados.nome + (r.dados.de ? ' em ' + r.dados.de : '') + ' (alcance pessoal)' + (r.resumo ? ' — ' + r.resumo : '')).catch(() => {});
+    } catch (e) { responder({ pedido, erro: String((e && e.message) || e) }); }
+    return;
+  }
+  let p = null, m = null, postos = [];
   try {
     p = await previaDaArea(cfg);
-    await OBR.scene.local.addItems([p.item]);
+    //  📏 o alcance de quem lança (curto, médio, longo), tracejado em azul
+    const lim = p.gira ? null : await limiteDaMira(cfg.alcance, cfg.noToken), extras = lim ? [desenhoDoLimite(lim)] : [];
+    await OBR.scene.local.addItems([p.item, ...extras]);
+    postos = [p.item.id, ...extras.map(i => i.id)];
     m = { api: OBR.scene.local, id: p.item.id, gira: p.gira, nome: String(cfg.nome || ''), nova: cfg, pedido, centro: p.centro, pos: p.pos, rot: p.rot,
-      geo: p.geo, escala: { x: 1, y: 1 }, origem: p.gira && cfg.noToken ? String(cfg.noToken) : '', cor: p.cor, traco: p.traco };
+      geo: p.geo, escala: { x: 1, y: 1 }, origem: p.gira && cfg.noToken ? String(cfg.noToken) : '', cor: p.cor, traco: p.traco,
+      lim, extras: extras.map(i => i.id), encaixe: L.encaixeDaArea(cfg.forma, Number(cfg.metros), grade && grade.escala) };
     await comecarMira(m);
-    responder({ pedido, mirando: true });
+    responder({ pedido, mirando: true, nome: m.nome });
   } catch (e) {
     //  não deu para mirar (a escala da grade, o token sumiu…): nada fica no mapa
     if (m && mira === m) { m.fim = true; mira = null; }
-    if (p) await OBR.scene.local.deleteItems([p.item.id]).catch(() => {});
+    if (postos.length) await OBR.scene.local.deleteItems(postos).catch(() => {});
     responder({ pedido, erro: String((e && e.message) || e) });
   }
 });
+//  📏 O ALCANCE NA MIRA: do centro de quem lança, pela métrica da cena (a da
+//  régua), com a meia casa do espaço dele. Sem quem lança, sem limite.
+async function limiteDaMira(alcance, lancador) {
+  if (!lancador || !Object.prototype.hasOwnProperty.call(L.METROS_ALCANCE, alcance)) return null;
+  if (!grade) await lerGrade();
+  if (!grade || !(grade.dpi > 0)) return null;
+  let b = null;
+  try { b = await OBR.scene.items.getItemBounds([lancador]); } catch (e) { return null; }
+  if (!b || !b.center) return null;
+  const tam = Math.max(1, Math.round(Math.min(b.width, b.height) / grade.dpi));
+  const h = L.alcanceEmQuadrados(alcance, grade.escala, tam);
+  return h ? { c: { x: b.center.x, y: b.center.y }, h, dpi: grade.dpi, metrica: grade.metrica, tipo: grade.tipo, al: alcance } : null;
+}
+//  o contorno do alcance, só neste aparelho (some com a mira)
+function desenhoDoLimite(lim) {
+  const c = L.contornoH(lim.h, lim.metrica, lim.tipo), tr = Math.max(2, Math.round(lim.dpi * 0.025));
+  const b = c.forma === 'circulo'
+    ? buildShape().shapeType('CIRCLE').width(c.r * 2 * lim.dpi).height(c.r * 2 * lim.dpi)
+    : buildCurve().points(c.pontos.map(([x, y]) => ({ x: x * lim.dpi, y: y * lim.dpi }))).closed(true).tension(0);
+  return b.position(lim.c).fillColor('#9fd3ff').fillOpacity(0.04).strokeColor('#9fd3ff').strokeOpacity(0.85).strokeWidth(tr).strokeDash([tr * 4, tr * 3])
+    .layer('DRAWING').locked(true).disableHit(true).name('Grifos Alados: alcance').metadata({ [PREVIA]: true }).build();
+}
 async function comecarMira(m) {
   let antes = null;
   try { antes = await OBR.tool.getActiveTool(); } catch (e) {}
@@ -343,8 +446,9 @@ async function comecarMira(m) {
   m.alvos = await alvosDaMira();
   if (mira === m) contarDentro(m).catch(() => {});
   const nome = m.nome ? ' ' + m.nome : ' a área';
+  const alc = m.lim ? ' · alcance ' + String(L.ALCANCES_AREA[m.lim.al] || '').toLowerCase() + ': não passa do tracejado azul' : '';
   OBR.notification.show('🎯 ' + (m.gira ? 'Aponte' : 'Leve') + ' com o mouse e clique para ' + (m.nova ? 'pôr' : 'fixar') + nome
-    + (m.gira ? ' (Shift: de 45 em 45°)' : ' (Shift: encaixa na grade)') + ' — Esc ' + (m.nova ? 'cancela' : 'desfaz')).catch(() => {});
+    + (m.gira ? ' (Shift: de 45 em 45°)' : ' (Shift: encaixa na grade)') + alc + ' — Esc ' + (m.nova ? 'cancela' : 'desfaz')).catch(() => {});
 }
 //  o mouse andou: guarda o ponto e redesenha no máximo a cada 30 ms (a prévia é
 //  local) ou 70 ms (a área da cena passa pelo Owlbear) — sempre com o MAIS NOVO
@@ -360,11 +464,23 @@ function mover(m, p, passo) {
     aplicarMira(m).catch(() => {});
   }, falta);
 }
-//  para onde vai, com o ponto mais novo (Shift: o círculo e o quadrado encaixam na grade)
+//  para onde vai, com o ponto mais novo. O círculo e o quadrado não passam do
+//  📏 alcance (param na borda, na direção do mouse); com Shift encaixam na
+//  grade — a esfera no CANTO de quatro casas (p. 225), o quadrado conforme o
+//  lado — desde que o encaixe não saia do alcance.
 async function alvoDaMira(m) {
   const p = m.pendente, v = L.miraPara(m.gira, m.centro, p, p && p.passo);
-  if (v && v.position && p.passo) { try { return { position: await OBR.scene.grid.snapPosition(v.position, 1, true, true) }; } catch (e) {} }
-  return v;
+  if (!v || !v.position) return v;
+  let pos = v.position;
+  if (m.lim) { const q = L.limitarAoAlcance(pos, m.lim); pos = { x: q.x, y: q.y }; }
+  if (p.passo) {
+    const e = m.encaixe || { cantos: true, meio: true };
+    try {
+      const s = await OBR.scene.grid.snapPosition(pos, 1, e.cantos, e.meio);
+      if (s && (!m.lim || !L.limitarAoAlcance(s, m.lim).preso)) pos = { x: s.x, y: s.y };
+    } catch (err) {}
+  }
+  return { position: pos };
 }
 async function aplicarMira(m) {
   const v = await alvoDaMira(m);
@@ -414,7 +530,9 @@ async function terminarMira(desfazer, jaSaiu) {
   const m = mira;
   if (!m || m.fim) return;
   m.fim = true; clearTimeout(m.atraso); mira = null;
-  if (m.aneis.size) OBR.scene.local.deleteItems([...m.aneis.values()]).catch(() => {});
+  //  os anéis e o 📏 contorno do alcance saem junto
+  const sobras = [...m.aneis.values(), ...(m.extras || [])];
+  if (sobras.length) OBR.scene.local.deleteItems(sobras).catch(() => {});
   //  onde o clique deixou (em cima da própria ponta: o giro de agora)
   const v = desfazer ? null : await alvoDaMira(m);
   if (v) { if (v.rotation != null) m.rot = v.rotation; else m.pos = v.position; }
@@ -425,6 +543,8 @@ async function terminarMira(desfazer, jaSaiu) {
     //  a de verdade nasce ANTES da prévia sair (nada pisca); os dados rolam aqui
     try {
       const r = await porAreaNoMapa(Object.assign({}, m.nova, { pos: m.pos, rot: m.rot }));
+      //  a magia que veio da ficha vira uma ⚡ Rápida (o painel guarda as dele)
+      if (m.nova.modelo) guardarModelo(m.nova.modelo);
       responder({ pedido: m.pedido, ok: true, id: r.area.id, nome: r.dados.nome, resumo: r.resumo, nasce: r.dados.nasce });
     } catch (e) { responder({ pedido: m.pedido, erro: String((e && e.message) || e) }); }
     await OBR.scene.local.deleteItems([m.id]).catch(() => {});

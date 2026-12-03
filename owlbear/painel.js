@@ -12,12 +12,21 @@
 //  bônus do Grifos), confere o dano sugerido e aplica num clique; o jogador
 //  dentro da área recebe o pedido do teste na ficha. E as 🎲 rolagens do
 //  Grifos aparecem aqui.
+//
+//  (02/12/2026, noite) 📏 o alcance da magia no formulário (a área não passa
+//  dele), 🙋 "você" para o jogador (a área sai do token dele sem selecionar),
+//  🎯 as magias mandadas pelas fichas viram botões, ✔ quem lançou recebe o
+//  resultado, e o mestre já recebe o teste das criaturas ROLADO.
 // ═══════════════════════════════════════════════════════════════════
 import { OBR, L, sessao, prefs, gravarPrefs, guardarCodigo, esquecerCodigo, codigoDaSala, pedir, tokens, ligar, porToken, irAte, aplicarTema, esc,
-  porAreaNoMapa, tirarArea, marcarResolvida, mirarArea, mirarNovaArea, cancelarMira, podePorArea, modelos, guardarModelo, esquecerModelo, geometriaDaArea } from './sessao.js';
+  porAreaNoMapa, tirarArea, marcarResolvida, mirarArea, mirarNovaArea, cancelarMira, podePorArea, modelos, guardarModelo, esquecerModelo, geometriaDaArea,
+  voce, guardarVoce, ultimoResultado, guardarResultado } from './sessao.js';
 
 const $ = id => document.getElementById(id);
 let papel = 'PLAYER', s = null, st = null, toks = [], sel = [], opc = L.opcoes(), vezJog = null, rolSala = null, meuId = '';
+//  a escala da grade (o "12 m de ponta a ponta"), os pedidos da ficha que já
+//  viraram área na cena, e o ✔ resultado da última área que este aparelho pôs
+let escalaGrade = null, rqFeitos = new Set(), resultado = null;
 //  o que está aberto (opções, código) sobrevive ao redesenho do painel
 const abertos = { opcoes: false, codigo: false, novaArea: false, rol: true, modelos: false };
 //  ✨ as áreas no mapa (o fundo do mestre conta quem está dentro e manda), as
@@ -30,6 +39,8 @@ const FA_PADRAO = {
   chDano: false, chCura: false, chTemp: false, chCond: false, chMod: false,
   dano: '', tipo: '', cura: '', temp: '', cond: '', teste: '', cd: '', passou: 'metade', quem: 'todos',
   ma: '', mi: '', alc: 'tudo', mirar: true,
+  //  📏 o alcance de quem lança (círculo e quadrado): '' sem limite, pessoal, curto, medio, longo
+  alcance: '',
 };
 const fa = Object.assign({}, FA_PADRAO);
 let quemAuto = true, bonusAuto = true, contraAuto = true;
@@ -65,16 +76,23 @@ OBR.onReady(async () => {
   const pegar = async () => {
     const pronta = await OBR.scene.isReady();
     toks = pronta ? await tokens() : [];
-    minhas = pronta && meuId ? (await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]) && i.createdUserId === meuId)).map(geometriaDaArea).filter(Boolean) : [];
+    const todas = pronta ? await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA])) : [];
+    minhas = meuId ? todas.filter(i => i.createdUserId === meuId).map(geometriaDaArea).filter(Boolean) : [];
+    //  🎯 o pedido da ficha que já virou área (de quem for) some da lista de botões
+    rqFeitos = new Set(todas.map(i => L.limparArea(i.metadata[L.K.AREA]).rq).filter(Boolean));
+    try { const e = pronta ? await OBR.scene.grid.getScale() : null; escalaGrade = e && e.parsed ? e.parsed : null; } catch (e) { escalaGrade = null; }
     render();
   };
-  OBR.scene.onReadyChange(pegar); OBR.scene.items.onChange(pegar); pegar();
+  OBR.scene.onReadyChange(pegar); OBR.scene.items.onChange(pegar); OBR.scene.grid.onChange(pegar); pegar();
+  //  ✔ o resultado da área que este aparelho pôs (o fundo guarda e avisa)
+  resultado = ultimoResultado();
+  OBR.broadcast.onMessage(L.ID + '/resultado-chegou', () => { resultado = ultimoResultado(); render(); });
   //  outro pedaço da extensão (o menu, outra aba) trocou o código: reconecta;
   //  se só mudaram as preferências, basta redesenhar
   OBR.broadcast.onMessage(L.ID + '/religar', () => {
     if (papel === 'GM' && JSON.stringify(codigoDaSala()) !== JSON.stringify((st && st.cod) || null)) ligarSessao(); else render();
   });
-  OBR.broadcast.onMessage(L.ID + '/areas', ev => { areas = Array.isArray(ev.data) ? ev.data : []; render(); });
+  OBR.broadcast.onMessage(L.ID + '/areas', ev => { areas = Array.isArray(ev.data) ? ev.data : []; rolarPendentes(); render(); });
   OBR.broadcast.onMessage(L.ID + '/posta', ev => respostaDaMira(ev && ev.data));
   OBR.broadcast.onMessage(L.ID + '/mira-dentro', ev => {
     const d = ev && ev.data;
@@ -105,7 +123,7 @@ OBR.onReady(async () => {
 function ligarSessao() {
   if (s) s.fechar();
   s = null; st = null;
-  if (papel === 'GM') s = sessao(x => { st = x; render(); });
+  if (papel === 'GM') s = sessao(x => { st = x; rolarPendentes(); render(); });
   render();
 }
 
@@ -140,9 +158,33 @@ function render() {
 const pill = e => '<span class="pv" style="background:' + L.corDe(e) + '">' + esc(L.pvTexto(e)) + (e.pv && e.pv.t > 0 ? ' <small>+' + esc(e.pv.t) + '</small>' : '') + '</span>';
 const linha = (esq, dir) => '<div class="linha"><div class="nome">' + esq + '</div><div class="acoes">' + dir + '</div></div>';
 const umToken = () => sel.length === 1 && toks.some(t => t.id === sel[0]);
-//  🎯 vai mirar antes de pôr? (a aura PRESA ao token não anda: essa vai direto)
-const vaiMirar = () => !!fa.mirar && !((fa.forma === 'circulo' || fa.forma === 'quadrado') && fa.presa && fa.noToken && umToken());
+//  🙋 o token do jogador neste aparelho (a ficha guardada como "você")
+const meuTok = () => { if (papel === 'GM') return null; const v = voce(); return v ? L.tokenDe(v, toks) : null; };
+//  de onde a área sai: o token selecionado; sem seleção, o 🙋 você do jogador;
+//  com a caixa desligada, de lugar nenhum (o meio da tela)
+function origemDaArea() {
+  if (!fa.noToken) return null;
+  if (umToken()) return sel[0];
+  const t = meuTok();
+  return t ? t.id : null;
+}
+const andaSozinha = () => fa.forma === 'circulo' || fa.forma === 'quadrado';
+//  🎯 vai mirar antes de pôr? A área que NÃO anda vai direto: a aura PRESA ao
+//  token e a de alcance PESSOAL (nasce em quem lança)
+const vaiMirar = () => !!fa.mirar && !(andaSozinha() && (fa.presa || fa.alcance === 'pessoal') && origemDaArea());
 const sinal = n => (n < 0 ? '−' : '+') + Math.abs(n);
+//  "Raio 6 m → 12 m de ponta a ponta (8 quadrados)": o que a área ocupa na
+//  grade desta cena (o RAIO é a metade: o desenho tem o dobro de largura)
+function dicaTamanho() {
+  const m = parseFloat(String(fa.m).replace(',', '.'));
+  if (!(m > 0 && m <= 300)) return '';
+  const q = L.celulasFrac(m, escalaGrade || { multiplier: 1.5, unit: 'm' });
+  if (q == null) return '';
+  const fq = n => { const r = Math.round(n * 10) / 10; return String(r).replace('.', ',') + (r === 1 ? ' quadrado' : ' quadrados'); };
+  if (fa.forma === 'circulo') return 'Raio ' + L.fmtMetros(m) + ' → ' + L.fmtMetros(Math.round(m * 20) / 10) + ' de ponta a ponta (' + fq(q * 2) + ')';
+  if (fa.forma === 'quadrado') return fq(q) + ' de lado';
+  return fq(q) + ' de comprimento, a partir da borda de quem lança';
+}
 
 function chip() {
   if (!st) return '';
@@ -261,7 +303,8 @@ function linhaResolver(a, h, row, ab) {
   let teste = '';
   if (h.teste && x.t === 'c') {
     teste = rol
-      ? '<button type="button" class="res-dado ' + (passou ? 'ok' : 'ruim') + '" data-a="res-virar" data-id="' + id + '" data-k="' + esc(k) + '" title="1d20 (' + rol.d20 + ') ' + sinal(rol.mod) + ' contra CD ' + h.cd + ' — clique para trocar passou/falhou">' + esc(ab) + ' ' + rol.total + (passou ? ' ✔' : ' ✖') + '</button>'
+      ? '<button type="button" class="res-dado ' + (passou ? 'ok' : 'ruim') + '" data-a="res-virar" data-id="' + id + '" data-k="' + esc(k) + '" title="1d20 (' + rol.d20 + ') ' + sinal(rol.mod) + ' contra CD ' + h.cd
+        + (rol.semMod ? ' — o Grifos não tem o bônus de ' + esc(ab) + ' desta criatura: rolou com +0' : '') + ' — clique para trocar passou/falhou">' + esc(ab) + ' ' + rol.total + (rol.semMod ? '?' : '') + (passou ? ' ✔' : ' ✖') + '</button>'
       : '<button type="button" class="btn btn--mini" data-a="res-rolar" data-id="' + id + '" data-k="' + esc(k) + '" title="' + (mod == null ? 'O Grifos não tem o número de ' + esc(ab) + ' desta criatura: rola com +0' : 'Rolar 1d20 ' + sinal(mod)) + '">🎲 ' + esc(ab) + ' ' + (mod == null ? '?' : esc(sinal(mod))) + '</button>';
   } else if (h.teste && (h.dano || h.cond)) {
     teste = '<small class="res-ficha" title="O jogador recebe o pedido do teste (CD ' + h.cd + ') e a ficha dele aplica: falhou, tudo; passou, ' + (h.passou === 'nada' ? 'nada' : 'metade') + '">🎯 rola na ficha</small>';
@@ -282,8 +325,29 @@ function rolarCriatura(a, r, k) {
   const mod = modDe(st && st.mesa, x, a.hora.teste), d = L.d20(), tot = d + (mod || 0);
   r.rol = r.rol || {};
   r.rol[k] = { d20: d, mod: mod || 0, total: tot, passou: tot >= a.hora.cd };
+  if (mod == null) r.rol[k].semMod = true;   // o "?" no botão: rolou com +0
   //  o dano que o mestre ESCREVEU (a RD dele, por exemplo) fica; o automático
   //  (campo vazio) acompanha a rolagem sozinho
+}
+//  ⚡ (02/12/2026, "mais agilidade") A área chega com o teste das criaturas JÁ
+//  ROLADO: o mestre vê na hora quem passou e o dano de cada uma, confere
+//  (clicar no resultado troca passou/falhou) e aplica num clique. Quem entra
+//  na área depois rola quando entra. Só com a mesa do Grifos lida: sem ela,
+//  o bônus de cada criatura não chegou ainda.
+function rolarPendentes() {
+  if (papel !== 'GM' || !st || !st.mesa) return;
+  for (const a of areas) {
+    if (!a || !a.hora || a.resolvido || !a.hora.teste) continue;
+    const r = lerRes(a.id);
+    let mudou = false;
+    for (const x of a.dentro || []) {
+      const k = kDe(x);
+      if (x.t !== 'c' || (r.rol && r.rol[k])) continue;
+      if (!(r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, a.hora.quem))) continue;
+      rolarCriatura(a, r, k); mudou = true;
+    }
+    if (mudou) gravarRes(a.id, r);
+  }
 }
 async function aplicarArea(a) {
   const m = st && st.mesa;
@@ -299,8 +363,25 @@ async function aplicarArea(a) {
   if (!rows.length) return dizer('Ninguém marcado.', false);
   const ab = h.teste ? ABREV[h.teste][1] : '', base = (a.nome + (a.de ? ' (de ' + a.de + ')' : '')).slice(0, 60);
   const cura = a.rolado && a.rolado.cura ? a.rolado.cura.t : 0, pedidos = [], itens = [];
+  //  ✔ o que vai para quem lançou: passou/falhou, dano, condição, cura — sem
+  //  PV, sem o número do teste, e sem quem está escondido no mapa
+  const paraQuemLancou = [];
   for (const row of rows) {
     const { x, rol, passou, dano } = row, alvo = { t: x.t, id: x.id, n: String(x.n || '').slice(0, 60) }, partes = [];
+    const tk = toks.find(t => t.id === x.token);
+    if (tk && tk.visible !== false) {
+      const o = { n: String(x.n || '').slice(0, 40) };
+      const fichaRola = x.t === 'f' && h.teste && (h.dano || h.cond);
+      if (fichaRola) o.ficha = true;
+      else {
+        if (x.t === 'c' && rol) o.ok = !!passou;
+        if (dano) o.dano = dano;
+        if (h.cond && !(x.t === 'c' && h.teste && passou)) o.cond = h.cond;
+      }
+      if (cura) o.cura = cura;
+      if (h.temp) o.temp = h.temp;
+      paraQuemLancou.push(o);
+    }
     if (x.t === 'c') {
       const porQue = (base + (rol ? ' — ' + ab + ' ' + rol.total + (passou ? ' ✔' : ' ✖') : '')).slice(0, 60);
       if (rol) partes.push(ab + ' ' + rol.total + (passou ? ' ✔' : ' ✖'));
@@ -330,6 +411,10 @@ async function aplicarArea(a) {
   else await marcarResolvida(a.id);
   esquecerRes(a.id);
   ultimo = { nome: a.nome + (a.de ? ' (de ' + a.de + ')' : ''), itens };
+  //  ✔ quem pôs a área (um jogador) recebe o resultado — se o mestre deixar
+  if (opc.resultado && a.autorId && a.autorId !== meuId && a.visivel !== false && paraQuemLancou.length) {
+    OBR.broadcast.sendMessage(L.ID + '/resultado', { para: a.autorId, nome: a.nome, teste: h.teste, tipo: h.tipo, itens: paraQuemLancou }, { destination: 'REMOTE' }).catch(() => {});
+  }
   dizer(falhas ? 'Não deu para mandar ' + falhas + ' de ' + pedidos.length + ' — o Grifos está aberto?' : '⚡ ' + a.nome + ': aplicado em ' + rows.length, !falhas);
   render();
 }
@@ -346,7 +431,8 @@ async function tirarDoMapa(a) {
 function textoDaArea(a) {
   const k = a.feitio || a.forma, forma = L.FORMAS_AREA[k] ? L.FORMAS_AREA[k].split(' ')[0] : '';
   const hora = a.hora ? ' · ' + (a.resolvido ? '✔ resolvida' : '⚡ esperando o mestre') : '';
-  return esc(forma + ' ' + L.fmtMetros(a.m)) + (a.de ? ' · de ' + esc(a.de) : '') + (a.visivel === false ? ' · 🙈 escondida' : '') + hora;
+  const alc = a.al && L.ALCANCES_AREA[a.al] ? ' · 📏 ' + String(L.ALCANCES_AREA[a.al]).split(' (')[0].toLowerCase() : '';
+  return esc(forma + ' ' + L.fmtMetros(a.m) + alc) + (a.de ? ' · de ' + esc(a.de) : '') + (a.visivel === false ? ' · 🙈 escondida' : '') + hora;
 }
 function htmlAreas(m) {
   const efs = m.efeitos || {};
@@ -379,11 +465,13 @@ function htmlFormArea(mestre, m) {
   const op = (obj, atual) => Object.keys(obj).map(k => '<option value="' + esc(k) + '"' + (atual === k ? ' selected' : '') + '>' + esc(obj[k]) + '</option>').join('');
   const cores = { ouro: 'Dourada', vermelho: 'Vermelha', azul: 'Azul', verde: 'Verde', roxo: 'Roxa' };
   const temTok = umToken(), mods = modelos(), conds = condsDaMesa(m);
-  const tSel = temTok ? toks.find(t => t.id === sel[0]) : null, ligSel = tSel ? L.ligacao(tSel) : null;
+  //  de onde a área sai: o selecionado ou, sem seleção, o 🙋 você do jogador
+  const orig = origemDaArea(), tOrig = orig ? toks.find(t => t.id === orig) : null, ligOrig = tOrig ? L.ligacao(tOrig) : null;
+  const doVoce = !!orig && !(temTok && sel[0] === orig);
   const botao = (k, txt, dica) => '<button type="button" class="chip-ef' + (fa[k] ? ' on' : '') + '" data-chip="' + k + '" aria-pressed="' + (fa[k] ? 'true' : 'false') + '" title="' + esc(dica) + '">' + txt + '</button>';
   const val = k => ' value="' + esc(fa[k]) + '"';
   const naHora = fa.chDano || fa.chCura || fa.chTemp || fa.chCond;
-  let h = (mirando && !abertos.novaArea ? htmlMirando() : '') + htmlRapidas(mods, temTok, ligSel)
+  let h = (mirando && !abertos.novaArea ? htmlMirando() : '') + htmlPedidosDaFicha(mestre) + htmlRapidas(mods, orig, ligOrig, doVoce)
     + '<details data-dt="novaArea"' + (abertos.novaArea ? ' open' : '') + '><summary>＋ Pôr uma área' + (mestre ? '' : ' (magia, sopro, aura…)') + '</summary>'
     + '<form id="f-area" class="cartao" novalidate autocomplete="off">'
     + '<div class="grade-area">'
@@ -394,6 +482,10 @@ function htmlFormArea(mestre, m) {
     + '<datalist id="dl-metros">' + ['1,5', '3', '4,5', '6', '9', '12', '15', '18', '30'].map(v => '<option value="' + v + '"></option>').join('') + '</datalist>'
     + '<select id="fa-cor" data-fa="cor" aria-label="Cor" class="largo">' + op(cores, fa.cor) + '</select>'
     + '</div>'
+    + '<p class="apagado dica-tam" id="fa-dica">' + esc(dicaTamanho()) + '</p>'
+    //  📏 o alcance só vale para o que anda (o cone e a linha saem de quem lança)
+    + (andaSozinha() ? '<label class="campo"><small>📏 Alcance de quem lança (até onde a área pode nascer)</small><select id="fa-alcance" data-fa="alcance">' + op(L.ALCANCES_AREA, fa.alcance) + '</select></label>'
+      + (fa.alcance && !orig ? '<p class="aviso">' + (fa.alcance === 'pessoal' ? 'Alcance pessoal: a área nasce em quem lança' : 'Para medir o alcance') + ' — selecione o token de quem lança' + (mestre ? '' : ' (ou diga quem é você, no alto)') + '.</p>' : '') : '')
     + (mods.length ? '<p class="apagado dica-modelo">Os nomes já usados ficam na lista do campo: escolher um preenche o resto.</p>' : '')
     + '<p class="rotulo-ef">O que faz</p><div class="chips-ef">'
     + botao('chDano', '💥 Dano', 'Dano na hora (os dados rolam quando a área é posta)')
@@ -438,10 +530,13 @@ function htmlFormArea(mestre, m) {
     }
   }
   if (fa.chMod || fa.efeito || (naHora && fa.quem !== 'todos')) h += '<label class="campo"><small>Quem é aliado e quem é inimigo</small><select id="fa-lado" data-fa="lado">' + op(L.LADOS_AREA, fa.lado) + '</select></label>';
-  h += caixa('data-fa', 'noToken', fa.noToken && temTok, 'No token selecionado' + (temTok ? (ligSel ? ' <small>(' + esc(ligSel.n) + ')</small>' : '') : ' <small>(nenhum: vai para o meio da tela)</small>'),
-      fa.forma === 'cone' || fa.forma === 'linha' ? 'O cone e a linha saem dele — e não pegam quem lança' : '')
-    + (fa.noToken && temTok ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
-    + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse antes de pôr', 'A área aparece tracejada e segue o mouse: o cone e a linha giram (Shift: de 45 em 45°), o círculo e o quadrado andam. Clique no mapa para pôr; Esc cancela. Sem mirar, o cone sai apontando para o adversário mais perto.')
+  const txtOrigem = !orig ? 'No token selecionado <small>(nenhum: vai para o meio da tela)</small>'
+    : doVoce ? 'Sai de você <small>(' + esc(ligOrig ? ligOrig.n : 'seu token') + ' — ou selecione outro token)</small>'
+    : 'No token selecionado' + (ligOrig ? ' <small>(' + esc(ligOrig.n) + ')</small>' : '');
+  h += caixa('data-fa', 'noToken', fa.noToken && !!orig, txtOrigem,
+      fa.forma === 'cone' || fa.forma === 'linha' ? 'O cone e a linha saem dele (da borda do espaço dele, p. 225) — e não pegam quem lança' : '')
+    + (fa.noToken && orig ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
+    + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse antes de pôr', 'A área aparece tracejada e segue o mouse: o cone e a linha giram (Shift: de 45 em 45°), o círculo e o quadrado andam até o 📏 alcance (Shift: encaixa no canto das casas). Clique no mapa para pôr; Esc cancela. Sem mirar, o cone sai apontando para o adversário mais perto.')
     + (mestre ? caixa('data-fa', 'escondida', fa.escondida, 'Escondida dos jogadores') : '')
     + htmlMirando()
     + '<div class="acoes"><button class="btn btn--cheio">' + (mirando ? '🎯 Mirar de novo' : vaiMirar() ? '🎯 Mirar e pôr' : '✨ Pôr no mapa') + '</button>'
@@ -457,7 +552,7 @@ function htmlMirando() {
   if (!mirando) return '';
   const d = mirando.dentro;
   return '<div class="aviso aviso--mira">🎯 <b>Clique no mapa</b> para pôr ' + esc(mirando.nome) + '. '
-    + '<button type="button" class="btn btn--mini" data-a="mira-cancelar" title="Nada é posto; o formulário fica como está">✕ Cancelar</button>'
+    + '<button type="button" class="btn btn--mini" data-a="mira-cancelar" title="' + (mirando.deFora ? 'Nada é posto; o botão 🎯 da magia fica aqui para mirar de novo' : 'Nada é posto; o formulário fica como está') + '">✕ Cancelar</button>'
     + (d ? '<br><small>' + (d.length ? 'Na mira: <b>' + esc(d.join(', ')) + '</b>' + (mirando.mais ? ' +' + mirando.mais : '') : 'Ninguém na mira ainda') + '</small>' : '') + '</div>';
 }
 //  ⚡ ÁREAS RÁPIDAS: as últimas usadas neste navegador, num clique — preenche
@@ -465,6 +560,7 @@ function htmlMirando() {
 function resumoDoModelo(mo) {
   const forma = Object.prototype.hasOwnProperty.call(L.FORMAS_AREA, mo.forma) ? L.FORMAS_AREA[mo.forma].split(' ')[0] : 'Área';
   const p = [forma + ' ' + String(mo.m || '?').replace('.', ',') + ' m'];
+  if ((mo.forma === 'circulo' || mo.forma === 'quadrado') && mo.alcance && Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, mo.alcance)) p.push('📏 ' + String(L.ALCANCES_AREA[mo.alcance]).toLowerCase());
   if (mo.chDano && mo.dano) p.push('💥 ' + mo.dano + (mo.tipo ? ' de ' + mo.tipo : ''));
   if (mo.chCura && mo.cura) p.push('✚ ' + mo.cura);
   if (mo.chTemp && mo.temp) p.push('🛡 +' + mo.temp + ' PV temp.');
@@ -473,10 +569,34 @@ function resumoDoModelo(mo) {
   if (mo.chMod) p.push('± enquanto dentro');
   return p.join(' · ');
 }
-function htmlRapidas(mods, temTok, ligSel) {
+//  🎯 AS MAGIAS QUE AS FICHAS MANDARAM MIRAR (o 🎯 do cartão da magia no
+//  Grifos): um botão por pedido dos últimos 10 min que ainda não virou área.
+//  No aparelho de quem lançou a mira já começou sozinha; o botão serve para
+//  mirar de novo (cancelou com Esc) e para o mestre mirar por quem não está no
+//  Owlbear. O jogador vê só os da ficha dele — e, sem o 🙋 você, os de todos:
+//  clicar ensina qual ficha é a dele.
+function pedidosDaFicha(mestre) {
+  const eu = mestre ? null : voce();
+  return L.limparRolagens(rolSala && rolSala.l)
+    .filter(r => r.ar && !rqFeitos.has(r.id) && (!r.q || Date.now() - r.q < 600000) && (mestre || !eu || eu.id === r.f));
+}
+function htmlPedidosDaFicha(mestre) {
+  const l = pedidosDaFicha(mestre);
+  if (!l.length) return '';
+  const ensina = !mestre && !voce();
+  return '<div class="rapidas pedidos-ficha"><small>🎯 Mandadas pela ficha <span class="apagado">· clique para mirar' + (ensina ? ' (e guardar quem é você)' : '') + '</span></small><div class="chips-ef">'
+    + l.slice().reverse().map(r => {
+      const p = L.areaDoPedido(r.ar), q = r.ar.q || r.c || r.a || '';
+      const dica = (p ? L.textoDaForma(p.forma, p.m) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '') + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') : '')
+        + ' — mirar saindo de ' + (q || 'quem lançou') + (ensina && r.f ? '; guarda ' + (q || 'esta ficha') + ' como você (a próxima começa sozinha)' : '');
+      return '<button type="button" class="chip-ef" data-a="pedido-ficha" data-id="' + esc(r.id) + '" title="' + esc(dica) + '">🎯 ' + esc(r.ar.n) + (q ? ' <small>· ' + esc(q) + '</small>' : '') + '</button>';
+    }).join('') + '</div></div>';
+}
+function htmlRapidas(mods, orig, ligOrig, doVoce) {
   const l = mods.slice(0, 5);
   if (!l.length) return '';
-  const quem = temTok ? (ligSel ? 'saindo de ' + ligSel.n : 'saindo do token selecionado') : 'no meio da tela — selecione antes o token de quem lança';
+  const quem = orig ? (doVoce ? 'saindo de você' + (ligOrig ? ' (' + ligOrig.n + ')' : '') : ligOrig ? 'saindo de ' + ligOrig.n : 'saindo do token selecionado')
+    : 'no meio da tela — selecione antes o token de quem lança';
   return '<div class="rapidas"><small>⚡ Rápidas <span class="apagado">· ' + esc(quem) + '</span></small><div class="chips-ef">'
     + l.map(mo => '<button type="button" class="chip-ef" data-a="rapida" data-n="' + esc(mo.nome) + '" title="' + esc(resumoDoModelo(mo)) + ' — clique: ' + (mo.mirar === false ? 'põe direto' : 'mira e põe') + '">'
       + (mo.mirar === false ? '✨ ' : '🎯 ') + esc(mo.nome) + '</button>').join('') + '</div></div>';
@@ -538,6 +658,7 @@ function htmlOpcoes() {
     + caixa('data-opc', 'aureola', opc.aureola, 'A auréola amarela de quem está na vez')
     + caixa('data-opc', 'alcanceJog', opc.alcanceJog, 'O alcance quando é a vez de um personagem')
     + caixa('data-opc', 'condJog', opc.condJog, 'As condições aparentes (Caído, Agarrado…)', 'Sem número nenhum')
+    + caixa('data-opc', 'resultado', opc.resultado, 'Quem lançou a área vê o resultado quando você aplica', 'Quem passou ou falhou no teste, o dano e a condição em cada um — sem PV, sem o número do teste, e sem quem está escondido')
     + '<p class="apagado">PV nunca: nem de criatura, nem dos outros personagens. As rolagens do Grifos que aparecem aqui são as que já estão no log da mesa.</p></div></details>';
 }
 function rodape() {
@@ -545,17 +666,50 @@ function rodape() {
   return '<details data-dt="codigo"' + (abertos.codigo ? ' open' : '') + '><summary>Código da mesa</summary><p>Ligado à sala <b>' + esc(st.cod.sala) + '</b> do Grifos, só neste navegador.</p>'
     + '<div class="acoes"><button class="btn" data-a="trocar-cod">Colar outro código</button><button class="btn btn--perigo" data-a="esquecer">Esquecer neste navegador</button></div></details>';
 }
+//  🙋 VOCÊ: qual ficha é a de quem joga neste aparelho (uma vez por sala)
+function candidatoVoce() {
+  const daFicha = t => { const l = t && L.ligacao(t); return l && l.t === 'f' ? l : null; };
+  if (umToken()) { const l = daFicha(toks.find(t => t.id === sel[0])); if (l) return l; }
+  //  sem seleção: o único personagem ligado que ESTE jogador pôs no mapa
+  const meus = toks.filter(t => daFicha(t) && meuId && t.createdUserId === meuId);
+  return meus.length === 1 ? daFicha(meus[0]) : null;
+}
+function htmlVoce() {
+  const eu = voce();
+  if (eu) {
+    const t = L.tokenDe(eu, toks);
+    return '<div class="voce"><span>🙋 Você: <b>' + esc(eu.n || 'sua ficha') + '</b>' + (t ? '' : ' <small>(sem token no mapa)</small>') + '</span><span class="acoes">'
+      + (t ? '<button class="btn btn--mini" data-a="ir" data-tok="' + esc(t.id) + '" title="Ir até você">📍</button>' : '')
+      + '<button class="btn btn--mini" data-a="nao-sou-eu" title="Este aparelho não é de ' + esc(eu.n || 'quem está guardado') + ': esquecer">Trocar</button></span></div>';
+  }
+  const c = candidatoVoce();
+  if (c) return '<div class="voce voce--sug"><span>🙋 <b>' + esc(c.n) + '</b> é você?</span>'
+    + '<button class="btn btn--mini btn--cheio" data-a="sou-eu" data-id="' + esc(c.id) + '" data-n="' + esc(c.n) + '" title="Uma vez só: a área sai do seu token sem selecionar, a magia que a sua ficha mandar mira aqui sozinha, e a sua vez avisa diferente">Sou eu</button></div>';
+  return '<p class="apagado voce-dica">🙋 Selecione o seu token e diga que é você: a área sai dele sozinha, e a magia mandada pela ficha do Grifos mira aqui.</p>';
+}
+//  ✔ o resultado da última área que este aparelho pôs (o mestre aplicou)
+function htmlResultado() {
+  if (!resultado || Date.now() - resultado.em > 1800000) return '';
+  return '<div class="cartao cartao--feito"><div class="topo"><b>✔ ' + esc(resultado.nome) + ' — o mestre aplicou</b><button class="btn btn--mini" data-a="resultado-fechar" title="Fechar">✕</button></div>'
+    + '<ul class="feito">' + resultado.itens.map(x => '<li>' + esc(L.linhaDoResultado(x, resultado)) + '</li>').join('') + '</ul></div>';
+}
 function htmlJogador() {
-  const p = prefs('PLAYER');
-  let h = '<h1>🦅 Grifos Alados</h1>';
+  const p = prefs('PLAYER'), eu = voce();
+  let h = '<h1>🦅 Grifos Alados</h1>' + htmlVoce() + htmlResultado();
   if (vezJog && !vezJog.n && Array.isArray(vezJog.ordem) && vezJog.ordem.length) {
     const esp = Array.isArray(vezJog.esp) ? vezJog.esp : [];
     h += '<div class="cartao cartao--vez"><p><b>⚔ Combate! Rolem a Iniciativa na ficha do Grifos</b></p>'
       + (esp.length ? '<p>Falta: <b>' + esc(esp.join(', ')) + '</b></p>' : '')
       + '<p class="apagado">O número vai sozinho para o mestre; a vez começa com quem tirou mais.</p></div>';
   } else if (vezJog && vezJog.n) {
+    //  ⚔ a vez é DELE: em destaque, com o atalho para o próprio token
+    if (L.ehMinhaVez(vezJog, eu)) {
+      const t = L.tokenDe(eu, toks);
+      h += '<div class="cartao cartao--minha-vez"><b>⚔ É a sua vez, ' + esc(eu.n || vezJog.n) + '!</b>'
+        + (t ? ' <button class="btn btn--mini" data-a="ir" data-tok="' + esc(t.id) + '" title="Ir até você">📍</button>' : '') + '</div>';
+    }
     h += '<h2>⚔ Iniciativa · rodada ' + (vezJog.r || 1) + '</h2><ol class="ordem">'
-      + (vezJog.ordem || []).map(l => '<li class="' + (l.vez ? 'agora' : '') + (l.morto ? ' morto' : '') + '">' + esc(l.n) + '</li>').join('') + '</ol>';
+      + (vezJog.ordem || []).map(l => '<li class="' + (l.vez ? 'agora' : '') + (l.morto ? ' morto' : '') + (eu && l.f === eu.id ? ' eu' : '') + '">' + esc(l.n) + (eu && l.f === eu.id ? ' <small>(você)</small>' : '') + '</li>').join('') + '</ol>';
     if (vezJog.tok) h += '<div class="acoes"><button class="btn" data-a="ir" data-tok="' + esc(vezJog.tok) + '">📍 Ir até quem está na vez</button></div>';
   } else h += '<p class="apagado">Sem combate agora.</p>';
   h += htmlRolagens();
@@ -576,7 +730,7 @@ function htmlJogador() {
 }
 
 // ── O FORMULÁRIO: o que se digita, o modelo pelo nome ────────────────
-const CAMPOS_MODELO = ['forma', 'm', 'cor', 'chDano', 'chCura', 'chTemp', 'chCond', 'chMod', 'dano', 'tipo', 'cura', 'temp', 'cond', 'teste', 'cd', 'passou', 'quem', 'ma', 'mi', 'alc', 'bonus', 'contra', 'lado', 'presa', 'mirar'];
+const CAMPOS_MODELO = ['forma', 'm', 'cor', 'chDano', 'chCura', 'chTemp', 'chCond', 'chMod', 'dano', 'tipo', 'cura', 'temp', 'cond', 'teste', 'cd', 'passou', 'quem', 'ma', 'mi', 'alc', 'bonus', 'contra', 'lado', 'presa', 'mirar', 'alcance'];
 function modeloDoForm() { const o = { nome: fa.nome.trim() }; CAMPOS_MODELO.forEach(k => { o[k] = fa[k]; }); return o; }
 function aplicarModelo(nome) {
   const mo = modelos().find(x => L.norm(x.nome) === L.norm(nome));
@@ -605,6 +759,8 @@ function digitar(ev) {
     if (k === 'bonus') bonusAuto = !i.value.trim();
     if (k === 'contra') contraAuto = !i.value.trim();
     if (k === 'ma' || k === 'mi') textosAuto();
+    //  o "12 m de ponta a ponta" acompanha o que se digita (sem redesenhar)
+    if (k === 'm') { const d = $('fa-dica'); if (d) d.textContent = dicaTamanho(); }
     //  escolheu um nome da lista: o resto se preenche
     if (k === 'nome' && (!ev.inputType || ev.inputType === 'insertReplacementText') && aplicarModelo(i.value)) { digitouEm = 0; render(); }
     return;
@@ -656,6 +812,25 @@ async function clicar(ev) {
     if (a === 'area-ir') return await irAte(b.dataset.id, 6);
     if (a === 'area-mirar') return mirarArea(b.dataset.id);
     if (a === 'mira-cancelar') return pararMira();
+    //  🙋 você
+    if (a === 'sou-eu') {
+      const v = guardarVoce({ t: 'f', id: b.dataset.id, n: b.dataset.n });
+      render();
+      return v ? dizer('🙋 Pronto: ' + (v.n || 'esta ficha') + ' é você neste aparelho. A área sai do seu token, e a magia da ficha mira aqui sozinha.') : dizer('Não deu para guardar.', false);
+    }
+    if (a === 'nao-sou-eu') { guardarVoce(null); render(); return dizer('🙋 Esquecido: selecione o seu token e diga que é você.'); }
+    if (a === 'resultado-fechar') { guardarResultado(null); resultado = null; return render(); }
+    //  🎯 a magia que uma ficha mandou: o fundo mira (e o jogador sem 🙋 aprende quem é)
+    if (a === 'pedido-ficha') {
+      const r = L.limparRolagens(rolSala && rolSala.l).find(x => x.id === b.dataset.id);
+      if (!r || !r.ar) { render(); return dizer('Esse pedido já saiu da lista — mande de novo pela ficha.', false); }
+      if (papel !== 'GM' && !voce() && r.f) {
+        const v = guardarVoce({ t: 'f', id: r.f, n: r.ar.q || '' });
+        if (v) dizer('🙋 ' + (v.n || 'Esta ficha') + ' é você neste aparelho: a próxima magia da ficha já começa a mira sozinha.');
+      }
+      OBR.broadcast.sendMessage(L.ID + '/mirar-pedido', { id: r.id }, { destination: 'LOCAL' }).catch(() => {});
+      return render();
+    }
     if (a === 'rapida') {
       if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }
       digitouEm = 0;
@@ -746,14 +921,17 @@ async function porArea() {
   if (efeito === 'novo' && !ma && !mi && !String(fa.bonus).trim() && !String(fa.contra).trim()) return dizer('Escreva o ± dos aliados ou dos inimigos (ex.: +2), ou desligue o "± Enquanto dentro".', false);
   const hora = horaDoForm();
   if (!hora && efeito === '' && !mestre) return dizer('Escolha o que a área faz (💥, ✚, 🛡, 🌀 ou ±).', false);
+  //  de onde sai: o selecionado ou o 🙋 você
+  const noToken = origemDaArea();
+  const alcance = andaSozinha() && Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, fa.alcance) ? fa.alcance : '';
+  if (alcance === 'pessoal' && !noToken) return dizer('Alcance pessoal: a área nasce em quem lança — selecione o token dele' + (mestre ? '' : ' (ou diga quem é você)') + '.', false);
   if (!mestre && !(await podePorArea())) return dizer('O mestre não deixou os jogadores desenharem nesta sala (permissão de desenho do Owlbear).', false);
-  const noToken = fa.noToken && umToken() ? sel[0] : null;
   const tSel = noToken ? toks.find(t => t.id === noToken) : null, lig = tSel ? L.ligacao(tSel) : null;
   let de = lig && lig.n ? lig.n : '';
   if (!de && !mestre) { try { de = String(await OBR.player.getName()).slice(0, 40); } catch (e) {} }
   const visivel = mestre ? !fa.escondida : true;
   const cfg = { nome, forma: fa.forma, metros, cor: fa.cor, efeito, lado: fa.lado, bonus: fa.bonus, contra: fa.contra,
-    ma, mi, hora, de, noToken, presa: fa.presa, visivel };
+    ma, mi, hora, de, noToken, presa: fa.presa, visivel, alcance };
   //  🎯 (02/12/2026, pedido dele) MIRAR ANTES DE PÔR: o fundo mostra a prévia
   //  tracejada seguindo o mouse e, no clique, põe a área já virada (só aí os
   //  dados rolam). A aura PRESA ao token não anda: essa vai direto.
@@ -795,13 +973,27 @@ function concluirArea(nome, resumo, nasce, modelo) {
 }
 //  O fundo respondeu sobre a mira: começou, pôs, cancelou ou não deu
 function respostaDaMira(d) {
-  if (!d || !mirando || d.pedido !== mirando.pedido) return;
+  if (!d || !d.pedido) return;
+  const deFicha = String(d.pedido).charAt(0) === 'f';
+  //  🎯 uma mira que o FUNDO começou (a magia mandada pela ficha): o painel mostra
+  //  o aviso e o ✕ Cancelar, sem mexer no formulário
+  if (d.mirando && deFicha && (!mirando || mirando.pedido !== d.pedido)) {
+    mirando = { pedido: d.pedido, nome: String(d.nome || 'a magia').slice(0, 60), modelo: null, ok: true, deFora: true };
+    clearTimeout(vigiaMira); render(); return;
+  }
+  if (!mirando || d.pedido !== mirando.pedido) {
+    //  a da ficha que terminou sem o painel ter visto começar: só conta
+    if (deFicha && d.ok) dizer('✨ ' + String(d.nome || 'Área') + ' no mapa' + (d.resumo ? ' — ' + d.resumo : ''));
+    else if (deFicha && d.erro) dizer('🎯 Não deu: ' + d.erro, false);
+    return;
+  }
   if (d.recebido || d.mirando) { mirando.ok = true; return; }
-  const mo = mirando.modelo;
+  const mo = mirando.modelo, deFora = mirando.deFora;
   mirando = null; clearTimeout(vigiaMira);
+  if (d.ok && deFora) { render(); return dizer('✨ ' + String(d.nome || '') + ' no mapa' + (d.resumo ? ' — ' + d.resumo : '')); }
   if (d.ok) return concluirArea(String(d.nome || ''), String(d.resumo || ''), !!d.nasce, mo);
   render();
-  dizer(d.cancelada ? '🎯 Cancelado: nada foi posto (o formulário ficou como estava).' : 'Não deu: ' + (d.erro || 'a área não foi posta'), !!d.cancelada);
+  dizer(d.cancelada ? '🎯 Cancelado: nada foi posto' + (deFora ? ' (o botão 🎯 da magia fica aqui para mirar de novo).' : ' (o formulário ficou como estava).') : 'Não deu: ' + (d.erro || 'a área não foi posta'), !!d.cancelada);
 }
 function pararMira() {
   if (!mirando) return;

@@ -51,6 +51,23 @@ export function guardarModelo(cfg) {
 }
 export function esquecerModelo(nome) { gravar(CH_MOD, JSON.stringify(modelos().filter(x => L.norm(x.nome) !== L.norm(nome)))); }
 
+// ── 🙋 VOCÊ (02/12/2026): a ficha de quem joga NESTE aparelho, por sala ──
+//  Dita uma vez (ou aprendida no 1º 🎯 da ficha): a área sai do token dela sem
+//  selecionar, e a magia que a ficha manda mirar começa aqui sozinha.
+const CH_VOCE = 'grifosOwlbear.voce@';
+export function voce() { try { return L.limparVoce(JSON.parse(ler(CH_VOCE + OBR.room.id))); } catch (e) { return null; } }
+export function guardarVoce(v) { const x = L.limparVoce(v); gravar(CH_VOCE + OBR.room.id, x ? JSON.stringify(x) : null); avisarFundo(); return x; }
+//  ✔ o último resultado de uma área que ESTE aparelho pôs (o painel pode
+//  estar fechado quando o mestre aplica: fica guardado para quando abrir)
+const CH_RES = 'grifosOwlbear.resultado@';
+export function ultimoResultado() {
+  try { const r = JSON.parse(ler(CH_RES + OBR.room.id)); return r && typeof r.em === 'number' && L.limparResultado(r) ? Object.assign(L.limparResultado(r), { em: r.em }) : null; } catch (e) { return null; }
+}
+export function guardarResultado(r) {
+  const x = r ? L.limparResultado(r) : null;
+  gravar(CH_RES + OBR.room.id, x ? JSON.stringify(Object.assign(x, { em: Date.now() })) : null);
+}
+
 // ── O RESUMO DA MESA, AO VIVO ──
 export function sessao(aoMudar) {
   const cod = codigoDaSala(), base = baseDoBanco();
@@ -131,15 +148,19 @@ async function moldeDaArea(cfg) {
   const upm = L.unidadesPorMetro({ dpi, escala: escala && escala.parsed });
   if (!upm) throw new Error('a escala da grade desta cena não está em metros, pés ou quadrados');
   const m = Math.max(0.5, Math.min(300, Number(cfg.metros) || 0));
-  const f = L.formaDaArea(cfg.forma, m, upm);
+  const gira = cfg.forma === 'cone' || cfg.forma === 'linha';
+  //  o espaço de quem lança: o cone e a linha nascem na BORDA dele (p. 225), e
+  //  a área de alcance pessoal nasce no meio dele
+  const b = cfg.noToken ? await OBR.scene.items.getItemBounds([cfg.noToken]) : null;
+  const f = L.formaDaArea(cfg.forma, m, upm, gira && b ? Math.min(b.width, b.height) / 2 : 0);
   if (!f) throw new Error('escreva o tamanho em metros');
-  let pos = cfg.pos && Number.isFinite(cfg.pos.x) && Number.isFinite(cfg.pos.y) ? { x: cfg.pos.x, y: cfg.pos.y } : null;
-  if (!pos && cfg.noToken) pos = (await OBR.scene.items.getItemBounds([cfg.noToken])).center;
+  const pessoal = !gira && cfg.alcance === 'pessoal' && b;
+  let pos = pessoal ? { ...b.center } : cfg.pos && Number.isFinite(cfg.pos.x) && Number.isFinite(cfg.pos.y) ? { x: cfg.pos.x, y: cfg.pos.y } : null;
+  if (!pos && b) pos = { ...b.center };
   if (!pos) {
     const [w, h] = await Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]);
     pos = await OBR.viewport.inverseTransformPoint({ x: w / 2, y: h / 2 });
   }
-  const gira = cfg.forma === 'cone' || cfg.forma === 'linha';
   let rot = 0;
   if (gira) rot = Number.isFinite(cfg.rot) ? cfg.rot : cfg.noToken ? (await rumoDe(cfg.noToken, pos)) || 0 : 0;
   const cor = Object.prototype.hasOwnProperty.call(L.CORES_AREA, cfg.cor) ? L.CORES_AREA[cfg.cor] : L.CORES_AREA.ouro;
@@ -181,9 +202,15 @@ export async function criarArea(cfg) {
   const hora = L.limparHora(cfg.hora), rolado = {};
   if (hora && hora.dano) rolado.dano = L.rolarExpr(hora.dano);
   if (hora && hora.cura) rolado.cura = L.rolarExpr(hora.cura);
+  //  quem lança fica de fora: do cone e da linha (saem dele), e da área de
+  //  alcance PESSOAL que faz mal ("você é o ponto de origem e não é afetado",
+  //  p. 225). A aura pessoal que ajuda (cura, ±) o pega.
+  const alcance = Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, cfg.alcance) ? cfg.alcance : '';
+  const foraQuemLanca = md.gira || (alcance === 'pessoal' && hora && (hora.dano || hora.cond));
   const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
     bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '',
-    de: cfg.de, origem: md.gira && cfg.noToken ? cfg.noToken : '',
+    de: cfg.de, origem: foraQuemLanca && cfg.noToken ? cfg.noToken : '',
+    al: md.gira ? '' : alcance, lt: !md.gira && L.METROS_ALCANCE[alcance] && cfg.noToken ? cfg.noToken : '', rq: cfg.rq,
     ma: nasce ? cfg.ma : null, mi: nasce ? cfg.mi : null, hora, rolado });
   const meta = { [L.K.AREA]: dados };
   const vis = cfg.visivel !== false;

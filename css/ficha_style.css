@@ -2150,6 +2150,22 @@
 }
 .fi-mag-roll:hover { background: var(--gold-deep); color: var(--parchment); }
 .fi-mag-roll--multi { font-family: var(--ga-fonte-rotulo); font-size: 0.64rem; font-weight: 700; }
+/* 🎯 mirar a área da magia no Owlbear (02/12/2026): só nas mesas que jogam lá
+   (js/rolagens.js põe `ga-com-owlbear` no <html> quando o mestre liga a ponte) */
+.fi-mag-ow {
+  display: none;
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+  color: var(--gold-deep);
+  background: var(--parchment2);
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--raio);
+}
+html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
+.fi-mag-ow:hover { background: var(--gold-deep); color: var(--parchment); }
 .fi-res--mag { margin-left: 0.15rem; }
 .fi-mag-corpo { grid-column: 1 / -1; }
 

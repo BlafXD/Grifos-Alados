@@ -165,6 +165,7 @@
   // ═══ 2. O LOG DA MESA ═════════════════════════════════════════════
   const LIMITE = 40;          // quantas rolagens o painel guarda à vista
   let ref = null, cb = null, salaLigada = '';
+  let refOw = null, cbOw = null, comOwlbear = false;   // 🦉 a mesa joga no Owlbear (meta/owlbear)
   let lista = [];             // as últimas rolagens, mais antiga primeiro
   let mesa = null;            // último estado do GA_Mesa
   //  quem quer saber quando chega rolagem nova: a iniciativa (o valor que o
@@ -189,12 +190,22 @@
       render();
       avisar();
     }, err => console.warn('[rolagens]', err && err.message));
+    //  🦉 a mesa joga no Owlbear? (o mestre marca em `meta/owlbear` quando liga
+    //  a ponte): o 🎯 do cartão da magia só aparece nas mesas que usam
+    refOw = b.ref('mesas/' + sala + '/meta/owlbear');
+    cbOw = refOw.on('value', snap => marcarOwlbear(!!snap.val()), () => marcarOwlbear(false));
   }
   function desligar() {
     if (ref && cb) { try { ref.off('value', cb); } catch (e) {} }
+    if (refOw && cbOw) { try { refOw.off('value', cbOw); } catch (e) {} }
     const tinha = lista.length;
-    ref = null; cb = null; salaLigada = ''; lista = [];
+    ref = null; cb = null; refOw = null; cbOw = null; salaLigada = ''; lista = [];
+    marcarOwlbear(false);
     if (tinha) avisar();
+  }
+  function marcarOwlbear(sim) {
+    comOwlbear = !!sim;
+    try { document.documentElement.classList.toggle('ga-com-owlbear', comOwlbear); } catch (e) {}
   }
 
   // ── AS ROLAGENS ESCONDIDAS (15/09/2026) ──────────────────────────
@@ -246,9 +257,25 @@
   // Manda uma rolagem para a mesa. `entrada` é o mesmo formato do log do
   // Combates ({criatura, pericia, formula, tipo}) — assim o painel e a
   // aba ⚔ mostram a mesma coisa do mesmo jeito.
+  //  🎯 O PEDIDO DE ÁREA (02/12/2026): o cartão da magia na ficha manda a área
+  //  do livro para o Owlbear mirar ("esfera com 6m de raio", "médio",
+  //  "Reflexos reduz à metade", o dano já com os aprimoramentos e a CD). Vai
+  //  no log, como qualquer rolagem: a aba 🦉 do mestre leva ao Owlbear. Só
+  //  texto curto e número — o Owlbear confere de novo do lado de lá.
+  function pedidoDeArea(a) {
+    if (!a || typeof a !== 'object') return null;
+    const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    const o = { n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40) };
+    Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; });
+    const cd = Math.round(Number(a.cd));
+    if (cd >= 1 && cd <= 99) o.cd = cd;
+    return o.n && o.a ? o : null;
+  }
+  //  Devolve 'ok' (foi para a mesa), 'escondida' (🙈: ficou só neste aparelho)
+  //  ou '' (sem mesa para mandar). Quem chamava sem olhar continua igual.
   function publicar(entrada) {
     const b = db();
-    if (!b || !mesa || !mesa.escreve || !entrada) return;
+    if (!b || !mesa || !mesa.escreve || !entrada) return '';
     const u = mesa.usuario;
     const linha = {
       uid:      u.uid,
@@ -264,10 +291,13 @@
     //  mestre põe o número sozinha na linha daquele personagem (02/12/2026)
     if (typeof entrada.ini === 'number' && isFinite(entrada.ini)) linha.ini = entrada.ini;
     if (entrada.fichaId) linha.fichaId = String(entrada.fichaId).slice(0, 80);
-    if (emSegredo()) return esconder(linha);
+    const area = pedidoDeArea(entrada.area);
+    if (area) linha.area = area;
+    if (emSegredo()) { esconder(linha); return 'escondida'; }
     linha.quando = firebase.database.ServerValue.TIMESTAMP;
     b.ref('mesas/' + mesa.mesaId + '/rolagens').push(linha)
       .catch(e => console.warn('[rolagens] não deu para publicar:', e && e.message));
+    return 'ok';
   }
 
   function esconder(linha) {
@@ -309,6 +339,7 @@
     };
     if (typeof o.ini === 'number') lin.ini = o.ini;
     if (o.fichaId) lin.fichaId = o.fichaId;
+    if (o.area) lin.area = o.area;
     return b.ref('mesas/' + s + '/rolagens').push(lin).then(() => {
       delete revelando[id];
       if (Array.isArray(ocultas[s])) ocultas[s] = ocultas[s].filter(x => x.id !== id);
@@ -391,6 +422,8 @@
     esconder: ligarSegredo,             // esconder(true) liga, esconder(false) desliga
     revelar: revelar, revelarTodas: revelarTodas,
     aoMudar: fn => { if (typeof fn === 'function') ouvintes.push(fn); },
+    //  🦉 a mesa aberta joga no Owlbear (o 🎯 do cartão da magia aparece)
+    comOwlbear: () => comOwlbear,
   };
 
   // ═══ 3. O PAINEL FLUTUANTE ════════════════════════════════════════

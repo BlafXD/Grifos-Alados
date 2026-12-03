@@ -8105,6 +8105,46 @@
     });
     return { bases: bases, bonus: bonus };
   }
+  //  ── 🎯 MIRAR A ÁREA NO OWLBEAR (02/12/2026, pedido dele) ──────────
+  //  A magia de ÁREA ("esfera com 6m de raio", "cone de 9m", "cubo de 6m")
+  //  ganha um 🎯 no cartão — só nas mesas que jogam no Owlbear (a classe
+  //  `ga-com-owlbear`, que js/rolagens.js põe quando o mestre liga a ponte).
+  //  O clique manda pelo log da mesa o texto do livro (área, alcance,
+  //  resistência), o dano já com os aprimoramentos ligados e a CD desta ficha;
+  //  a aba 🦉 do mestre leva ao Owlbear, e lá a mira começa sozinha no token
+  //  ligado a esta ficha. Quem lê o texto é a extensão (owlbear/logica.js,
+  //  com testes); aqui só se olha se a área é desenhável. O PM continua no 🔥.
+  function areaDaMagiaOw(m) {
+    const b = daBase(m.mid), a = b && b.area ? String(b.area) : '';
+    if (!a || /^\s*\d+\s+cubos/i.test(a) || /\d\s*km\b/i.test(a)) return null;
+    return /\b(esfera|nuvem|cilindro|raio|cone|linha|quadrado|cubo)\b/i.test(a) && /\d/.test(a) ? b : null;
+  }
+  function mirarNoOwlbear(f, m) {
+    const b = areaDaMagiaOw(m), R = window.GA_Rolagens, slot = 'magia:' + m.id;
+    const avisa = (txt, ruim) => {
+      resultados[slot] = ruim ? { erro: txt, curto: '🎯 ' + m.nome } : { total: '🎯', detalhe: esc(txt), curto: m.nome };
+      pintarResultado(slot);
+    };
+    if (!b) return;
+    if (!R || !R.publicar) return avisa('as rolagens da mesa não carregaram', true);
+    const dd = dadosDaMagia(m);
+    const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
+    const cura = dd.bases.find(x => x.rotulo === 'cura');
+    const resist = String(m.resistencia || b.resistencia || '');
+    const area = {
+      n: m.nome, q: quem(f), a: b.area, al: String(m.alcance || b.alcance || ''), r: resist,
+      d: dano ? dano.expr + dd.bonus : '', ti: dano && dano.rotulo !== 'dano' ? dano.rotulo : '',
+      cu: !dano && cura ? cura.expr + dd.bonus : '',
+      cd: /fortitude|reflexos|vontade/i.test(resist) ? cdDaMagia(f, m) : 0,
+    };
+    const partes = [b.area, area.al ? 'alcance ' + area.al : '', area.d ? '💥 ' + area.d + (area.ti ? ' de ' + area.ti : '') : '',
+      area.cu ? '✚ ' + area.cu : '', area.cd ? resist + ' (CD ' + area.cd + ')' : ''].filter(Boolean);
+    const r = R.publicar({ criatura: '🎯 ' + quem(f) + ' · ' + m.nome, pericia: 'mirar a área no Owlbear', formula: esc(partes.join(' · ')),
+      tipo: 'chat', fichaId: f.id, area: area });
+    if (r === 'ok') avisa('foi para o Owlbear: a mira começa lá, no seu token — aponte e clique');
+    else if (r === 'escondida') avisa('🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈 (ou use as ⚡ Rápidas do Owlbear)', true);
+    else avisa('entre na mesa (podendo escrever) para mandar ao Owlbear', true);
+  }
   //  O seletor "de qual classe veio esta magia" — só aparece quando a
   //  ficha tem duas ou mais classes (com uma só não há o que escolher: o
   //  teto já é o nível dela). «raça/origem/poder geral» cai no nível de
@@ -8217,6 +8257,10 @@
               title="Rolar ${esc(dd.bases[0].expr + dd.bonus)}${dd.bases[0].rotulo ? ' — ' + esc(dd.bases[0].rotulo) : ''}">🎲</button>`
       : dd.bases.map((d, bi) => `<button type="button" class="fi-mag-roll fi-mag-roll--multi" data-acao="rolar-magia" data-i="${i}" data-b="${bi}"
               title="Rolar ${esc(d.expr + dd.bonus)}">🎲 ${esc(d.rotulo || d.expr)}</button>`).join(''));
+    //  🎯 a área no Owlbear (o botão só aparece nas mesas que jogam lá: CSS)
+    const bOw = areaDaMagiaOw(m);
+    const owHtml = !bOw ? '' : `<button type="button" class="fi-mag-ow" data-acao="owlbear-magia" data-i="${i}"
+              title="🎯 Mirar ${esc(m.nome)} no Owlbear (${esc(bOw.area)}${m.alcance || bOw.alcance ? ', alcance ' + esc(m.alcance || bOw.alcance) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui. O PM sai no 🔥.">🎯</button>`;
     const fechada = estaFechada(m);
     //  data-busca: o que a 🔍 barra do cartão compara (ver aplicarFiltroMagias)
     return `
@@ -8241,6 +8285,7 @@
                   title="Gastar ${p.total} PM${p.trocado ? ' — o SEU custo é ' + p.base + ', no livro são ' + p.livro : ''}${p.extra ? ' (' + p.base + ' da magia + ' + p.extra + ' de aprimoramento)' : ''}${p.reducaoAplicada ? ' − ' + p.reducaoAplicada + ' de redução de custo' : ''} — os temporários saem primeiro"
             >🔥 ${p.total} PM</button>` : ''}
           ${rollHtml}
+          ${owHtml}
           <button type="button" class="fi-mini fi-mini--x" data-acao="tira-magia" data-i="${i}"
                   title="Tirar ${esc(m.nome)} da ficha">✕</button>
           <span class="fi-res fi-res--mag" data-res="magia:${m.id}" hidden></span>
@@ -10184,6 +10229,11 @@
       rolar(d.expr + dd.bonus,
             quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : ''),
             'magia:' + m.id, '🎲 ' + m.nome);
+      return;
+    }
+    if (acao === 'owlbear-magia') {
+      const m = magiaDoBotao(f, btn);
+      if (m) mirarNoOwlbear(f, m);
       return;
     }
     // ── APRIMORAMENTOS ─────────────────────────────────────────────

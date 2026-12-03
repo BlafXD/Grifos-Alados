@@ -189,7 +189,7 @@ test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)'
   const L = await logica();
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
     { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
-      de: '', origem: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false });
+      de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
   assert.equal(L.limparArea({ contra: 'x'.repeat(300) }).contra.length, 240);
   assert.equal(L.limparArea({ forma: 'constructor' }).forma, 'circulo', 'nada de propriedade herdada');
@@ -815,4 +815,200 @@ test('disparos: o teste respondido decide sozinho — falhou leva tudo e a condi
   assert.deepEqual(json(acaoDoTeste(d(25))), { porQue: 'Sopro (de Lucas) — passou', dano: 17, tipoDano: 'fogo' });
   assert.deepEqual(json(acaoDoTeste(Object.assign(d(25), { sePassar: undefined }))), { porQue: 'Sopro (de Lucas) — passou' }, 'passou no "evita": nada');
   assert.equal(acaoDoTeste(Object.assign(d(2), { seFalhar: { dano: -5 } })).dano, undefined, 'dano negativo não vira cura');
+});
+
+// ═══ 🎯 A MAGIA DA FICHA, O 📏 ALCANCE, O ✔ RESULTADO E O 🙋 VOCÊ (02/12/2026) ═══
+//  "Alcance curto (posso colocar a área até 9 metros) e a área é 6m de RAIO
+//  (na mesa tem que dar o total e não o raio)" — pedido dele, conferido no
+//  livro (p. 224–225).
+const magiasDoLivro = () => {
+  const ctx = vm.createContext({ window: {} });
+  vm.runInContext(fs.readFileSync(path.join(raiz, 'js/magias-data.js'), 'utf8'), ctx, { filename: 'magias-data.js' });
+  return ctx.window.GA_MAGIAS || [];
+};
+test('lógica: 🎯 a área do livro vira desenho — as 26 que se desenham, e as 3 que não', async () => {
+  const L = await logica();
+  const casos = {
+    'esfera com 6m de raio': ['circulo', 6], 'nuvem com 6m de raio': ['circulo', 6], 'raio de 9m': ['circulo', 9],
+    'cilindro com 3m de raio e 30m de altura': ['circulo', 3], 'cone de 4,5m': ['cone', 4.5], 'cone de 9m': ['cone', 9],
+    'linha de 30m': ['linha', 30], 'linha de 60m ou duas linhas de 30m': ['linha', 60], 'cubo com 6m de lado': ['quadrado', 6],
+    'cubo de até 90m de lado': ['quadrado', 90], 'quadrado com 18m de lado': ['quadrado', 18], 'quadrado de 6m de lado': ['quadrado', 6],
+  };
+  for (const [txt, [forma, m]] of Object.entries(casos)) assert.deepEqual(L.lerAreaTexto(txt), { forma, m }, txt);
+  for (const nao of ['criaturas escolhidas', '9 cubos com 1,5m de lado', 'esfera com 2km de raio', '', 'veja texto', 'esfera com 500m de raio']) assert.equal(L.lerAreaTexto(nao), null, nao);
+  //  o livro inteiro: toda área de magia ou se desenha, ou é uma das 3 de fora
+  const M = magiasDoLivro(), com = M.filter(m => m.area);
+  assert.ok(com.length >= 40, 'as magias de área carregaram');
+  const fora = [...new Set(com.filter(m => !L.lerAreaTexto(m.area)).map(m => m.area))].sort();
+  assert.deepEqual(fora, ['9 cubos com 1,5m de lado', 'criaturas escolhidas', 'esfera com 2km de raio']);
+});
+test('lógica: 🎯 alcance e resistência como o livro escreve', async () => {
+  const L = await logica();
+  assert.deepEqual(['curto', 'médio', 'Longo', 'pessoal', 'pessoal ou toque', 'toque', '2km', 'ilimitado (veja texto)', ''].map(L.lerAlcanceTexto),
+    ['curto', 'medio', 'longo', 'pessoal', 'pessoal', '', '', '', '']);
+  assert.deepEqual(json(L.lerResistencia('Reflexos reduz à metade')), { teste: 'reflexos', passou: 'metade' });
+  assert.deepEqual(json(L.lerResistencia('Vontade anula')), { teste: 'vontade', passou: 'nada' });
+  assert.deepEqual(json(L.lerResistencia('Vontade desacredita')), { teste: 'vontade', passou: 'nada' }, 'a ilusão desacreditada não faz nada');
+  assert.deepEqual(json(L.lerResistencia('Fortitude parcial')), { teste: 'fortitude', passou: 'metade' }, 'parcial: metade, o mestre acerta');
+  assert.deepEqual(json(L.lerResistencia('')), { teste: '', passou: 'metade' });
+});
+test('lógica: 🎯 o pedido da ficha — o que se desenha, o que faz na hora, e o modelo das ⚡ Rápidas', async () => {
+  const L = await logica();
+  const p = L.areaDoPedido({ n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+2d6', ti: 'fogo', cd: 17 });
+  assert.deepEqual(json(p), { nome: 'Bola de Fogo', quem: 'Bhardo', forma: 'circulo', m: 6, alcance: 'medio',
+    hora: { dano: '6d6+2d6', tipo: 'fogo', cura: '', temp: 0, cond: '', teste: 'reflexos', cd: 17, passou: 'metade', quem: 'todos' } }, 'o dano já com o aprimoramento');
+  //  o cone sai de quem lança: sem alcance; dado estranho e tipo fora do T20 caem; a cura pega os aliados
+  const c = L.areaDoPedido({ n: 'Leque', a: 'cone de 4,5m', al: 'curto', d: '2d6; drop', ti: 'veneno', cu: '2d8+2' });
+  assert.deepEqual([c.forma, c.m, c.alcance, c.hora.dano, c.hora.tipo, c.hora.cura, c.hora.quem], ['cone', 4.5, '', '', '', '2d8+2', 'aliados']);
+  assert.equal(L.areaDoPedido({ n: 'Caminhos', a: 'criaturas escolhidas' }), null, 'o que não se desenha não vira pedido');
+  assert.equal(L.areaDoPedido({ a: 'cone de 9m' }), null, 'sem nome, nada');
+  const mo = L.modeloDoPedido(L.areaDoPedido({ n: 'Leque', a: 'cone de 4,5m', d: '2d6' }));
+  assert.deepEqual([mo.nome, mo.forma, mo.m, mo.chDano, mo.dano, mo.mirar, mo.alcance], ['Leque', 'cone', '4,5', true, '2d6', true, ''], 'o metro com vírgula, como no campo');
+});
+test('lógica: 🎯 o pedido viaja nas rolagens da sala — conferido, com a ficha e o "fui eu"', async () => {
+  const L = await logica();
+  const l = L.limparRolagens([
+    { id: 'r1', a: 'ana', c: 'Bhardo · Bola de Fogo', q: 5, ar: { n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', cd: '17', lixo: 1 }, f: 'bh', m: 1 },
+    { id: 'r2', f: 'bh', m: 1, ar: { n: 'x', a: 'criaturas escolhidas' } },
+    { id: 'r3', f: '../x', ar: { n: 'Teia', a: 'cubo com 6m de lado' } },
+  ]);
+  assert.deepEqual(json(l[0]), { id: 'r1', a: 'ana', c: 'Bhardo · Bola de Fogo', p: '', q: 5, ar: { n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', cd: 17 }, f: 'bh', m: 1 });
+  assert.deepEqual(json(l[1]), { id: 'r2', a: '', c: '', p: '' }, 'área que não se desenha: nem pedido, nem ficha');
+  assert.equal(l[2].f, undefined, 'id de ficha estranho fica de fora');
+  assert.equal(L.textoDaRolagem(l[0]), '🎯 Bhardo: Bola de Fogo (círculo de 6 m de raio) — mira no mapa');
+});
+test('lógica: 📏 o alcance pela métrica da cena — e a área presa dentro dele', async () => {
+  const L = await logica();
+  assert.deepEqual([[3, 4, 'CHEBYSHEV'], [3, 4, 'MANHATTAN'], [3, 4, 'ALTERNATING'], [3, 4, 'EUCLIDEAN'], [-3, 4, undefined]].map(([x, y, m]) => L.normaNaGrade(x, y, m)), [4, 7, 5.5, 5, 4]);
+  assert.equal(L.normaNaGrade(3, 4, 'CHEBYSHEV', 'HEX_VERTICAL'), 5, 'grade hexagonal: em linha reta');
+  const m15 = { multiplier: 1.5, unit: 'm' };
+  //  curto = 9 m = 6 quadrados, contados da BORDA de quem lança: + meio espaço dele
+  assert.deepEqual([L.alcanceEmQuadrados('curto', m15, 1), L.alcanceEmQuadrados('curto', m15, 2), L.alcanceEmQuadrados('medio', m15, 1), L.alcanceEmQuadrados('longo', m15, 1)], [6.5, 7, 20.5, 60.5]);
+  assert.equal(L.alcanceEmQuadrados('curto', { multiplier: 5, unit: 'ft' }, 1), 6.5, 'grade em pés: 9 m ≈ 30 ft = 6 casas');
+  assert.deepEqual([L.alcanceEmQuadrados('', m15, 1), L.alcanceEmQuadrados('pessoal', m15, 1), L.alcanceEmQuadrados('toque', m15, 1)], [null, null, null]);
+  const lim = { c: { x: 0, y: 0 }, h: 6.5, dpi: 150, metrica: 'CHEBYSHEV' };
+  assert.deepEqual(L.limitarAoAlcance({ x: 600, y: -300 }, lim), { x: 600, y: -300, preso: false }, 'dentro: fica onde está');
+  assert.deepEqual(L.limitarAoAlcance({ x: 1500, y: 0 }, lim), { x: 975, y: 0, preso: true }, 'longe: volta até a borda, na mesma direção');
+  assert.deepEqual(L.limitarAoAlcance({ x: 1500, y: 1500 }, lim), { x: 975, y: 975, preso: true }, 'na diagonal o Chebyshev vai até o canto');
+  const eu = L.limitarAoAlcance({ x: 1500, y: 1500 }, Object.assign({}, lim, { metrica: 'EUCLIDEAN' }));
+  assert.ok(Math.abs(Math.hypot(eu.x, eu.y) - 975) < 1e-6 && eu.preso, 'em linha reta: um círculo');
+  assert.deepEqual(L.limitarAoAlcance({ x: 9, y: 9 }, null), { x: 9, y: 9, preso: false }, 'sem limite, nada muda');
+  //  o contorno do alcance é o do deslocamento, com a meia-largura dada
+  assert.deepEqual(L.contorno(6, 'CHEBYSHEV'), L.contornoH(6.5, 'CHEBYSHEV'));
+  assert.deepEqual(L.contornoH(2, 'MANHATTAN'), { forma: 'poligono', pontos: [[2, 0], [0, 2], [-2, 0], [0, -2]] });
+  assert.deepEqual(L.contornoH(3, 'EUCLIDEAN'), { forma: 'circulo', r: 3 });
+});
+test('lógica: 📐 o RAIO é a metade — e o cone e a linha nascem na borda de quem lança', async () => {
+  const L = await logica();
+  //  6 m de raio, 100 unidades por metro: 600 de raio = 1200 de ponta a ponta (8 quadrados)
+  assert.deepEqual(L.formaDaArea('circulo', 6, 100, 50), { forma: 'circulo', r: 600 });
+  assert.equal(L.celulasFrac(6, { multiplier: 1.5, unit: 'm' }) * 2, 8, 'o desenho tem o dobro do raio');
+  //  cone de 9 m: começa meio token à frente do centro, e abre tão largo quanto é comprido
+  assert.deepEqual(L.formaDaArea('cone', 9, 100, 50), { forma: 'poligono', pontos: [[50, 0], [950, -450], [950, 450]] });
+  assert.deepEqual(L.formaDaArea('linha', 6, 100, 50), { forma: 'poligono', pontos: [[50, -75], [650, -75], [650, 75], [50, 75]] }, '1,5 m de largura');
+  assert.deepEqual(L.formaDaArea('cone', 9, 100), L.formaDaArea('cone', 9, 100, 0), 'sem quem lança: do ponto');
+  //  o Shift: a esfera encaixa na interseção de 4 quadrados; o quadrado, pelas casas que cobre
+  const m15 = { multiplier: 1.5, unit: 'm' };
+  assert.deepEqual([L.encaixeDaArea('circulo', 6, m15), L.encaixeDaArea('quadrado', 6, m15), L.encaixeDaArea('quadrado', 4.5, m15)],
+    [{ cantos: true, meio: false }, { cantos: true, meio: false }, { cantos: false, meio: true }]);
+});
+test('lógica: a área guarda o alcance, quem lança e o pedido da ficha — conferidos', async () => {
+  const L = await logica();
+  const a = L.limparArea({ nome: 'X', forma: 'circulo', m: 6, al: 'curto', lt: 'tok_1', rq: 'r-9' });
+  assert.deepEqual([a.al, a.lt, a.rq], ['curto', 'tok_1', 'r-9']);
+  const b = L.limparArea({ nome: 'X', forma: 'circulo', m: 6, al: 'perto', lt: 'a b', rq: '../x' });
+  assert.deepEqual([b.al, b.lt, b.rq], ['', '', '']);
+});
+test('lógica: ✔ o resultado para quem lançou — sem PV, sem o número do teste, e o aviso', async () => {
+  const L = await logica();
+  const d = { nome: 'Bola de Fogo', teste: 'reflexos', tipo: 'fogo', itens: [{ n: 'Goblin 1', ok: false, dano: 28, cond: 'Em Chamas', pv: 3, total: 9 }, { n: 'Goblin 2', ok: true, dano: 14 }, { n: 'Bhardo', ficha: true }, { n: '' }, 'x'] };
+  const r = L.limparResultado(d);
+  assert.deepEqual(json(r), { nome: 'Bola de Fogo', teste: 'reflexos', tipo: 'fogo', itens: [{ n: 'Goblin 1', ok: false, dano: 28, cond: 'Em Chamas' }, { n: 'Goblin 2', ok: true, dano: 14 }, { n: 'Bhardo', ficha: true }] }, 'o PV e o total não passam');
+  assert.deepEqual(r.itens.map(x => L.linhaDoResultado(x, r)), ['Goblin 1: ✖ falhou · 28 de dano de fogo · Em Chamas', 'Goblin 2: ✔ passou · 14 de dano de fogo', 'Bhardo: 🎯 rola Reflexos na ficha']);
+  assert.equal(L.textoDoResultado(d), '✔ Bola de Fogo: aplicada em 3 — 1 falhou, 1 passou');
+  assert.equal(L.limparResultado({ nome: 'x', itens: [] }), null, 'sem ninguém, nada');
+  assert.equal(L.opcoes().resultado, true, 'o mestre pode desligar; começa ligado');
+  assert.equal(L.opcoes({ resultado: false }).resultado, false);
+});
+test('lógica: 🙋 você — só ficha, e a vez é sua pela ficha (não pelo nome)', async () => {
+  const L = await logica();
+  assert.deepEqual(L.limparVoce({ t: 'f', id: 'bh', n: '  Bhardo ' }), { t: 'f', id: 'bh', n: 'Bhardo' });
+  assert.deepEqual([L.limparVoce({ t: 'c', id: 'g1' }), L.limparVoce({ t: 'f', id: '../x' }), L.limparVoce(null)], [null, null, null], 'criatura não é "você"');
+  const v = { n: 'Bhardo', f: 'bh', ordem: [] };
+  assert.equal(L.ehMinhaVez(v, { t: 'f', id: 'bh' }), true);
+  assert.equal(L.ehMinhaVez(v, { t: 'f', id: 'ma' }), false);
+  assert.equal(L.ehMinhaVez({ n: 'Bhardo' }, { t: 'f', id: 'bh' }), false, 'mesmo nome, sem a ficha: não');
+  assert.equal(L.ehMinhaVez(v, null), false);
+});
+test('ficha: o 🎯 aparece só nas magias que o Owlbear desenha (a mesma regra, magia por magia)', async () => {
+  const L = await logica();
+  const src = fs.readFileSync(path.join(raiz, 'js/ficha.js'), 'utf8');
+  const corpo = /function areaDaMagiaOw\(m\) \{([\s\S]*?)\n {2}\}/.exec(src);
+  assert.ok(corpo, 'a regra está no js/ficha.js');
+  const M = magiasDoLivro(), regra = new Function('m', 'daBase', corpo[1]), base = id => M.find(x => x.id === id) || null;
+  const difere = M.filter(m => !!regra({ mid: m.id }, base) !== !!(m.area && L.lerAreaTexto(m.area))).map(m => m.nome);
+  assert.deepEqual(json(difere), [], 'a magia que a ficha marca é a que o Owlbear desenha');
+  assert.ok(regra({ mid: (M.find(m => m.nome === 'Bola de Fogo') || {}).id }, base), 'Bola de Fogo tem o 🎯');
+});
+test('ponte: 🎯 a magia mandada pela ficha vai ao Owlbear com a área, a ficha e o "fui eu"', async () => {
+  const area = { n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+2d6', ti: 'fogo', cd: 17 };
+  const p = ponte({ rolagens: [
+    { id: 'r1', quando: 1, uid: 'ana', autor: 'ana', criatura: '🎯 Bhardo · Bola de Fogo', pericia: 'mirar a área no Owlbear', formula: 'esfera · <strong>17</strong>', fichaId: 'bh', area },
+    { id: 'r2', quando: 2, uid: 'mestreUid', autor: 'Mestre', criatura: '🎯 Aliado · Teia', pericia: 'mirar a área no Owlbear', formula: '', fichaId: 'meu', area: { n: 'Teia', a: 'cubo com 6m de lado', cd: 'x' } },
+    { id: 'r3', quando: 3, uid: 'ana', autor: 'ana', criatura: '🎲 Bhardo · Luta', pericia: '1d20+5', formula: '<strong>12</strong>', fichaId: 'bh' },
+  ] });
+  await espera();
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.deepEqual(m.rol[0], { id: 'r1', a: 'ana', c: 'Bhardo · Bola de Fogo', p: 'mirar a área no Owlbear', q: 1, ar: area, f: 'bh' }, 'sem o "total": é um pedido, não uma rolagem');
+  assert.deepEqual(m.rol[1].ar, { n: 'Teia', a: 'cubo com 6m de lado' }, 'CD estranha fica de fora');
+  assert.equal(m.rol[1].m, 1, 'o mestre mandou daqui: o Owlbear dele mira');
+  assert.deepEqual([m.rol[2].t, m.rol[2].ar, m.rol[2].f], [12, undefined, undefined], 'rolagem comum segue igual (sem a ficha)');
+  //  a mesa conta que joga no Owlbear: o 🎯 aparece nos cartões de magia
+  assert.equal(p.banco.pegar('mesas/s1/meta/owlbear'), true);
+  assert.equal(ponte({ chave: '' }).banco.pegar('mesas/s1/meta/owlbear'), undefined, 'sem a ponte ligada, não');
+});
+//  a ficha de verdade (js/ficha.js), com o GA_Rolagens de mentira: o que o 🎯 publica
+function fichaComOwlbear(volta = 'ok') {
+  const pub = [];
+  const window = { GA_esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    addEventListener() {}, GA_guardar() { return true; }, GA_Dados: {},
+    GA_FichaMesa: { publicar() {}, guardarNaConta() {}, estado: () => ({}), porEnviar: () => null },
+    GA_Rolagens: { publicar: e => { pub.push(json(e)); return volta; }, emSegredo: () => volta === 'escondida' } };
+  const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null },
+    localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {} });
+  for (const a of ['magias-data.js', 'ficha-data.js', 'ficha.js']) {
+    let s = fs.readFileSync(path.join(raiz, 'js', a), 'utf8');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { cartaoMagia, mirarNoOwlbear, cdDaMagia, res: () => resultados }; window.GA_Ficha = {');
+    vm.runInContext(s, ctx, { filename: a });
+  }
+  const mag = (mid, extra) => Object.assign({ id: 'm-' + mid, mid, nome: '', alcance: '', resistencia: '', apr: [] }, extra);
+  window.GA_Ficha.criarEabrir({ id: 'a', nome: 'Aria', mesa: 's', classes: [{ classe: 'arcanista', nivel: 5 }],
+    magias: [mag('bola-de-fogo', { nome: 'Bola de Fogo', alcance: 'médio', resistencia: 'Reflexos reduz à metade', apr: [0, 0] }),
+      mag('abencoar-alimentos', { nome: 'Abençoar Alimentos' })] });
+  const f = window.GA_Ficha.minhasFichas()[0];
+  return { t: window.__t, f, pub };
+}
+test('ficha: 🎯 o cartão manda a área ao Owlbear — o dano com os aprimoramentos e a CD da ficha', () => {
+  const { t, f, pub } = fichaComOwlbear('ok');
+  const bola = f.magias.find(m => m.mid === 'bola-de-fogo'), outra = f.magias.find(m => m.mid === 'abencoar-alimentos');
+  assert.ok(bola && outra, 'as duas magias entraram na ficha');
+  assert.match(t.cartaoMagia(f, bola, f.magias.indexOf(bola)), /data-acao="owlbear-magia"/, 'magia de área: tem o 🎯');
+  assert.doesNotMatch(t.cartaoMagia(f, outra, f.magias.indexOf(outra)), /owlbear-magia/, 'sem área: não tem');
+  t.mirarNoOwlbear(f, bola);
+  assert.equal(pub.length, 1);
+  const cd = t.cdDaMagia(f, bola);
+  assert.ok(cd >= 10 && cd <= 99);
+  assert.deepEqual(pub[0].area, { n: 'Bola de Fogo', q: 'Aria', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+4d6', ti: 'fogo', cu: '', cd },
+    'o +2d6 aplicado duas vezes vai junto; a CD é a desta ficha');
+  assert.deepEqual([pub[0].criatura, pub[0].pericia, pub[0].tipo, pub[0].fichaId], ['🎯 Aria · Bola de Fogo', 'mirar a área no Owlbear', 'chat', 'a']);
+  assert.match(t.res()['magia:' + bola.id].detalhe, /foi para o Owlbear/);
+});
+test('ficha: 🎯 com as rolagens 🙈 escondidas, o pedido não sai — e a ficha diz por quê', () => {
+  const { t, f } = fichaComOwlbear('escondida');
+  const bola = f.magias.find(m => m.mid === 'bola-de-fogo');
+  t.mirarNoOwlbear(f, bola);
+  assert.match(t.res()['magia:' + bola.id].erro, /escondidas/);
+  const sem = fichaComOwlbear('');
+  sem.t.mirarNoOwlbear(sem.f, sem.f.magias[0]);
+  assert.match(sem.t.res()['magia:' + sem.f.magias[0].id].erro, /entre na mesa/);
 });

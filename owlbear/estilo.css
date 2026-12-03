@@ -115,3 +115,14 @@ ul.feito li + li { margin-top: 2px; }
 .rolagens li b { flex: none; }
 .rolagens li.nat20 b { color: var(--bom); }
 .rolagens li.nat1 b { color: var(--ruim); }
+/* 🙋 você, a sua vez, o alcance e as magias mandadas pela ficha (02/12, noite) */
+.voce { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 9px; border-radius: 8px; background: var(--obr-papel); }
+.voce .acoes { margin: 0; flex: none; flex-wrap: nowrap; }
+.voce--sug { border: 1px dashed color-mix(in srgb, var(--ouro) 60%, transparent); }
+.voce-dica { font-size: 12px; margin-top: 8px; }
+.cartao--minha-vez { border: 2px solid var(--bom); background: color-mix(in srgb, var(--bom) 14%, var(--obr-papel)); font-size: 15px; }
+.ordem li.eu { font-weight: 700; }
+.ordem li.eu small { font-weight: 400; }
+.dica-tam { font-size: 12px; margin-top: 6px; }
+.pedidos-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); }
+.pedidos-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }

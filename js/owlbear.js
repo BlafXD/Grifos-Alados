@@ -27,6 +27,7 @@
   const MANIFEST = () => location.origin + '/owlbear/manifest.json';
   let mesa = null;
   let chave = '', refChave = null, cbChave = null, salaChave = '';
+  let marcadaEm = '';   // 🎯 a sala onde o meta/owlbear já foi marcado nesta sessão
   let refVisto = null, cbVisto = null, visto = null;
   let refPedidos = null, cbPedidos = null;
   let ultimo = '', timer = 0, erro = '', publicadoEm = 0;
@@ -118,17 +119,30 @@
     const l = R.lista().filter(r => r && r.id && typeof r.quando === 'number').slice(-6).map(r => {
       const f = String(r.formula || ''), tots = [...f.matchAll(/<strong>\s*([−-]?[0-9]+(?:[.,][0-9]+)?)\s*<\/strong>/g)];
       const t = tots.length ? Number(tots[tots.length - 1][1].replace('−', '-').replace(',', '.')) : undefined;
+      const ar = areaParaMapa(r.area);
       return limpo({
         id: String(r.id).slice(0, 40), a: String(r.autor || '').slice(0, 40),
-        c: String(r.criatura || '').replace(/^🎲\s*/, '').slice(0, 80), p: String(r.pericia || '').slice(0, 60),
-        t: Number.isFinite(t) ? t : undefined,
+        c: String(r.criatura || '').replace(/^[🎲🎯]\s*/u, '').slice(0, 80), p: String(r.pericia || '').slice(0, 60),
+        t: ar ? undefined : Number.isFinite(t) ? t : undefined,
         nat: /mz-d20-max/.test(f) ? 20 : /mz-d20-min/.test(f) ? 1 : undefined,
         //  a hora da rolagem: o Owlbear só avisa as recentes (abrir a sala não
         //  despeja as velhas na tela de todo mundo)
         q: r.quando,
+        //  🎯 a magia que a ficha mandou mirar: a área, a ficha de quem lança (o
+        //  Owlbear dele começa a mira sozinho) e se foi este aparelho (o mestre)
+        ar: ar || undefined,
+        f: ar && r.fichaId ? String(r.fichaId).slice(0, 80) : undefined,
+        m: ar && r.uid && r.uid === meuUid() ? 1 : undefined,
       });
     });
     return l.length ? l : undefined;
+  }
+  function areaParaMapa(a) {
+    if (!a || typeof a !== 'object' || !a.n || !a.a) return null;
+    const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
+    const cd = Math.round(Number(a.cd));
+    return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40),
+      cd: cd >= 1 && cd <= 99 ? cd : undefined });
   }
   function efeitosParaMapa() {
     const E = window.GA_EfeitosArea, saida = {};
@@ -349,8 +363,17 @@
       const v = s.val(), nova = typeof v === 'string' && /^[A-Za-z0-9]{20,40}$/.test(v) ? v : '';
       if (nova === chave) return;
       chave = nova; ultimo = ''; tratados.clear();
+      marcarNaMesa();
       ligarDaChave(); agendar(); pintar(); pintarModal();
     }, e => { erro = recusa(e); pintarModal(); });
+  }
+  //  🎯 (02/12/2026) A mesa conta que joga no Owlbear (`meta/owlbear`, que todos
+  //  leem): o cartão da magia das fichas ganha o 🎯 de mirar a área no mapa.
+  //  Uma escrita por sala e por sessão, só com a ponte ligada.
+  function marcarNaMesa() {
+    if (!ativo() || marcadaEm === sala()) return;
+    marcadaEm = sala();
+    db().ref('mesas/' + sala() + '/meta/owlbear').set(true).catch(e => { marcadaEm = ''; console.warn('[owlbear] meta:', e && e.message); });
   }
 
   // ═══ LIGAR, TROCAR, DESLIGAR ═════════════════════════════════════
@@ -371,6 +394,8 @@
     if (!window.confirm('Desligar o Owlbear desta mesa?\n\nO resumo some do banco e a extensão deixa de receber. Dá para ligar de novo depois (com um código novo).')) return;
     const patch = { owlbearChave: null };
     patch['owlbear/' + chave] = null;
+    patch['meta/owlbear'] = null;   // o 🎯 some dos cartões de magia
+    marcadaEm = '';
     db().ref('mesas/' + sala()).update(patch).catch(e => { erro = recusa(e); pintarModal(); });
   }
   function copiar(txt, botaoEl) {
@@ -426,6 +451,8 @@
           <li>Dano, cura e condição pelo token: a criatura muda aqui; o personagem recebe o disparo de sempre (o dano chega como sugestão e o jogador confere).</li>
           <li><strong>🦶 + metros nesta cena</strong> pelo token (Velocidade, uma bênção): no personagem vira um ⚡ de deslocamento de Cena, que o jogador vê e o 🧹 limpa no fim; na criatura, muda o deslocamento atual do card.</li>
           <li><strong>✨ Áreas de magia</strong> (escudo dourado → Pôr uma área): o círculo, quadrado, cone ou linha sai em metros, com o nome escrito. Ligada a um 🔆 efeito em área, quem está dentro vira o alvo dele — e o ⚡ que o jogador puxou liga e desliga sozinho quando ele entra e sai.</li>
+          <li><strong>🎯 Magia de área pela ficha</strong>: com o Owlbear ligado, o cartão de cada magia de área ganha um 🎯. O clique manda a área do livro (o raio, o alcance, o teste), o dano com os aprimoramentos ligados e a CD da ficha; no Owlbear de quem lançou a mira começa sozinha, saindo do token dele, e o círculo não passa do <strong>📏 alcance</strong> (curto 9 m, médio 30 m, longo 90 m). Cada jogador diz uma vez, no painel de lá, qual personagem é o dele (🙋).</li>
+          <li>Ao aplicar uma área (⚡ resolver), o teste das criaturas já chega rolado, e quem pôs a área recebe o resultado: quem passou ou falhou, o dano e a condição — nunca o PV.</li>
           <li>Deixe esta aba do Grifos aberta enquanto joga (pode ficar em segundo plano): é ela que manda os números.</li>
           <li>Antes de desligar a extensão numa sala, marque <em>⏸ Pausar os desenhos</em> nas opções do Owlbear: o que ela desenhou fica travado no mapa, e sem ela ninguém apaga.</li>
         </ul>

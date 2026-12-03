@@ -37,6 +37,7 @@ export const OPCOES_PADRAO = Object.freeze({
   alcance2: true,     // ...e o dobro, mais apagado (andar duas vezes)
   condJog: false,     // jogadores veem as condições aparentes (sem número nenhum)
   pm: false,          // o rótulo do mestre mostra o PM dos personagens
+  resultado: true,    // quem pôs a área vê o resultado quando o mestre aplica (sem PV nenhum)
 });
 export function opcoes(o) {
   const r = { ...OPCOES_PADRAO };
@@ -284,6 +285,12 @@ export function limparArea(m) {
     de: txt(o.de, 40),
     //  o token de onde o cone ou a linha SAI: quem lança não é atingido pelo próprio sopro
     origem: /^[A-Za-z0-9_-]{1,64}$/.test(String(o.origem || '')) ? String(o.origem) : '',
+    //  📏 o alcance da magia (curto, médio, longo, pessoal) e o token de quem
+    //  lançou: o 🎯 de mirar de novo não deixa a área passar do alcance
+    al: temChave(ALCANCES_AREA, o.al) ? o.al : '',
+    lt: /^[A-Za-z0-9_-]{1,64}$/.test(String(o.lt || '')) ? String(o.lt) : '',
+    //  🎯 o pedido da ficha que virou esta área (o painel tira o botão dele)
+    rq: /^[A-Za-z0-9_-]{1,40}$/.test(String(o.rq || '')) ? String(o.rq) : '',
     ma: limparMod(o.ma), mi: limparMod(o.mi),
     hora: limparHora(o.hora), rolado: limparRolado(o.rolado),
     resolvido: !!o.resolvido,
@@ -356,28 +363,224 @@ export function limparRolagens(l) {
     if (Number.isFinite(Number(r.t)) && r.t !== '' && r.t != null) o.t = Math.round(Number(r.t) * 100) / 100;
     if (r.nat === 20 || r.nat === 1) o.nat = r.nat;
     if (Number.isFinite(Number(r.q)) && Number(r.q) > 0) o.q = Math.round(Number(r.q));
+    //  🎯 a magia que a ficha mandou mirar: a área, a ficha de quem lançou
+    //  (`f`) e se foi o próprio mestre (`m`), que mira no aparelho dele
+    const ar = limparPedidoArea(r.ar);
+    if (ar) {
+      o.ar = ar;
+      if (/^[A-Za-z0-9_-]{1,80}$/.test(String(r.f || ''))) o.f = String(r.f);
+      if (r.m === 1) o.m = 1;
+    }
     return o;
   });
 }
 export function textoDaRolagem(r) {
   const quem = r.c || r.a || 'alguém';
+  if (r.ar) {
+    const f = lerAreaTexto(r.ar.a);
+    return '🎯 ' + (r.ar.q || quem) + ': ' + r.ar.n + (f ? ' (' + textoDaForma(f.forma, f.m) + ')' : '') + ' — mira no mapa';
+  }
   return '🎲 ' + quem + (r.p ? ' · ' + r.p : '') + (r.t != null ? ': ' + String(r.t).replace('.', ',') : '') + (r.nat === 20 ? ' ✨ 20 natural!' : r.nat === 1 ? ' 💀 1 natural' : '');
+}
+
+// ── 🎯 A MAGIA QUE VEM DA FICHA (02/12/2026, pedido dele) ────────────
+//  O 🎯 do cartão da magia (js/ficha.js) manda o texto do livro como ele é —
+//  "esfera com 6m de raio", "médio", "Reflexos reduz à metade" — com o dano
+//  já somando os aprimoramentos ligados e a CD da ficha. Viaja pelo log de
+//  rolagens da mesa e chega aqui pelo resumo; o Owlbear de quem lançou
+//  começa a mira sozinho. As contas do texto ficam aqui, testadas.
+const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+//  "esfera com 6m de raio" → { forma: 'circulo', m: 6 } (o RAIO: o círculo
+//  desenhado tem 12 m de ponta a ponta); "cone de 4,5m"; "cubo de 9m";
+//  "quadrado com 18m de lado". O que não é desenho (criaturas escolhidas, 9
+//  cubos soltos, 2 km) fica de fora: null.
+export function lerAreaTexto(txt) {
+  const s = semAcento(txt).replace(/(\d),(\d)/g, '$1.$2');
+  if (!s || /\d\s*km\b/.test(s) || /^\s*\d+\s+cubos/.test(s)) return null;
+  let x, forma = '';
+  if ((x = /\b(?:esfera|nuvem|cilindro|circulo|explosao)\b[^0-9]*?(\d+(?:\.\d+)?)\s*m\s*de\s*raio/.exec(s)) || (x = /\braio\s+de\s+(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'circulo';
+  else if ((x = /\bcone\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'cone';
+  else if ((x = /\blinha\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'linha';
+  else if ((x = /\b(?:quadrado|cubo)\s+(?:com\s+|de\s+)?(?:ate\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'quadrado';
+  const m = x ? Number(x[1]) : 0;
+  return forma && m > 0 && m <= 300 ? { forma, m } : null;
+}
+//  "médio" → 'medio'; "pessoal ou toque" → 'pessoal'; o resto (toque, 2km,
+//  ilimitado, veja texto) não limita: ''
+export function lerAlcanceTexto(txt) {
+  const s = semAcento(txt).trim();
+  for (const k of ['pessoal', 'curto', 'medio', 'longo']) if (s.startsWith(k)) return k;
+  return '';
+}
+//  "Reflexos reduz à metade" → { teste: 'reflexos', passou: 'metade' };
+//  "Vontade anula" (e "desacredita", da ilusão) → passou: 'nada'. "Parcial" e
+//  "veja texto" ficam com a metade — o mestre acerta no ⚡ resolver, que é
+//  sugestão de qualquer jeito.
+export function lerResistencia(txt) {
+  const s = semAcento(txt);
+  const teste = /fortitude/.test(s) ? 'fortitude' : /reflexos/.test(s) ? 'reflexos' : /vontade/.test(s) ? 'vontade' : '';
+  return { teste, passou: /\b(?:anula|evita|desacredita)\b/.test(s) ? 'nada' : 'metade' };
+}
+//  o pedido como ele viaja (vem do banco e da sala: conferido)
+//  { n: nome, q: quem lança, a: área, al: alcance, r: resistência, d: dano, ti: tipo, cu: cura, cd }
+export function limparPedidoArea(ar) {
+  if (!ar || typeof ar !== 'object') return null;
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu) };
+  const cd = inteiro(ar.cd, 1, 99);
+  if (!o.n || !lerAreaTexto(o.a)) return null;
+  for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+  if (cd) o.cd = cd;
+  return o;
+}
+//  O pedido vira o que a extensão desenha: nome, forma, metros, alcance e o
+//  que faz na hora (dano com o tipo, cura, teste e CD). O cone e a linha
+//  saem sempre de quem lança: não têm alcance.
+export function areaDoPedido(ar) {
+  const p = limparPedidoArea(ar);
+  if (!p) return null;
+  const f = lerAreaTexto(p.a), res = lerResistencia(p.r);
+  const alcance = f.forma === 'cone' || f.forma === 'linha' ? '' : lerAlcanceTexto(p.al);
+  const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '',
+    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.d ? 'todos' : p.cu ? 'aliados' : 'todos' });
+  return { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora };
+}
+//  O pedido vira um MODELO do formulário (os nomes dos campos do painel): a
+//  magia mirada pela ficha entra nas ⚡ Rápidas, para repetir sem a ficha
+export function modeloDoPedido(p) {
+  const h = (p && p.hora) || {};
+  return { nome: String((p && p.nome) || '').slice(0, 60), forma: p.forma, m: String(p.m).replace('.', ','), cor: 'ouro', alcance: p.alcance || '',
+    chDano: !!h.dano, chCura: !!h.cura, chTemp: false, chCond: !!h.cond, chMod: false,
+    dano: h.dano || '', tipo: h.tipo || '', cura: h.cura || '', temp: '', cond: h.cond || '', teste: h.teste || '', cd: h.cd ? String(h.cd) : '',
+    passou: h.passou || 'metade', quem: h.quem || 'todos', ma: '', mi: '', alc: 'tudo', bonus: '', contra: '', lado: 'pj', presa: false, mirar: true };
+}
+//  "esfera de 6 m de raio", "cone de 9 m", "quadrado de 6 m de lado"
+export function textoDaForma(forma, m) {
+  const t = fmtMetros(m);
+  return forma === 'circulo' ? 'círculo de ' + t + ' de raio' : forma === 'quadrado' ? 'quadrado de ' + t + ' de lado' : forma === 'cone' ? 'cone de ' + t : forma === 'linha' ? 'linha de ' + t : t;
+}
+
+// ── 📏 O ALCANCE (02/12/2026, pedido dele) ──────────────────────────
+//  "Posso colocar a área até alcance curto (9 metros)": o alcance (p. 224) é
+//  a distância de quem lança até o PONTO DE ORIGEM da área — a área pode
+//  passar dele ("caso alguma parte da área esteja além do alcance, a área é
+//  afetada normalmente"). Curto 9 m (6 quadrados), médio 30 m (20), longo
+//  90 m (60). Pessoal: a área sai de quem lança e, se faz mal, não o pega
+//  (p. 225). Medido pela métrica da cena, como o deslocamento e a régua.
+export const ALCANCES_AREA = Object.freeze({ '': 'Sem limite', pessoal: 'Pessoal (em quem lança)', curto: 'Curto (9 m)', medio: 'Médio (30 m)', longo: 'Longo (90 m)' });
+export const METROS_ALCANCE = Object.freeze({ curto: 9, medio: 30, longo: 90 });
+//  A distância em QUADRADOS pela métrica da cena (a mesma da régua do mestre).
+//  ALTERNATING: a 1ª diagonal vale 1, a 2ª vale 2 (meia casa a mais em média).
+export function normaNaGrade(dx, dy, metrica, tipoGrade) {
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  if ((tipoGrade && tipoGrade !== 'SQUARE') || metrica === 'EUCLIDEAN') return Math.hypot(ax, ay);
+  if (metrica === 'MANHATTAN') return ax + ay;
+  if (metrica === 'ALTERNATING') return Math.max(ax, ay) + Math.min(ax, ay) / 2;
+  return Math.max(ax, ay);   // CHEBYSHEV, o padrão do Owlbear
+}
+//  O alcance em quadrados a partir do CENTRO de quem lança: os do livro (9 m
+//  = 6) mais a metade do espaço dele (½ casa no Médio; 1 no Grande, 2×2).
+//  null: sem limite, ou a escala da cena não converte.
+export function alcanceEmQuadrados(alcance, escala, tam) {
+  if (!temChave(METROS_ALCANCE, alcance)) return null;
+  const c = celulasFrac(METROS_ALCANCE[alcance], escala);
+  return c == null ? null : Math.round(c) + Math.max(1, Number(tam) || 1) / 2;
+}
+//  O ponto `p` da cena trazido para dentro do alcance, na mesma direção:
+//  `lim` = { c: centro de quem lança, h: quadrados, dpi, metrica, tipo }.
+//  Devolve { x, y, preso } — preso: o mouse estava além do alcance.
+export function limitarAoAlcance(p, lim) {
+  if (!p) return null;
+  if (!lim || !lim.c || !(lim.h > 0) || !(lim.dpi > 0)) return { x: p.x, y: p.y, preso: false };
+  const dx = (p.x - lim.c.x) / lim.dpi, dy = (p.y - lim.c.y) / lim.dpi;
+  const n = normaNaGrade(dx, dy, lim.metrica, lim.tipo);
+  if (n <= lim.h + 1e-9) return { x: p.x, y: p.y, preso: false };
+  const k = lim.h / n;
+  return { x: lim.c.x + dx * k * lim.dpi, y: lim.c.y + dy * k * lim.dpi, preso: true };
+}
+//  Onde o Shift encaixa a área que ANDA (p. 225): a esfera surge na
+//  INTERSEÇÃO de quatro quadrados (o canto); o quadrado cobre casas inteiras —
+//  lado com número par de casas tem o meio num canto; ímpar, no meio de uma casa.
+export function encaixeDaArea(forma, metros, escala) {
+  if (forma !== 'quadrado') return { cantos: true, meio: false };
+  const c = celulasFrac(metros, escala), n = c == null ? 0 : Math.round(c);
+  return n % 2 === 1 ? { cantos: false, meio: true } : { cantos: true, meio: false };
+}
+
+// ── ✔ O RESULTADO PARA QUEM LANÇOU (02/12/2026, pedido dele) ─────────
+//  Quando o mestre aplica a área (⚡ resolver), quem a pôs recebe o que
+//  aconteceu em cada um: passou ou falhou no teste, o dano, a condição, a
+//  cura. Nunca o PV de ninguém, nem o número do teste (o bônus da criatura
+//  não vaza) — e quem está escondido nem entra na lista.
+export function limparResultado(d) {
+  if (!d || typeof d !== 'object') return null;
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const itens = (Array.isArray(d.itens) ? d.itens : []).slice(0, 20).map(x => {
+    if (!x || typeof x !== 'object' || !txt(x.n, 40)) return null;
+    const o = { n: txt(x.n, 40) };
+    if (x.ok === true || x.ok === false) o.ok = x.ok;
+    const dano = inteiro(x.dano, 0, 9999), cura = inteiro(x.cura, 0, 9999), temp = inteiro(x.temp, 0, 999), cond = txt(x.cond, 40);
+    if (dano) o.dano = dano;
+    if (cond) o.cond = cond;
+    if (cura) o.cura = cura;
+    if (temp) o.temp = temp;
+    if (x.ficha === true) o.ficha = true;   // personagem com teste: rola na ficha dele
+    return o;
+  }).filter(Boolean);
+  if (!itens.length) return null;
+  return { nome: txt(d.nome, 60) || 'Área', teste: temChave(TESTES_AREA, d.teste) ? d.teste : '', tipo: TIPOS_DANO.includes(d.tipo) ? d.tipo : '', itens };
+}
+//  "Goblin 1: ✖ falhou · 28 de dano de fogo"
+export function linhaDoResultado(x, res) {
+  const p = [];
+  if (x.ok === true) p.push('✔ passou'); else if (x.ok === false) p.push('✖ falhou');
+  if (x.dano) p.push(x.dano + ' de dano' + (res && res.tipo ? ' de ' + res.tipo : ''));
+  if (x.cond) p.push(x.cond);
+  if (x.cura) p.push('+' + x.cura + ' PV');
+  if (x.temp) p.push('+' + x.temp + ' PV temporários');
+  if (x.ficha) p.push('🎯 rola ' + (res && TESTES_AREA[res.teste] ? TESTES_AREA[res.teste] : 'o teste') + ' na ficha');
+  return x.n + ': ' + (p.join(' · ') || 'nada');
+}
+//  o aviso: "✔ Bola de Fogo: aplicada em 3 — 2 falharam, 1 passou"
+export function textoDoResultado(d) {
+  const res = limparResultado(d);
+  if (!res) return '';
+  const f = res.itens.filter(x => x.ok === false).length, p = res.itens.filter(x => x.ok === true).length;
+  const conta = [f ? f + (f === 1 ? ' falhou' : ' falharam') : '', p ? p + (p === 1 ? ' passou' : ' passaram') : ''].filter(Boolean).join(', ');
+  return '✔ ' + res.nome + ': aplicada em ' + res.itens.length + (conta ? ' — ' + conta : '');
+}
+
+// ── 🙋 VOCÊ (02/12/2026): o personagem de quem joga neste aparelho ──────
+//  O jogador diz uma vez qual ficha é a dele (ou aprende sozinho no 1º 🎯 da
+//  ficha): a área sai do token dele sem selecionar, a magia mandada pela
+//  ficha mira aqui sozinha, e a vez dele avisa diferente.
+export function limparVoce(v) {
+  return v && typeof v === 'object' && v.t === 'f' && /^[A-Za-z0-9_-]{1,80}$/.test(String(v.id || ''))
+    ? { t: 'f', id: String(v.id), n: String(v.n == null ? '' : v.n).trim().slice(0, 60) } : null;
+}
+export function ehMinhaVez(v, voce) {
+  const eu = limparVoce(voce);
+  return !!(v && v.n && eu && v.f === eu.id);
 }
 export function unidadesPorMetro(grade) {
   const c = celulasFrac(1, grade && grade.escala);
   return c == null ? null : c * ((grade && grade.dpi) || 150);
 }
 //  Em unidades da cena, a partir do ponto da área (o centro do círculo e do
-//  quadrado; a PONTA do cone e da linha, que miram para a direita até o mestre
-//  girar). O cone abre até ficar tão largo quanto é comprido; a linha tem
-//  1,5 m de largura.
-export function formaDaArea(forma, metros, upm) {
+//  quadrado; o CENTRO de quem lança, no cone e na linha, que miram para a
+//  direita até girar). O cone abre até ficar tão largo quanto é comprido
+//  (como os da p. 225); a linha tem 1,5 m de largura. O círculo recebe o
+//  RAIO: 6 m de raio dá 12 m de ponta a ponta.
+//  `atras` (02/12/2026): o cone e a linha "surgem ADJACENTES a você" (p. 225)
+//  — começam na borda do espaço de quem lança (meio token à frente do centro),
+//  e não no meio dele: o cone de 9 m chega aos 6 quadrados inteiros.
+export function formaDaArea(forma, metros, upm, atras) {
   const L = Number(metros) * upm;
   if (!(L > 0)) return null;
-  const w = 1.5 * upm;
+  const w = 1.5 * upm, a = Math.max(0, Number(atras) || 0);
   if (forma === 'quadrado') { const h = L / 2; return { forma: 'poligono', pontos: [[-h, -h], [h, -h], [h, h], [-h, h]] }; }
-  if (forma === 'cone') return { forma: 'poligono', pontos: [[0, 0], [L, -L / 2], [L, L / 2]] };
-  if (forma === 'linha') return { forma: 'poligono', pontos: [[0, -w / 2], [L, -w / 2], [L, w / 2], [0, w / 2]] };
+  if (forma === 'cone') return { forma: 'poligono', pontos: [[a, 0], [a + L, -L / 2], [a + L, L / 2]] };
+  if (forma === 'linha') return { forma: 'poligono', pontos: [[a, -w / 2], [a + L, -w / 2], [a + L, w / 2], [a, w / 2]] };
   return { forma: 'circulo', r: L };
 }
 //  🎯 (02/12/2026, pedido dele: "o cone nascia com a ponta à esquerda e a
@@ -492,8 +695,10 @@ export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
 }
 //  O contorno, em QUADRADOS, a partir do centro do token. O "+ ½" é a casa
 //  onde o token já está. ALTERNATING = 1ª diagonal 1, 2ª diagonal 2…
-export function contorno(n, metrica, tipoGrade) {
-  const h = n + 0.5;
+export function contorno(n, metrica, tipoGrade) { return contornoH(n + 0.5, metrica, tipoGrade); }
+//  o mesmo contorno com a meia-largura `h` dada (o 📏 alcance da magia usa o
+//  tamanho de quem lança: meia casa no Médio, uma no Grande)
+export function contornoH(h, metrica, tipoGrade) {
   if (tipoGrade && tipoGrade !== 'SQUARE') return { forma: 'circulo', r: h };
   switch (metrica) {
     case 'EUCLIDEAN': return { forma: 'circulo', r: h };
