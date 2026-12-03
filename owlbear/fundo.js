@@ -54,6 +54,19 @@ OBR.onReady(async () => {
     const r = id && rolAgora.find(x => x.id === id);
     if (r) pedidoDaFicha(r, true); else responder({ pedido: 'f' + id.slice(0, 30), erro: 'esse pedido da ficha já saiu da lista — mande de novo pela ficha' });
   });
+  //  ✨ (03/12/2026, ideia 3) a LISTA DA VEZ: o painel pediu uma magia da ficha
+  //  (a do token dela — o mestre grava lá) com a chave que ele deu. A mira é a
+  //  mesma do 🎯 da ficha; o PM só sai quando a área cai.
+  OBR.broadcast.onMessage(L.ID + '/mirar-magia', ev => naFila(async () => {
+    const d = ev && ev.data, f = d ? String(d.f || '') : '', i = d ? String(d.i || '') : '', rq = d ? String(d.rq || '') : '';
+    if (!f || !i || !/^[A-Za-z0-9_-]{1,40}$/.test(rq)) return;
+    let tok = null;
+    try { tok = L.tokenDe({ t: 'f', id: f }, await tokens()); } catch (e) {}
+    const x = tok ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]).find(y => y.i === i) : null;
+    if (!x) return responder({ pedido: 'f' + rq, erro: 'essa magia não está mais na lista da ficha' });
+    if (x.s) return responder({ pedido: 'f' + rq, erro: 'faltam PM para ' + x.n });
+    pedidoDaFicha({ id: rq, ar: x, f, cat: true }, true);
+  }));
   //  ✔ o mestre aplicou a área que ESTE aparelho pôs: o resultado fica guardado
   //  (o painel mostra quando abrir) e chega um aviso
   OBR.broadcast.onMessage(L.ID + '/resultado', ev => {
@@ -165,6 +178,7 @@ async function desenhar() {
   viEspera = esperando;
   await publicarVez(ini, vezTok);
   await publicarRolagens();
+  await gravarCatalogos(todos).catch(e => console.warn('[grifos] lista da vez:', e && e.message));
 
   //  ⏸ pausado: nada no mapa (a vez continua sendo contada, para a volta)
   const plano = prefs('GM').pausa ? [] : L.plano({ tokens: precisam, mesa, opc, grade, vez: vezTok, prox: proxTok, inicioVez });
@@ -183,10 +197,58 @@ let areasAgora = [], enviadas = {}, esperaArea = 0;
 async function conferirAreas(tokensComCaixa) {
   const itens = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]));
   areasAgora = itens.map(geometriaDaArea).filter(Boolean).map(a => Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado) }));
+  //  🎯 pedido novo na cena: as rolagens da sala saem de novo, com ele em `fe`
+  if (anotarRqs(areasAgora.map(a => a.rq))) agendar();
   contarAreas();
   if (!s || !s.st.cod || !mesa) return;
+  await cobrarAreas();
   clearTimeout(esperaArea);
   esperaArea = setTimeout(() => { fila = fila.then(mandarAlvos).catch(e => console.warn('[grifos] área:', e)); }, 600);
+}
+//  🔥 A MAGIA DA FICHA CAIU NO MAPA (03/12/2026, ideia 3): mirar não custa nada;
+//  a área que nasce com custo (`pm`) e com a ficha de quem lançou (`fp`) faz o
+//  mestre pedir o gasto ao Grifos — uma vez por área: `pago` fica na cena e a
+//  lista daqui cobre o meio-tempo. A sustentada vai junto (a linha ✋ da ficha
+//  nasce ligada à área, e o Largar dela tira a área do mapa).
+const cobradas = new Set();
+async function cobrarAreas() {
+  const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.du === 'sust' && a.rq)));
+  if (!novas.length) return;
+  novas.forEach(a => cobradas.add(a.id));
+  try { await OBR.scene.items.updateItems(novas.map(a => a.id), its => { for (const it of its) if (it.metadata[L.K.AREA]) it.metadata[L.K.AREA].pago = true; }); }
+  catch (e) { console.warn('[grifos] pago:', e && e.message); }
+  for (const a of novas) {
+    const p = { tipo: 'gasto', valor: a.pm || 0, nome: a.nome, alvo: { t: 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } };
+    if (a.rq) p.rq = a.rq;
+    if (a.du === 'sust' && a.rq) p.sust = true;
+    try { await pedir(s.st, p); }
+    catch (err) {
+      //  recusado com o código certo (o resumo chega): são as regras do banco sem o "gasto"
+      const msg = String((err && err.message) || err);
+      const porque = /recusou/.test(msg) ? 'o banco recusou: as regras novas do Firebase já foram coladas?' : msg.slice(0, 80);
+      OBR.notification.show('🔥 ' + a.nome + ': não deu para descontar ' + (a.pm ? a.pm + ' PM' : 'a sustentada') + ' na ficha' + (a.de ? ' de ' + a.de : '')
+        + ' (' + porque + ') — desconte à mão', 'WARNING').catch(() => {});
+    }
+  }
+}
+//  🎯 A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área de cada ficha
+//  (com os aprimoramentos ligados lá e o custo) vão no TOKEN dela — a sala tem
+//  só 16 KB para tudo. O painel do jogador lê dali. Sem o resumo, nada muda.
+async function gravarCatalogos(todos) {
+  if (!mesa) return;
+  const muda = new Map();
+  for (const t of todos) {
+    const lig = L.ligacao(t), d = lig && lig.t === 'f' ? L.dadoDe(lig, mesa) : null;
+    const quer = d ? L.limparCatalogo(d.ar) : [];
+    //  comparado pelo MESMO limpador (a ordem das chaves guardadas não engana: uma
+    //  diferença falsa regravaria o token a cada desenho, sem parar)
+    const tem = t.metadata ? t.metadata[L.K.CAT] : undefined;
+    if (tem === undefined ? quer.length : JSON.stringify(L.limparCatalogo(tem)) !== JSON.stringify(quer) || !Array.isArray(tem)) muda.set(t.id, quer);
+  }
+  if (!muda.size) return;
+  await OBR.scene.items.updateItems([...muda.keys()], its => {
+    for (const it of its) { const q = muda.get(it.id); if (q && q.length) it.metadata[L.K.CAT] = q; else delete it.metadata[L.K.CAT]; }
+  });
 }
 function contarAreas() {
   const efs = (mesa && mesa.efeitos) || {};
@@ -340,17 +402,30 @@ function ouvirVez(v) {
 //  aparelho de quem rolou — e não aparecem aqui. As condições do Grifos vão
 //  junto: a área do jogador escolhe pelo nome certo.
 let rolPublicadas = '';
+//  🎯 os pedidos da ficha que já viraram área (03/12/2026): o `rq` de cada área
+//  que o mestre vê na cena fica anotado, e vai com as rolagens (`fe`) — o painel
+//  de todos para de oferecer o pedido, mesmo depois que a área sai do mapa
+const rqVistos = new Set();
+function anotarRqs(rqs) {
+  let novo = false;
+  for (const rq of rqs) if (rq && !rqVistos.has(rq)) { rqVistos.add(rq); novo = true; }
+  while (rqVistos.size > 200) rqVistos.delete(rqVistos.values().next().value);
+  return novo;
+}
 async function publicarRolagens() {
   if (papel !== 'GM' || !mesa) return;
   const l = L.limparRolagens(mesa.rol), conds = (Array.isArray(mesa.conds) ? mesa.conds : []).slice(0, 60).map(x => String(x).slice(0, 40));
-  const j = JSON.stringify([l, conds]);
+  const fe = l.filter(r => r.ar && rqVistos.has(r.id)).map(r => r.id);
+  const j = JSON.stringify([l, conds, fe]);
   if (j === rolPublicadas) return;
   rolPublicadas = j;
-  await OBR.room.setMetadata({ [L.K.ROL]: { l, conds, em: Date.now() } });
+  await OBR.room.setMetadata({ [L.K.ROL]: { l, conds, fe, em: Date.now() } });
 }
 function ouvirRolagens(v) {
   const l = L.limparRolagens(v && v.l);
   rolAgora = l;
+  //  o mestre que recarregou herda o que já estava anotado na sala
+  if (papel === 'GM') anotarRqs(L.limparFeitos(v && v.fe));
   //  só as de agora (5 min de folga para o relógio de cada um): o mestre que
   //  abre a sala não despeja as rolagens velhas na tela de ninguém
   const novas = l.filter(r => !rolVistas.has(r.id));
@@ -390,9 +465,12 @@ async function pedidoDaFicha(r, forcar) {
   let tok = null;
   try { tok = r.f ? L.tokenDe({ t: 'f', id: r.f }, await tokens()) : null; } catch (e) {}
   const lig = tok ? L.ligacao(tok) : null;
+  //  🔥 o custo e a ficha vão com a área: o mestre desconta quando ela cai.
+  //  A da lista da vez não vira ⚡ Rápida (ela já está na lista, e com o custo).
   const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: 'ouro', efeito: '', lado: 'pj', bonus: '', contra: '', ma: null, mi: null,
     hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: false, visivel: true,
-    alcance: p.alcance, rq: r.id, modelo: L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '' };
+    alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '',
+    pm: p.pm || 0, fp: r.f || '' };
   naFila(() => mirarNova(cfg, pedido));
 }
 

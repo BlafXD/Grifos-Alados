@@ -59,6 +59,10 @@ let apertadoEm = 0;
 //  🎯 a área que espera o clique no mapa (o fundo mostra a prévia e põe):
 //  { pedido, modelo, ok: o fundo respondeu } — o formulário só limpa quando ela nasce
 let mirando = null, vigiaMira = 0;
+//  ✨ o pedido da lista da vez esperando o fundo responder (calado: não está rodando)
+let esperaLista = '', vigiaLista = 0;
+//  o aviso da mira já saiu na lista da vez (o formulário não repete)
+let mirandoNaLista = false;
 
 OBR.onReady(async () => {
   aplicarTema();
@@ -140,6 +144,7 @@ function render() {
   const escolhendo = Date.now() - escolhendoEm < 6000;
   if (apertadoEm && Date.now() - apertadoEm < 1500) { clearTimeout(adiado); adiado = setTimeout(render, 150); return; }
   if ((ehTexto(ativo) && Date.now() - digitouEm < 1500) || escolhendo) { clearTimeout(adiado); adiado = setTimeout(render, escolhendo ? 700 : 1600); return; }
+  mirandoNaLista = false;
   const h = papel === 'GM' ? htmlMestre() : htmlJogador();
   const c = $('corpo');
   if (c._h === h) return;
@@ -243,6 +248,7 @@ function htmlVez(m) {
   const t = L.tokenDe(ini.vez, toks), e = L.dadoDe(ini.vez, m);
   let h = '<div class="cartao cartao--vez"><div class="topo"><div><small>⚔ Na vez · rodada ' + (ini.r || 1) + '</small><div class="vez-nome">' + esc(ini.vez.n) + '</div></div>' + (e ? pill(e) : '') + '</div>';
   h += '<div class="acoes">' + (t ? '<button class="btn" data-a="ir" data-tok="' + esc(t.id) + '">📍 Ir até</button>' : '') + '<button class="btn btn--cheio" data-a="passar">▶ Passar a vez</button></div>';
+  if (t && ini.vez.t === 'f') h += htmlMagiasDaFicha(t, ini.vez.n);
   if (ini.prox) h += '<p class="apagado" style="margin-top:8px">Depois: <b>' + esc(ini.prox.n) + '</b>' + (ini.prox.id && !L.tokenDe(ini.prox, toks) ? ' · sem token' : '') + '</p>';
   if (!t) {
     h += ini.vez.id
@@ -485,7 +491,7 @@ function htmlFormArea(mestre, m) {
   const botao = (k, txt, dica) => '<button type="button" class="chip-ef' + (fa[k] ? ' on' : '') + '" data-chip="' + k + '" aria-pressed="' + (fa[k] ? 'true' : 'false') + '" title="' + esc(dica) + '">' + txt + '</button>';
   const val = k => ' value="' + esc(fa[k]) + '"';
   const naHora = fa.chDano || fa.chCura || fa.chTemp || fa.chCond;
-  let h = (mirando && !abertos.novaArea ? htmlMirando() : '') + htmlPedidosDaFicha(mestre) + htmlRapidas(mods, orig, ligOrig, doVoce)
+  let h = (mirando && !abertos.novaArea && !mirandoNaLista ? htmlMirando() : '') + htmlPedidosDaFicha(mestre) + htmlRapidas(mods, orig, ligOrig, doVoce)
     + '<details data-dt="novaArea"' + (abertos.novaArea ? ' open' : '') + '><summary>＋ Pôr uma área' + (mestre ? '' : ' (magia, sopro, aura…)') + '</summary>'
     + '<form id="f-area" class="cartao" novalidate autocomplete="off">'
     + '<div class="grade-area">'
@@ -557,7 +563,7 @@ function htmlFormArea(mestre, m) {
     + (fa.noToken && orig ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
     + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse antes de pôr', 'A área aparece tracejada e segue o mouse: o cone e a linha giram (Shift: de 45 em 45°), o círculo e o quadrado andam até o 📏 alcance (Shift: encaixa no canto das casas). Clique no mapa para pôr; Esc cancela. Sem mirar, o cone sai apontando para o adversário mais perto.')
     + (mestre ? caixa('data-fa', 'escondida', fa.escondida, 'Escondida dos jogadores') : '')
-    + htmlMirando()
+    + (mirandoNaLista ? '' : htmlMirando())
     + '<div class="acoes"><button class="btn btn--cheio">' + (mirando ? '🎯 Mirar de novo' : vaiMirar() ? '🎯 Mirar e pôr' : '✨ Pôr no mapa') + '</button>'
     + (mods.some(x => L.norm(x.nome) === L.norm(fa.nome)) ? '<button type="button" class="btn btn--mini" data-a="modelo-esquecer" title="Tirar este nome da lista de áreas já usadas">Esquecer “' + esc(fa.nome.trim()) + '”</button>' : '')
     + '</div>'
@@ -603,8 +609,11 @@ function resumoDoModelo(mo) {
 //  clicar ensina qual ficha é a dele.
 function pedidosDaFicha(mestre) {
   const eu = mestre ? null : voce();
+  //  `fe`: os que o mestre já viu virar área — a área pode até ter saído do
+  //  mapa, mas o pedido não volta a ser botão (a magia cairia de novo sem PM)
+  const fe = new Set(L.limparFeitos(rolSala && rolSala.fe));
   return L.limparRolagens(rolSala && rolSala.l)
-    .filter(r => r.ar && !rqFeitos.has(r.id) && (!r.q || Date.now() - r.q < 600000) && (mestre || !eu || eu.id === r.f));
+    .filter(r => r.ar && !rqFeitos.has(r.id) && !fe.has(r.id) && (!r.q || Date.now() - r.q < 600000) && (mestre || !eu || eu.id === r.f));
 }
 function htmlPedidosDaFicha(mestre) {
   const l = pedidosDaFicha(mestre);
@@ -617,6 +626,28 @@ function htmlPedidosDaFicha(mestre) {
         + ' — mirar saindo de ' + (q || 'quem lançou') + (ensina && r.f ? '; guarda ' + (q || 'esta ficha') + ' como você (a próxima começa sozinha)' : '');
       return '<button type="button" class="chip-ef" data-a="pedido-ficha" data-id="' + esc(r.id) + '" title="' + esc(dica) + '">🎯 ' + esc(r.ar.n) + (q ? ' <small>· ' + esc(q) + '</small>' : '') + '</button>';
     }).join('') + '</div></div>';
+}
+//  ✨ A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, com os
+//  aprimoramentos ligados LÁ e o custo (o mestre grava no token). O clique só
+//  mira — nada é gasto; o clique no mapa lança e o PM sai da ficha; Esc desiste
+//  sem gastar. Sem PM bastante na ficha, o botão fica apagado. O aviso da mira
+//  aparece aqui mesmo (e não lá embaixo, no formulário).
+function htmlMagiasDaFicha(tok, quem) {
+  const lig = tok ? L.ligacao(tok) : null;
+  const l = lig && lig.t === 'f' ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]) : [];
+  if (!l.length) return '';
+  const aviso = mirando && mirando.deFora ? htmlMirando() : '';
+  if (aviso) mirandoNaLista = true;
+  const durTxt = du => String(L.DURACOES_AREA[du] || du).split(' (')[0].toLowerCase();
+  return '<div class="rapidas magias-ficha"><small>✨ ' + (quem ? 'Magias de ' + esc(quem) : 'Suas magias de área') + ' <span class="apagado">· clique para mirar; o PM sai quando a área cair</span></small><div class="chips-ef">'
+    + l.map(x => {
+      const p = L.areaDoPedido(x);
+      const dica = (p ? L.textoDaForma(p.forma, p.m, p.n) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '')
+        + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') + (p.du ? ' · ⏳ ' + durTxt(p.du) : '') : '')
+        + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
+      return '<button type="button" class="chip-ef" data-a="magia-ficha" data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
+        + (x.s ? ' disabled' : '') + ' title="' + esc(dica) + '">🎯 ' + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM</small>' : '') + '</button>';
+    }).join('') + '</div>' + aviso + '</div>';
 }
 function htmlRapidas(mods, orig, ligOrig, doVoce) {
   const l = mods.slice(0, 5);
@@ -735,7 +766,8 @@ function htmlJogador() {
     if (L.ehMinhaVez(vezJog, eu)) {
       const t = L.tokenDe(eu, toks);
       h += '<div class="cartao cartao--minha-vez"><b>⚔ É a sua vez, ' + esc(eu.n || vezJog.n) + '!</b>'
-        + (t ? ' <button class="btn btn--mini" data-a="ir" data-tok="' + esc(t.id) + '" title="Ir até você">📍</button>' : '') + '</div>';
+        + (t ? ' <button class="btn btn--mini" data-a="ir" data-tok="' + esc(t.id) + '" title="Ir até você">📍</button>' : '')
+        + htmlMagiasDaFicha(t) + '</div>';
     }
     h += '<h2>⚔ Iniciativa · rodada ' + (vezJog.r || 1) + '</h2><ol class="ordem">'
       + (vezJog.ordem || []).map(l => '<li class="' + (l.vez ? 'agora' : '') + (l.morto ? ' morto' : '') + (eu && l.f === eu.id ? ' eu' : '') + '">' + esc(l.n) + (eu && l.f === eu.id ? ' <small>(você)</small>' : '') + '</li>').join('') + '</ol>';
@@ -743,6 +775,8 @@ function htmlJogador() {
   } else h += '<p class="apagado">Sem combate agora.</p>';
   h += htmlRolagens();
   h += '<h2>✨ Suas áreas</h2>';
+  //  ✨ fora do combate a lista fica aqui (no combate, só na vez dele: lá em cima)
+  if (!(vezJog && (vezJog.n || (Array.isArray(vezJog.ordem) && vezJog.ordem.length)))) h += htmlMagiasDaFicha(meuTok());
   if (minhas.length) {
     h += '<div class="cartao">' + minhas.map(a => linha('<b>✨ ' + esc(a.nome) + '</b><small>' + textoDaArea(a) + '</small>' + (a.hora ? '<small>' + esc(L.resumoDaHora(a.hora, a.rolado)) + '</small>' : ''),
       '<button class="btn btn--mini" data-a="area-ir" data-id="' + esc(a.id) + '" title="Ir até a área">📍</button>'
@@ -861,6 +895,14 @@ async function clicar(ev) {
       }
       OBR.broadcast.sendMessage(L.ID + '/mirar-pedido', { id: r.id }, { destination: 'LOCAL' }).catch(() => {});
       return render();
+    }
+    //  ✨ a lista da vez: o fundo mira a magia da ficha (o PM só sai quando a área cair)
+    if (a === 'magia-ficha') {
+      const rq = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pedido = 'f' + rq;
+      esperaLista = pedido; clearTimeout(vigiaLista);
+      vigiaLista = setTimeout(() => { if (esperaLista === pedido) { esperaLista = ''; dizer('A mira não começou: recarregue a sala (F5) e tente de novo.', false); } }, 4000);
+      OBR.broadcast.sendMessage(L.ID + '/mirar-magia', { f: b.dataset.f, i: b.dataset.i, rq }, { destination: 'LOCAL' }).catch(() => {});
+      return dizer('🎯 Aponte no mapa e clique para lançar ' + (b.dataset.n || 'a magia') + ' — Esc desiste sem gastar PM');
     }
     if (a === 'rapida') {
       if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }
@@ -1006,6 +1048,7 @@ function concluirArea(nome, resumo, nasce, modelo) {
 //  O fundo respondeu sobre a mira: começou, pôs, cancelou ou não deu
 function respostaDaMira(d) {
   if (!d || !d.pedido) return;
+  if (d.pedido === esperaLista) { esperaLista = ''; clearTimeout(vigiaLista); }
   const deFicha = String(d.pedido).charAt(0) === 'f';
   //  🎯 uma mira que o FUNDO começou (a magia mandada pela ficha): o painel mostra
   //  o aviso e o ✕ Cancelar, sem mexer no formulário

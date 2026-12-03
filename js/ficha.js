@@ -8164,20 +8164,13 @@
     const b = daBase(m.mid);
     return b && areaDesenhavelOw(owDaMagia(m, b).a) ? b : null;
   }
-  function mirarNoOwlbear(f, m) {
-    const b = areaDaMagiaOw(m), R = window.GA_Rolagens, slot = 'magia:' + m.id;
-    const avisa = (txt, ruim) => {
-      resultados[slot] = ruim ? { erro: txt, curto: '🎯 ' + m.nome } : { total: '🎯', detalhe: esc(txt), curto: m.nome };
-      pintarResultado(slot);
-    };
-    if (!b) return;
-    if (!R || !R.publicar) return avisa('as rolagens da mesa não carregaram', true);
-    //  🔥 (03/12/2026, pedido dele) UM CLIQUE LANÇA: o PM sai junto, pelo mesmo
-    //  caminho do 🔥 (temporários primeiro, mini-log). Sem PM bastante, nada sai.
-    const p = pmDaMagia(f, m), tem = pmAtual(f) + (f.pm.temp || 0);
-    if (p.total > tem) return avisa('faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem + ' — nada foi mandado', true);
-    const ow = owDaMagia(m, b);
-    const dd = dadosDaMagia(m);
+  //  A área que o Owlbear recebe da magia — o 🎯 do cartão e a lista da vez
+  //  do painel do jogador (03/12/2026): forma, alcance, dano/cura, CD, duração e
+  //  o CUSTO em PM, tudo com os aprimoramentos LIGADOS na ficha.
+  function pedidoAreaDaMagia(f, m) {
+    const b = areaDaMagiaOw(m);
+    if (!b) return null;
+    const p = pmDaMagia(f, m), ow = owDaMagia(m, b), dd = dadosDaMagia(m);
     const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
     const cura = dd.bases.find(x => x.rotulo === 'cura');
     const resist = ow.r;
@@ -8186,22 +8179,36 @@
       d: dano ? dano.expr + dd.bonus : '', ti: dano && dano.rotulo !== 'dano' ? dano.rotulo : '',
       cu: !dano && cura ? cura.expr + dd.bonus : '',
       cd: /fortitude|reflexos|vontade/i.test(resist) ? cdDaMagia(f, m) : 0,
-      du: ow.du,
+      du: ow.du, pm: p.total,
     };
+    return { area: area, p: p, ow: ow };
+  }
+  function mirarNoOwlbear(f, m) {
+    const R = window.GA_Rolagens, slot = 'magia:' + m.id;
+    const avisa = (txt, ruim) => {
+      resultados[slot] = ruim ? { erro: txt, curto: '🎯 ' + m.nome } : { total: '🎯', detalhe: esc(txt), curto: m.nome };
+      pintarResultado(slot);
+    };
+    const x = pedidoAreaDaMagia(f, m);
+    if (!x) return;
+    if (!R || !R.publicar) return avisa('as rolagens da mesa não carregaram', true);
+    //  🔥 (03/12/2026, pedido dele) o 🎯 só MIRA: o PM sai quando a área CAI no
+    //  mapa (o fundo do mestre pede o gasto e ele chega por aplicarDeFora) —
+    //  Esc no Owlbear desiste sem custar nada, e mirar serve para "só ver".
+    //  Sem PM bastante, nada sai.
+    const area = x.area, p = x.p, ow = x.ow, resist = ow.r, tem = pmAtual(f) + (f.pm.temp || 0);
+    if (p.total > tem) return avisa('faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem + ' — nada foi mandado', true);
     const partes = [ow.a, area.al ? 'alcance ' + area.al : '', area.d ? '💥 ' + area.d + (area.ti ? ' de ' + area.ti : '') : '',
       area.cu ? '✚ ' + area.cu : '', area.cd ? resist + ' (CD ' + area.cd + ')' : '', p.total ? '🔥 ' + p.total + ' PM' : ''].filter(Boolean);
     const entrada = { criatura: '🎯 ' + quem(f) + ' · ' + m.nome, pericia: 'mirar a área no Owlbear', formula: esc(partes.join(' · ')),
       tipo: 'chat', fichaId: f.id, area: area };
     const r = R.publicar(entrada);
-    if (r === 'escondida') return avisa('🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈 (ou use as ⚡ Rápidas do Owlbear)', true);
+    if (r === 'escondida') return avisa('🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈 (ou use a lista da vez no Owlbear)', true);
     if (r !== 'ok') return avisa('entre na mesa (podendo escrever) para mandar ao Owlbear', true);
-    if (p.total) aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
-    //  ✋ a sustentada vira a linha do painel do turno, ligada à área do mapa
-    const sust = /^\s*sustentad/i.test(ow.du) && sustentarNoMapa(f, m, entrada.id);
-    const teto = limiteDaMagia(f, m);
-    if (sust) render(); else pintarPmLog();
-    avisa('foi para o Owlbear' + (p.total ? ' (−' + p.total + ' PM)' : '') + ': a mira começa lá, no seu token — aponte e clique'
-      + (sust ? ' · ✋ a sustentada entrou nas condições (Largar tira a área do mapa)' : '')
+    const sust = /^\s*sustentad/i.test(ow.du), teto = limiteDaMagia(f, m);
+    avisa('foi para o Owlbear: a mira começa lá, no seu token — aponte e clique'
+      + (p.total ? ' · 🔥 os ' + p.total + ' PM saem quando a área cair (Esc lá desiste sem gastar)' : '')
+      + (sust ? ' · ✋ a sustentada entra nas condições quando a área cair' : '')
       + (p.total > teto ? ' · ⚠ passa do seu limite de ' + teto + ' PM por magia' : ''));
   }
   //  ✋ (03/12/2026) A MAGIA SUSTENTADA lançada pelo 🎯: a linha ✋ nasce sozinha
@@ -12573,6 +12580,20 @@
     //  que o mestre consulta no meio do jogo. Só leitura, e só o que o banco
     //  já entrega a este navegador (mestre e auxiliar veem as da mesa).
     grupo: grupoDaMesa,
+    //  🦉 (03/12/2026, ideia 3) a lista da vez no Owlbear: as magias de área de
+    //  uma ficha do grupo, com os aprimoramentos LIGADOS e o custo. A ponte do
+    //  mestre manda com o resumo; o jogador mira de lá e o PM sai quando cai.
+    areasDaFicha: function (fichaId) {
+      const par = grupoCru().find(x => x.f.id === fichaId);
+      if (!par) return [];
+      const f = par.f;
+      return (f.magias || []).map(m => {
+        let x = null;
+        try { x = pedidoAreaDaMagia(f, m); } catch (e) { x = null; }
+        //  `sem`: faltam PM agora (o botão do Owlbear fica apagado)
+        return x ? Object.assign({ i: String(m.id || '').slice(0, 40) }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
+      }).filter(Boolean).slice(0, 12);
+    },
     //  🦶 a mesma regra de deslocamento para as criaturas (js/monstros.js)
     deslocComCondicoes: deslocComCondicoes,
     //  🙈 o bônus de um teste de qualquer ficha à vista, para a rolagem secreta
@@ -12708,6 +12729,19 @@
           magia: false, porTurno: dado, porTurnoTipo: 'dano', turnos: turnos });
         sujar(f.id, 'condicoesLivres');
         partes.push(dado + ' por turno' + (turnos ? ' por ' + turnos + ' turnos' : ''));
+      }
+      //  🔥 (03/12/2026) a magia do 🦉 mapa CAIU: o PM sai agora (o 🎯 e a lista da
+      //  vez só miram — Esc não custa nada). O mesmo caminho do 🔥 do cartão.
+      if (n(acao.gastaPm)) {
+        const nome = String(acao.magia || porQue || 'magia').slice(0, 60);
+        const faltou = n(acao.gastaPm) > pmAtual(f) + (f.pm.temp || 0);
+        aplicarDano(f, 'pm', n(acao.gastaPm), nome, 'magia');
+        partes.push('−' + n(acao.gastaPm) + ' PM (' + nome + ')' + (faltou ? ' ⚠ não havia PM bastante: o PM ficou em 0' : ''));
+      }
+      //  ✋ a sustentada nasce ligada à área do mapa (`ow`): Largar tira a área
+      if (acao.sustenta && typeof acao.sustenta === 'object' && String(acao.sustenta.n || '').trim()
+        && sustentarNoMapa(f, { nome: String(acao.sustenta.n).trim().slice(0, 60) }, String(acao.sustenta.ow || ''))) {
+        partes.push('✋ ' + String(acao.sustenta.n).trim().slice(0, 40) + ' sustentada');
       }
       if (acao.efeito && typeof acao.efeito === 'object') {
         const e = acao.efeito;

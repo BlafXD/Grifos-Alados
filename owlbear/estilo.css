@@ -126,3 +126,10 @@ ul.feito li + li { margin-top: 2px; }
 .dica-tam { font-size: 12px; margin-top: 6px; }
 .pedidos-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); }
 .pedidos-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
+/* ✨ a lista da vez (03/12/2026, ideia 3): as magias de área da ficha */
+.magias-ficha { margin-top: 8px; }
+.magias-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); font-size: 13px; }
+.magias-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
+.magias-ficha .chip-ef:disabled { opacity: .45; cursor: not-allowed; border-style: dashed; }
+.cartao--minha-vez .magias-ficha small { font-size: 12px; }
+.cartao--minha-vez .aviso--mira { margin-top: 8px; font-size: 13px; }

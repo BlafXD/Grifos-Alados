@@ -350,7 +350,14 @@
       semCond.parentNode.innerHTML = '<p class="gd-pop-quem">🛡 Você não sofreu <strong>' + esc(nome || 'a condição') + '</strong> — saiu da ficha e o mestre foi avisado.</p>';
       const m = c.querySelector('[data-gd-cond-msg]'); if (m) m.remove();
     });
-    if (!temDano) { c.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c)); return; }
+    if (!temDano) {
+      c.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
+      //  🔥 (03/12/2026) só o PM da magia que o próprio jogador lançou no 🦉 mapa
+      //  (e a ✋ da sustentada): é recibo, não pergunta — some sozinho
+      const soGasto = (acao.gastaPm || acao.sustenta) && !acao.condicao && !acao.cura && !acao.efeito && !acao.pvTemp && !acao.tirarCondicao;
+      if (soGasto) setTimeout(() => { if (c.isConnected) fecharCartao(c); }, 8000);
+      return;
+    }
     //  🛡 reduzir: o "Dano a aplicar" acompanha (sugestão − redução, nunca < 0)
     const base = Math.max(0, parseInt(acao.dano, 10) || 0);
     const inReduz = c.querySelector('[data-gd-reduz]'), inValor = c.querySelector('[data-gd-valor]');

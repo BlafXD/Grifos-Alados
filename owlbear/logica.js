@@ -27,6 +27,7 @@ export const K = {
   AREATXT: ID + '/areaTxt', // no rótulo preso à área
   PARTE: ID + '/parte',    // nas peças a mais de uma área de várias (a 2ª linha da Katana, os cubos), presas à 1ª
   ROL: ID + '/rolagens',   // na sala: as últimas rolagens do Grifos (o mestre publica, todos avisam)
+  CAT: ID + '/magias',     // no token do personagem: as magias de área da ficha (o mestre grava; a lista da vez lê)
 };
 export const VERSAO = '1.0.0';
 export const DESENHO = 5;   // muda quando o jeito de desenhar muda: os desenhos antigos são refeitos
@@ -315,6 +316,9 @@ export function limparArea(m) {
     n: quantasPecas(o.forma, o.n), partes: ehDeVarias(o.forma) ? limparPartes(o.partes) : [],
     //  ⏳ a duração (p. 226) e, na de rodadas, a rodada e a vez em que começou
     du: limparDuracao(o.du), r0: inteiro(o.r0, 0, 9999) || 0, n0: txt(o.n0, 60),
+    //  🔥 a magia da ficha: quanto custa, de qual ficha sai (`fp`) e se o mestre
+    //  já pediu o gasto (`pago`) — o PM sai quando a área cai, uma vez só
+    pm: inteiro(o.pm, 0, 99) || 0, fp: /^[A-Za-z0-9_-]{1,80}$/.test(String(o.fp || '')) ? String(o.fp) : '', pago: !!o.pago,
   };
 }
 //  as peças: até 40, cada uma um polígono de 3 a 8 pontos [x, y]
@@ -404,6 +408,13 @@ export function limparRolagens(l) {
     return o;
   });
 }
+//  🎯 Os pedidos da ficha que JÁ viraram área (03/12/2026, achado no teste ao
+//  vivo): a área sai do mapa (aplicada, largada, fim da duração) e o pedido
+//  voltava a ser botão, e a mesma magia caía de novo sem gastar PM. O mestre
+//  anota cada `rq` que vê na cena e publica com as rolagens da sala (`fe`).
+export function limparFeitos(l) {
+  return [...new Set((Array.isArray(l) ? l : []).filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(-8);
+}
 export function textoDaRolagem(r) {
   const quem = r.c || r.a || 'alguém';
   if (r.ar) {
@@ -473,11 +484,22 @@ export function limparPedidoArea(ar) {
   if (!ar || typeof ar !== 'object') return null;
   const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu), du: txt(ar.du, 40) };
-  const cd = inteiro(ar.cd, 1, 99);
+  const cd = inteiro(ar.cd, 1, 99), pmN = Math.round(Number(ar.pm)), pm = pmN >= 1 && pmN <= 99 ? pmN : 0;
   if (!o.n || !lerAreaTexto(o.a)) return null;
   for (const k of Object.keys(o)) if (!o[k]) delete o[k];
   if (cd) o.cd = cd;
+  //  🔥 o custo em PM (com os aprimoramentos): sai da ficha quando a área cai
+  if (pm) o.pm = pm;
   return o;
+}
+//  🎯 A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, cada
+//  uma com o id dela na ficha (`i`) — a ponte manda, o mestre grava no token
+export function limparCatalogo(l) {
+  return (Array.isArray(l) ? l : []).map(x => {
+    const p = limparPedidoArea(x), i = String((x && x.i) || '');
+    //  `s`: a ficha não tem PM para ela agora (o botão fica apagado)
+    return p && /^[A-Za-z0-9_-]{1,40}$/.test(i) ? Object.assign({ i }, p, x.s ? { s: 1 } : {}) : null;
+  }).filter(Boolean).slice(0, 12);
 }
 //  O pedido vira o que a extensão desenha: nome, forma, metros, alcance e o
 //  que faz na hora (dano com o tipo, cura, teste e CD). O cone e a linha
@@ -492,6 +514,7 @@ export function areaDoPedido(ar) {
   const o = { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora, du: lerDuracaoTexto(p.du) };
   if (f.n) o.n = f.n;
   if (f.alt) o.alt = f.alt;
+  if (p.pm) o.pm = p.pm;
   return o;
 }
 //  ⇄ a outra forma que o livro dá (só a de várias peças: as linhas da Katana)

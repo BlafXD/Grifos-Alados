@@ -68,6 +68,9 @@
         pm: limpo({ a: num(f.pm && f.pm.atual), m: num(f.pm && f.pm.max) }),
         c: (f.condicoes || []).concat((f.livres || []).filter(x => x.indexOf('✋') !== 0).map(x => x.replace(/^✎ /, ''))).slice(0, 12).map(x => String(x).slice(0, 40)),
         ...desloc(f.deslocAgora, f.desloc), x: f.morto ? 'morto' : undefined,
+        //  🎯 (03/12/2026, ideia 3) as magias de área, já com os aprimoramentos
+        //  ligados e o custo: o painel do jogador mostra na vez dele
+        ar: F.areasDaFicha ? F.areasDaFicha(f.id).map(a => { const x = areaParaMapa(a); return x ? Object.assign({ i: String(a.i || '').slice(0, 40) }, x, a.sem ? { s: 1 } : {}) : null; }).filter(x => x && x.i) : undefined,
       });
     });
     const ini = I && I.paraFora ? I.paraFora() : null;
@@ -143,9 +146,9 @@
   function areaParaMapa(a) {
     if (!a || typeof a !== 'object' || !a.n || !a.a) return null;
     const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
-    const cd = Math.round(Number(a.cd));
+    const cd = Math.round(Number(a.cd)), pm = Math.round(Number(a.pm));
     return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40),
-      cd: cd >= 1 && cd <= 99 ? cd : undefined });
+      cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined });
   }
   function efeitosParaMapa() {
     const E = window.GA_EfeitosArea, saida = {};
@@ -265,6 +268,29 @@
       const r = R.publicar({ criatura: '✨ ' + nome + (autor ? ' (de ' + autor + ')' : ''), pericia: 'área no mapa' + (teste ? ' · ' + teste : ''),
         formula: esc(texto), tipo: 'chat', doMapa: true });
       return r === 'ok' ? '📜 ' + nome + ': resultado no log da mesa' : r === 'escondida' ? '📜 ' + nome + ': no log escondido (🙈)' : '';
+    }
+    //  🔥 A MAGIA DA FICHA CAIU NO MAPA (03/12/2026, ideia 3): o PM sai agora
+    //  (mirar e desistir não custa nada) e a sustentada vira a linha ✋ ligada à
+    //  área (`rq`), para o Largar tirá-la. Quem pede é o fundo do mestre, uma vez
+    //  por área. A ficha do mestre aplica aqui; a do jogador, pelo disparo.
+    if (tipo === 'gasto') {
+      const F = window.GA_Ficha;
+      const f = alvo.t === 'f' ? (F && F.grupo ? F.grupo() : []).find(x => x.id === alvo.id) : null;
+      if (!f) return alvo.t === 'f' ? String(alvo.n || 'a ficha').slice(0, 60) + ': a ficha não está ativa nesta mesa' : '';
+      const pm = Math.max(0, Math.min(999, Math.round(Number(p.valor) || 0)));
+      const nome = String(p.nome || 'Magia').slice(0, 60);
+      const rq = /^[A-Za-z0-9_-]{1,40}$/.test(String(p.rq || '')) ? String(p.rq) : '';
+      const acao = { porQue: (nome + ' (mapa)').slice(0, 60), magia: nome };
+      if (pm) acao.gastaPm = pm;
+      if (p.sust === true && rq) acao.sustenta = { n: nome, ow: rq };
+      if (!acao.gastaPm && !acao.sustenta) return '';
+      if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
+      const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + id).set({
+        tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: 'owlbear',
+        fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
+      }).catch(e => console.warn('[owlbear] gasto:', e && e.message));
+      return f.nome + ': ' + (pm ? '−' + pm + ' PM (' + nome + ')' : '✋ ' + nome) + ' — a ficha dele desconta';
     }
     //  ⚔ montar a iniciativa do Owlbear: a mesma montagem do botão do Grifos
     if (tipo === 'montar') {
@@ -514,7 +540,10 @@
 
   function init() {
     if (window.GA_Mesa && window.GA_Mesa.aoMudar) window.GA_Mesa.aoMudar(m => { mesa = m || {}; religar(); pintar(); agendar(); });
-    if (window.GA_Ficha && window.GA_Ficha.escutar) window.GA_Ficha.escutar(agendar);
+    //  (03/12/2026) a ficha avisa por `aoMudar` — `escutar` não existe lá: até aqui
+    //  quem levava a mudança ao Owlbear era só a rede de segurança de 5 s
+    const F0 = window.GA_Ficha, ouvirFicha = F0 && (F0.aoMudar || F0.escutar);
+    if (ouvirFicha) ouvirFicha(agendar);
     if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar) window.GA_Iniciativa.aoMudar(agendar);
     if (window.GA_Combates && window.GA_Combates.aoMudar) window.GA_Combates.aoMudar(agendar);
     if (window.GA_FichasAtivas && window.GA_FichasAtivas.aoMudar) window.GA_FichasAtivas.aoMudar(agendar);

@@ -190,7 +190,7 @@ test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)'
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
     { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
       de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false,
-      n: 0, partes: [], du: '', r0: 0, n0: '' });
+      n: 0, partes: [], du: '', r0: 0, n0: '', pm: 0, fp: '', pago: false });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
   assert.equal(L.limparArea({ contra: 'x'.repeat(300) }).contra.length, 240);
   assert.equal(L.limparArea({ forma: 'constructor' }).forma, 'circulo', 'nada de propriedade herdada');
@@ -268,7 +268,7 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens } = {}) {
+function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
   const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [] };
   const window = {
@@ -280,6 +280,8 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
         { id: 'meu', dono: 'mestreUid', minha: true, nome: 'Aliado do Mestre', jogador: '', pv: { atual: 10, max: 10 }, pm: { atual: 0, max: 0 }, desloc: 9, condicoes: [], livres: [], morto: false },
       ],
       ehDaqui: id => id === 'meu', aplicarDeFora: (id, acao) => { feitos.deFora.push([id, acao]); return 'feito'; }, escutar() {},
+      //  ✨ a lista da vez (ideia 3): as magias de área de cada ficha
+      areasDaFicha: areas === undefined ? undefined : id => json(areas[id] || []),
     },
     GA_Combates: {
       emCombate: () => criaturas || [
@@ -990,7 +992,7 @@ function fichaComOwlbear(volta = 'ok', extras = [], dados = {}) {
     magias: [mag('bola-de-fogo', { nome: 'Bola de Fogo', alcance: 'médio', resistencia: 'Reflexos reduz à metade', apr: [0, 0] }),
       mag('abencoar-alimentos', { nome: 'Abençoar Alimentos' }), ...extras.map(e => mag(e.mid, e))], ...dados });
   const f = window.GA_Ficha.minhasFichas()[0];
-  return { t: window.__t, f, pub };
+  return { t: window.__t, f, pub, F: window.GA_Ficha, w: window };
 }
 test('ficha: 🎯 o cartão manda a área ao Owlbear — o dano com os aprimoramentos e a CD da ficha', () => {
   const { t, f, pub } = fichaComOwlbear('ok');
@@ -1002,14 +1004,14 @@ test('ficha: 🎯 o cartão manda a área ao Owlbear — o dano com os aprimoram
   assert.ok(custo > 0 && pmAntes >= custo, 'a ficha tem PM para lançar');
   t.mirarNoOwlbear(f, bola);
   assert.equal(pub.length, 1);
-  assert.equal(t.pmAtual(f), pmAntes - custo, '🔥 um clique lança: o PM sai junto (03/12/2026)');
+  assert.equal(t.pmAtual(f), pmAntes, '🎯 só mira: o PM sai quando a área cai no mapa (ideia 3, 03/12/2026)');
   const cd = t.cdDaMagia(f, bola);
   assert.ok(cd >= 10 && cd <= 99);
-  assert.deepEqual(pub[0].area, { n: 'Bola de Fogo', q: 'Aria', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+4d6', ti: 'fogo', cu: '', cd, du: 'instantânea' },
-    'o +2d6 aplicado duas vezes vai junto; a CD é a desta ficha');
-  assert.match(pub[0].formula, new RegExp('🔥 ' + custo + ' PM'), 'o log da mesa diz quanto gastou');
+  assert.deepEqual(pub[0].area, { n: 'Bola de Fogo', q: 'Aria', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+4d6', ti: 'fogo', cu: '', cd, du: 'instantânea', pm: custo },
+    'o +2d6 aplicado duas vezes vai junto; a CD e o custo são os desta ficha');
+  assert.match(pub[0].formula, new RegExp('🔥 ' + custo + ' PM'), 'o log da mesa diz quanto custa');
   assert.deepEqual([pub[0].criatura, pub[0].pericia, pub[0].tipo, pub[0].fichaId], ['🎯 Aria · Bola de Fogo', 'mirar a área no Owlbear', 'chat', 'a']);
-  assert.match(t.res()['magia:' + bola.id].detalhe, /foi para o Owlbear/);
+  assert.match(t.res()['magia:' + bola.id].detalhe, new RegExp('foi para o Owlbear.*os ' + custo + ' PM saem quando a área cair'));
 });
 test('ficha: 🎯 com as rolagens 🙈 escondidas, o pedido não sai — e a ficha diz por quê', () => {
   const { t, f } = fichaComOwlbear('escondida');
@@ -1096,6 +1098,10 @@ test('lógica: 📜 o resultado da área numa linha só, para o log do Grifos �
   assert.deepEqual(json(L.limparRolagens([{ id: 'a', c: '✋ Aria', p: 'largou a magia Silêncio', af: 'k-1' }, { id: 'b', af: '../x' }])).map(r => r.af ?? null), ['k-1', null]);
   assert.equal(L.textoDaRolagem({ id: 'a', c: '✋ Aria', p: 'largou a magia Silêncio' }), '✋ Aria · largou a magia Silêncio');
   assert.equal(L.textoDaRolagem({ id: 'b', c: 'Aria · Luta', t: 12 }), '🎲 Aria · Luta: 12');
+  //  🎯 os pedidos que já viraram área (`fe`, publicado pelo mestre): conferidos, sem repetir, os 8 últimos
+  assert.deepEqual(json(L.limparFeitos(['k-1', '../x', 7, 'k-1', 'k_2'])), ['k-1', 'k_2']);
+  assert.deepEqual(json(L.limparFeitos(null)), []);
+  assert.equal(L.limparFeitos(Array.from({ length: 12 }, (_, i) => 'r' + i)).length, 8);
 });
 test('lógica: 🎯 o pedido da ficha leva a duração, os cubos e a outra forma da Katana', async () => {
   const L = await logica();
@@ -1107,6 +1113,23 @@ test('lógica: 🎯 o pedido da ficha leva a duração, os cubos e a outra forma
   const mo = L.modeloDoPedido(L.areaDoPedido({ n: 'Teia', a: 'cubo com 6m de lado', du: '3 rodadas' }));
   assert.deepEqual([mo.du, mo.n], ['r3', ''], 'a ⚡ Rápida guarda a duração');
   assert.deepEqual([L.modeloDoPedido(ct).n, L.modeloDoPedido(ct).forma], ['11', 'cubos']);
+});
+test('lógica: ✨ a lista da vez e o custo — o pedido leva o PM, a área guarda de quem cobrar', async () => {
+  const L = await logica();
+  const bola = { n: 'Bola de Fogo', a: 'esfera com 6m de raio' };
+  assert.deepEqual([6, 0, 500, -2, '3'].map(pm => L.limparPedidoArea(Object.assign({ pm }, bola)).pm), [6, undefined, undefined, undefined, 3], 'de 1 a 99; o resto fica de fora');
+  assert.equal(L.areaDoPedido(Object.assign({ pm: 6 }, bola)).pm, 6);
+  const cat = json(L.limparCatalogo([Object.assign({ i: 'm-1', pm: 6 }, bola), { i: '../x', n: 'Teia', a: 'cubo com 6m de lado' },
+    { i: 'm-2', n: 'Teia', a: 'cubo com 6m de lado', pm: 3, s: 1, du: 'cena' }, { i: 'm-3', n: 'Sem área', a: 'você' }, null]));
+  assert.deepEqual(cat, [{ i: 'm-1', n: 'Bola de Fogo', a: 'esfera com 6m de raio', pm: 6 }, { i: 'm-2', n: 'Teia', a: 'cubo com 6m de lado', du: 'cena', pm: 3, s: 1 }],
+    'a chave estranha e a magia sem área caem');
+  assert.equal(L.limparCatalogo(Array.from({ length: 20 }, (_, k) => ({ i: 'm' + k, n: 'X', a: 'esfera com 3m de raio' }))).length, 12, 'cabe no token');
+  assert.deepEqual(json(L.limparCatalogo('x')), []);
+  const a = L.limparArea({ nome: 'Bola de Fogo', forma: 'circulo', m: 6, pm: 6, fp: 'f-aria_1', pago: 1 });
+  assert.deepEqual([a.pm, a.fp, a.pago], [6, 'f-aria_1', true]);
+  const b = L.limparArea({ pm: -3, fp: '../x' });
+  assert.deepEqual([b.pm, b.fp, b.pago], [0, '', false], 'sem custo, sem ficha: o mestre não cobra');
+  assert.equal(L.K.CAT, 'com.grifosalados/magias');
 });
 test('regras: 📜 o pedido "log" do Owlbear — o texto até 500 e só o teste do livro', { skip: SEM }, () => {
   const b = bancoR();
@@ -1142,7 +1165,42 @@ test('ponte: 📜 o resultado da área vira linha no log da mesa — e o que o m
   ], 'o teste inventado cai; sem texto, nada');
   assert.equal(p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/pedidos/l3'), undefined, 'feito (ou nada a fazer), some');
 });
-test('ficha: 🔥 o 🎯 lança — o PM sai junto (temporários primeiro) e, sem PM bastante, nada vai', () => {
+test('ponte: ✨ a lista da vez vai no resumo; 🔥 o pedido "gasto" desconta na ficha certa — a do mestre aqui, a do jogador pelo disparo', async () => {
+  const p = ponte({ areas: { bh: [{ i: 'm-bola', n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', d: '6d6', ti: 'fogo', cd: 17, du: 'instantânea', pm: 6, extra: 'x' },
+    { i: 'm-sil', n: 'Silêncio', a: 'esfera com 6m de raio', du: 'sustentada', pm: 3, sem: true }, { i: '', n: 'Sem chave', a: 'esfera com 3m de raio' }] } });
+  await espera();
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.deepEqual(m.fichas.bh.ar, [{ i: 'm-bola', n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', d: '6d6', ti: 'fogo', cd: 17, du: 'instantânea', pm: 6 },
+    { i: 'm-sil', n: 'Silêncio', a: 'esfera com 6m de raio', du: 'sustentada', pm: 3, s: 1 }], 'o que o mapa usa; sem a chave da magia, nada');
+  assert.equal(m.fichas.meu.ar, undefined, 'sem magia de área: nada');
+  const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1, tipo: 'gasto' }, v));
+  await ped('g1', { valor: 4, nome: 'Teia', alvo: { t: 'f', id: 'meu', n: 'Aliado do Mestre' }, rq: 'cAbc' });
+  await ped('g2', { valor: 6, nome: 'Silêncio', alvo: { t: 'f', id: 'bh', n: 'Bhardo' }, rq: 'k-9', sust: true });
+  await ped('g3', { valor: 0, nome: 'Nada', alvo: { t: 'f', id: 'bh' } });
+  await ped('g4', { valor: 2, nome: 'Fantasma', alvo: { t: 'f', id: 'zz', n: 'Zé' } });
+  await ped('g5', { valor: 0, nome: 'Silêncio', alvo: { t: 'f', id: 'bh' }, sust: true, rq: '../x' });
+  await espera();
+  assert.deepEqual(json(p.feitos.deFora), [['meu', { porQue: 'Teia (mapa)', magia: 'Teia', gastaPm: 4 }]], 'a ficha do mestre, aberta aqui: direto');
+  const caixa = p.banco.pegar('mesas/s1/disparos/ana') || {};
+  const ds = Object.values(caixa);
+  assert.equal(ds.length, 1, 'a do jogador: um disparo (sem custo nem sustentada, nada vai)');
+  assert.deepEqual([ds[0].tipo, ds[0].fichaId, ds[0].lote, ds[0].de], ['aplicar', 'bh', 'owlbear', 'mestreUid']);
+  assert.deepEqual(ds[0].acao, { porQue: 'Silêncio (mapa)', magia: 'Silêncio', gastaPm: 6, sustenta: { n: 'Silêncio', ow: 'k-9' } }, 'a ✋ nasce ligada à área');
+  assert.ok(['g1', 'g2', 'g3', 'g4', 'g5'].every(id => p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id) === undefined), 'feito (ou nada a fazer), some');
+});
+test('regras: 🔥 o pedido "gasto" do Owlbear — com a chave da área e o ✋ da sustentada', { skip: SEM }, () => {
+  const b = bancoR();
+  const ok = (v, msg) => assert.equal(escrever(OW + '/pedidos/n4', v, null, b), true, msg);
+  const nao = (v, msg) => assert.equal(escrever(OW + '/pedidos/n4', v, null, b), false, msg);
+  const g = o => Object.assign({ tipo: 'gasto', em: 5, de: 'GM', valor: 6, nome: 'Silêncio', alvo: { t: 'f', id: 'bh', n: 'Bhardo' } }, o);
+  ok(g({}), 'o custo');
+  ok(g({ rq: 'cmio2x1ab', sust: true }), 'com a sustentada');
+  nao(g({ rq: 'x'.repeat(41) }), 'chave comprida');
+  nao(g({ sust: 'sim' }), 'sustentada que não é sim/não');
+  nao(g({ valor: -1 }), 'custo negativo');
+  nao(g({ pmExtra: 3 }), 'campo inventado');
+});
+test('ficha: 🔥 o PM sai quando a área CAI (temporários primeiro) — mirar não gasta, e sem PM bastante nada vai', () => {
   const sem = fichaComOwlbear('ok', [], { pm: { atual: 0, temp: 0 } });
   const bola = sem.f.magias.find(m => m.mid === 'bola-de-fogo');
   sem.t.mirarNoOwlbear(sem.f, bola);
@@ -1152,8 +1210,26 @@ test('ficha: 🔥 o 🎯 lança — o PM sai junto (temporários primeiro) e, se
   const b2 = tmp.f.magias.find(m => m.mid === 'bola-de-fogo'), custo = tmp.t.pmDaMagia(tmp.f, b2).total;
   tmp.t.mirarNoOwlbear(tmp.f, b2);
   assert.equal(tmp.pub.length, 1);
+  assert.equal(tmp.f.pm.temp, 50, 'mirar não gasta (Esc no Owlbear desiste de graça)');
+  //  a área caiu no mapa: o mestre pede o gasto e a ficha desconta (aplicarDeFora)
+  assert.equal(tmp.F.aplicarDeFora(tmp.f.id, { gastaPm: custo, magia: 'Bola de Fogo', porQue: 'Bola de Fogo (mapa)' }), '−' + custo + ' PM (Bola de Fogo)');
   assert.deepEqual([tmp.f.pm.temp, tmp.t.pmAtual(tmp.f)], [50 - custo, 0], 'os temporários pagam primeiro (p. 105)');
-  assert.match(tmp.t.res()['magia:' + b2.id].detalhe, new RegExp('−' + custo + ' PM'));
+  //  duas miradas antes de cair: desconta o que tem e avisa
+  assert.match(tmp.F.aplicarDeFora(tmp.f.id, { gastaPm: 999, magia: 'Bola de Fogo' }), /⚠ não havia PM bastante/);
+  assert.deepEqual([tmp.f.pm.temp, tmp.t.pmAtual(tmp.f)], [0, 0], 'o PM não desce de 0');
+});
+test('ficha: ✨ a lista da vez — as magias de área da ficha, com o custo e o "faltam PM", só nesta mesa', () => {
+  const { f, F, w, t } = fichaComOwlbear('ok', [{ mid: 'silencio', nome: 'Silêncio' }]);
+  assert.deepEqual(json(F.areasDaFicha(f.id)), [], 'sem a mesa aberta, a ficha não é do grupo: nada');
+  w.GA_FichaMesa.estado = () => ({ sala: 's' });
+  const l = json(F.areasDaFicha(f.id));
+  const bola = f.magias.find(m => m.mid === 'bola-de-fogo'), sil = f.magias.find(m => m.mid === 'silencio');
+  assert.deepEqual(l.map(x => [x.i, x.n, x.pm, !!x.sem]), [['m-bola-de-fogo', 'Bola de Fogo', t.pmDaMagia(f, bola).total, false], ['m-silencio', 'Silêncio', t.pmDaMagia(f, sil).total, false]],
+    'só as de área (a Abençoar Alimentos fica de fora), na ordem da ficha');
+  assert.deepEqual([l[0].a, l[0].d, l[0].cd, l[1].du], ['esfera com 6m de raio', '6d6+4d6', t.cdDaMagia(f, bola), 'sustentada'], 'o mesmo pedido do 🎯 (aprimoramentos ligados)');
+  assert.deepEqual(json(F.areasDaFicha('outra')), []);
+  f.pm.atual = 0; f.pm.temp = 0;
+  assert.deepEqual(json(F.areasDaFicha(f.id)).map(x => [x.n, !!x.sem]), [['Bola de Fogo', true], ['Silêncio', t.pmDaMagia(f, sil).total > 0]], 'sem PM: a que custa fica apagada');
 });
 test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido nas magias do livro', async () => {
   const L = await logica();
@@ -1180,16 +1256,20 @@ test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido 
   assert.deepEqual(ow('vitalidade-fantasma', [1]), { a: 'esfera com 6m de raio centrada em você', al: 'pessoal', du: 'instantânea', r: 'Fortitude reduz à metade' });
   assert.deepEqual(ow('toque-chocante', [2]), { a: 'esfera com 6m de raio', al: 'pessoal', du: 'instantânea', r: 'Fortitude reduz à metade' });
 });
-test('ficha: ✋ a sustentada lançada pelo 🎯 entra nas condições, ligada à área — largar tira a área do mapa', () => {
-  const { t, f, pub } = fichaComOwlbear('ok', [{ mid: 'silencio', nome: 'Silêncio' }]);
+test('ficha: ✋ a sustentada entra nas condições quando a área CAI, ligada a ela — largar tira a área do mapa', () => {
+  const { t, f, pub, F } = fichaComOwlbear('ok', [{ mid: 'silencio', nome: 'Silêncio' }]);
   const sil = f.magias.find(m => m.mid === 'silencio');
   const linhas = () => json(f.condicoesLivres.filter(c => c.tipo === 'sustentada').map(c => [c.texto, c.magia, c.ow]));
   t.mirarNoOwlbear(f, sil);
   assert.equal(pub[0].area.du, 'sustentada');
-  assert.deepEqual(linhas(), [['Silêncio', true, 'k0']], 'a linha ✋ nasce com a chave do pedido');
-  assert.match(t.res()['magia:' + sil.id].detalhe, /sustentada entrou nas condições/);
+  assert.deepEqual(linhas(), [], 'mirar não sustenta nada (Esc desiste)');
+  assert.match(t.res()['magia:' + sil.id].detalhe, /sustentada entra nas condições quando a área cair/);
+  //  caiu no mapa: o mestre manda o gasto com a chave da área (aplicarDeFora)
+  assert.match(F.aplicarDeFora(f.id, { magia: 'Silêncio', sustenta: { n: 'Silêncio', ow: 'k0' } }), /✋ Silêncio sustentada/);
+  assert.deepEqual(linhas(), [['Silêncio', true, 'k0']], 'a linha ✋ nasce com a chave da área');
   //  lançou de novo: a área velha sai do mapa, a linha passa a ser a da nova
   t.mirarNoOwlbear(f, sil);
+  F.aplicarDeFora(f.id, { magia: 'Silêncio', sustenta: { n: 'Silêncio', ow: 'k1' } });
   assert.deepEqual(linhas(), [['Silêncio', true, 'k1']]);
   assert.deepEqual([pub[2].fimArea, pub[2].criatura, pub[2].pericia], ['k0', '✋ Aria', 'largou a magia Silêncio']);
   //  largar (o painel do turno, o ✕ da linha, o 🧹): a linha "largou" com a chave

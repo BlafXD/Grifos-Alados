@@ -269,6 +269,9 @@
     Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; });
     const cd = Math.round(Number(a.cd));
     if (cd >= 1 && cd <= 99) o.cd = cd;
+    //  🔥 o custo em PM (com os aprimoramentos ligados): sai da ficha quando a área cai no mapa
+    const pm = Math.round(Number(a.pm));
+    if (pm >= 1 && pm <= 99) o.pm = pm;
     return o.n && o.a ? o : null;
   }
   //  Devolve 'ok' (foi para a mesa), 'escondida' (🙈: ficou só neste aparelho)

@@ -127,3 +127,13 @@ test('jogador manda ajuda (efeito) a um aliado — mas nunca dano, condição ou
   assert(!pode('mesas/m/disparos/bia/e7', { tipo: 'efeito', de: 'zé', em: 4, acao: { cura: 1 } }, 'zé', b), 'estranho não manda');
   assert(!pode('mesas/m/disparos/ana/d1', { tipo: 'efeito', de: 'bia', em: 5 }, 'bia', b), 'não sobrescreve o que já existe');
 });
+
+test('🔥 o PM da magia que caiu no mapa e a ✋ da sustentada: só o mestre manda', { skip: SEM }, () => {
+  const b = banco();
+  const gasto = { gastaPm: 6, magia: 'Silêncio', porQue: 'Silêncio (mapa)', sustenta: { n: 'Silêncio', ow: 'k-9' } };
+  assert(pode('mesas/m/disparos/ana/g1', { tipo: 'aplicar', de: 'mestre', em: 6, acao: gasto }, 'mestre', b), 'o mestre (a ponte do Owlbear)');
+  assert(!pode('mesas/m/disparos/bia/g2', { tipo: 'efeito', de: 'ana', em: 6, acao: { gastaPm: 50 } }, 'ana', b), 'jogador não tira PM de outro');
+  assert(!pode('mesas/m/disparos/bia/g3', { tipo: 'efeito', de: 'ana', em: 6, acao: { sustenta: { n: 'Silêncio', ow: 'k' } } }, 'ana', b), 'nem põe sustentada');
+  assert(!pode('mesas/m/disparos/ana/g4', { tipo: 'aplicar', de: 'mestre', em: 6, acao: { gastaPm: 1000 } }, 'mestre', b), 'custo absurdo');
+  assert(!pode('mesas/m/disparos/ana/g5', { tipo: 'aplicar', de: 'mestre', em: 6, acao: { sustenta: { n: 'Silêncio' } } }, 'mestre', b), 'sustentada sem a chave da área');
+});
