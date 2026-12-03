@@ -131,5 +131,8 @@ ul.feito li + li { margin-top: 2px; }
 .magias-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); font-size: 13px; }
 .magias-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
 .magias-ficha .chip-ef:disabled { opacity: .45; cursor: not-allowed; border-style: dashed; }
+/* 🔍 sem PM: aceso, só para ver o tamanho (o clique no mapa não lança) */
+.magias-ficha .chip-ef.sem-pm { border-style: dashed; opacity: .8; }
+.magias-ficha .chip-ef.sem-pm small { color: var(--obr-apagado); }
 .cartao--minha-vez .magias-ficha small { font-size: 12px; }
 .cartao--minha-vez .aviso--mira { margin-top: 8px; font-size: 13px; }

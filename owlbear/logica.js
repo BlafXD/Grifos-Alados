@@ -449,7 +449,10 @@ export function lerAreaTexto(txt) {
   x = /^\s*(duas|dois|tres|quatro|\d)\s+linhas\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s);
   if (x) { const n = quantos(x[1]), m = Number(x[2]); return n >= 2 && n <= MAX_PECAS.linhas && m > 0 && m <= 300 ? { forma: 'linhas', m, n } : null; }
   let forma = '';
-  if ((x = /\b(?:esfera|nuvem|cilindro|circulo|explosao)\b[^0-9]*?(\d+(?:\.\d+)?)\s*m\s*de\s*raio/.exec(s)) || (x = /\braio\s+de\s+(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'circulo';
+  //  (03/12/2026) + o "domo com 6m de raio" (Refúgio), a "área de 6m de raio"
+  //  (Runa de Proteção) e a "aura de 9m" (Perturbação Sombria): todos o raio
+  if ((x = /\b(?:esfera|nuvem|cilindro|circulo|explosao|domo|area)\b[^0-9]*?(\d+(?:\.\d+)?)\s*m\s*de\s*raio/.exec(s)) || (x = /\braio\s+de\s+(\d+(?:\.\d+)?)\s*m\b/.exec(s))
+    || (x = /\baura\s+(?:com\s+|de\s+)(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'circulo';
   else if ((x = /\bcone\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'cone';
   else if ((x = /\blinha\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'linha';
   else if ((x = /\b(?:quadrado|cubo)\s+(?:com\s+|de\s+)?(?:ate\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'quadrado';

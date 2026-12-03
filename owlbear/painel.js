@@ -578,9 +578,10 @@ function htmlMirando() {
   const d = mirando.dentro, pc = mirando.pecas;
   //  🧩 as de várias peças: quantas já marcou, e o ✔ que põe só essas
   const pecas = pc ? '<br><small>🧩 <b>' + pc.feitas + ' de ' + pc.total + '</b> ' + (pc.cubos ? 'cubos' : 'linhas') + ' marcad' + (pc.cubos ? 'os' : 'as') + '</small>'
-    + (pc.feitas ? ' <button type="button" class="btn btn--mini" data-a="mira-pronto" title="Põe só as peças já marcadas no mapa (o mesmo que Enter no mapa)">✔ Pôr ' + (pc.feitas === 1 ? 'esta' : 'estas ' + pc.feitas) + '</button>' : '') : '';
-  return '<div class="aviso aviso--mira">🎯 <b>' + (pc ? (pc.cubos ? 'Clique em cada casa' : 'Clique cada linha') : 'Clique no mapa') + '</b> para pôr ' + esc(mirando.nome) + '. '
-    + '<button type="button" class="btn btn--mini" data-a="mira-cancelar" title="' + (mirando.deFora ? 'Nada é posto; o botão 🎯 da magia fica aqui para mirar de novo' : 'Nada é posto; o formulário fica como está') + '">✕ Cancelar</button>'
+    + (pc.feitas && !mirando.soVer ? ' <button type="button" class="btn btn--mini" data-a="mira-pronto" title="Põe só as peças já marcadas no mapa (o mesmo que Enter no mapa)">✔ Pôr ' + (pc.feitas === 1 ? 'esta' : 'estas ' + pc.feitas) + '</button>' : '') : '';
+  return '<div class="aviso aviso--mira">' + (mirando.soVer ? '🔍 <b>Só para ver</b> ' + esc(mirando.nome) + ' — faltam PM na ficha: o clique no mapa não lança. '
+      : '🎯 <b>' + (pc ? (pc.cubos ? 'Clique em cada casa' : 'Clique cada linha') : 'Clique no mapa') + '</b> para pôr ' + esc(mirando.nome) + '. ')
+    + '<button type="button" class="btn btn--mini" data-a="mira-cancelar" title="' + (mirando.deFora ? 'Nada é posto; o botão 🎯 da magia fica aqui para mirar de novo' : 'Nada é posto; o formulário fica como está') + '">✕ ' + (mirando.soVer ? 'Sair' : 'Cancelar') + '</button>'
     //  ⇄ a outra forma do livro (a Katana Celestial: duas linhas de 30 m)
     + (mirando.alt ? ' <button type="button" class="btn btn--mini" data-a="mira-trocar" title="A outra forma que o livro dá (tecla V no mapa)">⇄ ' + esc(mirando.alt) + '</button>' : '')
     + pecas
@@ -644,9 +645,10 @@ function htmlMagiasDaFicha(tok, quem) {
       const p = L.areaDoPedido(x);
       const dica = (p ? L.textoDaForma(p.forma, p.m, p.n) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '')
         + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') + (p.du ? ' · ⏳ ' + durTxt(p.du) : '') : '')
-        + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
-      return '<button type="button" class="chip-ef" data-a="magia-ficha" data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
-        + (x.s ? ' disabled' : '') + ' title="' + esc(dica) + '">🎯 ' + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM</small>' : '') + '</button>';
+        + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha: dá para mirar e ver o tamanho, mas o clique no mapa não lança' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
+      //  🔍 sem PM (03/12/2026, escolha dele): aceso, para ver o tamanho — não lança
+      return '<button type="button" class="chip-ef' + (x.s ? ' sem-pm' : '') + '" data-a="magia-ficha" data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
+        + (x.s ? ' data-s="1"' : '') + ' title="' + esc(dica) + '">' + (x.s ? '🔍 ' : '🎯 ') + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM' + (x.s ? ' · faltam PM' : '') + '</small>' : '') + '</button>';
     }).join('') + '</div>' + aviso + '</div>';
 }
 function htmlRapidas(mods, orig, ligOrig, doVoce) {
@@ -902,7 +904,8 @@ async function clicar(ev) {
       esperaLista = pedido; clearTimeout(vigiaLista);
       vigiaLista = setTimeout(() => { if (esperaLista === pedido) { esperaLista = ''; dizer('A mira não começou: recarregue a sala (F5) e tente de novo.', false); } }, 4000);
       OBR.broadcast.sendMessage(L.ID + '/mirar-magia', { f: b.dataset.f, i: b.dataset.i, rq }, { destination: 'LOCAL' }).catch(() => {});
-      return dizer('🎯 Aponte no mapa e clique para lançar ' + (b.dataset.n || 'a magia') + ' — Esc desiste sem gastar PM');
+      return dizer(b.dataset.s ? '🔍 Só para ver ' + (b.dataset.n || 'a magia') + ': faltam PM na ficha — aponte para ver o tamanho e quem pega; o clique não lança. Esc sai.'
+        : '🎯 Aponte no mapa e clique para lançar ' + (b.dataset.n || 'a magia') + ' — Esc desiste sem gastar PM');
     }
     if (a === 'rapida') {
       if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }
@@ -1056,7 +1059,7 @@ function respostaDaMira(d) {
   const pecas = d.pecas && typeof d.pecas === 'object' ? { feitas: Math.max(0, Number(d.pecas.feitas) || 0), total: Math.max(1, Number(d.pecas.total) || 1), cubos: !!d.pecas.cubos } : null;
   const alt = typeof d.alt === 'string' ? d.alt.slice(0, 60) : '';
   if (d.mirando && deFicha && (!mirando || mirando.pedido !== d.pedido)) {
-    mirando = { pedido: d.pedido, nome: String(d.nome || 'a magia').slice(0, 60), modelo: null, ok: true, deFora: true, pecas, alt };
+    mirando = { pedido: d.pedido, nome: String(d.nome || 'a magia').slice(0, 60), modelo: null, ok: true, deFora: true, pecas, alt, soVer: !!d.soVer };
     clearTimeout(vigiaMira); render(); return;
   }
   if (d.mirando && mirando && mirando.pedido === d.pedido) {
@@ -1068,6 +1071,7 @@ function respostaDaMira(d) {
   if (!mirando || d.pedido !== mirando.pedido) {
     //  a da ficha que terminou sem o painel ter visto começar: só conta
     if (deFicha && d.ok) dizer('✨ ' + String(d.nome || 'Área') + ' no mapa' + (d.resumo ? ' — ' + d.resumo : ''));
+    else if (deFicha && d.soVer) dizer('🔍 ' + String(d.nome || 'A magia') + ': era só para ver (faltam PM na ficha) — nada foi posto nem gasto.');
     else if (deFicha && d.erro) dizer('🎯 Não deu: ' + d.erro, false);
     return;
   }
@@ -1075,6 +1079,7 @@ function respostaDaMira(d) {
   const mo = mirando.modelo, deFora = mirando.deFora;
   mirando = null; clearTimeout(vigiaMira);
   if (d.ok && deFora) { render(); return dizer('✨ ' + String(d.nome || '') + ' no mapa' + (d.resumo ? ' — ' + d.resumo : '')); }
+  if (d.soVer) { render(); return dizer('🔍 ' + String(d.nome || 'A magia') + ': era só para ver (faltam PM na ficha) — nada foi posto nem gasto.'); }
   if (d.ok) return concluirArea(String(d.nome || ''), String(d.resumo || ''), !!d.nasce, mo);
   render();
   dizer(d.cancelada ? '🎯 Cancelado: nada foi posto' + (deFora ? ' (o botão 🎯 da magia fica aqui para mirar de novo).' : ' (o formulário ficou como estava).') : 'Não deu: ' + (d.erro || 'a área não foi posta'), !!d.cancelada);

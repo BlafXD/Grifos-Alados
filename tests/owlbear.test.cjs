@@ -836,6 +836,8 @@ test('lógica: 🎯 a área do livro vira desenho — com os cubos e as linhas, 
     'cilindro com 3m de raio e 30m de altura': ['circulo', 3], 'cone de 4,5m': ['cone', 4.5], 'cone de 9m': ['cone', 9],
     'linha de 30m': ['linha', 30], 'cubo com 6m de lado': ['quadrado', 6],
     'cubo de até 90m de lado': ['quadrado', 90], 'quadrado com 18m de lado': ['quadrado', 18], 'quadrado de 6m de lado': ['quadrado', 6],
+    //  (03/12/2026) o Refúgio, a Runa de Proteção e a Perturbação Sombria aprimorada
+    'domo com 6m de raio': ['circulo', 6], 'área de 6m de raio': ['circulo', 6], 'aura de 9m': ['circulo', 9],
   };
   for (const [txt, [forma, m]] of Object.entries(casos)) assert.deepEqual(L.lerAreaTexto(txt), { forma, m }, txt);
   for (const nao of ['criaturas escolhidas', 'esfera com 2km de raio', '', 'veja texto', 'esfera com 500m de raio', '90 cubos com 1,5m de lado']) assert.equal(L.lerAreaTexto(nao), null, nao);
@@ -949,10 +951,30 @@ test('lógica: 🙋 você — só ficha, e a vez é sua pela ficha (não pelo no
 test('ficha: o 🎯 aparece só nas magias que o Owlbear desenha (a mesma regra, magia por magia)', async () => {
   const L = await logica();
   const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
-  const difere = M.filter(m => !!t.areaDaMagiaOw({ mid: m.id, apr: [] }) !== !!(m.area && L.lerAreaTexto(m.area))).map(m => m.nome);
+  const difere = M.filter(m => !!t.areaDaMagiaOw({ mid: m.id, apr: [] }) !== !!L.lerAreaTexto(t.owDaMagia({ mid: m.id, apr: [] }, m).a)).map(m => m.nome);
   assert.deepEqual(json(difere), [], 'a magia que a ficha marca é a que o Owlbear desenha');
   assert.ok(t.areaDaMagiaOw({ mid: 'bola-de-fogo', apr: [] }), 'Bola de Fogo tem o 🎯');
   assert.ok(t.areaDaMagiaOw({ mid: 'controlar-terra', apr: [] }), 'os 9 cubos do Controlar Terra também (03/12/2026)');
+  //  🦉 "todas as magias?" (03/12/2026): toda magia com campo "Área" desenhável entra; e entram as que
+  //  têm a área no "Alvo ou Área", no "Efeito" ou só no texto — com a medida do livro
+  const doCampo = M.filter(m => m.area && L.lerAreaTexto(m.area)).map(m => m.id);
+  assert.deepEqual(json(doCampo.filter(id => !t.areaDaMagiaOw({ mid: id, apr: [] }))), [], 'nenhuma do campo "Área" ficou de fora');
+  const deFora = M.filter(m => !doCampo.includes(m.id) && t.areaDaMagiaOw({ mid: m.id, apr: [] }))
+    .map(m => [m.nome, t.owDaMagia({ mid: m.id, apr: [] }, m).a, t.owDaMagia({ mid: m.id, apr: [] }, m).al]);
+  assert.deepEqual(json(deFora), [
+    ['Área Escorregadia', 'quadrado de 3m', 'curto'], ['Campo Antimagia', 'esfera com 3m de raio centrada em você', 'pessoal'],
+    ['Criar Ilusão', '4 cubos de 1,5m', 'médio'], ['Dissipar Magia', 'esfera com 3m de raio', 'médio'],
+    ['Enxame de Pestes', 'quadrado de 1,5m', 'médio'], ['Enxame Rubro de Ichabod', 'quadrado de 3m', 'médio'], ['Escuridão', 'esfera com 6m de raio', 'curto'],
+    ['Globo de Invulnerabilidade', 'esfera com 3m de raio centrada em você', 'pessoal'], ['Luz', 'esfera com 6m de raio', 'curto'],
+    ['Névoa', 'nuvem com 6m de raio e 6m de altura', 'curto'], ['Refúgio', 'domo com 6m de raio', 'curto'],
+    ['Runa de Proteção', 'área de 6m de raio', 'toque'], ['Desfazer Engenhoca', 'esfera com 3m de raio', 'médio'],
+    ['Perturbação Sombria', 'esfera com 6m de raio centrada em você', 'pessoal'],
+  ], 'as 14 de fora do campo "Área"');
+  assert.deepEqual(json(['refugio', 'runa-de-protecao', 'criar-ilusao'].map(id => L.lerAreaTexto(t.owDaMagia({ mid: id, apr: [] }, M.find(m => m.id === id)).a))),
+    [{ forma: 'circulo', m: 6 }, { forma: 'circulo', m: 6 }, { forma: 'cubos', m: 1.5, n: 4 }], 'o domo, a "área de 6m de raio" e os cubos da ilusão');
+  //  o bloco que juntou a resistência na duração: separa (a CD do Enxame de Pestes volta)
+  const ep = json(t.owDaMagia({ mid: 'enxame-de-pestes', apr: [] }, M.find(m => m.id === 'enxame-de-pestes')));
+  assert.deepEqual([ep.du, ep.r], ['sustentada', 'Fortitude reduz à metade']);
 });
 test('ponte: 🎯 a magia mandada pela ficha vai ao Owlbear com a área, a ficha e o "fui eu"', async () => {
   const area = { n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+2d6', ti: 'fogo', cd: 17 };
@@ -1242,12 +1264,24 @@ test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido 
     if (!com && sem) perde.push(m.nome + ' #' + k);
   });
   assert.deepEqual(difere, [], 'o 🎯 da ficha é o desenho do Owlbear, com qualquer aprimoramento');
-  assert.deepEqual(ganha, ['Âncora Dimensional #0', 'Âncora Dimensional #3', 'Âncora Dimensional #4', 'Controlar Madeira #1', 'Criar Ilusão #5', 'Despedaçar #5',
-    'Dificultar Detecção #0', 'Dissipar Magia #0', 'Lágrimas de Wynna #0', 'Proteção Divina #2', 'Raio Polar #1', 'Toque Chocante #2', 'Vitalidade Fantasma #1',
-    'Desfazer Engenhoca #2', 'Euforia de Valkaria #2', 'Perturbação Sombria #3', 'Poção Explosiva #1', 'Siroco de Azgher #2'], '"muda o alvo para área…": vira área');
-  assert.deepEqual(perde, ['Bola de Fogo #1', 'Círculo da Justiça #0', 'Controlar Plantas #2', 'Controlar Terra #1', 'Dispersar as Trevas #1', 'Relâmpago #1',
+  //  (03/12/2026) Criar Ilusão, Dissipar Magia, Desfazer Engenhoca e Perturbação Sombria já são
+  //  área sem aprimoramento (o "Efeito", o "Alvo ou Área", o texto): saíram desta lista
+  assert.deepEqual(ganha, ['Âncora Dimensional #0', 'Âncora Dimensional #3', 'Âncora Dimensional #4', 'Controlar Madeira #1', 'Despedaçar #5',
+    'Dificultar Detecção #0', 'Lágrimas de Wynna #0', 'Proteção Divina #2', 'Raio Polar #1', 'Toque Chocante #2', 'Vitalidade Fantasma #1',
+    'Euforia de Valkaria #2', 'Poção Explosiva #1', 'Siroco de Azgher #2'], '"muda o alvo para área…": vira área');
+  //  (03/12/2026) Escuridão #2 e Luz #3/#6 vão nos olhos (ou num halo) de 1 criatura, Luz #4 vira
+  //  4 globos, Escuridão #4 e Runa de Proteção #1 mudam o alvo para "você": deixam de ser área
+  assert.deepEqual(perde, ['Bola de Fogo #1', 'Círculo da Justiça #0', 'Controlar Plantas #2', 'Controlar Terra #1', 'Dispersar as Trevas #1',
+    'Escuridão #2', 'Escuridão #4', 'Luz #3', 'Luz #4', 'Luz #6', 'Relâmpago #1', 'Runa de Proteção #1',
     'Silêncio #0', 'Talho Invisível de Edauros #1', 'Frescor de Lena #1', 'Frescor de Lena #3', 'Momento de Tormenta #2'], '"a área para alvo…", "o alvo para você", km: deixa de ser');
   const ow = (mid, apr) => json(t.owDaMagia({ mid, apr }, M.find(m => m.id === mid)));
+  //  (03/12/2026) os aumentos de raio escritos de outro jeito, e os cubos a mais da ilusão
+  assert.equal(ow('escuridao', [0, 0, 0, 0, 0, 0]).a, 'esfera com 15m de raio', '"+1,5m de raio" seis vezes: +9 m');
+  assert.equal(ow('luz', [0, 0]).a, 'esfera com 12m de raio', '"a área iluminada em +3m de raio", duas vezes');
+  assert.equal(ow('criar-ilusao', [1, 1]).a, '6 cubos de 1,5m', '+1 cubo, duas vezes');
+  assert.equal(ow('perturbacao-sombria', [0]).a, 'aura de 9m');
+  assert.deepEqual(json(L.lerAreaTexto(ow('perturbacao-sombria', [0]).a)), { forma: 'circulo', m: 9 }, 'a aura de 9 m é o raio');
+  assert.equal(ow('teia', [2]).a, 'cubo com 6m de lado', 'os cubos de 1,5 m a mais da Teia não se desenham (vão à mão)');
   assert.equal(ow('controlar-terra', [0, 0, 0]).a, '15 cubos com 1,5m de lado', '+2 cubos, três vezes');
   assert.equal(ow('tentaculos-de-trevas', [0, 0]).a, 'esfera com 12m de raio', '+3 m de raio, duas vezes');
   assert.equal(ow('colera-de-azgher', [1]).a, 'esfera com 12m de raio');

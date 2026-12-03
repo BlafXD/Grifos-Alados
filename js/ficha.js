@@ -8122,7 +8122,38 @@
   function areaDesenhavelOw(txt) {
     const a = String(txt || '');
     if (!a || /\d\s*km\b/i.test(a)) return false;
-    return /\b(esfera|nuvem|cilindro|raio|cone|linhas?|quadrado|cubos?)\b/i.test(a) && /\d/.test(a);
+    return /\b(esfera|nuvem|cilindro|raio|cone|linhas?|quadrado|cubos?|domo|aura)\b/i.test(a) && /\d/.test(a);
+  }
+  //  🦉 A ÁREA QUE O LIVRO NÃO PÔS NO CAMPO "ÁREA" (03/12/2026, "você colocou
+  //  todas as magias?"): no "Alvo ou Área" (Área Escorregadia, Dissipar Magia,
+  //  Desfazer Engenhoca, Runa de Proteção), no "Efeito" (Névoa, Refúgio, Criar
+  //  Ilusão, os dois Enxames) e só no texto — estas cinco, com a medida da frase
+  //  do livro. `sem`: os aprimoramentos que tiram a área (a magia vai nos olhos
+  //  de 1 criatura, os globos da Luz). De fora: as muralhas e a Barragem
+  //  Elemental (4 explosões), que não são uma área só.
+  const AREA_NO_TEXTO = {
+    escuridao: { a: 'esfera com 6m de raio', sem: [2] },              // "O alvo emana sombras em uma área com 6m de raio"
+    luz: { a: 'esfera com 6m de raio', sem: [3, 4, 6] },              // "O alvo emite luz (…) em uma área com 6m de raio"
+    'campo-antimagia': { a: 'esfera com 3m de raio centrada em você' },            // "uma barreira invisível com 3m de raio que o acompanha"
+    'globo-de-invulnerabilidade': { a: 'esfera com 3m de raio centrada em você' }, // "uma esfera mágica brilhante com 3m de raio"
+    'perturbacao-sombria': { a: 'esfera com 6m de raio centrada em você' },        // "emana uma aura de sombras com 6m de raio"
+  };
+  function areaDoLivroOw(b) {
+    if (!b) return { a: '', sem: [] };
+    if (areaDesenhavelOw(b.area)) return { a: String(b.area), sem: [] };
+    //  "Alvo ou Área": a parte que é área ("quadrado de 3m ou 1 objeto")
+    if (b.alvo && (/área/i.test(b.alvoRotulo || '') || /^\s*uma área\b/i.test(b.alvo))) {
+      const p = String(b.alvo).split(/\s+ou\s+/).find(areaDesenhavelOw);
+      if (p) return { a: p.replace(/^\s*uma\s+/i, '').trim(), sem: [] };
+    }
+    //  "Efeito": "nuvem com 6m de raio…", "1 enxame Médio (quadrado de 1,5m)",
+    //  "ilusão que se estende a até 4 cubos de 1,5m"
+    if (areaDesenhavelOw(b.efeito)) {
+      const e = String(b.efeito), x = /\(([^)]*\d[^)]*)\)/.exec(e) || /(\d+\s+cubos?\b.*)$/i.exec(e);
+      return { a: (x && areaDesenhavelOw(x[1]) ? x[1] : e).trim(), sem: [] };
+    }
+    const t = AREA_NO_TEXTO[b.id];
+    return t ? { a: t.a, sem: t.sem || [] } : { a: String(b.area || ''), sem: [] };
   }
   //  A área, o alcance, a duração e a resistência com os aprimoramentos
   //  LIGADOS que mexem neles (03/12/2026), conferido com as 254 magias:
@@ -8134,8 +8165,13 @@
   //   · "aumenta o raio (da área) em +Xm", "aumenta a área em +Xm de raio" e
   //     "aumenta o número de cubos … em +N" — cada um quantas vezes ligado.
   function owDaMagia(m, b) {
-    const o = { a: String((b && b.area) || ''), al: String(m.alcance || (b && b.alcance) || ''), du: String(m.duracao || (b && b.duracao) || ''),
+    const base = areaDoLivroOw(b);
+    const o = { a: base.a, al: String(m.alcance || (b && b.alcance) || ''), du: String(m.duracao || (b && b.duracao) || ''),
       r: String(m.resistencia || (b && b.resistencia) || '') };
+    //  o bloco que juntou a resistência na duração ("sustentada. Resistência: Fortitude…")
+    const dr = /^(.*?)\.\s*Resistência:\s*(.+)$/i.exec(o.du);
+    if (dr) { o.du = dr[1].trim(); if (!o.r) o.r = dr[2].trim(); }
+    if (/centrad[ao] em você/i.test(o.a)) o.al = 'pessoal';
     const num = v => parseFloat(String(v).replace(',', '.')) || 0, fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
     const lista = aprimoramentosDe(m);
     for (const k of [...new Set(m.apr || [])].sort((x, y) => x - y)) {
@@ -8144,18 +8180,21 @@
       if (x) nova = x[1].trim();
       else if ((x = /\bmuda\b[^.]*?\bo alvo para área(?:\s+de|:|\s*\()\s*([^.;)]+?)(?:\)|\s+e\s+(?:(?:a|o)\s+(?:duração|resistência|alcance|alvo|execução)|adiciona)\b|[.;,]|$)/i.exec(t))) nova = x[1].trim();
       else if ((x = /\bmuda\b[^.]*?\bo efeito para (?:uma? )?([^.;]+?)(?:\s+e\s+(?:a|o)\s+|[.;]|$)/i.exec(t)) && areaDesenhavelOw(x[1])) nova = x[1].trim();
-      else if (/\bmuda\b[^.]*?\bo alvo para você(?:[\s,.;]|$)/i.test(t)) nova = '';
+      else if (/\bmuda\b[^.]*?\bo alvo para [“"]?você[”"]?(?:[\s,.;]|$)/i.test(t)) nova = '';
+      else if (base.sem.indexOf(k) >= 0) nova = '';
       if (nova != null) o.a = nova;
       if (/centrad[ao] em você/i.test(o.a)) o.al = 'pessoal';
       if ((x = /\bmuda o alcance para ([^.,;]+?)(?:,|\s+e\s+|[.;]|$)/i.exec(t))) o.al = x[1].trim();
       if ((x = /\bmuda\b[^.]*?\ba duração para ([^.;,]+?)(?:\s+e\s+(?:a\s|o\s|adiciona\b|resistência\b)|[.;,]|$)/i.exec(t))) o.du = x[1].trim();
       if ((x = /\bmuda\b[^.]*?\ba resistência para ([^.;,]+?)(?:\s+e\s+(?:a|o)\s+|[.;,]|$)/i.exec(t))) o.r = /^nenhum/i.test(x[1]) ? '' : x[1].trim();
-      if ((x = /\baumenta (?:a área em \+?(\d+(?:,\d+)?)\s*m de raio|o raio(?: da área)? em \+?(\d+(?:,\d+)?)\s*m)/i.exec(t))) {
+      //  "aumenta a área (da escuridão / iluminada) em +Xm de raio", "aumenta o raio (da área) em +Xm"
+      if ((x = /\baumenta (?:a área(?: [^.+]*?)? em \+?(\d+(?:,\d+)?)\s*m de raio|o raio(?: da área)? em \+?(\d+(?:,\d+)?)\s*m)/i.exec(t))) {
         const mais = num(x[1] || x[2]) * n;
         o.a = o.a.replace(/(\d+(?:,\d+)?)(\s*m de raio)/i, (s, v, r) => fmt(num(v) + mais) + r)
           .replace(/(raio de )(\d+(?:,\d+)?)(\s*m)/i, (s, p, v, r) => p + fmt(num(v) + mais) + r);
       }
-      const cubos = /\baumenta o número de cubos[^+]*\+\s*(\d+)/i.exec(t);
+      //  os cubos a mais: Controlar Terra ("o número de cubos… em +2") e Criar Ilusão ("o efeito da ilusão em +1 cubo")
+      const cubos = /\baumenta (?:o número de cubos|o efeito da ilusão)[^+]*\+\s*(\d+)/i.exec(t);
       if (cubos) o.a = o.a.replace(/^(\s*)(\d+)(\s+cubos)/i, (s, e, v, r) => e + (Number(v) + Number(cubos[1]) * n) + r);
     }
     return o;
@@ -8197,7 +8236,7 @@
     //  Esc no Owlbear desiste sem custar nada, e mirar serve para "só ver".
     //  Sem PM bastante, nada sai.
     const area = x.area, p = x.p, ow = x.ow, resist = ow.r, tem = pmAtual(f) + (f.pm.temp || 0);
-    if (p.total > tem) return avisa('faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem + ' — nada foi mandado', true);
+    if (p.total > tem) return avisa('faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem + ' — nada foi mandado (para só ver o tamanho, use o 🔍 da lista no Owlbear)', true);
     const partes = [ow.a, area.al ? 'alcance ' + area.al : '', area.d ? '💥 ' + area.d + (area.ti ? ' de ' + area.ti : '') : '',
       area.cu ? '✚ ' + area.cu : '', area.cd ? resist + ' (CD ' + area.cd + ')' : '', p.total ? '🔥 ' + p.total + ' PM' : ''].filter(Boolean);
     const entrada = { criatura: '🎯 ' + quem(f) + ' · ' + m.nome, pericia: 'mirar a área no Owlbear', formula: esc(partes.join(' · ')),
