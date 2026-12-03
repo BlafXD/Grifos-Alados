@@ -265,7 +265,7 @@
   function pedidoDeArea(a) {
     if (!a || typeof a !== 'object') return null;
     const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-    const o = { n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40) };
+    const o = { n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40) };
     Object.keys(o).forEach(k => { if (!o[k]) delete o[k]; });
     const cd = Math.round(Number(a.cd));
     if (cd >= 1 && cd <= 99) o.cd = cd;
@@ -293,9 +293,18 @@
     if (entrada.fichaId) linha.fichaId = String(entrada.fichaId).slice(0, 80);
     const area = pedidoDeArea(entrada.area);
     if (area) linha.area = area;
-    if (emSegredo()) { esconder(linha); return 'escondida'; }
+    //  ✋ a sustentada largada na ficha: o Owlbear tira a área daquele pedido (03/12/2026)
+    if (/^[A-Za-z0-9_-]{1,40}$/.test(String(entrada.fimArea || ''))) linha.fimArea = String(entrada.fimArea);
+    //  📜 o resultado de uma área aplicada no Owlbear: não volta para o mapa
+    if (entrada.doMapa) linha.doMapa = true;
+    //  o "largou" não se esconde: a área que ele tira já estava à vista no mapa
+    if (emSegredo() && !linha.fimArea) { esconder(linha); return 'escondida'; }
     linha.quando = firebase.database.ServerValue.TIMESTAMP;
-    b.ref('mesas/' + mesa.mesaId + '/rolagens').push(linha)
+    //  a chave da linha volta em `entrada.id`: a ✋ sustentada da ficha guarda a
+    //  do 🎯 que pôs a área, para tirar a área quando largar
+    const ref = b.ref('mesas/' + mesa.mesaId + '/rolagens').push();
+    entrada.id = ref.key;
+    ref.set(linha)
       .catch(e => console.warn('[rolagens] não deu para publicar:', e && e.message));
     return 'ok';
   }
@@ -340,6 +349,8 @@
     if (typeof o.ini === 'number') lin.ini = o.ini;
     if (o.fichaId) lin.fichaId = o.fichaId;
     if (o.area) lin.area = o.area;
+    if (o.fimArea) lin.fimArea = o.fimArea;
+    if (o.doMapa) lin.doMapa = true;
     return b.ref('mesas/' + s + '/rolagens').push(lin).then(() => {
       delete revelando[id];
       if (Array.isArray(ocultas[s])) ocultas[s] = ocultas[s].filter(x => x.id !== id);

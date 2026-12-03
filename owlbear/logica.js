@@ -25,6 +25,7 @@ export const K = {
   EXT: ID + '/ext',        // no jogador: a extensão carregou aqui
   AREA: ID + '/area',      // na área desenhada: { nome, forma, m, efeito, lado, cor } — o mestre move e gira
   AREATXT: ID + '/areaTxt', // no rótulo preso à área
+  PARTE: ID + '/parte',    // nas peças a mais de uma área de várias (a 2ª linha da Katana, os cubos), presas à 1ª
   ROL: ID + '/rolagens',   // na sala: as últimas rolagens do Grifos (o mestre publica, todos avisam)
 };
 export const VERSAO = '1.0.0';
@@ -38,6 +39,8 @@ export const OPCOES_PADRAO = Object.freeze({
   condJog: false,     // jogadores veem as condições aparentes (sem número nenhum)
   pm: false,          // o rótulo do mestre mostra o PM dos personagens
   resultado: true,    // quem pôs a área vê o resultado quando o mestre aplica (sem PV nenhum)
+  log: true,          // o resultado da área aplicada vai também para o log de rolagens do Grifos
+  duracao: true,      // a área com duração (rodadas, cena, sustentada) sai do mapa quando acaba
 });
 export function opcoes(o) {
   const r = { ...OPCOES_PADRAO };
@@ -195,7 +198,20 @@ export function celulas(metros, escala) {
 //  efeito em área do Grifos, a lista de dentro vira os alvos dele.
 export const FORMAS_AREA = Object.freeze({
   circulo: 'Círculo (raio)', quadrado: 'Quadrado (lado)', cone: 'Cone (comprimento)', linha: 'Linha (comprimento)',
+  //  as de VÁRIAS PEÇAS: cada clique da mira põe uma (Controlar Terra, Katana Celestial)
+  cubos: 'Cubos soltos (lado de cada)', linhas: 'Linhas (comprimento de cada)',
 });
+//  a peça de cada uma: o cubo é um quadrado de uma casa; cada linha é uma linha
+const PECA_DA_FORMA = Object.freeze({ cubos: 'quadrado', linhas: 'linha' });
+export const ehDeVarias = forma => temChave(PECA_DA_FORMA, forma);
+//  quantas peças cabem: os cubos do Controlar Terra crescem de 2 em 2 (no nível 20,
+//  com 20 PM por magia, passam de 40); as linhas são 2 (em V) ou 4 (em X)
+export const MAX_PECAS = Object.freeze({ cubos: 60, linhas: 4 });
+export function quantasPecas(forma, n) {
+  if (!ehDeVarias(forma)) return 0;
+  const q = inteiro(n, 1, MAX_PECAS[forma]);
+  return q == null ? (forma === 'linhas' ? 2 : 9) : q;
+}
 //  Quem conta como aliado e quem como inimigo dentro da área (o 🔆 dá o
 //  "bônus" ao aliado e o "contrário" ao inimigo):
 export const LADOS_AREA = Object.freeze({
@@ -294,7 +310,19 @@ export function limparArea(m) {
     ma: limparMod(o.ma), mi: limparMod(o.mi),
     hora: limparHora(o.hora), rolado: limparRolado(o.rolado),
     resolvido: !!o.resolvido,
+    //  🧩 a área de várias peças: quantas e o desenho de cada uma (no giro e no
+    //  lugar da 1ª) — é por elas que se conta quem está dentro
+    n: quantasPecas(o.forma, o.n), partes: ehDeVarias(o.forma) ? limparPartes(o.partes) : [],
+    //  ⏳ a duração (p. 226) e, na de rodadas, a rodada e a vez em que começou
+    du: limparDuracao(o.du), r0: inteiro(o.r0, 0, 9999) || 0, n0: txt(o.n0, 60),
   };
+}
+//  as peças: até 40, cada uma um polígono de 3 a 8 pontos [x, y]
+function limparPartes(v) {
+  const ok = q => Array.isArray(q) && q.length === 2 && q.every(n => Number.isFinite(n) && Math.abs(n) < 1e7);
+  return (Array.isArray(v) ? v : []).slice(0, MAX_PECAS.cubos)
+    .filter(p => Array.isArray(p) && p.length >= 3 && p.length <= 8 && p.every(ok))
+    .map(p => p.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]));
 }
 
 // ── OS DADOS DA EXTENSÃO ─────────────────────────────────────────────
@@ -371,6 +399,8 @@ export function limparRolagens(l) {
       if (/^[A-Za-z0-9_-]{1,80}$/.test(String(r.f || ''))) o.f = String(r.f);
       if (r.m === 1) o.m = 1;
     }
+    //  ✋ quem lançou largou a magia sustentada na ficha: a área daquele pedido sai do mapa
+    if (/^[A-Za-z0-9_-]{1,40}$/.test(String(r.af || ''))) o.af = String(r.af);
     return o;
   });
 }
@@ -378,9 +408,11 @@ export function textoDaRolagem(r) {
   const quem = r.c || r.a || 'alguém';
   if (r.ar) {
     const f = lerAreaTexto(r.ar.a);
-    return '🎯 ' + (r.ar.q || quem) + ': ' + r.ar.n + (f ? ' (' + textoDaForma(f.forma, f.m) + ')' : '') + ' — mira no mapa';
+    return '🎯 ' + (r.ar.q || quem) + ': ' + r.ar.n + (f ? ' (' + textoDaForma(f.forma, f.m, f.n) + ')' : '') + ' — mira no mapa';
   }
-  return '🎲 ' + quem + (r.p ? ' · ' + r.p : '') + (r.t != null ? ': ' + String(r.t).replace('.', ',') : '') + (r.nat === 20 ? ' ✨ 20 natural!' : r.nat === 1 ? ' 💀 1 natural' : '');
+  //  a linha que já começa com o seu sinal (✋ largou a magia) não ganha o 🎲
+  const ic = /^\p{Extended_Pictographic}/u.test(quem) ? '' : '🎲 ';
+  return ic + quem + (r.p ? ' · ' + r.p : '') + (r.t != null ? ': ' + String(r.t).replace('.', ',') : '') + (r.nat === 20 ? ' ✨ 20 natural!' : r.nat === 1 ? ' 💀 1 natural' : '');
 }
 
 // ── 🎯 A MAGIA QUE VEM DA FICHA (02/12/2026, pedido dele) ────────────
@@ -394,16 +426,30 @@ const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/\p{M
 //  desenhado tem 12 m de ponta a ponta); "cone de 4,5m"; "cubo de 9m";
 //  "quadrado com 18m de lado". O que não é desenho (criaturas escolhidas, 9
 //  cubos soltos, 2 km) fica de fora: null.
+const NUMEROS = Object.freeze({ um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4 });
+const quantos = w => NUMEROS[w] || Number(w) || 0;
 export function lerAreaTexto(txt) {
   const s = semAcento(txt).replace(/(\d),(\d)/g, '$1.$2');
-  if (!s || /\d\s*km\b/.test(s) || /^\s*\d+\s+cubos/.test(s)) return null;
-  let x, forma = '';
+  if (!s || /\d\s*km\b/.test(s)) return null;
+  //  🧩 "9 cubos com 1,5m de lado" (Controlar Terra): cubos soltos, um por clique
+  let x = /^\s*(\d{1,2})\s+cubos\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s);
+  if (x) { const n = Number(x[1]), m = Number(x[2]); return n >= 1 && n <= MAX_PECAS.cubos && m > 0 && m <= 30 ? { forma: 'cubos', m, n } : null; }
+  //  "duas linhas de 30m" sozinha
+  x = /^\s*(duas|dois|tres|quatro|\d)\s+linhas\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s);
+  if (x) { const n = quantos(x[1]), m = Number(x[2]); return n >= 2 && n <= MAX_PECAS.linhas && m > 0 && m <= 300 ? { forma: 'linhas', m, n } : null; }
+  let forma = '';
   if ((x = /\b(?:esfera|nuvem|cilindro|circulo|explosao)\b[^0-9]*?(\d+(?:\.\d+)?)\s*m\s*de\s*raio/.exec(s)) || (x = /\braio\s+de\s+(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'circulo';
   else if ((x = /\bcone\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'cone';
   else if ((x = /\blinha\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'linha';
   else if ((x = /\b(?:quadrado|cubo)\s+(?:com\s+|de\s+)?(?:ate\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s))) forma = 'quadrado';
   const m = x ? Number(x[1]) : 0;
-  return forma && m > 0 && m <= 300 ? { forma, m } : null;
+  const r = forma && m > 0 && m <= 300 ? { forma, m } : null;
+  //  🧩 "linha de 60m OU duas linhas de 30m" (Katana Celestial; com o
+  //  aprimoramento, "uma linha de 120m ou quatro linhas de 30m"): a outra
+  //  escolha vai junto — a mira troca com a tecla V
+  const y = r && forma === 'linha' ? /\bou\s+(duas|dois|tres|quatro|\d)\s+linhas\s+(?:com\s+|de\s+)?(\d+(?:\.\d+)?)\s*m\b/.exec(s) : null;
+  if (y) { const n = quantos(y[1]), m2 = Number(y[2]); if (n >= 2 && n <= MAX_PECAS.linhas && m2 > 0 && m2 <= 300) r.alt = { forma: 'linhas', m: m2, n }; }
+  return r;
 }
 //  "médio" → 'medio'; "pessoal ou toque" → 'pessoal'; o resto (toque, 2km,
 //  ilimitado, veja texto) não limita: ''
@@ -426,7 +472,7 @@ export function lerResistencia(txt) {
 export function limparPedidoArea(ar) {
   if (!ar || typeof ar !== 'object') return null;
   const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-  const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu) };
+  const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu), du: txt(ar.du, 40) };
   const cd = inteiro(ar.cd, 1, 99);
   if (!o.n || !lerAreaTexto(o.a)) return null;
   for (const k of Object.keys(o)) if (!o[k]) delete o[k];
@@ -440,24 +486,106 @@ export function areaDoPedido(ar) {
   const p = limparPedidoArea(ar);
   if (!p) return null;
   const f = lerAreaTexto(p.a), res = lerResistencia(p.r);
-  const alcance = f.forma === 'cone' || f.forma === 'linha' ? '' : lerAlcanceTexto(p.al);
+  const alcance = saiDeQuemLanca(f.forma) ? '' : lerAlcanceTexto(p.al);
   const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '',
     teste: res.teste, cd: p.cd, passou: res.passou, quem: p.d ? 'todos' : p.cu ? 'aliados' : 'todos' });
-  return { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora };
+  const o = { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora, du: lerDuracaoTexto(p.du) };
+  if (f.n) o.n = f.n;
+  if (f.alt) o.alt = f.alt;
+  return o;
 }
+//  ⇄ a outra forma que o livro dá (só a de várias peças: as linhas da Katana)
+export function limparAlt(a) {
+  if (!a || typeof a !== 'object' || !ehDeVarias(a.forma)) return null;
+  const m = Number(a.m);
+  return m > 0 && m <= 300 ? { forma: a.forma, m, n: quantasPecas(a.forma, a.n) } : null;
+}
+//  o cone, a linha e as linhas saem de quem lança (não têm alcance; giram em volta dele)
+export const saiDeQuemLanca = forma => forma === 'cone' || forma === 'linha' || forma === 'linhas';
 //  O pedido vira um MODELO do formulário (os nomes dos campos do painel): a
 //  magia mirada pela ficha entra nas ⚡ Rápidas, para repetir sem a ficha
 export function modeloDoPedido(p) {
   const h = (p && p.hora) || {};
   return { nome: String((p && p.nome) || '').slice(0, 60), forma: p.forma, m: String(p.m).replace('.', ','), cor: 'ouro', alcance: p.alcance || '',
+    n: p.n ? String(p.n) : '', du: limparDuracao(p.du),
     chDano: !!h.dano, chCura: !!h.cura, chTemp: false, chCond: !!h.cond, chMod: false,
     dano: h.dano || '', tipo: h.tipo || '', cura: h.cura || '', temp: '', cond: h.cond || '', teste: h.teste || '', cd: h.cd ? String(h.cd) : '',
     passou: h.passou || 'metade', quem: h.quem || 'todos', ma: '', mi: '', alc: 'tudo', bonus: '', contra: '', lado: 'pj', presa: false, mirar: true };
 }
 //  "esfera de 6 m de raio", "cone de 9 m", "quadrado de 6 m de lado"
-export function textoDaForma(forma, m) {
-  const t = fmtMetros(m);
-  return forma === 'circulo' ? 'círculo de ' + t + ' de raio' : forma === 'quadrado' ? 'quadrado de ' + t + ' de lado' : forma === 'cone' ? 'cone de ' + t : forma === 'linha' ? 'linha de ' + t : t;
+export function textoDaForma(forma, m, n) {
+  const t = fmtMetros(m), q = quantasPecas(forma, n);
+  return forma === 'circulo' ? 'círculo de ' + t + ' de raio' : forma === 'quadrado' ? 'quadrado de ' + t + ' de lado' : forma === 'cone' ? 'cone de ' + t : forma === 'linha' ? 'linha de ' + t
+    : forma === 'cubos' ? q + (q === 1 ? ' cubo de ' : ' cubos de ') + t : forma === 'linhas' ? q + (q === 1 ? ' linha de ' : ' linhas de ') + t : t;
+}
+
+// ── ⏳ A DURAÇÃO DA ÁREA (03/12/2026, pedido dele; p. 226) ────────────
+//  "Caso a habilidade afete uma área, seus efeitos permanecem nessa área pela
+//  sua duração." A área guarda a duração e sai do mapa quando ela acaba:
+//   · N rodadas — conta pela iniciativa, do ponto em que nasceu (a rodada e a
+//     vez de quem estava agindo) até o MESMO ponto N rodadas depois;
+//   · cena — a cena é o combate: sai quando a iniciativa termina;
+//   · sustentada — fica enquanto quem lançou pagar o PM; sai quando ele larga
+//     na ficha (o ✋ do painel do turno) ou quando o combate termina.
+//  Instantânea, permanente, 1 dia, horas: '' — fica até alguém tirar.
+export const DURACOES_AREA = Object.freeze({
+  '': 'Fica até tirar', cena: 'Cena (sai no fim do combate)', sust: 'Sustentada (sai quando quem lança larga)',
+  r1: '1 rodada', r2: '2 rodadas', r3: '3 rodadas', r4: '4 rodadas', r5: '5 rodadas', r6: '6 rodadas', r10: '10 rodadas',
+});
+export function limparDuracao(v) {
+  const s = String(v == null ? '' : v);
+  return s === 'cena' || s === 'sust' || /^r[1-9]\d?$/.test(s) ? s : '';
+}
+//  o texto do livro: "sustentada", "3 rodadas", "cena, até ser descarregada"
+export function lerDuracaoTexto(txt) {
+  const s = semAcento(txt).trim();
+  if (/^sustentada/.test(s)) return 'sust';
+  const r = /^(\d{1,2})\s+rodadas?\b/.exec(s);
+  if (r) return limparDuracao('r' + Number(r[1]));
+  return /^(?:1\s+)?cena\b/.test(s) ? 'cena' : '';
+}
+const rodadasDe = du => { const x = /^r(\d+)$/.exec(du || ''); return x ? Number(x[1]) : 0; };
+//  Onde a duração está agora. `vez` = { r: a rodada, n: quem está agindo } (sem
+//  combate: null). { txt, acabou }; sem duração: null.
+export function estadoDaDuracao(a, vez) {
+  const du = limparDuracao(a && a.du);
+  if (!du) return null;
+  if (du === 'cena') return { txt: 'cena', acabou: false };
+  if (du === 'sust') return { txt: '✋ sustentada', acabou: false };
+  const n = rodadasDe(du), r0 = Number(a.r0) || 0, nome = String(a.n0 || '');
+  const rod = k => k + (k === 1 ? ' rodada' : ' rodadas');
+  if (!(r0 > 0) || !vez || !(vez.r >= 1)) return { txt: '⏳ ' + rod(n), acabou: false };
+  const fim = r0 + n, falta = fim - vez.r;
+  if (vez.r > fim || (vez.r === fim && (!nome || vez.n === nome))) return { txt: '⏳ acabou', acabou: true };
+  return { txt: falta >= 1 ? '⏳ ' + rod(falta) : '⏳ até a vez de ' + nome, acabou: false };
+}
+//  o rótulo escrito na área: "✨ Teia · 6 m · Aria · ⏳ 2 rodadas"
+export function rotuloDaArea(a, vez) {
+  const forma = a.feitio || a.forma, d = estadoDaDuracao(a, vez), q = quantasPecas(forma, a.n);
+  const tam = forma === 'cubos' ? q + (q === 1 ? ' cubo' : ' cubos') : forma === 'linhas' ? q + ' × ' + fmtMetros(a.m) : fmtMetros(a.m);
+  return '✨ ' + String(a.nome || 'Área') + ' · ' + tam + (a.de ? ' · ' + a.de : '') + (d ? ' · ' + d.txt : '');
+}
+//  O que o fundo do MESTRE faz a cada mudança da iniciativa:
+//   · comecar — a área de rodadas posta fora do combate começa a contar agora;
+//   · tirar   — a duração acabou (ou o combate terminou: cena, sustentada e rodadas);
+//   · rotulos — o texto de cada uma (o fundo só troca o que mudou).
+//  `ligado` = a opção do mestre: desligada, só os rótulos contam.
+export function planoDaDuracao(areas, vez, fimDoCombate, ligado) {
+  const out = { comecar: [], tirar: [], rotulos: [] };
+  for (const a of areas || []) {
+    const du = limparDuracao(a && a.du);
+    if (!du) continue;
+    if (ligado && fimDoCombate) { out.tirar.push(a.id); continue; }
+    if (vez && vez.r >= 1 && du.charAt(0) === 'r' && !(Number(a.r0) > 0)) {
+      out.comecar.push({ id: a.id, r0: vez.r, n0: String(vez.n || '').slice(0, 60) });
+      out.rotulos.push({ id: a.id, txt: rotuloDaArea(Object.assign({}, a, { r0: vez.r, n0: vez.n }), vez) });
+      continue;
+    }
+    const e = estadoDaDuracao(a, vez);
+    if (ligado && e && e.acabou) { out.tirar.push(a.id); continue; }
+    out.rotulos.push({ id: a.id, txt: rotuloDaArea(a, vez) });
+  }
+  return out;
 }
 
 // ── 📏 O ALCANCE (02/12/2026, pedido dele) ──────────────────────────
@@ -502,6 +630,8 @@ export function limitarAoAlcance(p, lim) {
 //  INTERSEÇÃO de quatro quadrados (o canto); o quadrado cobre casas inteiras —
 //  lado com número par de casas tem o meio num canto; ímpar, no meio de uma casa.
 export function encaixeDaArea(forma, metros, escala) {
+  //  🧩 o cubo de 1,5 m é uma casa: vai sempre no meio dela (mesmo sem Shift)
+  if (forma === 'cubos') return { cantos: false, meio: true, sempre: true };
   if (forma !== 'quadrado') return { cantos: true, meio: false };
   const c = celulasFrac(metros, escala), n = c == null ? 0 : Math.round(c);
   return n % 2 === 1 ? { cantos: false, meio: true } : { cantos: true, meio: false };
@@ -541,6 +671,20 @@ export function linhaDoResultado(x, res) {
   if (x.ficha) p.push('🎯 rola ' + (res && TESTES_AREA[res.teste] ? TESTES_AREA[res.teste] : 'o teste') + ' na ficha');
   return x.n + ': ' + (p.join(' · ') || 'nada');
 }
+//  📜 (03/12/2026, pedido dele) o mesmo resultado, numa linha só, para o log
+//  de rolagens do Grifos — quem não está olhando o mapa vê o que aconteceu
+//  (até 500 letras, que é o que o banco aceita: corta entre um e outro, nunca no meio)
+export function textoDoLog(d) {
+  const res = limparResultado(d);
+  if (!res) return '';
+  let s = '';
+  for (const x of res.itens) {
+    const l = linhaDoResultado(x, res);
+    if ((s ? s.length + 2 : 0) + l.length > 498) return s + ' …';
+    s += (s ? '; ' : '') + l;
+  }
+  return s;
+}
 //  o aviso: "✔ Bola de Fogo: aplicada em 3 — 2 falharam, 1 passou"
 export function textoDoResultado(d) {
   const res = limparResultado(d);
@@ -574,7 +718,9 @@ export function unidadesPorMetro(grade) {
 //  `atras` (02/12/2026): o cone e a linha "surgem ADJACENTES a você" (p. 225)
 //  — começam na borda do espaço de quem lança (meio token à frente do centro),
 //  e não no meio dele: o cone de 9 m chega aos 6 quadrados inteiros.
-export function formaDaArea(forma, metros, upm, atras) {
+export function formaDaArea(formaPedida, metros, upm, atras) {
+  //  🧩 a área de várias peças desenha UMA peça por vez (o cubo, a linha)
+  const forma = PECA_DA_FORMA[formaPedida] || formaPedida;
   const L = Number(metros) * upm;
   if (!(L > 0)) return null;
   const w = 1.5 * upm, a = Math.max(0, Number(atras) || 0);
@@ -619,13 +765,43 @@ export function dentroDaArea(pt, area) {
   const dx = pt.x - area.x, dy = pt.y - area.y;
   const lx = (dx * Math.cos(rad) - dy * Math.sin(rad)) / sx, ly = (dx * Math.sin(rad) + dy * Math.cos(rad)) / sy;
   if (area.forma === 'circulo') return Math.hypot(lx, ly) <= (area.r || 0) + 1e-6;
-  const p = area.pontos || [];
+  //  🧩 várias peças: dentro de QUALQUER uma (quem está em duas conta uma vez só)
+  if (area.forma === 'multi') return (area.partes || []).some(p => dentroDoPoligono(lx, ly, p));
+  return dentroDoPoligono(lx, ly, area.pontos || []);
+}
+function dentroDoPoligono(lx, ly, p) {
   let dentro = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const [xi, yi] = p[i], [xj, yj] = p[j];
     if ((yi > ly) !== (yj > ly) && lx < ((xj - xi) * (ly - yi)) / (yj - yi) + xi) dentro = !dentro;
   }
   return dentro;
+}
+//  🧩 Sem mira (o "✨ Pôr no mapa" direto): os cubos num bloco, linha por
+//  linha a partir do ponto, e as linhas abertas — duas em V (60° entre elas),
+//  quatro em X. `passo` = o lado do cubo nas unidades da cena.
+export function pecasPadrao(forma, n, pos, rot, passo) {
+  const q = quantasPecas(forma, n), r = Number(rot) || 0;
+  if (forma === 'linhas') {
+    const rots = q === 2 ? [r - 30, r + 30] : Array.from({ length: q }, (_, i) => r + (q === 4 ? 45 : 0) + (i * 360) / q);
+    return rots.map(g => ({ x: pos.x, y: pos.y, rot: Math.round(g * 100) / 100 }));
+  }
+  if (forma !== 'cubos') return [];
+  const col = Math.ceil(Math.sqrt(q)), s = Number(passo) || 0;
+  return Array.from({ length: q }, (_, i) => ({ x: pos.x + (i % col) * s, y: pos.y + Math.floor(i / col) * s, rot: 0 }));
+}
+//  🧩 As peças de uma área de várias, no giro e no lugar da 1ª (`ref` =
+//  { x, y, rot }): cada peça é o polígono `pontos` posto em { x, y, rot }. É o
+//  que a área guarda para contar quem está dentro.
+export function partesDaArea(pontos, pecas, ref) {
+  const r0 = ((Number(ref && ref.rot) || 0) * Math.PI) / 180, c0 = Math.cos(-r0), s0 = Math.sin(-r0);
+  return (pecas || []).map(pc => {
+    const r = ((Number(pc.rot) || 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return (pontos || []).map(([x, y]) => {
+      const wx = pc.x + x * c - y * s - ref.x, wy = pc.y + x * s + y * c - ref.y;
+      return [Math.round((wx * c0 - wy * s0) * 10) / 10, Math.round((wx * s0 + wy * c0) * 10) / 10];
+    });
+  });
 }
 //  Quem está dentro, já com o lado: 'pj' (padrão) = personagens aliados e
 //  criaturas inimigas; 'aliados' = todos aliados; 'inimigos' = todos inimigos.

@@ -82,6 +82,13 @@ OBR.onReady(async () => {
     naFila(() => mirarNova(d.cfg, pedido));
   });
   OBR.broadcast.onMessage(L.ID + '/mirar-cancelar', () => naFila(() => terminarMira(true)));
+  //  🧩 do painel: "✔ Pôr as marcadas" (área de várias peças) e "⇄ a outra forma" (Katana)
+  //  (o ✔ do painel põe SÓ as marcadas: o mouse está no painel, não no mapa)
+  OBR.broadcast.onMessage(L.ID + '/mira-pronto', () => naFila(() => {
+    if (!(mira && mira.multi && mira.multi.pecas.length)) return null;
+    return terminarMira(false);
+  }));
+  OBR.broadcast.onMessage(L.ID + '/mira-trocar', () => naFila(() => (mira ? trocarForma(mira) : null)));
 
   cenaPronta = await OBR.scene.isReady();
   if (cenaPronta) { await lerGrade(); limparPrevias(); }   // a prévia de uma mira que ficou pela metade
@@ -164,6 +171,7 @@ async function desenhar() {
   await sincronizar(OBR.scene.local, plano.filter(p => p.camada === 'local'));
   await sincronizar(OBR.scene.items, plano.filter(p => p.camada === 'cena'));
   await conferirAreas(precisam);
+  await cuidarDasDuracoes(ini);
 }
 
 // ── ✨ QUEM ESTÁ EM CADA ÁREA ────────────────────────────────────────
@@ -185,6 +193,7 @@ function contarAreas() {
   OBR.broadcast.sendMessage(L.ID + '/areas', areasAgora.map(a => ({ id: a.id, nome: a.nome, forma: a.feitio, m: a.m, visivel: a.visivel,
     efeito: a.efeito, nasce: a.nasce, criado: a.criado, ligadoA: a.efeito && efs[a.efeito] ? efs[a.efeito].n : '',
     de: a.de, origem: a.origem, ma: a.ma, mi: a.mi, hora: a.hora, rolado: a.rolado, resolvido: a.resolvido, autorId: a.autorId, al: a.al, rq: a.rq,
+    n: a.n, du: a.du, r0: a.r0, n0: a.n0,
     dentro: a.dentro.map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })) })), { destination: 'LOCAL' }).catch(() => {});
   avisarPendentes();
 }
@@ -220,6 +229,64 @@ async function mandarAlvos() {
     catch (err) { delete p.enviadas[x.efeito]; console.warn('[grifos] área:', err && err.message); }
   }
   enviadas = p.enviadas;
+}
+
+// ── ⏳ A DURAÇÃO DAS ÁREAS (03/12/2026, pedido dele; p. 226) ─────────
+//  Só no mestre, a cada desenho: a de rodadas conta pela iniciativa (o
+//  rótulo diz quanto falta) e sai quando acaba; cena, sustentada e rodadas
+//  saem quando o combate termina. A área que criou um 🔆 leva ele junto.
+//  Sem o resumo da mesa (Grifos fechado, religando) nada muda: "sem
+//  iniciativa" ali não quer dizer que o combate acabou.
+let emCombateAntes = null;
+async function cuidarDasDuracoes(ini) {
+  if (papel !== 'GM' || !mesa) return;
+  const vez = ini && ini.vez && ini.vez.n ? { r: Number(ini.r) || 1, n: String(ini.vez.n).slice(0, 60) } : null;
+  const emCombate = !!(vez || (ini && (ini.ordem || []).length));
+  const fim = emCombateAntes === true && !emCombate;
+  emCombateAntes = emCombate;
+  const comDu = areasAgora.filter(a => a.du);
+  if (!comDu.length) return;
+  const p = L.planoDaDuracao(comDu, vez, fim, opc.duracao);
+  try {
+    if (p.comecar.length) {
+      await OBR.scene.items.updateItems(p.comecar.map(x => x.id), its => {
+        for (const it of its) { const c = p.comecar.find(x => x.id === it.id), a = it.metadata[L.K.AREA]; if (c && a) { a.r0 = c.r0; a.n0 = c.n0; } }
+      });
+    }
+    if (p.tirar.length) {
+      const saem = comDu.filter(a => p.tirar.includes(a.id));
+      await OBR.scene.items.deleteItems(p.tirar);
+      for (const a of saem) if (a.nasce && a.efeito && s && s.st.cod) pedir(s.st, { tipo: 'area-fim', efeito: a.efeito }).catch(() => {});
+      const nomes = saem.map(a => a.nome).join(', ');
+      OBR.notification.show(fim ? '⚔ Fim do combate: ' + nomes + (saem.length === 1 ? ' saiu' : ' saíram') + ' do mapa'
+        : '⏳ ' + nomes + ': a duração acabou — ' + (saem.length === 1 ? 'saiu' : 'saíram') + ' do mapa').catch(() => {});
+    }
+    //  o rótulo: só o que mudou
+    const rot = p.rotulos.filter(x => !p.tirar.includes(x.id));
+    if (rot.length) {
+      const labs = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREATXT]));
+      const muda = [];
+      for (const x of rot) {
+        const it = labs.find(i => i.metadata[L.K.AREATXT].area === x.id);
+        if (it && it.text && it.text.plainText !== x.txt) muda.push([it.id, x.txt]);
+      }
+      if (muda.length) await OBR.scene.items.updateItems(muda.map(x => x[0]), its => { for (const it of its) { const x = muda.find(y => y[0] === it.id); if (x && it.text) it.text.plainText = x[1]; } });
+    }
+  } catch (e) { console.warn('[grifos] duração:', e && e.message); }
+}
+//  ✋ QUEM LANÇOU LARGOU A MAGIA SUSTENTADA (o painel do turno da ficha, o ✕
+//  da linha ou o fim da cena): a linha "largou" chega pelas rolagens e a área
+//  daquele pedido sai do mapa. Só no mestre (quem tira é um só).
+async function largarArea(r) {
+  try {
+    const its = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA] && i.metadata[L.K.AREA].rq === r.af));
+    //  nada no mapa (já tinham tirado): o aviso comum, se ele quer os das rolagens
+    if (!its.length) { if (prefs('GM').avisarRol) OBR.notification.show(L.textoDaRolagem(r)).catch(() => {}); return; }
+    const a = its.map(geometriaDaArea).filter(Boolean);
+    await OBR.scene.items.deleteItems(its.map(i => i.id));
+    for (const x of a) if (x.nasce && x.efeito && s && s.st.cod) pedir(s.st, { tipo: 'area-fim', efeito: x.efeito }).catch(() => {});
+    OBR.notification.show('✋ ' + a.map(x => x.nome).join(', ') + ' saiu do mapa: ' + (String(r.c || '').replace(/^✋\s*/u, '') || 'quem lançou') + ' largou a magia').catch(() => {});
+  } catch (e) { console.warn('[grifos] largar:', e && e.message); }
 }
 
 function aoMudarVez(ini, vezTok) {
@@ -291,9 +358,13 @@ function ouvirRolagens(v) {
   const agora = novas.filter(r => !r.q || Date.now() - r.q < 300000);
   //  🎯 a magia da ficha: a mira começa sozinha em quem lançou (3 min de folga)
   for (const r of agora) if (r.ar && (!r.q || Date.now() - r.q < 180000)) pedidoDaFicha(r, false);
-  if (!agora.length || !prefs(papel).avisarRol) return;
+  //  ✋ a sustentada largada na ficha: a área dela sai (o mestre tira)
+  //  (o aviso dele é um só: o do largarArea, que diz se a área saiu)
+  if (papel === 'GM') for (const r of agora) if (r.af) largarArea(r);
+  const avisos = papel === 'GM' ? agora.filter(r => !r.af) : agora;
+  if (!avisos.length || !prefs(papel).avisarRol) return;
   //  muitas de uma vez (voltou de um cochilo): só as 3 últimas
-  for (const r of agora.slice(-3)) OBR.notification.show(L.textoDaRolagem(r), r.nat === 20 ? 'SUCCESS' : r.nat === 1 ? 'ERROR' : 'DEFAULT').catch(() => {});
+  for (const r of avisos.slice(-3)) OBR.notification.show(L.textoDaRolagem(r), r.nat === 20 ? 'SUCCESS' : r.nat === 1 ? 'ERROR' : 'DEFAULT').catch(() => {});
 }
 
 // ── 🎯 A MAGIA QUE A FICHA MANDOU MIRAR (02/12/2026, pedido dele) ──────
@@ -321,7 +392,7 @@ async function pedidoDaFicha(r, forcar) {
   const lig = tok ? L.ligacao(tok) : null;
   const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: 'ouro', efeito: '', lado: 'pj', bonus: '', contra: '', ma: null, mi: null,
     hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: false, visivel: true,
-    alcance: p.alcance, rq: r.id, modelo: L.modeloDoPedido(p) };
+    alcance: p.alcance, rq: r.id, modelo: L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '' };
   naFila(() => mirarNova(cfg, pedido));
 }
 
@@ -360,7 +431,7 @@ const mirar = id => preparar(async () => {
   const [it] = await OBR.scene.items.getItems([id]);
   const a = it && it.metadata && it.metadata[L.K.AREA];
   if (!a) return;
-  const gira = a.forma === 'cone' || a.forma === 'linha', pos = { ...it.position }, g = geometriaDaArea(it);
+  const gira = L.saiDeQuemLanca(a.forma), pos = { ...it.position }, g = geometriaDaArea(it);
   //  📏 a área com alcance (e quem a lançou ainda no mapa) não passa dele
   const lim = gira ? null : await limiteDaMira(g.al, g.lt), extras = lim ? [desenhoDoLimite(lim)] : [];
   if (extras.length) await OBR.scene.local.addItems(extras);
@@ -373,7 +444,7 @@ const mirarNova = (cfg, pedido) => preparar(async () => {
   await limparPrevias();
   //  📏 alcance PESSOAL (círculo e quadrado): a área nasce em quem lança — não
   //  há o que mirar, ela vai direto (a magia da ficha também cai aqui)
-  if (cfg.alcance === 'pessoal' && cfg.noToken && cfg.forma !== 'cone' && cfg.forma !== 'linha') {
+  if (cfg.alcance === 'pessoal' && cfg.noToken && !L.saiDeQuemLanca(cfg.forma) && !L.ehDeVarias(cfg.forma)) {
     try {
       const r = await porAreaNoMapa(cfg);
       if (cfg.modelo) guardarModelo(cfg.modelo);
@@ -391,9 +462,11 @@ const mirarNova = (cfg, pedido) => preparar(async () => {
     postos = [p.item.id, ...extras.map(i => i.id)];
     m = { api: OBR.scene.local, id: p.item.id, gira: p.gira, nome: String(cfg.nome || ''), nova: cfg, pedido, centro: p.centro, pos: p.pos, rot: p.rot,
       geo: p.geo, escala: { x: 1, y: 1 }, origem: p.gira && cfg.noToken ? String(cfg.noToken) : '', cor: p.cor, traco: p.traco,
-      lim, extras: extras.map(i => i.id), encaixe: L.encaixeDaArea(cfg.forma, Number(cfg.metros), grade && grade.escala) };
+      lim, extras: extras.map(i => i.id), encaixe: L.encaixeDaArea(cfg.forma, Number(cfg.metros), grade && grade.escala),
+      //  🧩 as peças marcadas (cubos, linhas) e ⇄ a outra forma do livro (Katana)
+      multi: novaMulti(cfg), alt: L.limparAlt(cfg.alt) };
     await comecarMira(m);
-    responder({ pedido, mirando: true, nome: m.nome });
+    responder(estadoDaMira(m));
   } catch (e) {
     //  não deu para mirar (a escala da grade, o token sumiu…): nada fica no mapa
     if (m && mira === m) { m.fim = true; mira = null; }
@@ -436,8 +509,19 @@ async function comecarMira(m) {
     id: MODO, icons: [{ icon: '/owlbear/icone.svg', label: 'Mirar', filter: { activeTools: [FERR] } }],
     cursors: [{ cursor: 'crosshair' }], preventDrag: { dragging: true },
     onToolMove: (ctx, ev) => mover(m, ev.pointerPosition, ev.shiftKey),
-    onToolClick: (ctx, ev) => { mover(m, ev.pointerPosition, ev.shiftKey); fimDa(false); return false; },
-    onKeyDown: (ctx, ev) => { if (ev.key === 'Escape') fimDa(true); },
+    //  🧩 a área de várias peças: cada clique marca uma; a última põe a área
+    onToolClick: (ctx, ev) => {
+      mover(m, ev.pointerPosition, ev.shiftKey);
+      if (m.multi) naFila(() => (mira === m ? cliqueDaPeca(m) : null)); else fimDa(false);
+      return false;
+    },
+    onKeyDown: (ctx, ev) => {
+      if (ev.key === 'Escape') fimDa(true);
+      //  Enter: põe só as peças já marcadas (o mesmo que o ✔ do painel)
+      else if (ev.key === 'Enter' && m.multi && m.multi.pecas.length) fimDa(false);
+      //  V: a outra forma que o livro dá (Katana: duas linhas de 30 m em V)
+      else if ((ev.key === 'v' || ev.key === 'V') && m.alt) naFila(() => (mira === m ? trocarForma(m) : null));
+    },
     //  saiu pela barra de ferramentas: a área nova não nasce; a que já estava fica onde ficou
     onDeactivate: () => { if (mira === m && !m.fim) fimDa(!!m.nova, true); },
   });
@@ -445,10 +529,76 @@ async function comecarMira(m) {
   //  quem pode estar na mira (o escondido, só o mestre vê)
   m.alvos = await alvosDaMira();
   if (mira === m) contarDentro(m).catch(() => {});
+  OBR.notification.show(textoDaMira(m)).catch(() => {});
+}
+//  o aviso do começo da mira (e o da troca de forma)
+function textoDaMira(m) {
   const nome = m.nome ? ' ' + m.nome : ' a área';
   const alc = m.lim ? ' · alcance ' + String(L.ALCANCES_AREA[m.lim.al] || '').toLowerCase() + ': não passa do tracejado azul' : '';
-  OBR.notification.show('🎯 ' + (m.gira ? 'Aponte' : 'Leve') + ' com o mouse e clique para ' + (m.nova ? 'pôr' : 'fixar') + nome
-    + (m.gira ? ' (Shift: de 45 em 45°)' : ' (Shift: encaixa na grade)') + alc + ' — Esc ' + (m.nova ? 'cancela' : 'desfaz')).catch(() => {});
+  const alt = m.alt ? ' · V: ' + L.textoDaForma(m.alt.forma, m.alt.m, m.alt.n) : '';
+  if (m.multi) {
+    const cubos = m.nova && m.nova.forma === 'cubos', forma = L.textoDaForma(m.nova.forma, m.nova.metros, m.multi.total);
+    return '🎯 ' + (cubos ? 'Clique em cada casa para' : 'Aponte e clique cada linha para') + ' pôr' + nome + ' (' + forma + ')'
+      + (cubos ? '; clicar num cubo marcado tira ele' : '') + alc + alt + ' — Enter põe as já marcadas · Esc cancela';
+  }
+  return '🎯 ' + (m.gira ? 'Aponte' : 'Leve') + ' com o mouse e clique para ' + (m.nova ? 'pôr' : 'fixar') + nome
+    + (m.gira ? ' (Shift: de 45 em 45°)' : ' (Shift: encaixa na grade)') + alc + alt + ' — Esc ' + (m.nova ? 'cancela' : 'desfaz');
+}
+const novaMulti = cfg => (L.ehDeVarias(cfg.forma) ? { total: L.quantasPecas(cfg.forma, cfg.n), pecas: [], fixos: [] } : null);
+//  o que o painel mostra da mira de agora (quantas peças, a outra forma)
+const estadoDaMira = m => ({ pedido: m.pedido, mirando: true, nome: m.nome,
+  pecas: m.multi ? { feitas: m.multi.pecas.length, total: m.multi.total, cubos: !!(m.nova && m.nova.forma === 'cubos') } : null,
+  alt: m.alt ? L.textoDaForma(m.alt.forma, m.alt.m, m.alt.n) : '' });
+//  🧩 UM CLIQUE NUMA ÁREA DE VÁRIAS PEÇAS (03/12/2026, pedido dele): marca a
+//  peça onde a mira está — o cubo numa casa já marcada SAI. A última peça põe
+//  a área inteira. As marcadas ficam desenhadas (só neste aparelho) até lá.
+async function cliqueDaPeca(m) {
+  if (mira !== m || m.fim || !m.multi) return;
+  const v = await alvoDaMira(m);
+  if (mira !== m || m.fim) return;
+  const M = m.multi, pc = { x: v && v.position ? v.position.x : m.pos.x, y: v && v.position ? v.position.y : m.pos.y, rot: v && v.rotation != null ? v.rotation : m.rot };
+  if (!m.gira) {
+    const j = M.pecas.findIndex(p => Math.hypot(p.x - pc.x, p.y - pc.y) < 1);
+    if (j >= 0) {
+      M.pecas.splice(j, 1);
+      const [id] = M.fixos.splice(j, 1);
+      if (id) await OBR.scene.local.deleteItems([id]).catch(() => {});
+      return depoisDaPeca(m);
+    }
+  }
+  M.pecas.push(pc);
+  if (M.pecas.length >= M.total) return terminarMira(false);
+  const it = buildCurve().points(m.geo.pontos.map(([x, y]) => ({ x, y }))).closed(true).tension(0).position({ x: pc.x, y: pc.y }).rotation(pc.rot)
+    .fillColor(m.cor).fillOpacity(0.24).strokeColor(m.cor).strokeOpacity(0.95).strokeWidth(m.traco)
+    .layer('DRAWING').locked(true).disableHit(true).name('Grifos Alados: peça marcada').metadata({ [PREVIA]: true }).build();
+  M.fixos.push(it.id);
+  await OBR.scene.local.addItems([it]).catch(() => {});
+  if (mira !== m || m.fim) { await OBR.scene.local.deleteItems([it.id]).catch(() => {}); return; }
+  depoisDaPeca(m);
+}
+function depoisDaPeca(m) {
+  m.dentroK = null;
+  contarDentro(m).catch(() => {});
+  responder(estadoDaMira(m));
+}
+//  ⇄ (tecla V ou o botão do painel) A OUTRA FORMA que o livro dá — a Katana
+//  Celestial em uma linha de 60 m OU duas de 30 m em V. Troca a prévia na hora,
+//  no mesmo giro; as peças já marcadas saem.
+async function trocarForma(m) {
+  if (mira !== m || m.fim || !m.nova || !m.alt) return;
+  const agora = { forma: m.nova.forma, m: Number(m.nova.metros), n: m.nova.n };
+  const nova = Object.assign({}, m.nova, { forma: m.alt.forma, metros: m.alt.m, n: m.alt.n });
+  if (nova.modelo) nova.modelo = Object.assign({}, nova.modelo, { forma: nova.forma, m: String(nova.metros).replace('.', ','), n: nova.n ? String(nova.n) : '' });
+  const p = await previaDaArea(Object.assign({}, nova, { pos: m.pos, rot: m.rot }));
+  if (mira !== m || m.fim) return;
+  const velhos = [m.id, ...(m.multi ? m.multi.fixos : [])];
+  await OBR.scene.local.addItems([p.item]);
+  await OBR.scene.local.deleteItems(velhos).catch(() => {});
+  Object.assign(m, { id: p.item.id, nova, alt: L.limparAlt(agora) || agora, geo: p.geo, gira: p.gira, multi: novaMulti(nova), dentroK: null,
+    encaixe: L.encaixeDaArea(nova.forma, Number(nova.metros), grade && grade.escala) });
+  contarDentro(m).catch(() => {});
+  responder(estadoDaMira(m));
+  OBR.notification.show('⇄ ' + (m.nome || 'Área') + ': agora ' + L.textoDaForma(nova.forma, nova.metros, nova.n) + ' — V volta para ' + L.textoDaForma(agora.forma, agora.m, agora.n)).catch(() => {});
 }
 //  o mouse andou: guarda o ponto e redesenha no máximo a cada 30 ms (a prévia é
 //  local) ou 70 ms (a área da cena passa pelo Owlbear) — sempre com o MAIS NOVO
@@ -473,7 +623,8 @@ async function alvoDaMira(m) {
   if (!v || !v.position) return v;
   let pos = v.position;
   if (m.lim) { const q = L.limitarAoAlcance(pos, m.lim); pos = { x: q.x, y: q.y }; }
-  if (p.passo) {
+  //  🧩 o cubo de 1,5 m vai sempre no meio de uma casa (sem precisar do Shift)
+  if (p.passo || (m.encaixe && m.encaixe.sempre)) {
     const e = m.encaixe || { cantos: true, meio: true };
     try {
       const s = await OBR.scene.grid.snapPosition(pos, 1, e.cantos, e.meio);
@@ -505,7 +656,9 @@ async function alvosDaMira() {
 async function contarDentro(m) {
   if (!m.alvos || !m.geo) return;
   const g = Object.assign({}, m.geo, { x: m.pos.x, y: m.pos.y, rot: m.rot, escala: m.escala || { x: 1, y: 1 } });
-  const dentro = m.alvos.filter(t => !(m.gira && t.id === m.origem) && L.dentroDaArea(t.c, g));
+  //  🧩 e as peças já marcadas (cada uma no seu lugar e giro)
+  const marcadas = m.multi ? m.multi.pecas.map(pc => Object.assign({}, m.geo, { x: pc.x, y: pc.y, rot: pc.rot, escala: { x: 1, y: 1 } })) : [];
+  const dentro = m.alvos.filter(t => !(m.gira && t.id === m.origem) && (L.dentroDaArea(t.c, g) || marcadas.some(q => L.dentroDaArea(t.c, q))));
   const k = dentro.map(t => t.id).join(',');
   if (k === m.dentroK || mira !== m || m.fim) return;
   m.dentroK = k;
@@ -531,18 +684,24 @@ async function terminarMira(desfazer, jaSaiu) {
   if (!m || m.fim) return;
   m.fim = true; clearTimeout(m.atraso); mira = null;
   //  os anéis e o 📏 contorno do alcance saem junto
-  const sobras = [...m.aneis.values(), ...(m.extras || [])];
+  const sobras = [...m.aneis.values(), ...(m.extras || []), ...(m.multi ? m.multi.fixos : [])];
   if (sobras.length) OBR.scene.local.deleteItems(sobras).catch(() => {});
   //  onde o clique deixou (em cima da própria ponta: o giro de agora)
-  const v = desfazer ? null : await alvoDaMira(m);
+  const v = desfazer || m.multi ? null : await alvoDaMira(m);
   if (v) { if (v.rotation != null) m.rot = v.rotation; else m.pos = v.position; }
   if (m.nova && desfazer) {
     await OBR.scene.local.deleteItems([m.id]).catch(() => {});
     responder({ pedido: m.pedido, cancelada: true });
   } else if (m.nova) {
+    const cfg = Object.assign({}, m.nova, { pos: m.pos, rot: m.rot });
+    //  🧩 só as peças marcadas (a última clicada, o Enter ou o ✔ do painel)
+    if (m.multi) {
+      cfg.pecas = m.multi.pecas.slice(0, m.multi.total);
+      cfg.n = cfg.pecas.length;
+    }
     //  a de verdade nasce ANTES da prévia sair (nada pisca); os dados rolam aqui
     try {
-      const r = await porAreaNoMapa(Object.assign({}, m.nova, { pos: m.pos, rot: m.rot }));
+      const r = await porAreaNoMapa(cfg);
       //  a magia que veio da ficha vira uma ⚡ Rápida (o painel guarda as dele)
       if (m.nova.modelo) guardarModelo(m.nova.modelo);
       responder({ pedido: m.pedido, ok: true, id: r.area.id, nome: r.dados.nome, resumo: r.resumo, nasce: r.dados.nasce });

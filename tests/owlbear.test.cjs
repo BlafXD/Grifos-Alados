@@ -189,7 +189,8 @@ test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)'
   const L = await logica();
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
     { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
-      de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false });
+      de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false,
+      n: 0, partes: [], du: '', r0: 0, n0: '' });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
   assert.equal(L.limparArea({ contra: 'x'.repeat(300) }).contra.length, 240);
   assert.equal(L.limparArea({ forma: 'constructor' }).forma, 'circulo', 'nada de propriedade herdada');
@@ -269,7 +270,7 @@ function bancoFalso(inicial) {
 }
 function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
-  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [] };
+  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [] };
   const window = {
     GA_esc: s => String(s ?? ''), GA_ColunaMesa: () => null,
     GA_Mesa: { db: () => banco, aoMudar: fn => fn({ mesaId: 's1', souMembro: true, transmite: papel !== 'jogador', mesa: { nome: 'Penitência' }, usuario: { uid: 'mestreUid', displayName: 'Mestre' } }) },
@@ -295,7 +296,7 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
       podePassar: () => true, passar: () => { feitos.passar++; }, aoMudar() {}, quantas: () => emCombate, abrir: () => { feitos.abrir++; },
     },
     //  🎲 o log de rolagens da mesa (js/rolagens.js)
-    GA_Rolagens: rolagens === undefined ? undefined : { lista: () => json(rolagens), aoMudar() {} },
+    GA_Rolagens: rolagens === undefined ? undefined : { lista: () => json(rolagens), aoMudar() {}, publicar: e => { feitos.log.push(json(e)); return 'ok'; } },
     //  os 🔆 efeitos em área (js/efeitos-area.js): só o que a ponte usa, anotado
     GA_EfeitosArea: efeitos === undefined ? undefined : {
       ativos: () => json(efeitos), lidoDe: () => lidoDe, aoMudar() {},
@@ -826,21 +827,24 @@ const magiasDoLivro = () => {
   vm.runInContext(fs.readFileSync(path.join(raiz, 'js/magias-data.js'), 'utf8'), ctx, { filename: 'magias-data.js' });
   return ctx.window.GA_MAGIAS || [];
 };
-test('lógica: 🎯 a área do livro vira desenho — as 26 que se desenham, e as 3 que não', async () => {
+test('lógica: 🎯 a área do livro vira desenho — com os cubos e as linhas, e as 2 que não', async () => {
   const L = await logica();
   const casos = {
     'esfera com 6m de raio': ['circulo', 6], 'nuvem com 6m de raio': ['circulo', 6], 'raio de 9m': ['circulo', 9],
     'cilindro com 3m de raio e 30m de altura': ['circulo', 3], 'cone de 4,5m': ['cone', 4.5], 'cone de 9m': ['cone', 9],
-    'linha de 30m': ['linha', 30], 'linha de 60m ou duas linhas de 30m': ['linha', 60], 'cubo com 6m de lado': ['quadrado', 6],
+    'linha de 30m': ['linha', 30], 'cubo com 6m de lado': ['quadrado', 6],
     'cubo de até 90m de lado': ['quadrado', 90], 'quadrado com 18m de lado': ['quadrado', 18], 'quadrado de 6m de lado': ['quadrado', 6],
   };
   for (const [txt, [forma, m]] of Object.entries(casos)) assert.deepEqual(L.lerAreaTexto(txt), { forma, m }, txt);
-  for (const nao of ['criaturas escolhidas', '9 cubos com 1,5m de lado', 'esfera com 2km de raio', '', 'veja texto', 'esfera com 500m de raio']) assert.equal(L.lerAreaTexto(nao), null, nao);
-  //  o livro inteiro: toda área de magia ou se desenha, ou é uma das 3 de fora
+  for (const nao of ['criaturas escolhidas', 'esfera com 2km de raio', '', 'veja texto', 'esfera com 500m de raio', '90 cubos com 1,5m de lado']) assert.equal(L.lerAreaTexto(nao), null, nao);
+  //  🧩 as de várias peças (03/12/2026)
+  assert.deepEqual(json(L.lerAreaTexto('9 cubos com 1,5m de lado')), { forma: 'cubos', m: 1.5, n: 9 });
+  assert.deepEqual(json(L.lerAreaTexto('linha de 60m ou duas linhas de 30m')), { forma: 'linha', m: 60, alt: { forma: 'linhas', m: 30, n: 2 } }, 'a Katana: a outra forma vai junto');
+  //  o livro inteiro: toda área de magia ou se desenha, ou é uma das 2 de fora
   const M = magiasDoLivro(), com = M.filter(m => m.area);
   assert.ok(com.length >= 40, 'as magias de área carregaram');
   const fora = [...new Set(com.filter(m => !L.lerAreaTexto(m.area)).map(m => m.area))].sort();
-  assert.deepEqual(fora, ['9 cubos com 1,5m de lado', 'criaturas escolhidas', 'esfera com 2km de raio']);
+  assert.deepEqual(fora, ['criaturas escolhidas', 'esfera com 2km de raio']);
 });
 test('lógica: 🎯 alcance e resistência como o livro escreve', async () => {
   const L = await logica();
@@ -856,7 +860,7 @@ test('lógica: 🎯 o pedido da ficha — o que se desenha, o que faz na hora, e
   const L = await logica();
   const p = L.areaDoPedido({ n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+2d6', ti: 'fogo', cd: 17 });
   assert.deepEqual(json(p), { nome: 'Bola de Fogo', quem: 'Bhardo', forma: 'circulo', m: 6, alcance: 'medio',
-    hora: { dano: '6d6+2d6', tipo: 'fogo', cura: '', temp: 0, cond: '', teste: 'reflexos', cd: 17, passou: 'metade', quem: 'todos' } }, 'o dano já com o aprimoramento');
+    hora: { dano: '6d6+2d6', tipo: 'fogo', cura: '', temp: 0, cond: '', teste: 'reflexos', cd: 17, passou: 'metade', quem: 'todos' }, du: '' }, 'o dano já com o aprimoramento');
   //  o cone sai de quem lança: sem alcance; dado estranho e tipo fora do T20 caem; a cura pega os aliados
   const c = L.areaDoPedido({ n: 'Leque', a: 'cone de 4,5m', al: 'curto', d: '2d6; drop', ti: 'veneno', cu: '2d8+2' });
   assert.deepEqual([c.forma, c.m, c.alcance, c.hora.dano, c.hora.tipo, c.hora.cura, c.hora.quem], ['cone', 4.5, '', '', '', '2d8+2', 'aliados']);
@@ -942,13 +946,11 @@ test('lógica: 🙋 você — só ficha, e a vez é sua pela ficha (não pelo no
 });
 test('ficha: o 🎯 aparece só nas magias que o Owlbear desenha (a mesma regra, magia por magia)', async () => {
   const L = await logica();
-  const src = fs.readFileSync(path.join(raiz, 'js/ficha.js'), 'utf8');
-  const corpo = /function areaDaMagiaOw\(m\) \{([\s\S]*?)\n {2}\}/.exec(src);
-  assert.ok(corpo, 'a regra está no js/ficha.js');
-  const M = magiasDoLivro(), regra = new Function('m', 'daBase', corpo[1]), base = id => M.find(x => x.id === id) || null;
-  const difere = M.filter(m => !!regra({ mid: m.id }, base) !== !!(m.area && L.lerAreaTexto(m.area))).map(m => m.nome);
+  const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
+  const difere = M.filter(m => !!t.areaDaMagiaOw({ mid: m.id, apr: [] }) !== !!(m.area && L.lerAreaTexto(m.area))).map(m => m.nome);
   assert.deepEqual(json(difere), [], 'a magia que a ficha marca é a que o Owlbear desenha');
-  assert.ok(regra({ mid: (M.find(m => m.nome === 'Bola de Fogo') || {}).id }, base), 'Bola de Fogo tem o 🎯');
+  assert.ok(t.areaDaMagiaOw({ mid: 'bola-de-fogo', apr: [] }), 'Bola de Fogo tem o 🎯');
+  assert.ok(t.areaDaMagiaOw({ mid: 'controlar-terra', apr: [] }), 'os 9 cubos do Controlar Terra também (03/12/2026)');
 });
 test('ponte: 🎯 a magia mandada pela ficha vai ao Owlbear com a área, a ficha e o "fui eu"', async () => {
   const area = { n: 'Bola de Fogo', q: 'Bhardo', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+2d6', ti: 'fogo', cd: 17 };
@@ -968,23 +970,25 @@ test('ponte: 🎯 a magia mandada pela ficha vai ao Owlbear com a área, a ficha
   assert.equal(ponte({ chave: '' }).banco.pegar('mesas/s1/meta/owlbear'), undefined, 'sem a ponte ligada, não');
 });
 //  a ficha de verdade (js/ficha.js), com o GA_Rolagens de mentira: o que o 🎯 publica
-function fichaComOwlbear(volta = 'ok') {
+function fichaComOwlbear(volta = 'ok', extras = [], dados = {}) {
   const pub = [];
   const window = { GA_esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     addEventListener() {}, GA_guardar() { return true; }, GA_Dados: {},
     GA_FichaMesa: { publicar() {}, guardarNaConta() {}, estado: () => ({}), porEnviar: () => null },
-    GA_Rolagens: { publicar: e => { pub.push(json(e)); return volta; }, emSegredo: () => volta === 'escondida' } };
-  const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null },
+    GA_Rolagens: { publicar: e => { if (volta === 'ok') e.id = 'k' + pub.length; pub.push(json(e)); return volta; }, emSegredo: () => volta === 'escondida' } };
+  const el = () => ({ id: '', innerHTML: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {},
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, insertAdjacentHTML() {}, querySelector: () => null, querySelectorAll: () => [] });
+  const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null, createElement: el, body: el(), querySelector: () => null, querySelectorAll: () => [] },
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {} });
   for (const a of ['magias-data.js', 'ficha-data.js', 'ficha.js']) {
     let s = fs.readFileSync(path.join(raiz, 'js', a), 'utf8');
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { cartaoMagia, mirarNoOwlbear, cdDaMagia, res: () => resultados }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { cartaoMagia, mirarNoOwlbear, cdDaMagia, pmDaMagia, pmAtual, areaDaMagiaOw, owDaMagia, largarNoMapa, res: () => resultados }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   const mag = (mid, extra) => Object.assign({ id: 'm-' + mid, mid, nome: '', alcance: '', resistencia: '', apr: [] }, extra);
   window.GA_Ficha.criarEabrir({ id: 'a', nome: 'Aria', mesa: 's', classes: [{ classe: 'arcanista', nivel: 5 }],
     magias: [mag('bola-de-fogo', { nome: 'Bola de Fogo', alcance: 'médio', resistencia: 'Reflexos reduz à metade', apr: [0, 0] }),
-      mag('abencoar-alimentos', { nome: 'Abençoar Alimentos' })] });
+      mag('abencoar-alimentos', { nome: 'Abençoar Alimentos' }), ...extras.map(e => mag(e.mid, e))], ...dados });
   const f = window.GA_Ficha.minhasFichas()[0];
   return { t: window.__t, f, pub };
 }
@@ -994,12 +998,16 @@ test('ficha: 🎯 o cartão manda a área ao Owlbear — o dano com os aprimoram
   assert.ok(bola && outra, 'as duas magias entraram na ficha');
   assert.match(t.cartaoMagia(f, bola, f.magias.indexOf(bola)), /data-acao="owlbear-magia"/, 'magia de área: tem o 🎯');
   assert.doesNotMatch(t.cartaoMagia(f, outra, f.magias.indexOf(outra)), /owlbear-magia/, 'sem área: não tem');
+  const pmAntes = t.pmAtual(f), custo = t.pmDaMagia(f, bola).total;
+  assert.ok(custo > 0 && pmAntes >= custo, 'a ficha tem PM para lançar');
   t.mirarNoOwlbear(f, bola);
   assert.equal(pub.length, 1);
+  assert.equal(t.pmAtual(f), pmAntes - custo, '🔥 um clique lança: o PM sai junto (03/12/2026)');
   const cd = t.cdDaMagia(f, bola);
   assert.ok(cd >= 10 && cd <= 99);
-  assert.deepEqual(pub[0].area, { n: 'Bola de Fogo', q: 'Aria', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+4d6', ti: 'fogo', cu: '', cd },
+  assert.deepEqual(pub[0].area, { n: 'Bola de Fogo', q: 'Aria', a: 'esfera com 6m de raio', al: 'médio', r: 'Reflexos reduz à metade', d: '6d6+4d6', ti: 'fogo', cu: '', cd, du: 'instantânea' },
     'o +2d6 aplicado duas vezes vai junto; a CD é a desta ficha');
+  assert.match(pub[0].formula, new RegExp('🔥 ' + custo + ' PM'), 'o log da mesa diz quanto gastou');
   assert.deepEqual([pub[0].criatura, pub[0].pericia, pub[0].tipo, pub[0].fichaId], ['🎯 Aria · Bola de Fogo', 'mirar a área no Owlbear', 'chat', 'a']);
   assert.match(t.res()['magia:' + bola.id].detalhe, /foi para o Owlbear/);
 });
@@ -1011,4 +1019,187 @@ test('ficha: 🎯 com as rolagens 🙈 escondidas, o pedido não sai — e a fic
   const sem = fichaComOwlbear('');
   sem.t.mirarNoOwlbear(sem.f, sem.f.magias[0]);
   assert.match(sem.t.res()['magia:' + sem.f.magias[0].id].erro, /entre na mesa/);
+});
+
+// ═══ 03/12/2026: AS PEÇAS, A DURAÇÃO, O LOG E O 🎯 QUE LANÇA ═══════
+//  Pedido dele: o 🎯 da ficha já gasta o PM (1), o resultado da área vai ao
+//  log de rolagens (4), a área de rodadas/cena/sustentada sai sozinha (5) e
+//  os moldes dos 9 cubos do Controlar Terra e das linhas da Katana (6).
+test('lógica: 🧩 as áreas de várias peças — quantas, o texto, a outra forma e de onde saem', async () => {
+  const L = await logica();
+  assert.deepEqual([L.ehDeVarias('cubos'), L.ehDeVarias('linhas'), L.ehDeVarias('linha'), L.ehDeVarias('constructor')], [true, true, false, false]);
+  assert.deepEqual([L.quantasPecas('cubos', ''), L.quantasPecas('linhas', null), L.quantasPecas('cubos', 13), L.quantasPecas('cubos', 999), L.quantasPecas('linhas', 9), L.quantasPecas('circulo', 5)],
+    [9, 2, 13, 60, 4, 0], 'sem número: 9 cubos, 2 linhas; o teto segura');
+  assert.deepEqual([L.textoDaForma('cubos', 1.5, 9), L.textoDaForma('cubos', 1.5, 1), L.textoDaForma('linhas', 30, 4)], ['9 cubos de 1,5 m', '1 cubo de 1,5 m', '4 linhas de 30 m']);
+  assert.deepEqual(json(L.limparAlt({ forma: 'linhas', m: 30, n: 4 })), { forma: 'linhas', m: 30, n: 4 });
+  assert.equal(L.limparAlt({ forma: 'circulo', m: 3 }), null, 'só a de várias peças vira a outra forma');
+  assert.equal(L.limparAlt({ forma: 'linhas', m: 900 }), null);
+  assert.deepEqual(['cone', 'linha', 'linhas', 'cubos', 'circulo'].map(L.saiDeQuemLanca), [true, true, true, false, false], 'as linhas da Katana saem de quem lança; os cubos, não');
+  assert.deepEqual(json(L.encaixeDaArea('cubos', 1.5, null)), { cantos: false, meio: true, sempre: true }, 'o cubo vai sempre no meio da casa');
+});
+test('lógica: 🧩 as peças no mapa — o bloco de cubos, o V e o X das linhas, e quem está dentro de qualquer uma', async () => {
+  const L = await logica();
+  assert.deepEqual(json(L.pecasPadrao('cubos', 5, { x: 0, y: 0 }, 0, 150)).map(p => [p.x, p.y]), [[0, 0], [150, 0], [300, 0], [0, 150], [150, 150]], 'linha por linha, num quadrado');
+  assert.deepEqual(json(L.pecasPadrao('linhas', 2, { x: 0, y: 0 }, 90, 150)).map(p => p.rot), [60, 120], 'duas: um V de 60°');
+  assert.deepEqual(json(L.pecasPadrao('linhas', 4, { x: 0, y: 0 }, 0, 150)).map(p => p.rot), [45, 135, 225, 315], 'quatro: o X');
+  assert.deepEqual(json(L.pecasPadrao('circulo', 3, { x: 0, y: 0 }, 0, 150)), []);
+  //  a 1ª peça é a área (no lugar e no giro dela); as outras vão no referencial dela
+  const casa = [[-75, -75], [75, -75], [75, 75], [-75, 75]];
+  const partes = L.partesDaArea(casa, [{ x: 100, y: 50, rot: 90 }, { x: 400, y: 50, rot: 0 }], { x: 100, y: 50, rot: 90 });
+  assert.deepEqual(json(partes[0]), casa, 'a peça da área fica como é');
+  const area = { x: 100, y: 50, rot: 90, forma: 'multi', partes };
+  assert.deepEqual([{ x: 100, y: 50 }, { x: 400, y: 50 }, { x: 460, y: 110 }, { x: 250, y: 50 }, { x: 700, y: 50 }].map(p => L.dentroDaArea(p, area)),
+    [true, true, true, false, false], 'dentro de uma peça qualquer; o vão entre elas, não');
+  //  o que a cena guarda: até 60 peças, de 3 a 8 pontos, arredondadas
+  const a = L.limparArea({ nome: 'Controlar Terra', forma: 'cubos', m: 1.5, n: 70, partes: [[[0, 0], [1.26, 0], [1, 1]], [[0, 0]], 'x', [[0, 0], [1, 0], [NaN, 1]]] });
+  assert.deepEqual(json([a.n, a.partes]), [60, [[[0, 0], [1.3, 0], [1, 1]]]]);
+  assert.deepEqual(json(L.limparArea({ forma: 'circulo', n: 5, partes: [casa] })).partes, [], 'a área de uma peça só não guarda peças');
+});
+test('lógica: ⏳ a duração da área — o texto do livro, o que falta e o que o mestre tira (p. 226)', async () => {
+  const L = await logica();
+  const livro = { 'sustentada': 'sust', 'Sustentada': 'sust', '3 rodadas': 'r3', '1 rodada': 'r1', 'cena': 'cena', 'cena, até ser descarregada': 'cena',
+    'instantânea': '', '1 dia': '', 'permanente': '', '1d4 rodadas': '', '': '' };
+  for (const [txt, du] of Object.entries(livro)) assert.equal(L.lerDuracaoTexto(txt), du, txt);
+  assert.deepEqual(['cena', 'sust', 'r3', 'r10', 'r0', 'x', 'constructor', null].map(L.limparDuracao), ['cena', 'sust', 'r3', 'r10', '', '', '', '']);
+  //  Teia lançada na rodada 2, na vez da Aria: 3 rodadas = até a vez dela na rodada 5
+  const teia = { nome: 'Teia', forma: 'quadrado', m: 6, de: 'Aria', du: 'r3', r0: 2, n0: 'Aria' };
+  const em = (r, n) => json(L.estadoDaDuracao(teia, { r, n }));
+  assert.deepEqual(em(2, 'Goblin'), { txt: '⏳ 3 rodadas', acabou: false });
+  assert.deepEqual(em(4, 'Aria'), { txt: '⏳ 1 rodada', acabou: false });
+  assert.deepEqual(em(5, 'Goblin'), { txt: '⏳ até a vez de Aria', acabou: false });
+  assert.deepEqual(em(5, 'Aria'), { txt: '⏳ acabou', acabou: true });
+  assert.deepEqual(em(6, 'Goblin'), { txt: '⏳ acabou', acabou: true }, 'a vez dela passou (saiu da luta): acaba na rodada seguinte');
+  assert.deepEqual(json(L.estadoDaDuracao({ du: 'r3' }, null)), { txt: '⏳ 3 rodadas', acabou: false }, 'fora do combate ainda não conta');
+  assert.deepEqual([L.estadoDaDuracao({ du: 'cena' }, null).txt, L.estadoDaDuracao({ du: 'sust' }, null).txt, L.estadoDaDuracao({ du: '' }, null)], ['cena', '✋ sustentada', null]);
+  assert.equal(L.rotuloDaArea(teia, { r: 3, n: 'Goblin' }), '✨ Teia · 6 m · Aria · ⏳ 2 rodadas');
+  assert.equal(L.rotuloDaArea({ nome: 'Controlar Terra', forma: 'cubos', m: 1.5, n: 11 }, null), '✨ Controlar Terra · 11 cubos');
+  assert.equal(L.rotuloDaArea({ nome: 'Katana Celestial', feitio: 'linhas', forma: 'multi', m: 30, n: 4, de: 'Aria' }, null), '✨ Katana Celestial · 4 × 30 m · Aria', 'a geometria lida da cena tem o feitio');
+  //  o plano do fundo do mestre
+  const areas = [{ id: 'a', nome: 'Névoa', forma: 'circulo', m: 6, du: 'r2' }, { id: 'b', nome: 'Silêncio', forma: 'circulo', m: 6, du: 'sust' },
+    { id: 'c', nome: 'Fogo', forma: 'circulo', m: 3, du: '' }, Object.assign({ id: 'd' }, teia)];
+  const p = json(L.planoDaDuracao(areas, { r: 5, n: 'Aria' }, false, true));
+  assert.deepEqual(p.comecar, [{ id: 'a', r0: 5, n0: 'Aria' }], 'posta fora do combate: começa a contar agora');
+  assert.deepEqual(p.tirar, ['d'], 'a Teia acabou');
+  assert.deepEqual(p.rotulos.map(x => x.id), ['a', 'b'], 'a sem duração não ganha rótulo de tempo');
+  assert.deepEqual(json(L.planoDaDuracao(areas, null, true, true)).tirar, ['a', 'b', 'd'], 'o combate acabou: cena, sustentada e rodadas saem; a sem duração fica');
+  assert.deepEqual(json(L.planoDaDuracao(areas, { r: 5, n: 'Aria' }, false, false)).tirar, [], 'o mestre desligou: só os rótulos contam');
+});
+test('lógica: 📜 o resultado da área numa linha só, para o log do Grifos — e o "largou" da ficha', async () => {
+  const L = await logica();
+  assert.equal(L.textoDoLog({ nome: 'Bola de Fogo', teste: 'reflexos', tipo: 'fogo', itens: [{ n: 'Goblin 1', ok: false, dano: 28 }, { n: 'Goblin 2', ok: true, dano: 14 }, { n: 'Bhardo', ficha: true }, { n: '' }] }),
+    'Goblin 1: ✖ falhou · 28 de dano de fogo; Goblin 2: ✔ passou · 14 de dano de fogo; Bhardo: 🎯 rola Reflexos na ficha');
+  assert.equal(L.textoDoLog({ nome: 'X', itens: [] }), '', 'ninguém: nada vai ao log');
+  const longo = L.textoDoLog({ nome: 'X', itens: Array.from({ length: 20 }, (_, i) => ({ n: 'Criatura de nome comprido ' + i, ok: false, dano: 100 + i, cond: 'Em Chamas' })) });
+  assert.ok(longo.length <= 500 && longo.endsWith(' …'), 'cabe no banco (500)');
+  assert.ok(longo.slice(0, -2).split('; ').every(s => /^Criatura de nome comprido \d+: ✖ falhou · \d+ de dano · Em Chamas$/.test(s)), 'cortado entre um e outro, nunca no meio');
+  //  ✋ a chave da área que sai, conferida; e o aviso sem o 🎲
+  assert.deepEqual(json(L.limparRolagens([{ id: 'a', c: '✋ Aria', p: 'largou a magia Silêncio', af: 'k-1' }, { id: 'b', af: '../x' }])).map(r => r.af ?? null), ['k-1', null]);
+  assert.equal(L.textoDaRolagem({ id: 'a', c: '✋ Aria', p: 'largou a magia Silêncio' }), '✋ Aria · largou a magia Silêncio');
+  assert.equal(L.textoDaRolagem({ id: 'b', c: 'Aria · Luta', t: 12 }), '🎲 Aria · Luta: 12');
+});
+test('lógica: 🎯 o pedido da ficha leva a duração, os cubos e a outra forma da Katana', async () => {
+  const L = await logica();
+  const ct = L.areaDoPedido({ n: 'Controlar Terra', q: 'Aria', a: '11 cubos com 1,5m de lado', al: 'longo', du: 'instantânea' });
+  assert.deepEqual(json([ct.forma, ct.m, ct.n, ct.alcance, ct.du]), ['cubos', 1.5, 11, 'longo', '']);
+  const k = L.areaDoPedido({ n: 'Katana Celestial', a: 'linha de 120m ou quatro linhas de 30m em direções opostas, formando um “X”', al: 'pessoal' });
+  assert.deepEqual(json([k.forma, k.m, k.alt]), ['linha', 120, { forma: 'linhas', m: 30, n: 4 }], 'com o aprimoramento: a linha de 120 m, e o X no V');
+  assert.equal(L.areaDoPedido({ n: 'Silêncio', a: 'esfera com 6m de raio', du: 'sustentada' }).du, 'sust');
+  const mo = L.modeloDoPedido(L.areaDoPedido({ n: 'Teia', a: 'cubo com 6m de lado', du: '3 rodadas' }));
+  assert.deepEqual([mo.du, mo.n], ['r3', ''], 'a ⚡ Rápida guarda a duração');
+  assert.deepEqual([L.modeloDoPedido(ct).n, L.modeloDoPedido(ct).forma], ['11', 'cubos']);
+});
+test('regras: 📜 o pedido "log" do Owlbear — o texto até 500 e só o teste do livro', { skip: SEM }, () => {
+  const b = bancoR();
+  const ok = (v, msg) => assert.equal(escrever(OW + '/pedidos/n3', v, null, b), true, msg);
+  const nao = (v, msg) => assert.equal(escrever(OW + '/pedidos/n3', v, null, b), false, msg);
+  ok({ tipo: 'log', em: 5, de: 'GM', nome: 'Bola de Fogo', autor: 'Aria', teste: 'reflexos', texto: 'Goblin 1: ✖ falhou · 28 de dano de fogo' }, 'o resultado');
+  ok({ tipo: 'log', em: 5, nome: 'Bola de Fogo', texto: 'x'.repeat(500) }, '500 cabem');
+  nao({ tipo: 'log', em: 5, nome: 'Bola de Fogo', texto: 'x'.repeat(501) }, 'mais que 500');
+  nao({ tipo: 'log', em: 5, nome: 'Bola de Fogo', texto: '' }, 'vazio');
+  nao({ tipo: 'log', em: 5, nome: 'Bola de Fogo', teste: 'carisma', texto: 'a' }, 'teste inventado');
+  nao({ tipo: 'logs', em: 5, nome: 'X', texto: 'a' }, 'tipo inventado');
+});
+test('ponte: 📜 o resultado da área vira linha no log da mesa — e o que o mapa mandou não volta a ele', async () => {
+  const p = ponte({ rolagens: [
+    { id: 'r1', quando: 1, uid: 'ana', autor: 'ana', criatura: '🎲 Bhardo · Luta', pericia: '1d20+5', formula: '<strong>12</strong>' },
+    { id: 'r2', quando: 2, uid: 'mestreUid', autor: 'Mestre', criatura: '✨ Bola de Fogo (de Aria)', pericia: 'área no mapa · Reflexos', formula: 'Goblin 1: ✖ falhou', tipo: 'chat', doMapa: true },
+    { id: 'r3', quando: 3, uid: 'ana', autor: 'ana', criatura: '✋ Aria', pericia: 'largou a magia Silêncio', formula: 'Silêncio', fimArea: 'k-9' },
+    { id: 'r4', quando: 4, uid: 'ana', autor: 'ana', criatura: '🎯 Aria · Silêncio', pericia: 'mirar a área no Owlbear', formula: '', fichaId: 'bh', area: { n: 'Silêncio', a: 'esfera com 6m de raio', du: 'sustentada' } },
+  ] });
+  await espera();
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.deepEqual(m.rol.map(r => r.id), ['r1', 'r3', 'r4'], 'a linha que o mapa mandou não volta');
+  assert.deepEqual([m.rol[1].c, m.rol[1].af], ['✋ Aria', 'k-9'], 'o ✋ fica no nome; a chave da área que sai vai junto');
+  assert.equal(m.rol[2].ar.du, 'sustentada', 'a duração da magia vai com a área');
+  const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1 }, v));
+  await ped('l1', { tipo: 'log', nome: 'Bola de Fogo', autor: 'Aria', teste: 'reflexos', texto: 'Goblin 1: ✖ falhou · 28 de dano de fogo' });
+  await ped('l2', { tipo: 'log', nome: 'Névoa', teste: 'carisma', texto: 'Goblin 2: nada' });
+  await ped('l3', { tipo: 'log', nome: 'Vazio', texto: '' });
+  await espera();
+  assert.deepEqual(p.feitos.log, [
+    { criatura: '✨ Bola de Fogo (de Aria)', pericia: 'área no mapa · Reflexos', formula: 'Goblin 1: ✖ falhou · 28 de dano de fogo', tipo: 'chat', doMapa: true },
+    { criatura: '✨ Névoa', pericia: 'área no mapa', formula: 'Goblin 2: nada', tipo: 'chat', doMapa: true },
+  ], 'o teste inventado cai; sem texto, nada');
+  assert.equal(p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/pedidos/l3'), undefined, 'feito (ou nada a fazer), some');
+});
+test('ficha: 🔥 o 🎯 lança — o PM sai junto (temporários primeiro) e, sem PM bastante, nada vai', () => {
+  const sem = fichaComOwlbear('ok', [], { pm: { atual: 0, temp: 0 } });
+  const bola = sem.f.magias.find(m => m.mid === 'bola-de-fogo');
+  sem.t.mirarNoOwlbear(sem.f, bola);
+  assert.equal(sem.pub.length, 0, 'nada foi ao log');
+  assert.match(sem.t.res()['magia:' + bola.id].erro, /faltam PM: Bola de Fogo custa \d+ e você tem 0/);
+  const tmp = fichaComOwlbear('ok', [], { pm: { atual: 0, temp: 50 } });
+  const b2 = tmp.f.magias.find(m => m.mid === 'bola-de-fogo'), custo = tmp.t.pmDaMagia(tmp.f, b2).total;
+  tmp.t.mirarNoOwlbear(tmp.f, b2);
+  assert.equal(tmp.pub.length, 1);
+  assert.deepEqual([tmp.f.pm.temp, tmp.t.pmAtual(tmp.f)], [50 - custo, 0], 'os temporários pagam primeiro (p. 105)');
+  assert.match(tmp.t.res()['magia:' + b2.id].detalhe, new RegExp('−' + custo + ' PM'));
+});
+test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido nas magias do livro', async () => {
+  const L = await logica();
+  const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
+  const ganha = [], perde = [], difere = [];
+  for (const m of M) (m.aprimoramentos || []).forEach((a, k) => {
+    const sem = !!t.areaDaMagiaOw({ mid: m.id, apr: [] }), com = !!t.areaDaMagiaOw({ mid: m.id, apr: [k] });
+    if (com !== !!L.lerAreaTexto(t.owDaMagia({ mid: m.id, apr: [k] }, m).a)) difere.push(m.nome + ' #' + k);
+    if (com && !sem) ganha.push(m.nome + ' #' + k);
+    if (!com && sem) perde.push(m.nome + ' #' + k);
+  });
+  assert.deepEqual(difere, [], 'o 🎯 da ficha é o desenho do Owlbear, com qualquer aprimoramento');
+  assert.deepEqual(ganha, ['Âncora Dimensional #0', 'Âncora Dimensional #3', 'Âncora Dimensional #4', 'Controlar Madeira #1', 'Criar Ilusão #5', 'Despedaçar #5',
+    'Dificultar Detecção #0', 'Dissipar Magia #0', 'Lágrimas de Wynna #0', 'Proteção Divina #2', 'Raio Polar #1', 'Toque Chocante #2', 'Vitalidade Fantasma #1',
+    'Desfazer Engenhoca #2', 'Euforia de Valkaria #2', 'Perturbação Sombria #3', 'Poção Explosiva #1', 'Siroco de Azgher #2'], '"muda o alvo para área…": vira área');
+  assert.deepEqual(perde, ['Bola de Fogo #1', 'Círculo da Justiça #0', 'Controlar Plantas #2', 'Controlar Terra #1', 'Dispersar as Trevas #1', 'Relâmpago #1',
+    'Silêncio #0', 'Talho Invisível de Edauros #1', 'Frescor de Lena #1', 'Frescor de Lena #3', 'Momento de Tormenta #2'], '"a área para alvo…", "o alvo para você", km: deixa de ser');
+  const ow = (mid, apr) => json(t.owDaMagia({ mid, apr }, M.find(m => m.id === mid)));
+  assert.equal(ow('controlar-terra', [0, 0, 0]).a, '15 cubos com 1,5m de lado', '+2 cubos, três vezes');
+  assert.equal(ow('tentaculos-de-trevas', [0, 0]).a, 'esfera com 12m de raio', '+3 m de raio, duas vezes');
+  assert.equal(ow('colera-de-azgher', [1]).a, 'esfera com 12m de raio');
+  assert.equal(ow('katana-celestial', [1]).a, 'linha de 120m ou quatro linhas de 30m em direções opostas, formando um “X”');
+  assert.deepEqual(ow('erupcao-glacial', [1]), { a: 'cilindro com 6m de raio e 6m de altura', al: 'médio', du: 'sustentada', r: 'Reflexos parcial' });
+  assert.deepEqual(ow('vitalidade-fantasma', [1]), { a: 'esfera com 6m de raio centrada em você', al: 'pessoal', du: 'instantânea', r: 'Fortitude reduz à metade' });
+  assert.deepEqual(ow('toque-chocante', [2]), { a: 'esfera com 6m de raio', al: 'pessoal', du: 'instantânea', r: 'Fortitude reduz à metade' });
+});
+test('ficha: ✋ a sustentada lançada pelo 🎯 entra nas condições, ligada à área — largar tira a área do mapa', () => {
+  const { t, f, pub } = fichaComOwlbear('ok', [{ mid: 'silencio', nome: 'Silêncio' }]);
+  const sil = f.magias.find(m => m.mid === 'silencio');
+  const linhas = () => json(f.condicoesLivres.filter(c => c.tipo === 'sustentada').map(c => [c.texto, c.magia, c.ow]));
+  t.mirarNoOwlbear(f, sil);
+  assert.equal(pub[0].area.du, 'sustentada');
+  assert.deepEqual(linhas(), [['Silêncio', true, 'k0']], 'a linha ✋ nasce com a chave do pedido');
+  assert.match(t.res()['magia:' + sil.id].detalhe, /sustentada entrou nas condições/);
+  //  lançou de novo: a área velha sai do mapa, a linha passa a ser a da nova
+  t.mirarNoOwlbear(f, sil);
+  assert.deepEqual(linhas(), [['Silêncio', true, 'k1']]);
+  assert.deepEqual([pub[2].fimArea, pub[2].criatura, pub[2].pericia], ['k0', '✋ Aria', 'largou a magia Silêncio']);
+  //  largar (o painel do turno, o ✕ da linha, o 🧹): a linha "largou" com a chave
+  t.largarNoMapa(f, f.condicoesLivres);
+  assert.equal(pub.at(-1).fimArea, 'k1');
+  const antes = pub.length;
+  t.largarNoMapa(f, [{ tipo: 'outros', texto: 'Em Chamas' }, { tipo: 'sustentada', texto: 'Escudo da Fé' }]);
+  assert.equal(pub.length, antes, 'a linha escrita à mão não mexe no mapa');
+});
+test('ficha: ✋ a chave da área sobrevive ao salvar e abrir (e a estranha cai)', () => {
+  const { f } = fichaComOwlbear('ok', [], { condicoesLivres: [{ tipo: 'sustentada', texto: 'Silêncio', magia: true, ow: '-NxA9_b' }, { tipo: 'sustentada', texto: 'Teia', ow: '../x' }] });
+  assert.deepEqual(json(f.condicoesLivres.map(c => c.ow ?? null)), ['-NxA9_b', null]);
 });

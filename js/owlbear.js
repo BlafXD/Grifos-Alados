@@ -116,7 +116,8 @@
   function rolagensParaMapa() {
     const R = window.GA_Rolagens;
     if (!R || !R.lista) return undefined;
-    const l = R.lista().filter(r => r && r.id && typeof r.quando === 'number').slice(-6).map(r => {
+    //  📜 a linha que o próprio mapa mandou (o resultado da área) não volta para ele
+    const l = R.lista().filter(r => r && r.id && typeof r.quando === 'number' && !r.doMapa).slice(-6).map(r => {
       const f = String(r.formula || ''), tots = [...f.matchAll(/<strong>\s*([−-]?[0-9]+(?:[.,][0-9]+)?)\s*<\/strong>/g)];
       const t = tots.length ? Number(tots[tots.length - 1][1].replace('−', '-').replace(',', '.')) : undefined;
       const ar = areaParaMapa(r.area);
@@ -133,6 +134,8 @@
         ar: ar || undefined,
         f: ar && r.fichaId ? String(r.fichaId).slice(0, 80) : undefined,
         m: ar && r.uid && r.uid === meuUid() ? 1 : undefined,
+        //  ✋ a sustentada largada na ficha: a área daquele pedido sai do mapa
+        af: /^[A-Za-z0-9_-]{1,40}$/.test(String(r.fimArea || '')) ? String(r.fimArea) : undefined,
       });
     });
     return l.length ? l : undefined;
@@ -141,7 +144,7 @@
     if (!a || typeof a !== 'object' || !a.n || !a.a) return null;
     const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
     const cd = Math.round(Number(a.cd));
-    return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40),
+    return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40),
       cd: cd >= 1 && cd <= 99 ? cd : undefined });
   }
   function efeitosParaMapa() {
@@ -250,6 +253,18 @@
       }
       E.trocarAlvos(id, alvos, falhou);
       return '✨ ' + (ef.nome || 'área') + ': ' + nomes;
+    }
+    //  📜 (03/12/2026) o resultado da área aplicada no Owlbear vira uma linha no
+    //  log de rolagens da mesa (com o 🙈 do mestre ligado, fica só com ele)
+    if (tipo === 'log') {
+      const R = window.GA_Rolagens, texto = String(p.texto || '').slice(0, 500);
+      if (!R || !R.publicar || !texto) return '';
+      const TESTES = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+      const nome = String(p.nome || 'Área').slice(0, 60), autor = String(p.autor || '').slice(0, 40);
+      const teste = Object.prototype.hasOwnProperty.call(TESTES, p.teste) ? TESTES[p.teste] : '';
+      const r = R.publicar({ criatura: '✨ ' + nome + (autor ? ' (de ' + autor + ')' : ''), pericia: 'área no mapa' + (teste ? ' · ' + teste : ''),
+        formula: esc(texto), tipo: 'chat', doMapa: true });
+      return r === 'ok' ? '📜 ' + nome + ': resultado no log da mesa' : r === 'escondida' ? '📜 ' + nome + ': no log escondido (🙈)' : '';
     }
     //  ⚔ montar a iniciativa do Owlbear: a mesma montagem do botão do Grifos
     if (tipo === 'montar') {

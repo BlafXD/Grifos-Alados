@@ -148,7 +148,7 @@ async function moldeDaArea(cfg) {
   const upm = L.unidadesPorMetro({ dpi, escala: escala && escala.parsed });
   if (!upm) throw new Error('a escala da grade desta cena não está em metros, pés ou quadrados');
   const m = Math.max(0.5, Math.min(300, Number(cfg.metros) || 0));
-  const gira = cfg.forma === 'cone' || cfg.forma === 'linha';
+  const gira = L.saiDeQuemLanca(cfg.forma);
   //  o espaço de quem lança: o cone e a linha nascem na BORDA dele (p. 225), e
   //  a área de alcance pessoal nasce no meio dele
   const b = cfg.noToken ? await OBR.scene.items.getItemBounds([cfg.noToken]) : null;
@@ -164,7 +164,7 @@ async function moldeDaArea(cfg) {
   let rot = 0;
   if (gira) rot = Number.isFinite(cfg.rot) ? cfg.rot : cfg.noToken ? (await rumoDe(cfg.noToken, pos)) || 0 : 0;
   const cor = Object.prototype.hasOwnProperty.call(L.CORES_AREA, cfg.cor) ? L.CORES_AREA[cfg.cor] : L.CORES_AREA.ouro;
-  return { dpi, m, f, pos, gira, rot, cor, traco: Math.max(3, Math.round(dpi * 0.03)) };
+  return { dpi, upm, m, f, pos, gira, rot, cor, traco: Math.max(3, Math.round(dpi * 0.03)) };
 }
 //  o adversário mais perto de quem lança (L.rumoInicial), em graus
 async function rumoDe(tokenId, pos) {
@@ -207,11 +207,25 @@ export async function criarArea(cfg) {
   //  p. 225). A aura pessoal que ajuda (cura, ±) o pega.
   const alcance = Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, cfg.alcance) ? cfg.alcance : '';
   const foraQuemLanca = md.gira || (alcance === 'pessoal' && hora && (hora.dano || hora.cond));
+  //  🧩 a área de várias peças: as que a mira marcou (ou, sem mira, um bloco de
+  //  cubos / as linhas abertas em V ou X) — a 1ª é a área; as outras vão presas a ela
+  const varias = L.ehDeVarias(cfg.forma), n = L.quantasPecas(cfg.forma, cfg.n);
+  const pecas = !varias ? [] : Array.isArray(cfg.pecas) && cfg.pecas.length
+    ? cfg.pecas.slice(0, n).map(p => ({ x: Number(p.x) || 0, y: Number(p.y) || 0, rot: Number(p.rot) || 0 }))
+    : L.pecasPadrao(cfg.forma, n, pos, md.rot, m * md.upm);
+  if (pecas.length) { pos.x = pecas[0].x; pos.y = pecas[0].y; md.rot = pecas[0].rot; }
+  //  ⏳ a duração: a de rodadas guarda a rodada e a vez em que nasceu (sem combate, o
+  //  fundo do mestre começa a contar na primeira vez)
+  const du = L.limparDuracao(cfg.du);
+  let vez = null;
+  try { const v = (await OBR.room.getMetadata())[L.K.VEZ]; if (v && v.n) vez = { r: Number(v.r) || 1, n: String(v.n).slice(0, 60) }; } catch (e) {}
   const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
     bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '',
     de: cfg.de, origem: foraQuemLanca && cfg.noToken ? cfg.noToken : '',
     al: md.gira ? '' : alcance, lt: !md.gira && L.METROS_ALCANCE[alcance] && cfg.noToken ? cfg.noToken : '', rq: cfg.rq,
-    ma: nasce ? cfg.ma : null, mi: nasce ? cfg.mi : null, hora, rolado });
+    ma: nasce ? cfg.ma : null, mi: nasce ? cfg.mi : null, hora, rolado,
+    n, partes: pecas.length ? L.partesDaArea(md.f.pontos, pecas, { x: pos.x, y: pos.y, rot: md.rot }) : [],
+    du, r0: du.charAt(0) === 'r' && vez ? vez.r : 0, n0: du.charAt(0) === 'r' && vez ? vez.n : '' });
   const meta = { [L.K.AREA]: dados };
   const vis = cfg.visivel !== false;
   let b = corpoDaArea(md).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(md.traco)
@@ -219,13 +233,20 @@ export async function criarArea(cfg) {
   if (cfg.presa && cfg.noToken) b = b.attachedTo(cfg.noToken).disableAttachmentBehavior(['ROTATION', 'SCALE']);
   const area = b.build();
   //  o rótulo fica na PONTA do cone e da linha (não sai do lugar quando ela gira)
-  const alto = md.f.forma === 'circulo' ? md.f.r : md.f.forma === 'poligono' && cfg.forma === 'quadrado' ? md.f.pontos[2][1] : 0;
+  const quadrada = cfg.forma === 'quadrado' || cfg.forma === 'cubos';
+  const alto = md.f.forma === 'circulo' ? md.f.r : md.f.forma === 'poligono' && quadrada ? md.f.pontos[2][1] : 0;
   const itens = [area];
+  //  🧩 as outras peças: o mesmo desenho, presas à 1ª (andam, giram e saem com ela)
+  for (const p of pecas.slice(1)) {
+    itens.push(corpoDaArea(Object.assign({}, md, { pos: { x: p.x, y: p.y }, rot: p.rot })).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(md.traco)
+      .layer('DRAWING').visible(vis).locked(true).disableHit(true).name('Área: ' + nome).attachedTo(area.id)
+      .metadata({ [L.K.PARTE]: { area: area.id } }).build());
+  }
   //  o rótulo com o nome (sem a permissão de texto, a área vai sem ele)
   let comTexto = true;
   try { comTexto = await OBR.player.hasPermission('TEXT_CREATE'); } catch (e) {}
   if (comTexto) {
-    itens.push(buildLabel().plainText('✨ ' + nome + ' · ' + L.fmtMetros(m) + (dados.de ? ' · ' + dados.de : '')).position({ x: pos.x, y: pos.y - alto })
+    itens.push(buildLabel().plainText(L.rotuloDaArea(dados, vez)).position({ x: pos.x, y: pos.y - alto })
       .pointerDirection('DOWN').pointerWidth(0).pointerHeight(0).fontSize(13).fontWeight(700).fillColor('#ffffff').padding(4)
       .backgroundColor('#24283b').backgroundOpacity(0.85).cornerRadius(6).maxViewScale(2.5).minViewScale(0.6)
       .attachedTo(area.id).disableAttachmentBehavior(['ROTATION', 'SCALE']).layer('TEXT').locked(true).disableHit(true).visible(vis)
@@ -270,7 +291,9 @@ export function geometriaDaArea(it) {
   const limpa = L.limparArea(m);
   const g = Object.assign(limpa, { feitio: limpa.forma, id: it.id, forma: 'circulo', x: it.position.x, y: it.position.y, rot: it.rotation || 0, escala: it.scale || { x: 1, y: 1 }, visivel: it.visible !== false,
     autorId: String(it.createdUserId || '') });
-  if (it.type === 'CURVE') { g.forma = 'poligono'; g.pontos = (it.points || []).map(p => [p.x, p.y]); }
+  //  🧩 a de várias peças conta pelas peças guardadas (a 1ª é só uma delas)
+  if (limpa.partes.length) { g.forma = 'multi'; g.partes = limpa.partes; }
+  else if (it.type === 'CURVE') { g.forma = 'poligono'; g.pontos = (it.points || []).map(p => [p.x, p.y]); }
   else g.r = (it.width || 0) / 2;
   return g;
 }

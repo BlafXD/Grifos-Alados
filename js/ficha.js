@@ -606,6 +606,8 @@
       porTurno: String((c && c.porTurno) || ''),
       porTurnoTipo: (c && c.porTurnoTipo) === 'cura' ? 'cura' : 'dano',
       turnos: Math.max(0, parseInt((c && c.turnos), 10) || 0),
+      //  ✋ a área do Owlbear desta sustentada (o pedido do 🎯): largar tira ela do mapa
+      ...(c && /^[A-Za-z0-9_-]{1,40}$/.test(String(c.ow || '')) ? { ow: String(c.ow) } : {}),
     }));
     //  O dado por turno das condições do livro que sangram/queimam. O livro
     //  dá 1d6, mas há efeitos que ACUMULAM (2d6, 3d6…) ou sobem o PASSO
@@ -4235,7 +4237,7 @@
         aplicarDano(f, 'pm', 1, 'Sustentar' + (c && c.texto ? ' ' + c.texto : ''), 'sustentar');
         feito(row, 'mantido — −1 PM'); salvar();
       } else if (btn.dataset.acao === 'turno-largar') {
-        if (c) { const arr = f.condicoesLivres; const k = arr.indexOf(c); if (k >= 0) arr.splice(k, 1); sujar(f.id, 'condicoesLivres'); }
+        if (c) { const arr = f.condicoesLivres; const k = arr.indexOf(c); if (k >= 0) arr.splice(k, 1); sujar(f.id, 'condicoesLivres'); largarNoMapa(f, [c]); }
         feito(row, 'largou'); salvar();
       } else if (btn.dataset.acao === 'turno-outros') {
         if (!c) return;
@@ -8114,10 +8116,53 @@
   //  a aba 🦉 do mestre leva ao Owlbear, e lá a mira começa sozinha no token
   //  ligado a esta ficha. Quem lê o texto é a extensão (owlbear/logica.js,
   //  com testes); aqui só se olha se a área é desenhável. O PM continua no 🔥.
+  //  O que o Owlbear desenha (a mesma regra de L.lerAreaTexto, conferida magia
+  //  por magia no teste): forma com número, sem km. Os 9 cubos do Controlar
+  //  Terra e as linhas da Katana Celestial entraram em 03/12/2026.
+  function areaDesenhavelOw(txt) {
+    const a = String(txt || '');
+    if (!a || /\d\s*km\b/i.test(a)) return false;
+    return /\b(esfera|nuvem|cilindro|raio|cone|linhas?|quadrado|cubos?)\b/i.test(a) && /\d/.test(a);
+  }
+  //  A área, o alcance, a duração e a resistência com os aprimoramentos
+  //  LIGADOS que mexem neles (03/12/2026), conferido com as 254 magias:
+  //   · "muda a área para…", "muda o alvo para área (de|:|() …)", "muda o
+  //     efeito para esfera…" — a área nova (o último ligado manda);
+  //   · "muda a área para alvo…" e "muda … o alvo para você" — deixa de ser
+  //     área: some o 🎯 (Relâmpago, Controlar Terra fundido à pedra);
+  //   · "muda o alcance / a duração / a resistência para…";
+  //   · "aumenta o raio (da área) em +Xm", "aumenta a área em +Xm de raio" e
+  //     "aumenta o número de cubos … em +N" — cada um quantas vezes ligado.
+  function owDaMagia(m, b) {
+    const o = { a: String((b && b.area) || ''), al: String(m.alcance || (b && b.alcance) || ''), du: String(m.duracao || (b && b.duracao) || ''),
+      r: String(m.resistencia || (b && b.resistencia) || '') };
+    const num = v => parseFloat(String(v).replace(',', '.')) || 0, fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
+    const lista = aprimoramentosDe(m);
+    for (const k of [...new Set(m.apr || [])].sort((x, y) => x - y)) {
+      const t = String((lista[k] && lista[k].texto) || ''), n = quantos(m, k);
+      let x = /\bmuda\b[^.]*?\ba área para (?:uma? )?([^.;]+?)(?:\s+e\s+(?:(?:a|o)\s+(?:duração|resistência|alcance|alvo|execução)|adiciona)\b|[.;]|$)/i.exec(t), nova = null;
+      if (x) nova = x[1].trim();
+      else if ((x = /\bmuda\b[^.]*?\bo alvo para área(?:\s+de|:|\s*\()\s*([^.;)]+?)(?:\)|\s+e\s+(?:(?:a|o)\s+(?:duração|resistência|alcance|alvo|execução)|adiciona)\b|[.;,]|$)/i.exec(t))) nova = x[1].trim();
+      else if ((x = /\bmuda\b[^.]*?\bo efeito para (?:uma? )?([^.;]+?)(?:\s+e\s+(?:a|o)\s+|[.;]|$)/i.exec(t)) && areaDesenhavelOw(x[1])) nova = x[1].trim();
+      else if (/\bmuda\b[^.]*?\bo alvo para você(?:[\s,.;]|$)/i.test(t)) nova = '';
+      if (nova != null) o.a = nova;
+      if (/centrad[ao] em você/i.test(o.a)) o.al = 'pessoal';
+      if ((x = /\bmuda o alcance para ([^.,;]+?)(?:,|\s+e\s+|[.;]|$)/i.exec(t))) o.al = x[1].trim();
+      if ((x = /\bmuda\b[^.]*?\ba duração para ([^.;,]+?)(?:\s+e\s+(?:a\s|o\s|adiciona\b|resistência\b)|[.;,]|$)/i.exec(t))) o.du = x[1].trim();
+      if ((x = /\bmuda\b[^.]*?\ba resistência para ([^.;,]+?)(?:\s+e\s+(?:a|o)\s+|[.;,]|$)/i.exec(t))) o.r = /^nenhum/i.test(x[1]) ? '' : x[1].trim();
+      if ((x = /\baumenta (?:a área em \+?(\d+(?:,\d+)?)\s*m de raio|o raio(?: da área)? em \+?(\d+(?:,\d+)?)\s*m)/i.exec(t))) {
+        const mais = num(x[1] || x[2]) * n;
+        o.a = o.a.replace(/(\d+(?:,\d+)?)(\s*m de raio)/i, (s, v, r) => fmt(num(v) + mais) + r)
+          .replace(/(raio de )(\d+(?:,\d+)?)(\s*m)/i, (s, p, v, r) => p + fmt(num(v) + mais) + r);
+      }
+      const cubos = /\baumenta o número de cubos[^+]*\+\s*(\d+)/i.exec(t);
+      if (cubos) o.a = o.a.replace(/^(\s*)(\d+)(\s+cubos)/i, (s, e, v, r) => e + (Number(v) + Number(cubos[1]) * n) + r);
+    }
+    return o;
+  }
   function areaDaMagiaOw(m) {
-    const b = daBase(m.mid), a = b && b.area ? String(b.area) : '';
-    if (!a || /^\s*\d+\s+cubos/i.test(a) || /\d\s*km\b/i.test(a)) return null;
-    return /\b(esfera|nuvem|cilindro|raio|cone|linha|quadrado|cubo)\b/i.test(a) && /\d/.test(a) ? b : null;
+    const b = daBase(m.mid);
+    return b && areaDesenhavelOw(owDaMagia(m, b).a) ? b : null;
   }
   function mirarNoOwlbear(f, m) {
     const b = areaDaMagiaOw(m), R = window.GA_Rolagens, slot = 'magia:' + m.id;
@@ -8127,23 +8172,61 @@
     };
     if (!b) return;
     if (!R || !R.publicar) return avisa('as rolagens da mesa não carregaram', true);
+    //  🔥 (03/12/2026, pedido dele) UM CLIQUE LANÇA: o PM sai junto, pelo mesmo
+    //  caminho do 🔥 (temporários primeiro, mini-log). Sem PM bastante, nada sai.
+    const p = pmDaMagia(f, m), tem = pmAtual(f) + (f.pm.temp || 0);
+    if (p.total > tem) return avisa('faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem + ' — nada foi mandado', true);
+    const ow = owDaMagia(m, b);
     const dd = dadosDaMagia(m);
     const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
     const cura = dd.bases.find(x => x.rotulo === 'cura');
-    const resist = String(m.resistencia || b.resistencia || '');
+    const resist = ow.r;
     const area = {
-      n: m.nome, q: quem(f), a: b.area, al: String(m.alcance || b.alcance || ''), r: resist,
+      n: m.nome, q: quem(f), a: ow.a, al: ow.al, r: resist,
       d: dano ? dano.expr + dd.bonus : '', ti: dano && dano.rotulo !== 'dano' ? dano.rotulo : '',
       cu: !dano && cura ? cura.expr + dd.bonus : '',
       cd: /fortitude|reflexos|vontade/i.test(resist) ? cdDaMagia(f, m) : 0,
+      du: ow.du,
     };
-    const partes = [b.area, area.al ? 'alcance ' + area.al : '', area.d ? '💥 ' + area.d + (area.ti ? ' de ' + area.ti : '') : '',
-      area.cu ? '✚ ' + area.cu : '', area.cd ? resist + ' (CD ' + area.cd + ')' : ''].filter(Boolean);
-    const r = R.publicar({ criatura: '🎯 ' + quem(f) + ' · ' + m.nome, pericia: 'mirar a área no Owlbear', formula: esc(partes.join(' · ')),
-      tipo: 'chat', fichaId: f.id, area: area });
-    if (r === 'ok') avisa('foi para o Owlbear: a mira começa lá, no seu token — aponte e clique');
-    else if (r === 'escondida') avisa('🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈 (ou use as ⚡ Rápidas do Owlbear)', true);
-    else avisa('entre na mesa (podendo escrever) para mandar ao Owlbear', true);
+    const partes = [ow.a, area.al ? 'alcance ' + area.al : '', area.d ? '💥 ' + area.d + (area.ti ? ' de ' + area.ti : '') : '',
+      area.cu ? '✚ ' + area.cu : '', area.cd ? resist + ' (CD ' + area.cd + ')' : '', p.total ? '🔥 ' + p.total + ' PM' : ''].filter(Boolean);
+    const entrada = { criatura: '🎯 ' + quem(f) + ' · ' + m.nome, pericia: 'mirar a área no Owlbear', formula: esc(partes.join(' · ')),
+      tipo: 'chat', fichaId: f.id, area: area };
+    const r = R.publicar(entrada);
+    if (r === 'escondida') return avisa('🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈 (ou use as ⚡ Rápidas do Owlbear)', true);
+    if (r !== 'ok') return avisa('entre na mesa (podendo escrever) para mandar ao Owlbear', true);
+    if (p.total) aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+    //  ✋ a sustentada vira a linha do painel do turno, ligada à área do mapa
+    const sust = /^\s*sustentad/i.test(ow.du) && sustentarNoMapa(f, m, entrada.id);
+    const teto = limiteDaMagia(f, m);
+    if (sust) render(); else pintarPmLog();
+    avisa('foi para o Owlbear' + (p.total ? ' (−' + p.total + ' PM)' : '') + ': a mira começa lá, no seu token — aponte e clique'
+      + (sust ? ' · ✋ a sustentada entrou nas condições (Largar tira a área do mapa)' : '')
+      + (p.total > teto ? ' · ⚠ passa do seu limite de ' + teto + ' PM por magia' : ''));
+  }
+  //  ✋ (03/12/2026) A MAGIA SUSTENTADA lançada pelo 🎯: a linha ✋ nasce sozinha
+  //  (o painel do turno pergunta Manter −1 PM / Largar) e guarda o pedido da
+  //  área (`ow`). Largar, o ✕ da linha ou o fim da cena tiram a área do mapa.
+  function sustentarNoMapa(f, m, rq) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(rq || ''))) return false;
+    const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
+    const ja = f.condicoesLivres.find(c => c.tipo === 'sustentada' && String(c.texto || '').trim() === m.nome);
+    if (ja && ja.ow && ja.ow !== rq) largarNoMapa(f, [ja]);   // relançou: a área velha sai
+    if (ja) { ja.ow = rq; ja.magia = true; }
+    else f.condicoesLivres.push({ id: novoId(), tipo: 'sustentada', texto: m.nome, magia: true, porTurno: '', porTurnoTipo: 'dano', turnos: 0, ow: rq });
+    registrarHistoricoFicha(f, 'Sustentando ' + m.nome, antes);
+    sujar(f.id, 'condicoesLivres'); salvar();
+    return true;
+  }
+  //  a linha "largou" no log da mesa: o Owlbear tira a área daquele pedido
+  function largarNoMapa(f, linhas) {
+    const R = window.GA_Rolagens;
+    if (!R || !R.publicar) return;
+    for (const c of linhas || []) {
+      if (!c || c.tipo !== 'sustentada' || !c.ow) continue;
+      const nome = String(c.texto || 'a magia').slice(0, 40);
+      R.publicar({ criatura: '✋ ' + quem(f), pericia: 'largou a magia ' + nome, formula: esc(nome), tipo: 'chat', fichaId: f.id, fimArea: c.ow });
+    }
   }
   //  O seletor "de qual classe veio esta magia" — só aparece quando a
   //  ficha tem duas ou mais classes (com uma só não há o que escolher: o
@@ -8259,8 +8342,9 @@
               title="Rolar ${esc(d.expr + dd.bonus)}">🎲 ${esc(d.rotulo || d.expr)}</button>`).join(''));
     //  🎯 a área no Owlbear (o botão só aparece nas mesas que jogam lá: CSS)
     const bOw = areaDaMagiaOw(m);
+    const owB = bOw ? owDaMagia(m, bOw) : null, owPm = bOw ? pmDaMagia(f, m).total : 0;
     const owHtml = !bOw ? '' : `<button type="button" class="fi-mag-ow" data-acao="owlbear-magia" data-i="${i}"
-              title="🎯 Mirar ${esc(m.nome)} no Owlbear (${esc(bOw.area)}${m.alcance || bOw.alcance ? ', alcance ' + esc(m.alcance || bOw.alcance) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui. O PM sai no 🔥.">🎯</button>`;
+              title="🎯 Lançar ${esc(m.nome)} no Owlbear (${esc(owB.a)}${owB.al ? ', alcance ' + esc(owB.al) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui${owPm ? ' — e gasta ' + owPm + ' PM agora' : ''}.">🎯</button>`;
     const fechada = estaFechada(m);
     //  data-busca: o que a 🔍 barra do cartão compara (ver aplicarFiltroMagias)
     return `
@@ -9521,6 +9605,7 @@
                    'É o que acontece no fim da cena — mas as que duram mais que ela saem junto, ' +
                    'e o que você escreveu nas linhas ✋ e ✎ vai junto também.')) return;
       const antes = window.GA_HistoricoJogo?.foto(f, ['condicoes', 'condicoesLivres']);
+      largarNoMapa(f, f.condicoesLivres);   // ✋ as sustentadas do Owlbear saem do mapa junto
       f.condicoes = [];
       f.condicoesLivres = [];
       registrarHistoricoFicha(f, 'Encerrou as condições', antes);
@@ -9545,6 +9630,7 @@
                    '"' + c.texto + '"')) return;
       const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
       f.condicoesLivres.splice(+btn.dataset.i, 1);
+      largarNoMapa(f, [c]);   // ✋ a sustentada lançada pelo 🎯: a área sai do mapa
       registrarHistoricoFicha(f, 'Removeu uma condição livre', antes);
       sujar(f.id, 'condicoesLivres'); salvar(); return render();
     }
