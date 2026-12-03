@@ -8390,7 +8390,7 @@
     const bOw = areaDaMagiaOw(m);
     const owB = bOw ? owDaMagia(m, bOw) : null, owPm = bOw ? pmDaMagia(f, m).total : 0;
     const owHtml = !bOw ? '' : `<button type="button" class="fi-mag-ow" data-acao="owlbear-magia" data-i="${i}"
-              title="🎯 Lançar ${esc(m.nome)} no Owlbear (${esc(owB.a)}${owB.al ? ', alcance ' + esc(owB.al) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui${owPm ? ' — e gasta ' + owPm + ' PM agora' : ''}.">🎯</button>`;
+              title="🎯 Lançar ${esc(m.nome)} no Owlbear (${esc(owB.a)}${owB.al ? ', alcance ' + esc(owB.al) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui${owPm ? ' — os ' + owPm + ' PM só saem quando a área cair no mapa (Esc lá desiste sem gastar; não use o 🔥 junto, senão paga duas vezes)' : ''}.">🎯</button>`;
     const fechada = estaFechada(m);
     //  data-busca: o que a 🔍 barra do cartão compara (ver aplicarFiltroMagias)
     return `
@@ -12629,7 +12629,7 @@
       return (f.magias || []).map(m => {
         let x = null;
         try { x = pedidoAreaDaMagia(f, m); } catch (e) { x = null; }
-        //  `sem`: faltam PM agora (o botão do Owlbear fica apagado)
+        //  `sem`: faltam PM agora (o botão do Owlbear fica aceso com 🔍: só para ver)
         return x ? Object.assign({ i: String(m.id || '').slice(0, 40) }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
       }).filter(Boolean).slice(0, 12);
     },
