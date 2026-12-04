@@ -108,6 +108,8 @@ OBR.onReady(async () => {
   if (cenaPronta) { await lerGrade(); limparPrevias(); }   // a prévia de uma mira que ficou pela metade
   OBR.scene.onReadyChange(async r => {
     cenaPronta = r; chaveVez = ''; inicioVez = null;
+    //  ✋ outra cena: as sustentadas da cena velha não "saíram do mapa" (não larga a linha)
+    sustNoMapa.clear();
     if (!r && mira) naFila(() => terminarMira(true, true));   // trocou de cena no meio da mira
     if (r) await lerGrade();
     agendar();

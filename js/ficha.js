@@ -8209,7 +8209,8 @@
     //  alvos e alcance (toque, curto…), vira uma peça de 1,5m por alvo, posta
     //  dentro do alcance em cima de quem é tocado — "1 ser" = 1 peça; o
     //  aprimoramento que dá mais alvos dá mais peças. Quem lança fica de fora.
-    if (!areaDesenhavelOw(o.a) && !/^\s*pessoal/i.test(o.al)) {
+    //  (revisão 04/12) só alcance que o mapa desenha: "ilimitado" (Sonho, Vidência) fica de fora
+    if (!areaDesenhavelOw(o.a) && /^\s*(?:toque|curto|m[eé]dio|longo)\b/i.test(o.al)) {
       const q = /^\s*(?:at[eé]\s+)?(\d+|uma?)\s+(?:criaturas?|seres?|alvos?|objetos?|pessoas?|aliados?|inimigos?|humanoides?|animais|animal|mortos-vivos?|espíritos?|construtos?)\b/i.exec(alvoTxt);
       const qt = q ? (/^\d/.test(q[1]) ? Number(q[1]) : 1) + alvosMais : 0;
       if (qt >= 1 && qt <= 60) { o.a = qt === 1 ? '1 cubo de 1,5m' : qt + ' cubos de 1,5m'; o.alvos = qt; }
