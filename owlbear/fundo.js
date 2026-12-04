@@ -58,15 +58,15 @@ OBR.onReady(async () => {
   //  (a do token dela — o mestre grava lá) com a chave que ele deu. A mira é a
   //  mesma do 🎯 da ficha; o PM só sai quando a área cai.
   OBR.broadcast.onMessage(L.ID + '/mirar-magia', ev => naFila(async () => {
-    const d = ev && ev.data, f = d ? String(d.f || '') : '', i = d ? String(d.i || '') : '', rq = d ? String(d.rq || '') : '';
+    const d = ev && ev.data, f = d ? String(d.f || '') : '', i = d ? String(d.i || '') : '', rq = d ? String(d.rq || '') : '', t = d && d.t === 'c' ? 'c' : 'f';
     if (!f || !i || !/^[A-Za-z0-9_-]{1,40}$/.test(rq)) return;
     let tok = null;
-    try { tok = L.tokenDe({ t: 'f', id: f }, await tokens()); } catch (e) {}
+    try { tok = L.tokenDe({ t, id: f }, await tokens()); } catch (e) {}
     const x = tok ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]).find(y => y.i === i) : null;
     if (!x) return responder({ pedido: 'f' + rq, erro: 'essa magia não está mais na lista da ficha' });
     //  🔍 sem PM bastante (03/12/2026, escolha dele): a mira abre SÓ PARA VER — o
     //  tamanho, o alcance e quem pega aparecem, mas o clique não lança
-    pedidoDaFicha({ id: rq, ar: x, f, cat: true, soVer: !!x.s }, true);
+    pedidoDaFicha({ id: rq, ar: x, f, t, cat: true, soVer: !!x.s }, true);
   }));
   //  ✔ o mestre aplicou a área que ESTE aparelho pôs: o resultado fica guardado
   //  (o painel mostra quando abrir) e chega um aviso
@@ -220,7 +220,7 @@ const cobradas = new Set();
 const sustNoMapa = new Map(), largadasPelaFicha = new Set();
 function largarSumidas() {
   const agora = new Set();
-  for (const a of areasAgora) if (a.du === 'sust' && a.rq && a.fp && a.pago) { agora.add(a.rq); sustNoMapa.set(a.rq, a); }
+  for (const a of areasAgora) if (a.du === 'sust' && a.rq && a.fp && a.ft !== 'c' && a.pago) { agora.add(a.rq); sustNoMapa.set(a.rq, a); }
   for (const [rq, a] of sustNoMapa) {
     if (agora.has(rq) || areasAgora.some(x => x.rq === rq)) continue;
     sustNoMapa.delete(rq);
@@ -230,15 +230,16 @@ function largarSumidas() {
   }
 }
 async function cobrarAreas() {
-  const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.du === 'sust' && a.rq)));
+  const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.ft !== 'c' && a.du === 'sust' && a.rq)));
   if (!novas.length) return;
   novas.forEach(a => cobradas.add(a.id));
   try { await OBR.scene.items.updateItems(novas.map(a => a.id), its => { for (const it of its) if (it.metadata[L.K.AREA]) it.metadata[L.K.AREA].pago = true; }); }
   catch (e) { console.warn('[grifos] pago:', e && e.message); }
   for (const a of novas) {
-    const p = { tipo: 'gasto', valor: a.pm || 0, nome: a.nome, alvo: { t: 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } };
+    //  (04/12/2026) `ft: 'c'`: a área é de uma CRIATURA — o PM sai do card dela
+    const p = { tipo: 'gasto', valor: a.pm || 0, nome: a.nome, alvo: { t: a.ft === 'c' ? 'c' : 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } };
     if (a.rq) p.rq = a.rq;
-    if (a.du === 'sust' && a.rq) p.sust = true;
+    if (a.du === 'sust' && a.rq && a.ft !== 'c') p.sust = true;
     try { await pedir(s.st, p); }
     catch (err) {
       //  recusado com o código certo (o resumo chega): são as regras do banco sem o "gasto"
@@ -256,7 +257,7 @@ async function gravarCatalogos(todos) {
   if (!mesa) return;
   const muda = new Map();
   for (const t of todos) {
-    const lig = L.ligacao(t), d = lig && lig.t === 'f' ? L.dadoDe(lig, mesa) : null;
+    const lig = L.ligacao(t), d = lig && (lig.t === 'f' || lig.t === 'c') ? L.dadoDe(lig, mesa) : null;
     const quer = d ? L.limparCatalogo(d.ar) : [];
     //  comparado pelo MESMO limpador (a ordem das chaves guardadas não engana: uma
     //  diferença falsa regravaria o token a cada desenho, sem parar)
@@ -482,14 +483,14 @@ async function pedidoDaFicha(r, forcar) {
     return;
   }
   let tok = null;
-  try { tok = r.f ? L.tokenDe({ t: 'f', id: r.f }, await tokens()) : null; } catch (e) {}
+  try { tok = r.f ? L.tokenDe({ t: r.t === 'c' ? 'c' : 'f', id: r.f }, await tokens()) : null; } catch (e) {}
   const lig = tok ? L.ligacao(tok) : null;
   //  🔥 o custo e a ficha vão com a área: o mestre desconta quando ela cai.
   //  A da lista da vez não vira ⚡ Rápida (ela já está na lista, e com o custo).
-  const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: 'ouro', efeito: '', lado: 'pj', bonus: '', contra: '', ma: null, mi: null,
+  const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: r.t === 'c' ? 'vermelho' : 'ouro', efeito: '', lado: r.t === 'c' ? 'cr' : 'pj', bonus: '', contra: '', ma: null, mi: null,
     hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: false, visivel: true,
     alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '',
-    pm: p.pm || 0, fp: r.f || '', soVer: !!r.soVer };
+    pm: p.pm || 0, fp: r.f || '', ft: r.t === 'c' ? 'c' : 'f', soVer: !!r.soVer };
   naFila(() => mirarNova(cfg, pedido));
 }
 

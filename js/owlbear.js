@@ -92,6 +92,8 @@
         c: (c.condicoes || []).slice(0, 12), ...desloc(c.deslocAgora, c.desloc), x: c.morto ? 'morto' : undefined,
         //  🛡 Fortitude, Reflexos e Vontade: o ⚡ resolver da área rola com eles
         r: vazioVira(limpo({ f: num(rs.fortitude), r: num(rs.reflexos), v: num(rs.vontade) })),
+        //  ✨ (04/12/2026) as áreas do bloco dela (sopro, magias…): a lista da vez do mestre
+        ar: (c.areas || []).map(a => { const x = areaParaMapa(a); return x ? Object.assign({ i: String(a.i || '').slice(0, 40) }, x) : null; }).filter(x => x && x.i),
       });
     });
     const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
@@ -274,6 +276,13 @@
     //  área (`rq`), para o Largar tirá-la. Quem pede é o fundo do mestre, uma vez
     //  por área. A ficha do mestre aplica aqui; a do jogador, pelo disparo.
     if (tipo === 'gasto') {
+      //  🔥 (04/12/2026) a área da CRIATURA caiu: o PM sai do card dela
+      if (alvo.t === 'c') {
+        const C = window.GA_Combates, pmC = Math.max(0, Math.min(999, Math.round(Number(p.valor) || 0)));
+        if (!C || !C.aplicar || !pmC) return '';
+        const m = C.aplicar(String(alvo.id || ''), { gastaPm: pmC, porQue: String(p.nome || 'área').slice(0, 60) });
+        return m ? String(alvo.n || 'Criatura').slice(0, 60) + ': ' + m : '';
+      }
       const F = window.GA_Ficha;
       const f = alvo.t === 'f' ? (F && F.grupo ? F.grupo() : []).find(x => x.id === alvo.id) : null;
       if (!f) return alvo.t === 'f' ? String(alvo.n || 'a ficha').slice(0, 60) + ': a ficha não está ativa nesta mesa' : '';

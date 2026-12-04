@@ -318,7 +318,7 @@ export function limparArea(m) {
     du: limparDuracao(o.du), r0: inteiro(o.r0, 0, 9999) || 0, n0: txt(o.n0, 60),
     //  🔥 a magia da ficha: quanto custa, de qual ficha sai (`fp`) e se o mestre
     //  já pediu o gasto (`pago`) — o PM sai quando a área cai, uma vez só
-    pm: inteiro(o.pm, 0, 99) || 0, fp: /^[A-Za-z0-9_-]{1,80}$/.test(String(o.fp || '')) ? String(o.fp) : '', pago: !!o.pago,
+    pm: inteiro(o.pm, 0, 99) || 0, fp: /^[A-Za-z0-9_-]{1,80}$/.test(String(o.fp || '')) ? String(o.fp) : '', ft: o.ft === 'c' ? 'c' : 'f', pago: !!o.pago,
   };
 }
 //  as peças: até 40, cada uma um polígono de 3 a 8 pontos [x, y]

@@ -8279,6 +8279,69 @@
     }
     return -1;
   }
+  // ── ✨ AS ÁREAS DA CRIATURA PARA O OWLBEAR (04/12/2026, pedido dele) ──
+  //  Cada linha de habilidade (e de magia) do bloco que tenha uma área do
+  //  livro — cone, linha, esfera, cubo, quadrado ou "todas as criaturas em
+  //  alcance curto" — vira um item da lista da vez da criatura no Owlbear:
+  //  a forma, o dano, o teste com a CD, o alcance, a duração e o PM.
+  //  O texto do livro manda; o que não dá para ler fica fora (mira à mão).
+  const ALC_M = { curto: 9, 'médio': 30, medio: 30, longo: 90 };
+  function textoDasLinhas(html) {
+    //  sem DOM (roda também nos testes): tira as marcas e desfaz as entidades comuns
+    const t = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:div|p|li)>/gi, '\n').replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    return t.split(/\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  function areaDaLinha(linha) {
+    const s = String(linha || '').replace(/^[•·\-–]\s*/, '');
+    const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s);
+    const nome = cab ? cab[1].trim() : (/^([^.]{2,50})\.\s/.exec(s) || [])[1];
+    if (!nome) return null;
+    const meta = cab ? cab[2] : '', corpo = cab ? cab[3] : s;
+    const num = v => String(v).replace(',', '.');
+    let a = '', x, al = '';
+    if ((x = /\bcone de (\d+(?:,\d+)?)\s*m\b/i.exec(corpo))) a = 'cone de ' + num(x[1]) + 'm';
+    else if ((x = /\blinha de (\d+(?:,\d+)?)\s*m\b/i.exec(corpo))) a = 'linha de ' + num(x[1]) + 'm';
+    //  "em uma linha com alcance médio" (o Relâmpago das criaturas): a linha vai até o alcance
+    else if ((x = /\blinha (?:com|de|em) alcance (curto|m[eé]dio|longo)\b/i.exec(corpo))) a = 'linha de ' + ALC_M[x[1].toLowerCase()] + 'm';
+    else if ((x = /\b(?:esfera|explos[aã]o|nuvem|cilindro|c[ií]rculo|área)\b[^.;]{0,20}?(\d+(?:,\d+)?)\s*m(?:\s+de\s+raio)?\b/i.exec(corpo))) a = 'esfera com ' + num(x[1]) + 'm de raio';
+    else if ((x = /\b(?:cubo|quadrado)\b[^.;]{0,15}?(\d+(?:,\d+)?)\s*m\s+de\s+lado\b/i.exec(corpo))) a = 'quadrado de ' + num(x[1]) + 'm de lado';
+    else if ((x = /\b(?:todas? as criaturas|todos os (?:inimigos|seres|alvos)|criaturas)\b[^.;]{0,40}?\bem alcance (curto|m[eé]dio)\b/i.exec(corpo))) {
+      a = 'esfera com ' + ALC_M[x[1].toLowerCase()] + 'm de raio centrada em você'; al = 'pessoal';
+    }
+    if (!a) return null;
+    if (!al) { const y = /\bem alcance (curto|m[eé]dio|longo)\b/i.exec(corpo); al = /^(cone|linha)/.test(a) ? 'pessoal' : y ? y[1].toLowerCase().replace('medio', 'médio') : ''; }
+    const o = { n: nome.slice(0, 60), a: a, al: al };
+    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+pontos de (?:dano(?: de ([a-zà-ú]+))?|vida)/i.exec(corpo);
+    if (dn) { o.d = dn[1].replace(/\s+/g, '').replace('−', '-'); if (dn[2]) o.ti = dn[2].toLowerCase(); else if (/pontos de vida/i.test(dn[0])) o.ti = 'perda de vida'; }
+    //  o teste: "(Ref CD 25 reduz à metade)"; sem CD na linha (magia da criatura), a CD do cabeçalho das magias
+    const rs = /\((Ref(?:lexos)?|Fort(?:itude)?|Von(?:tade)?)\.?\s*(?:CD\s*(\d+))?([^)]*)\)/i.exec(corpo);
+    if (rs) {
+      const t = /^ref/i.test(rs[1]) ? 'Reflexos' : /^fort/i.test(rs[1]) ? 'Fortitude' : 'Vontade';
+      o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
+      if (rs[2]) o.cd = Number(rs[2]);
+    }
+    const pm = /(\d+)\s*PM\b/i.exec(meta);
+    if (pm) o.pm = Number(pm[1]);
+    if (/sustentad/i.test(meta)) o.du = 'sustentada';
+    else if (/at[eé] o fim da cena/i.test(corpo)) o.du = 'cena';
+    else { const r = /\bpor (\d+) rodadas?\b/i.exec(corpo); if (r && /\bárea\b/i.test(corpo)) o.du = r[1] + ' rodadas'; }
+    return o;
+  }
+  function areasDaCriatura(cr) {
+    if (!cr) return [];
+    const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
+    const cdMag = (/\bCD\s*(\d+)/i.exec(cr.magiasCab || '') || [])[1];
+    const vistos = {}, out = [];
+    hab.concat(mag).forEach((l, k) => {
+      const o = areaDaLinha(l);
+      if (!o || vistos[o.n]) return;
+      if (o.r && !o.cd && k >= hab.length && cdMag) o.cd = Number(cdMag);
+      vistos[o.n] = 1;
+      out.push(Object.assign({ i: 'h' + k }, o, { q: cr.nome || '' }));
+    });
+    return out.slice(0, 12);
+  }
   function emCombate() {
     return criaturasDaLuta().map(cr => {
       const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
@@ -8295,6 +8358,7 @@
         deslocAgora: deslocDaCriatura(cr, metrosDe(String(d.atual || '').trim() || d.padrao)),
         resist: resist,
         morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
+        areas: areasDaCriatura(cr),
       };
     });
   }
@@ -8324,6 +8388,17 @@
         if (n(acao.cura)) { novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura))); partes.push('+' + n(acao.cura) + ' PV'); }
         pv.atual = String(novo);
         if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — pelo Owlbear', antes, cr);
+      }
+    }
+    //  🔥 (04/12/2026) a área da criatura caiu no mapa: o PM dela sai (nunca abaixo de 0)
+    const pmSt = cr.stats.pm;
+    if (pmSt && n(acao.gastaPm)) {
+      const max = numeroDoPv(pmSt.padrao), a0 = numeroDoPv(pmSt.atual), atual = a0 == null ? max : a0;
+      if (atual != null) {
+        const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['stats.pm.atual']);
+        pmSt.atual = String(Math.max(0, atual - n(acao.gastaPm)));
+        partes.push('−' + n(acao.gastaPm) + ' PM' + (atual < n(acao.gastaPm) ? ' ⚠ não havia PM bastante' : '') + (porQue ? ' (' + porQue + ')' : ''));
+        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': −' + n(acao.gastaPm) + ' PM — pelo Owlbear', antes, cr);
       }
     }
     //  🦶 metros a mais (ou a menos) NESTA cena: vira o deslocamento "atual" do card
@@ -8460,6 +8535,7 @@
     trazerSessaoPara: trazerSessaoPara,
     //  🦉 o Owlbear (js/owlbear.js): quem está na luta, mexer nela, e o aviso
     emCombate: emCombate,
+    _areaDaLinha: areaDaLinha,
     aplicar: aplicarNaCriatura,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },

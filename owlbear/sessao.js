@@ -227,7 +227,7 @@ export async function criarArea(cfg) {
     n, partes: pecas.length ? L.partesDaArea(md.f.pontos, pecas, { x: pos.x, y: pos.y, rot: md.rot }) : [],
     du, r0: du.charAt(0) === 'r' && vez ? vez.r : 0, n0: du.charAt(0) === 'r' && vez ? vez.n : '',
     //  🔥 a magia da ficha: o custo e de qual ficha sai — o mestre desconta quando ela cai
-    pm: cfg.pm, fp: cfg.fp });
+    pm: cfg.pm, fp: cfg.fp, ft: cfg.ft });
   const meta = { [L.K.AREA]: dados };
   const vis = cfg.visivel !== false;
   let b = corpoDaArea(md).fillColor(cor).fillOpacity(0.16).strokeColor(cor).strokeOpacity(0.9).strokeWidth(md.traco)

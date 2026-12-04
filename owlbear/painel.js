@@ -248,7 +248,7 @@ function htmlVez(m) {
   const t = L.tokenDe(ini.vez, toks), e = L.dadoDe(ini.vez, m);
   let h = '<div class="cartao cartao--vez"><div class="topo"><div><small>⚔ Na vez · rodada ' + (ini.r || 1) + '</small><div class="vez-nome">' + esc(ini.vez.n) + '</div></div>' + (e ? pill(e) : '') + '</div>';
   h += '<div class="acoes">' + (t ? '<button class="btn" data-a="ir" data-tok="' + esc(t.id) + '">📍 Ir até</button>' : '') + '<button class="btn btn--cheio" data-a="passar">▶ Passar a vez</button></div>';
-  if (t && ini.vez.t === 'f') h += htmlMagiasDaFicha(t, ini.vez.n);
+  if (t && (ini.vez.t === 'f' || ini.vez.t === 'c')) h += htmlMagiasDaFicha(t, ini.vez.n);
   if (ini.prox) h += '<p class="apagado" style="margin-top:8px">Depois: <b>' + esc(ini.prox.n) + '</b>' + (ini.prox.id && !L.tokenDe(ini.prox, toks) ? ' · sem token' : '') + '</p>';
   if (!t) {
     h += ini.vez.id
@@ -635,19 +635,21 @@ function htmlPedidosDaFicha(mestre) {
 //  aparece aqui mesmo (e não lá embaixo, no formulário).
 function htmlMagiasDaFicha(tok, quem) {
   const lig = tok ? L.ligacao(tok) : null;
-  const l = lig && lig.t === 'f' ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]) : [];
+  //  (04/12/2026) a CRIATURA também tem lista: as áreas do bloco dela (sopro, magias)
+  const l = lig && (lig.t === 'f' || lig.t === 'c') ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]) : [];
+  const cri = lig && lig.t === 'c';
   if (!l.length) return '';
   const aviso = mirando && mirando.deFora ? htmlMirando() : '';
   if (aviso) mirandoNaLista = true;
   const durTxt = du => String(L.DURACOES_AREA[du] || du).split(' (')[0].toLowerCase();
-  return '<div class="rapidas magias-ficha"><small>✨ ' + (quem ? 'Magias de ' + esc(quem) : 'Suas magias de área') + ' <span class="apagado">· clique para mirar; o PM sai quando a área cair</span></small><div class="chips-ef">'
+  return '<div class="rapidas magias-ficha"><small>✨ ' + (cri ? 'Áreas de ' + esc(quem || lig.n || 'a criatura') : quem ? 'Magias de ' + esc(quem) : 'Suas magias de área') + ' <span class="apagado">· clique para mirar; o PM sai quando a área cair</span></small><div class="chips-ef">'
     + l.map(x => {
       const p = L.areaDoPedido(x);
       const dica = (p ? L.textoDaForma(p.forma, p.m, p.n) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '')
         + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') + (p.du ? ' · ⏳ ' + durTxt(p.du) : '') : '')
         + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha: dá para mirar e ver o tamanho, mas o clique no mapa não lança' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
       //  🔍 sem PM (03/12/2026, escolha dele): aceso, para ver o tamanho — não lança
-      return '<button type="button" class="chip-ef' + (x.s ? ' sem-pm' : '') + '" data-a="magia-ficha" data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
+      return '<button type="button" class="chip-ef' + (x.s ? ' sem-pm' : '') + '" data-a="magia-ficha"' + (cri ? ' data-t="c"' : '') + ' data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
         + (x.s ? ' data-s="1"' : '') + ' title="' + esc(dica) + '">' + (x.s ? '🔍 ' : '🎯 ') + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM' + (x.s ? ' · faltam PM' : '') + '</small>' : '') + '</button>';
     }).join('') + '</div>' + aviso + '</div>';
 }
@@ -903,7 +905,7 @@ async function clicar(ev) {
       const rq = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pedido = 'f' + rq;
       esperaLista = pedido; clearTimeout(vigiaLista);
       vigiaLista = setTimeout(() => { if (esperaLista === pedido) { esperaLista = ''; dizer('A mira não começou: recarregue a sala (F5) e tente de novo.', false); } }, 4000);
-      OBR.broadcast.sendMessage(L.ID + '/mirar-magia', { f: b.dataset.f, i: b.dataset.i, rq }, { destination: 'LOCAL' }).catch(() => {});
+      OBR.broadcast.sendMessage(L.ID + '/mirar-magia', { f: b.dataset.f, t: b.dataset.t === 'c' ? 'c' : 'f', i: b.dataset.i, rq }, { destination: 'LOCAL' }).catch(() => {});
       return dizer(b.dataset.s ? '🔍 Só para ver ' + (b.dataset.n || 'a magia') + ': faltam PM na ficha — aponte para ver o tamanho e quem pega; o clique não lança. Esc sai.'
         : '🎯 Aponte no mapa e clique para lançar ' + (b.dataset.n || 'a magia') + ' — Esc desiste sem gastar PM');
     }

@@ -190,7 +190,7 @@ test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)'
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
     { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
       de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false,
-      n: 0, partes: [], du: '', r0: 0, n0: '', pm: 0, fp: '', pago: false });
+      n: 0, partes: [], du: '', r0: 0, n0: '', pm: 0, fp: '', ft: 'f', pago: false });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
   assert.equal(L.limparArea({ contra: 'x'.repeat(300) }).contra.length, 240);
   assert.equal(L.limparArea({ forma: 'constructor' }).forma, 'circulo', 'nada de propriedade herdada');
@@ -439,9 +439,22 @@ test('GA_Combates: quem está na luta, com PV, condições, deslocamento e morte
     criatura('c', 'Fora', ['1', '1']),
   ] }] }] });
   assert.deepEqual(json(C.emCombate()), [
-    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false },
-    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true },
+    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false, areas: [] },
+    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true, areas: [] },
   ], 'só as fixadas no Painel; PV vazio = cheio; o número da frente vale; resistência sem número (—) fica de fora');
+});
+test('GA_Combates: as áreas do bloco da criatura (sopro, magias) vão para o Owlbear, e o PM sai do card', () => {
+  const g = criatura('a', 'Dragão', ['7', '7'], {
+    ataques: 'Mordida +15 (2d6+5).<br>Sopro (Padrão) Todas as criaturas em um cone de 6m sofrem 2d12 pontos de dano de fogo e ficam em chamas (Ref CD 18 reduz à metade e evita a condição).<br>Mau Cheiro (Padrão) Todas as criaturas em alcance curto ficam enjoadas.',
+    magiasAtivo: true, magiasCab: 'Magias (CD 20)', magias: '• Relâmpago (Padrão, 5 PM) A nagah causa 8d6 pontos de dano de eletricidade em todas as criaturas em uma linha com alcance médio (Reflexos reduz à metade).<br>• Velocidade (Padrão, 3 PM, sustentada) Uma ação a mais.',
+    stats: { pv: { padrao: '7', atual: '' }, pm: { padrao: '10', atual: '' } } });
+  const C = combates({ painel: ['a'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [g] }] }] });
+  const ar = json(C.emCombate()[0].areas);
+  assert.deepEqual(ar.map(x => [x.n, x.a, x.al]), [['Sopro', 'cone de 6m', 'pessoal'], ['Mau Cheiro', 'esfera com 9m de raio centrada em você', 'pessoal'], ['Relâmpago', 'linha de 30m', 'pessoal']]);
+  assert.deepEqual([ar[0].d, ar[0].ti, ar[0].cd, ar[0].r], ['2d12', 'fogo', 18, 'Reflexos reduz à metade e evita a condição']);
+  assert.deepEqual([ar[2].pm, ar[2].cd, ar[2].d, ar[2].ti], [5, 20, '8d6', 'eletricidade'], 'magia: PM do cabeçalho e a CD das magias');
+  assert.equal(C.aplicar('a', { gastaPm: 5, porQue: 'Relâmpago' }), '−5 PM (Relâmpago)'); assert.equal(g.stats.pm.atual, '5');
+  assert.equal(C.aplicar('a', { gastaPm: 9 }), '−9 PM ⚠ não havia PM bastante'); assert.equal(g.stats.pm.atual, '0', 'nunca abaixo de 0');
 });
 test('GA_Combates: dano, cura com teto, condição que entra e sai — pelo Owlbear', () => {
   const g = criatura('a', 'Goblin', ['7', '7']);
