@@ -1266,6 +1266,22 @@ test('ficha: ✨ a lista da vez — as magias de área da ficha, com o custo e o
   f.pm.atual = 0; f.pm.temp = 0;
   assert.deepEqual(json(F.areasDaFicha(f.id)).map(x => [x.n, !!x.sem]), [['Bola de Fogo', true], ['Silêncio', t.pmDaMagia(f, sil).total > 0]], 'sem PM: a que custa fica apagada');
 });
+test('ficha: ✨ os poderes com área entram na lista (sacrário, herança, sopro), com o custo e a CD', () => {
+  const { f, F, w } = fichaComOwlbear('ok', [], { poderes: [
+    { nome: 'Sopro do Mar', grupo: 'livre', texto: ['Você pode gastar uma ação padrão e 1 PM para soprar vento marinho em um cone de 6m. Criaturas na área sofrem 2d6 pontos de dano de frio (Reflexos CD Sab reduz à metade).'] },
+    { nome: 'Sacrário da Misericórdia', grupo: 'classe', texto: ['No início dos seus turnos, cada criatura a sua escolha dentro do sacrário recupera PV. Este sacrário tem duração sustentada.'] },
+    { nome: 'Herança do Leão', grupo: 'raca-hab', texto: ['Mordida. Você tem uma arma natural.', 'Rugido Imponente. Você pode gastar uma ação de movimento e 1 PM para emitir um rugido assustador. Todos os inimigos em alcance curto sofrem –2 em rolagens de dano por 1 rodada. Medo.'] },
+    { nome: 'Ampliar Sacrário', grupo: 'classe', texto: ['Você pode criar sacrários em alcance médio e eles passam a ocupar uma esfera de 6m de raio.'] },
+  ] });
+  w.GA_FichaMesa.estado = () => ({ sala: 's' });
+  const l = json(F.areasDaFicha(f.id)).filter(x => /^p/.test(x.i));
+  assert.deepEqual(l.map(x => [x.n, x.a, x.al, x.pm, x.du]), [
+    ['Sopro do Mar', 'cone de 6m', 'pessoal', 1, undefined],
+    ['Sacrário da Misericórdia', 'esfera com 6m de raio', 'médio', 3, 'sustentada'],
+    ['Rugido Imponente', 'esfera com 9m de raio centrada em você', 'pessoal', 1, '1 rodada'],
+  ], 'o Ampliar não vira botão, mas aumenta o sacrário');
+  assert.deepEqual([l[0].d, l[0].ti, l[0].r, typeof l[0].cd], ['2d6', 'frio', 'Reflexos reduz à metade', 'number'], 'CD Sab vira número');
+});
 test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido nas magias do livro', async () => {
   const L = await logica();
   const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();

@@ -8222,6 +8222,81 @@
     };
     return { area: area, p: p, ow: ow };
   }
+  // ── ✨ OS PODERES COM ÁREA NO OWLBEAR (04/12/2026, pedido dele) ────
+  //  Sacrários do Frade (regra comum do Deuses: padrão + 3 PM, esfera de 3m
+  //  de raio em alcance curto, a cena; Ampliar Sacrário = 6m e médio), o
+  //  Rugido Imponente da Herança do Leão, as auras, os sopros: o texto do
+  //  livro diz a forma, o custo, o dano e o teste; a CD é a das habilidades.
+  //  Herança de raça (vários poderes num texto só): um parágrafo, um poder.
+  const ALC_POD = { curto: 9, 'médio': 30, medio: 30, longo: 90 };
+  function areaDoTextoDePoder(nome, corpo) {
+    const s = String(corpo || ''), num = v => String(v).replace(',', '.');
+    let a = '', al = '', x;
+    if ((x = /\bcone de (\d+(?:,\d+)?)\s*m\b/i.exec(s))) a = 'cone de ' + num(x[1]) + 'm';
+    else if ((x = /\blinha de (\d+(?:,\d+)?)\s*m\b/i.exec(s))) a = 'linha de ' + num(x[1]) + 'm';
+    else if ((x = /\b(?:esfera|explos[aã]o|nuvem|aura)\b[^.;]{0,25}?(\d+(?:,\d+)?)\s*m(?:\s+de\s+raio)?\b/i.exec(s))) {
+      a = 'esfera com ' + num(x[1]) + 'm de raio';
+      if (/\baura\b/i.test(x[0]) || !/\bem alcance\b/i.test(s)) { a += ' centrada em você'; al = 'pessoal'; }
+    }
+    else if ((x = /\b(?:cubo|quadrado)\b[^.;]{0,15}?(\d+(?:,\d+)?)\s*m\s+de\s+lado\b/i.exec(s))) a = 'quadrado de ' + num(x[1]) + 'm de lado';
+    else if ((x = /\b(?:todas? as criaturas|todos os (?:inimigos|seres|aliados)|seus aliados|inimigos|aliados)\b[^.;]{0,40}?\bem alcance (curto|m[eé]dio)\b/i.exec(s))) {
+      a = 'esfera com ' + ALC_POD[x[1].toLowerCase()] + 'm de raio centrada em você'; al = 'pessoal';
+    }
+    if (!a) return null;
+    if (!al) { const y = /\bem alcance (curto|m[eé]dio|longo)\b/i.exec(s); al = /^(cone|linha)/.test(a) ? 'pessoal' : y ? y[1].toLowerCase().replace('medio', 'médio') : ''; }
+    const o = { n: String(nome).slice(0, 60), a: a, al: al };
+    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+pontos de dano(?: de ([a-zà-ú]+))?/i.exec(s);
+    if (dn) { o.d = dn[1].replace(/\s+/g, '').replace('−', '-'); if (dn[2]) o.ti = dn[2].toLowerCase(); }
+    const rs = /\((Ref(?:lexos)?|Fort(?:itude)?|Von(?:tade)?)\.?\s*(?:CD\s*(\d+))?([^)]*)\)/i.exec(s);
+    if (rs) {
+      const t = /^ref/i.test(rs[1]) ? 'Reflexos' : /^fort/i.test(rs[1]) ? 'Fortitude' : 'Vontade';
+      o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
+      if (rs[2]) o.cd = Number(rs[2]);
+    }
+    const pm = /\bgast(?:ar|a)\b[^.]{0,60}?\b(\d+)\s*PM\b/i.exec(s);
+    if (pm) o.pm = Number(pm[1]);
+    if (/\bsustentad/i.test(s)) o.du = 'sustentada';
+    else if (/at[eé] o fim da cena/i.test(s)) o.du = 'cena';
+    else { const r = /\bpor (\d+) rodadas?\b/i.exec(s); if (r) o.du = r[1] + (r[1] === '1' ? ' rodada' : ' rodadas'); }
+    return o;
+  }
+  function areasDosPoderes(f) {
+    const out = [], ampliar = (f.poderes || []).some(p => /^Ampliar Sacr[aá]rio$/i.test(p.nome));
+    //  as habilidades FIXAS de classe também (Aura Sagrada, Dádiva da Fé…)
+    const MAPA = window.GA_HABILIDADES_CLASSE || {};
+    (f.classes || []).forEach(c => ((c && MAPA[c.classe]) || []).forEach(h => {
+      if (h.nivel > (c.nivel || 0)) return;
+      const o = areaDoTextoDePoder(h.nome, h.texto);
+      if (o) out.push({ k: 'fx' + c.classe + h.nivel, o: o });
+    }));
+    (f.poderes || []).forEach(p => {
+      //  o que só MUDA outra área (Ampliar Sacrário, Aura Poderosa) não vira botão
+      if (/^Ampliar |^Aura Poderosa$/i.test(p.nome)) return;
+      const b = daBasePoder(p.pid);
+      const paras = p.grupo === 'raca-hab' ? ((p.texto && p.texto.length) ? p.texto : ((b && b.texto) || [])) : ((b && b.texto) || p.texto || []);
+      if (/^Sacr[aá]rio d/i.test(p.nome)) {
+        //  a regra comum dos sacrários; o texto do poder só muda a duração
+        const t = paras.join(' ');
+        out.push({ k: p.id, o: { n: p.nome.slice(0, 60), a: 'esfera com ' + (ampliar ? 6 : 3) + 'm de raio', al: ampliar ? 'médio' : 'curto',
+          pm: 3, du: /sustentad/i.test(t) ? 'sustentada' : 'cena' } });
+        return;
+      }
+      if (p.grupo === 'raca-hab' && paras.length > 1) {
+        paras.forEach((t, j) => { const m = /^([^.]{2,40})\.\s+(.*)$/.exec(String(t)); const o = m && areaDoTextoDePoder(m[1], m[2]); if (o) out.push({ k: p.id + '-' + j, o: o }); });
+        return;
+      }
+      const o = areaDoTextoDePoder(p.nome, paras.join(' '));
+      if (o) out.push({ k: p.id, o: o });
+    });
+    return out.map(x => {
+      const o = Object.assign({ q: quem(f) }, x.o);
+      //  'Reflexos CD Sab reduz à metade': a CD do poder = 10 + ⌊nível ÷ 2⌋ + o atributo dito
+      const ca = o.r && /\bCD (For|Des|Con|Int|Sab|Car)\b/i.exec(o.r);
+      if (ca) { o.cd = 10 + Math.floor(nivel(f) / 2) + atr(f, ca[1].toLowerCase()); o.r = o.r.replace(/\s*CD (?:For|Des|Con|Int|Sab|Car)\b[^,]*?(?= reduz| evita| anula|,|$)/i, '').trim(); }
+      if (o.r && !o.cd && /fortitude|reflexos|vontade/i.test(o.r)) o.cd = cdHabilidades(f);
+      return { i: ('p' + x.k).slice(0, 40), area: o };
+    });
+  }
   function mirarNoOwlbear(f, m) {
     const R = window.GA_Rolagens, slot = 'magia:' + m.id;
     const avisa = (txt, ruim) => {
@@ -12631,7 +12706,10 @@
         try { x = pedidoAreaDaMagia(f, m); } catch (e) { x = null; }
         //  `sem`: faltam PM agora (o botão do Owlbear fica aceso com 🔍: só para ver)
         return x ? Object.assign({ i: String(m.id || '').slice(0, 40) }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
-      }).filter(Boolean).slice(0, 12);
+      }).filter(Boolean).slice(0, 12)
+        //  ✨ (04/12/2026) e os poderes com área (sacrários, rugido, auras, sopros)
+        .concat((() => { try { return areasDosPoderes(f); } catch (e) { return []; } })()
+          .map(x => Object.assign({ i: x.i }, x.area, (x.area.pm || 0) > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {})).slice(0, 8));
     },
     //  🦶 a mesma regra de deslocamento para as criaturas (js/monstros.js)
     deslocComCondicoes: deslocComCondicoes,
