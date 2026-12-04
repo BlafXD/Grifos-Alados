@@ -198,6 +198,7 @@ let areasAgora = [], enviadas = {}, esperaArea = 0;
 async function conferirAreas(tokensComCaixa) {
   const itens = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]));
   areasAgora = itens.map(geometriaDaArea).filter(Boolean).map(a => Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado) }));
+  if (papel === 'GM') largarSumidas();
   //  🎯 pedido novo na cena: as rolagens da sala saem de novo, com ele em `fe`
   if (anotarRqs(areasAgora.map(a => a.rq))) agendar();
   contarAreas();
@@ -212,6 +213,22 @@ async function conferirAreas(tokensComCaixa) {
 //  lista daqui cobre o meio-tempo. A sustentada vai junto (a linha ✋ da ficha
 //  nasce ligada à área, e o Largar dela tira a área do mapa).
 const cobradas = new Set();
+//  ✋ (04/12/2026, pedido dele) A SUSTENTADA QUE SAIU DO MAPA (🗑, duração,
+//  fim do combate, apagada à mão): a linha ✋ da ficha sai junto — senão o
+//  painel do turno seguia pedindo "Manter −1 PM". A que a ficha largou
+//  (`largarArea`) não volta a pedir. Só o mestre; o PM gasto não volta (p. 226).
+const sustNoMapa = new Map(), largadasPelaFicha = new Set();
+function largarSumidas() {
+  const agora = new Set();
+  for (const a of areasAgora) if (a.du === 'sust' && a.rq && a.fp && a.pago) { agora.add(a.rq); sustNoMapa.set(a.rq, a); }
+  for (const [rq, a] of sustNoMapa) {
+    if (agora.has(rq) || areasAgora.some(x => x.rq === rq)) continue;
+    sustNoMapa.delete(rq);
+    if (largadasPelaFicha.delete(rq) || !s || !s.st.cod) continue;
+    pedir(s.st, { tipo: 'gasto', valor: 0, tirar: true, rq, nome: a.nome, alvo: { t: 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } })
+      .catch(e => console.warn('[grifos] largar ✋:', e && e.message));
+  }
+}
 async function cobrarAreas() {
   const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.du === 'sust' && a.rq)));
   if (!novas.length) return;
@@ -342,6 +359,7 @@ async function cuidarDasDuracoes(ini) {
 //  daquele pedido sai do mapa. Só no mestre (quem tira é um só).
 async function largarArea(r) {
   try {
+    largadasPelaFicha.add(r.af);
     const its = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA] && i.metadata[L.K.AREA].rq === r.af));
     //  nada no mapa (já tinham tirado): o aviso comum, se ele quer os das rolagens
     if (!its.length) { if (prefs('GM').avisarRol) OBR.notification.show(L.textoDaRolagem(r)).catch(() => {}); return; }

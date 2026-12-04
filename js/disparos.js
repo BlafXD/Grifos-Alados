@@ -354,7 +354,7 @@
       c.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
       //  🔥 (03/12/2026) só o PM da magia que o próprio jogador lançou no 🦉 mapa
       //  (e a ✋ da sustentada): é recibo, não pergunta — some sozinho
-      const soGasto = (acao.gastaPm || acao.sustenta) && !acao.condicao && !acao.cura && !acao.efeito && !acao.pvTemp && !acao.tirarCondicao;
+      const soGasto = (acao.gastaPm || acao.sustenta || acao.larga) && !acao.condicao && !acao.cura && !acao.efeito && !acao.pvTemp && !acao.tirarCondicao;
       if (soGasto) setTimeout(() => { if (c.isConnected) fecharCartao(c); }, 8000);
       return;
     }

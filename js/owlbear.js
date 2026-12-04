@@ -283,14 +283,16 @@
       const acao = { porQue: (nome + ' (mapa)').slice(0, 60), magia: nome };
       if (pm) acao.gastaPm = pm;
       if (p.sust === true && rq) acao.sustenta = { n: nome, ow: rq };
-      if (!acao.gastaPm && !acao.sustenta) return '';
+      //  ✋ a área da sustentada saiu do mapa: a linha sai da ficha (o PM não volta)
+      if (p.tirar === true && rq) { delete acao.gastaPm; delete acao.sustenta; acao.larga = { ow: rq }; }
+      if (!acao.gastaPm && !acao.sustenta && !acao.larga) return '';
       if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
       const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + id).set({
         tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: 'owlbear',
         fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
       }).catch(e => console.warn('[owlbear] gasto:', e && e.message));
-      return f.nome + ': ' + (pm ? '−' + pm + ' PM (' + nome + ')' : '✋ ' + nome) + ' — a ficha dele desconta';
+      return f.nome + ': ' + (acao.larga ? '✋ ' + nome + ' saiu do mapa — largada na ficha' : pm ? '−' + pm + ' PM (' + nome + ')' : '✋ ' + nome) + (acao.larga ? '' : ' — a ficha dele desconta');
     }
     //  ⚔ montar a iniciativa do Owlbear: a mesma montagem do botão do Grifos
     if (tipo === 'montar') {

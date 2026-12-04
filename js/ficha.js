@@ -12782,6 +12782,16 @@
         && sustentarNoMapa(f, { nome: String(acao.sustenta.n).trim().slice(0, 60) }, String(acao.sustenta.ow || ''))) {
         partes.push('✋ ' + String(acao.sustenta.n).trim().slice(0, 40) + ' sustentada');
       }
+      //  ✋ (04/12/2026) a área da sustentada saiu do mapa: a linha sai (sem
+      //  publicar "largou" — a área já não está lá) e o PM gasto não volta
+      if (acao.larga && typeof acao.larga === 'object' && /^[A-Za-z0-9_-]{1,40}$/.test(String(acao.larga.ow || ''))) {
+        const ow = String(acao.larga.ow), sai = f.condicoesLivres.filter(c => c.tipo === 'sustentada' && c.ow === ow);
+        if (sai.length) {
+          f.condicoesLivres = f.condicoesLivres.filter(c => sai.indexOf(c) < 0);
+          sujar(f.id, 'condicoesLivres');
+          partes.push('✋ ' + String(sai[0].texto || 'a sustentada').slice(0, 40) + ' saiu do mapa: largada');
+        }
+      }
       if (acao.efeito && typeof acao.efeito === 'object') {
         const e = acao.efeito;
         const alcance = EFEITO_ALCANCES.some(x => x.v === e.alcance) ? e.alcance : 'tudo';
