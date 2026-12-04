@@ -8174,6 +8174,7 @@
     if (/centrad[ao] em você/i.test(o.a)) o.al = 'pessoal';
     const num = v => parseFloat(String(v).replace(',', '.')) || 0, fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
     const lista = aprimoramentosDe(m);
+    let alvoTxt = String(m.alvo || (b && b.alvo) || ''), alvosMais = 0;
     for (const k of [...new Set(m.apr || [])].sort((x, y) => x - y)) {
       const t = String((lista[k] && lista[k].texto) || ''), n = quantos(m, k);
       let x = /\bmuda\b[^.]*?\ba área para (?:uma? )?([^.;]+?)(?:\s+e\s+(?:(?:a|o)\s+(?:duração|resistência|alcance|alvo|execução)|adiciona)\b|[.;]|$)/i.exec(t), nova = null;
@@ -8196,6 +8197,18 @@
       //  os cubos a mais: Controlar Terra ("o número de cubos… em +2") e Criar Ilusão ("o efeito da ilusão em +1 cubo")
       const cubos = /\baumenta (?:o número de cubos|o efeito da ilusão)[^+]*\+\s*(\d+)/i.exec(t);
       if (cubos) o.a = o.a.replace(/^(\s*)(\d+)(\s+cubos)/i, (s, e, v, r) => e + (Number(v) + Number(cubos[1]) * n) + r);
+      //  🎯 os alvos (04/12/2026): "muda o alvo para até 5 criaturas", "aumenta o número de alvos em +1"
+      if ((x = /\bmuda\b[^.]*?\bo alvo para ([^.;,]+?)(?:\s+e\s+(?:a|o)\s+|[.;,]|$)/i.exec(t)) && !/^(?:área|você)\b/i.test(x[1])) alvoTxt = x[1].trim();
+      if ((x = /\baumenta o número de alvos em \+?(\d+)/i.exec(t))) alvosMais += Number(x[1]) * n;
+    }
+    //  🎯 A MAGIA DE ALVO NO MAPA (04/12/2026, pedido dele): sem área, mas com
+    //  alvos e alcance (toque, curto…), vira uma peça de 1,5m por alvo, posta
+    //  dentro do alcance em cima de quem é tocado — "1 ser" = 1 peça; o
+    //  aprimoramento que dá mais alvos dá mais peças. Quem lança fica de fora.
+    if (!areaDesenhavelOw(o.a) && !/^\s*pessoal/i.test(o.al)) {
+      const q = /^\s*(?:at[eé]\s+)?(\d+|uma?)\s+(?:criaturas?|seres?|alvos?|objetos?|pessoas?|aliados?|inimigos?|humanoides?|animais|animal|mortos-vivos?|espíritos?|construtos?)\b/i.exec(alvoTxt);
+      const qt = q ? (/^\d/.test(q[1]) ? Number(q[1]) : 1) + alvosMais : 0;
+      if (qt >= 1 && qt <= 60) { o.a = qt === 1 ? '1 cubo de 1,5m' : qt + ' cubos de 1,5m'; o.alvos = qt; }
     }
     return o;
   }

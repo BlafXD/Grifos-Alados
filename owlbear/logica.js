@@ -469,7 +469,7 @@ export function lerAreaTexto(txt) {
 //  ilimitado, veja texto) não limita: ''
 export function lerAlcanceTexto(txt) {
   const s = semAcento(txt).trim();
-  for (const k of ['pessoal', 'curto', 'medio', 'longo']) if (s.startsWith(k)) return k;
+  for (const k of ['pessoal', 'toque', 'curto', 'medio', 'longo']) if (s.startsWith(k)) return k;
   return '';
 }
 //  "Reflexos reduz à metade" → { teste: 'reflexos', passou: 'metade' };
@@ -621,8 +621,8 @@ export function planoDaDuracao(areas, vez, fimDoCombate, ligado) {
 //  afetada normalmente"). Curto 9 m (6 quadrados), médio 30 m (20), longo
 //  90 m (60). Pessoal: a área sai de quem lança e, se faz mal, não o pega
 //  (p. 225). Medido pela métrica da cena, como o deslocamento e a régua.
-export const ALCANCES_AREA = Object.freeze({ '': 'Sem limite', pessoal: 'Pessoal (em quem lança)', curto: 'Curto (9 m)', medio: 'Médio (30 m)', longo: 'Longo (90 m)' });
-export const METROS_ALCANCE = Object.freeze({ curto: 9, medio: 30, longo: 90 });
+export const ALCANCES_AREA = Object.freeze({ '': 'Sem limite', pessoal: 'Pessoal (em quem lança)', toque: 'Toque (1,5 m)', curto: 'Curto (9 m)', medio: 'Médio (30 m)', longo: 'Longo (90 m)' });
+export const METROS_ALCANCE = Object.freeze({ toque: 1.5, curto: 9, medio: 30, longo: 90 });
 //  A distância em QUADRADOS pela métrica da cena (a mesma da régua do mestre).
 //  ALTERNATING: a 1ª diagonal vale 1, a 2ª vale 2 (meia casa a mais em média).
 export function normaNaGrade(dx, dy, metrica, tipoGrade) {

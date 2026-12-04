@@ -866,7 +866,7 @@ test('lógica: 🎯 a área do livro vira desenho — com os cubos e as linhas, 
 test('lógica: 🎯 alcance e resistência como o livro escreve', async () => {
   const L = await logica();
   assert.deepEqual(['curto', 'médio', 'Longo', 'pessoal', 'pessoal ou toque', 'toque', '2km', 'ilimitado (veja texto)', ''].map(L.lerAlcanceTexto),
-    ['curto', 'medio', 'longo', 'pessoal', 'pessoal', '', '', '', '']);
+    ['curto', 'medio', 'longo', 'pessoal', 'pessoal', 'toque', '', '', '']);
   assert.deepEqual(json(L.lerResistencia('Reflexos reduz à metade')), { teste: 'reflexos', passou: 'metade' });
   assert.deepEqual(json(L.lerResistencia('Vontade anula')), { teste: 'vontade', passou: 'nada' });
   assert.deepEqual(json(L.lerResistencia('Vontade desacredita')), { teste: 'vontade', passou: 'nada' }, 'a ilusão desacreditada não faz nada');
@@ -906,7 +906,7 @@ test('lógica: 📏 o alcance pela métrica da cena — e a área presa dentro d
   //  curto = 9 m = 6 quadrados, contados da BORDA de quem lança: + meio espaço dele
   assert.deepEqual([L.alcanceEmQuadrados('curto', m15, 1), L.alcanceEmQuadrados('curto', m15, 2), L.alcanceEmQuadrados('medio', m15, 1), L.alcanceEmQuadrados('longo', m15, 1)], [6.5, 7, 20.5, 60.5]);
   assert.equal(L.alcanceEmQuadrados('curto', { multiplier: 5, unit: 'ft' }, 1), 6.5, 'grade em pés: 9 m ≈ 30 ft = 6 casas');
-  assert.deepEqual([L.alcanceEmQuadrados('', m15, 1), L.alcanceEmQuadrados('pessoal', m15, 1), L.alcanceEmQuadrados('toque', m15, 1)], [null, null, null]);
+  assert.deepEqual([L.alcanceEmQuadrados('', m15, 1), L.alcanceEmQuadrados('pessoal', m15, 1), L.alcanceEmQuadrados('toque', m15, 1)], [null, null, 1.5]);
   const lim = { c: { x: 0, y: 0 }, h: 6.5, dpi: 150, metrica: 'CHEBYSHEV' };
   assert.deepEqual(L.limitarAoAlcance({ x: 600, y: -300 }, lim), { x: 600, y: -300, preso: false }, 'dentro: fica onde está');
   assert.deepEqual(L.limitarAoAlcance({ x: 1500, y: 0 }, lim), { x: 975, y: 0, preso: true }, 'longe: volta até a borda, na mesma direção');
@@ -972,7 +972,7 @@ test('ficha: o 🎯 aparece só nas magias que o Owlbear desenha (a mesma regra,
   //  têm a área no "Alvo ou Área", no "Efeito" ou só no texto — com a medida do livro
   const doCampo = M.filter(m => m.area && L.lerAreaTexto(m.area)).map(m => m.id);
   assert.deepEqual(json(doCampo.filter(id => !t.areaDaMagiaOw({ mid: id, apr: [] }))), [], 'nenhuma do campo "Área" ficou de fora');
-  const deFora = M.filter(m => !doCampo.includes(m.id) && t.areaDaMagiaOw({ mid: m.id, apr: [] }))
+  const deFora = M.filter(m => !doCampo.includes(m.id) && t.areaDaMagiaOw({ mid: m.id, apr: [] }) && !t.owDaMagia({ mid: m.id, apr: [] }, m).alvos)
     .map(m => [m.nome, t.owDaMagia({ mid: m.id, apr: [] }, m).a, t.owDaMagia({ mid: m.id, apr: [] }, m).al]);
   assert.deepEqual(json(deFora), [
     ['Área Escorregadia', 'quadrado de 3m', 'curto'], ['Campo Antimagia', 'esfera com 3m de raio centrada em você', 'pessoal'],
@@ -1266,6 +1266,19 @@ test('ficha: ✨ a lista da vez — as magias de área da ficha, com o custo e o
   f.pm.atual = 0; f.pm.temp = 0;
   assert.deepEqual(json(F.areasDaFicha(f.id)).map(x => [x.n, !!x.sem]), [['Bola de Fogo', true], ['Silêncio', t.pmDaMagia(f, sil).total > 0]], 'sem PM: a que custa fica apagada');
 });
+test('ficha: 🎯 a magia de ALVO vai ao mapa como peças de 1,5m no alcance — o aprimoramento dá mais alvos', async () => {
+  const L = await logica();
+  const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
+  const ow = (id, apr) => t.owDaMagia({ mid: id, apr }, M.find(m => m.id === id));
+  assert.deepEqual(json(ow('amarras-etereas', [])), Object.assign(json(ow('amarras-etereas', [])), { a: '1 cubo de 1,5m', alvos: 1 }));
+  assert.equal(ow('amarras-etereas', []).al, 'médio');
+  assert.deepEqual([ow('amarras-etereas', [0, 0]).a, ow('amarras-etereas', [0, 0]).alvos], ['3 cubos de 1,5m', 3], '+1 alvo duas vezes');
+  assert.deepEqual(json(L.lerAreaTexto(ow('amarras-etereas', [0, 0]).a)), { forma: 'cubos', m: 1.5, n: 3 });
+  assert.equal(L.lerAlcanceTexto('toque'), 'toque');
+  const comAlvo = M.filter(m => ow(m.id, []).alvos).length;
+  assert.ok(comAlvo >= 90, 'muitas magias de alvo ganham o 🎯: ' + comAlvo);
+  assert.equal(ow('bola-de-fogo', []).alvos, undefined, 'a de área continua área');
+});
 test('ficha: ✨ os poderes com área entram na lista (sacrário, herança, sopro), com o custo e a CD', () => {
   const { f, F, w } = fichaComOwlbear('ok', [], { poderes: [
     { nome: 'Sopro do Mar', grupo: 'livre', texto: ['Você pode gastar uma ação padrão e 1 PM para soprar vento marinho em um cone de 6m. Criaturas na área sofrem 2d6 pontos de dano de frio (Reflexos CD Sab reduz à metade).'] },
@@ -1287,8 +1300,10 @@ test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido 
   const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
   const ganha = [], perde = [], difere = [];
   for (const m of M) (m.aprimoramentos || []).forEach((a, k) => {
-    const sem = !!t.areaDaMagiaOw({ mid: m.id, apr: [] }), com = !!t.areaDaMagiaOw({ mid: m.id, apr: [k] });
-    if (com !== !!L.lerAreaTexto(t.owDaMagia({ mid: m.id, apr: [k] }, m).a)) difere.push(m.nome + ' #' + k);
+    //  (04/12/2026) a magia de ALVO também desenha (peças de 1,5m): aqui só conta ÁREA
+    const ehArea = apr => !!t.areaDaMagiaOw({ mid: m.id, apr }) && !t.owDaMagia({ mid: m.id, apr }, m).alvos;
+    const sem = ehArea([]), com = ehArea([k]);
+    if (!!t.areaDaMagiaOw({ mid: m.id, apr: [k] }) !== !!L.lerAreaTexto(t.owDaMagia({ mid: m.id, apr: [k] }, m).a)) difere.push(m.nome + ' #' + k);
     if (com && !sem) ganha.push(m.nome + ' #' + k);
     if (!com && sem) perde.push(m.nome + ' #' + k);
   });
