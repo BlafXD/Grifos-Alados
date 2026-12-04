@@ -5582,3 +5582,9 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
   /* o 🎲 flutuante sobe acima da barra do celular */
   body:has(section.active .fi-celbar) .ga-dado-pilha { bottom: 5.2rem; }
 }
+
+/* 🪄 armar a próxima magia (04/12/2026): a faixa no cartão de Magias e o selo */
+.fi-armado { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .4rem 0; padding: .35rem .6rem;
+  border: 1px dashed var(--gold-deep); border-radius: 6px; font-size: .9rem; }
+.fi-armado:not(.fi-armado--livre) { border-style: solid; background: color-mix(in srgb, var(--gold-deep) 12%, transparent); }
+.fi-mag-tag--amp { border-color: var(--gold-deep); font-weight: 600; }

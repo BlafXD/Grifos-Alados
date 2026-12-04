@@ -1019,7 +1019,7 @@ function fichaComOwlbear(volta = 'ok', extras = [], dados = {}) {
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {} });
   for (const a of ['magias-data.js', 'ficha-data.js', 'ficha.js']) {
     let s = fs.readFileSync(path.join(raiz, 'js', a), 'utf8');
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { cartaoMagia, mirarNoOwlbear, cdDaMagia, pmDaMagia, pmAtual, areaDaMagiaOw, owDaMagia, largarNoMapa, res: () => resultados }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { modificadoresDaFicha, ampliarOw, blocoArmar, seloArmado, cartaoMagia, mirarNoOwlbear, cdDaMagia, pmDaMagia, pmAtual, areaDaMagiaOw, owDaMagia, largarNoMapa, res: () => resultados }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   const mag = (mid, extra) => Object.assign({ id: 'm-' + mid, mid, nome: '', alcance: '', resistencia: '', apr: [] }, extra);
@@ -1278,6 +1278,26 @@ test('ficha: 🎯 a magia de ALVO vai ao mapa como peças de 1,5m no alcance —
   const comAlvo = M.filter(m => ow(m.id, []).alvos).length;
   assert.ok(comAlvo >= 90, 'muitas magias de alvo ganham o 🎯: ' + comAlvo);
   assert.equal(ow('bola-de-fogo', []).alvos, undefined, 'a de área continua área');
+});
+test('ficha: 🪄 o poder armado amplia a próxima magia — área dobrada ou alcance um passo, com o PM dele', () => {
+  const { f, F, w, t } = fichaComOwlbear('ok', [], { poderes: [{ nome: 'Magia Ampliada', grupo: 'livre', texto: ['Aumenta o alcance da magia em um passo (de curto para médio, de médio para longo) ou dobra a área de efeito da magia.'], custo: '+2 PM' }] });
+  w.GA_FichaMesa.estado = () => ({ sala: 's' });
+  const mods = json(t.modificadoresDaFicha(f));
+  assert.deepEqual(mods.map(x => [x.nome, x.modos]), [['Magia Ampliada', ['alcance', 'area']]]);
+  const antes = json(F.areasDaFicha(f.id)).find(x => x.n === 'Bola de Fogo');
+  assert.match(t.blocoArmar(f), /data-acao="armar" data-n="Magia Ampliada" data-modo="area"/);
+  f.armado = { nome: 'Magia Ampliada', modo: 'area', pm: 2 };
+  const dep = json(F.areasDaFicha(f.id)).find(x => x.n === 'Bola de Fogo');
+  assert.deepEqual([antes.a, dep.a, dep.pm - antes.pm], ['esfera com 6m de raio', 'esfera com 12m de raio', 2], 'a Bola de Fogo do livro: 12m de raio');
+  assert.match(t.blocoArmar(f), /Armado para a próxima magia/);
+  f.armado = { nome: 'Magia Ampliada', modo: 'alcance', pm: 2 };
+  assert.equal(json(F.areasDaFicha(f.id)).find(x => x.n === 'Bola de Fogo').al, 'longo', 'médio → longo');
+  const pessoal = { a: 'cone de 6m', al: 'pessoal' };
+  assert.equal(t.ampliarOw(f, pessoal), null, 'alcance pessoal não sobe: não serve, sai normal');
+  f.armado = { nome: 'Magia Ampliada', modo: 'area', pm: 2 };
+  assert.equal(t.ampliarOw(f, { a: '1 cubo de 1,5m', al: 'curto', alvos: 1 }), null, 'magia de alvo não tem área para dobrar');
+  F.aplicarDeFora(f.id, { gastaPm: 8, magia: 'Bola de Fogo', porQue: 'Bola de Fogo (mapa)' });
+  assert.equal(F.minhasFichas()[0].armado, null, 'a magia do mapa saiu ampliada: desarmou');
 });
 test('ficha: ✨ os poderes com área entram na lista (sacrário, herança, sopro), com o custo e a CD', () => {
   const { f, F, w } = fichaComOwlbear('ok', [], { poderes: [

@@ -504,6 +504,10 @@
     f.carga = f.carga || {};
     ['usada', 'outros'].forEach(k => { if (typeof f.carga[k] !== 'number') f.carga[k] = 0; });
     if (typeof f.cdAtributo !== 'string') f.cdAtributo = 'int';
+    //  🪄 (04/12/2026) o poder ARMADO para a próxima magia (Magia Ampliada…):
+    //  nada gasto ainda; o PM sai junto com a magia que ele ampliar
+    if (!f.armado || typeof f.armado !== 'object' || !String(f.armado.nome || '').trim()) f.armado = null;
+    else f.armado = { nome: String(f.armado.nome).slice(0, 60), modo: f.armado.modo === 'area' ? 'area' : 'alcance', pm: Math.max(0, Math.min(20, Math.round(Number(f.armado.pm) || 0))) };
     //  DUAS CDs (28/09/2026): a base é a mesma (10 + ½ nível + atributo),
     //  mas os bônus AVULSOS podem cair só numa. Vários efeitos aumentam a
     //  CD de MAGIA sem tocar na de HABILIDADE, e vice-versa (a p. 106 fala
@@ -7610,7 +7614,7 @@
               ＋ Adicionar magia</button>
           </span>
         </h2>
-        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) : ''}
+        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) + blocoArmar(f) : ''}
         ${total > 1 ? `
         <div class="fi-mag-filtro">
           <span class="fi-mag-filtro-lupa" aria-hidden="true">🔍</span>
@@ -8222,7 +8226,10 @@
   function pedidoAreaDaMagia(f, m) {
     const b = areaDaMagiaOw(m);
     if (!b) return null;
-    const p = pmDaMagia(f, m), ow = owDaMagia(m, b), dd = dadosDaMagia(m);
+    const p0 = pmDaMagia(f, m), ow0 = owDaMagia(m, b), dd = dadosDaMagia(m);
+    //  🪄 o poder armado amplia esta magia (se servir) e soma o PM dele
+    const amp = ampliarOw(f, ow0), ow = amp || ow0;
+    const p = amp ? Object.assign({}, p0, { total: p0.total + f.armado.pm, amp: f.armado.nome }) : p0;
     const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
     const cura = dd.bases.find(x => x.rotulo === 'cura');
     const resist = ow.r;
@@ -8309,6 +8316,61 @@
       if (o.r && !o.cd && /fortitude|reflexos|vontade/i.test(o.r)) o.cd = cdHabilidades(f);
       return { i: ('p' + x.k).slice(0, 40), area: o };
     });
+  }
+  // ── 🪄 ARMAR A PRÓXIMA MAGIA (04/12/2026, proposta aprovada por ele) ──
+  //  O poder que AMPLIA uma magia (Magia Ampliada: alcance um passo acima OU
+  //  a área dobrada; os de "+1 PM: alcance um passo") fica ARMADO: nada é
+  //  gasto. A próxima magia que ele servir sai ampliada — no 🎯, na lista do
+  //  Owlbear e no 🔥 — e o PM dele sai junto; o ✕ desarma sem gastar. Magia
+  //  em que ele não serve (sem alcance que suba, sem área) sai normal e ele
+  //  continua armado.
+  const PASSO_ALC = { toque: 'curto', curto: 'médio', 'médio': 'longo', medio: 'longo' };
+  function modificadoresDaFicha(f) {
+    const out = [];
+    (f.poderes || []).forEach(p => {
+      const b = daBasePoder(p.pid);
+      const t = ((b && b.texto) || p.texto || []).join(' ');
+      if (!/\bmagia/i.test(t)) return;
+      const modos = [];
+      if (/\balcance\b[^.]{0,30}\bem um passo\b/i.test(t)) modos.push('alcance');
+      if (/\bdobra(?:r)? a área\b/i.test(t)) modos.push('area');
+      if (!modos.length) return;
+      const pm = /(\d+)\s*PM/i.exec(String((b && b.custo) || '') + ' ' + t);
+      out.push({ nome: p.nome, modos: modos, pm: pm ? Number(pm[1]) : 0 });
+    });
+    return out;
+  }
+  //  o que o armado faz NESTA magia: null = não serve (ela sai normal)
+  function ampliarOw(f, ow) {
+    const a = f && f.armado;
+    if (!a || !ow) return null;
+    if (a.modo === 'alcance') {
+      const k = String(ow.al || '').trim().toLowerCase(), novo = PASSO_ALC[k];
+      return novo ? Object.assign({}, ow, { al: novo }) : null;
+    }
+    if (!areaDesenhavelOw(ow.a) || ow.alvos) return null;
+    let feito = false;
+    const a2 = String(ow.a).replace(/(\d+(?:,\d+)?)(\s*m\b)/i, (s, v, r) => { feito = true; return String(Math.round(parseFloat(v.replace(',', '.')) * 20) / 10).replace('.', ',') + r; });
+    return feito ? Object.assign({}, ow, { a: a2 }) : null;
+  }
+  //  o selo no cartão: esta magia sai ampliada pelo armado (ou ele não serve aqui)
+  function seloArmado(f, m) {
+    if (!f.armado) return '';
+    const b = daBase(m.mid), amp = b ? ampliarOw(f, owDaMagia(m, b)) : null;
+    return amp ? `<span class="fi-mag-tag fi-mag-tag--amp" title="Sai ampliada por ${esc(f.armado.nome)}${f.armado.pm ? ' (+' + f.armado.pm + ' PM)' : ''}">🪄 ${f.armado.modo === 'area' ? 'área ' + esc(amp.a) : 'alcance ' + esc(amp.al)}</span>`
+      : `<span class="fi-mag-tag" title="${esc(f.armado.nome)} não serve nesta magia: ela sai normal e ele continua armado">🪄 não serve</span>`;
+  }
+  function blocoArmar(f) {
+    const mods = modificadoresDaFicha(f);
+    if (!mods.length && !f.armado) return '';
+    const txtModo = m => (m === 'area' ? 'dobrar a área' : 'alcance um passo acima');
+    if (f.armado) {
+      return `<div class="fi-armado"><strong>🪄 Armado para a próxima magia:</strong> ${esc(f.armado.nome)} — ${txtModo(f.armado.modo)}${f.armado.pm ? ' · +' + f.armado.pm + ' PM quando a magia sair' : ''}
+        <button type="button" class="fi-mini" data-acao="desarmar" title="Desarmar: nada é gasto">✕ desarmar</button></div>`;
+    }
+    return `<div class="fi-armado fi-armado--livre"><span>🪄 Armar para a próxima magia:</span> ${mods.map(x => x.modos.map(mo =>
+      `<button type="button" class="fi-mini" data-acao="armar" data-n="${esc(x.nome)}" data-modo="${mo}" data-pm="${x.pm}"
+        title="Nada é gasto agora: a próxima magia em que servir sai ampliada (${txtModo(mo)})${x.pm ? ' e os +' + x.pm + ' PM saem com ela' : ''}">${esc(x.nome)}: ${txtModo(mo)}${x.pm ? ' (+' + x.pm + ' PM)' : ''}</button>`).join(' ')).join(' ')}</div>`;
   }
   function mirarNoOwlbear(f, m) {
     const R = window.GA_Rolagens, slot = 'magia:' + m.id;
@@ -8490,6 +8552,7 @@
           <span class="fi-mag-nome">${esc(m.nome)}</span>
           ${m.escola ? `<span class="fi-mag-tag">${esc(m.escola)}</span>` : ''}
           ${m.tipo ? `<span class="fi-mag-tag fi-mag-tag--tipo">${esc(m.tipo)}</span>` : ''}
+          ${seloArmado(f, m)}
           ${m.atr ? `<span class="fi-mag-tag fi-mag-tag--atr" title="Esta magia usa ${esc(nomeAtr(m.atr))} como atributo-chave">🔑 ${esc(atrCurto(m.atr))} · CD <span data-der="cdmagia:${esc(m.id)}">${cdDaMagia(f, m)}</span></span>` : ''}
         </button>
         <span class="fi-mag-acoes">
@@ -10431,12 +10494,24 @@
       lista.forEach(m => { if (estaFechada(m) === abrir) alternarFechada(m); });
       return render();
     }
+    //  🪄 armar / desarmar o poder que amplia a próxima magia (nada é gasto)
+    if (acao === 'armar' || acao === 'desarmar') {
+      f.armado = acao === 'armar' ? { nome: String(btn.dataset.n || '').slice(0, 60), modo: btn.dataset.modo === 'area' ? 'area' : 'alcance',
+        pm: Math.max(0, Math.min(20, parseInt(btn.dataset.pm, 10) || 0)) } : null;
+      sujar(f.id, 'armado'); salvar(); render();
+      return;
+    }
     if (acao === 'gastar-magia') {
       const m = magiaDoBotao(f, btn);
       if (!m) return;
       const p = pmDaMagia(f, m);
+      //  🪄 o armado que serve nesta magia sai junto (e desarma)
+      const b = daBase(m.mid), amp = b && f.armado ? ampliarOw(f, owDaMagia(m, b)) : null, extraAmp = amp ? f.armado.pm : 0;
+      const nomeAmp = amp ? f.armado.nome : '';
+      if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
       // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
-      if (p.total) aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+      if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
+      if (amp) render();
       pintarPmLog();
       return;
     }
@@ -12866,6 +12941,11 @@
         const nome = String(acao.magia || porQue || 'magia').slice(0, 60);
         const faltou = n(acao.gastaPm) > pmAtual(f) + (f.pm.temp || 0);
         aplicarDano(f, 'pm', n(acao.gastaPm), nome, 'magia');
+        //  🪄 a magia do mapa saiu ampliada (o custo já trazia o PM do armado): desarma
+        if (f.armado && acao.magia) {
+          const mm = (f.magias || []).find(x => x.nome === String(acao.magia)), bb = mm && daBase(mm.mid);
+          if (bb && ampliarOw(f, owDaMagia(mm, bb))) { partes.push('🪄 ' + f.armado.nome + ' usado'); f.armado = null; sujar(f.id, 'armado'); }
+        }
         partes.push('−' + n(acao.gastaPm) + ' PM (' + nome + ')' + (faltou ? ' ⚠ não havia PM bastante: o PM ficou em 0' : ''));
       }
       //  ✋ a sustentada nasce ligada à área do mapa (`ow`): Largar tira a área
