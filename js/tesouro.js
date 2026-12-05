@@ -539,16 +539,39 @@
     return `<textarea class="ts-area" rows="9" data-td-texto placeholder="Uma linha por coisa:&#10;1.000 T$&#10;2x Poção de Curar Ferimentos&#10;Espada longa certeira&#10;T$ 350"></textarea>
       <div class="ga-modal-acoes"><button type="button" class="ga-btn-principal" data-td="texto">＋ Pôr na cesta</button></div>`;
   }
+  //  o que o catálogo da Loja não tem: os 232 nomeados (com a categoria),
+  //  as poções da tabela e os artefatos que o site conhece
+  let _extras = null;
+  const ARTEFATOS = [['Amuleto do Abutre', 'Ameaças de Arton'], ['Rompedor da Realidade', 'Ameaças de Arton']];
+  function extras() {
+    if (_extras) return _extras;
+    const N = window.GA_ItensNomeados, R = window.GA_Recompensas, l = [];
+    const p = (lista, ico, rot) => (lista || []).forEach(r => l.push({ nome: r.item, row: r, ico: ico, rot: rot + (r.preco ? ' · T$ ' + r.preco : '') + (r.livro ? ' · ' + r.livro + (r.pag ? ' p. ' + r.pag : '') : '') }));
+    if (N) { p(N.acessorioMenor, '💍', 'Acessório menor'); p(N.acessorioMedio, '💍', 'Acessório médio'); p(N.acessorioMaior, '💍', 'Acessório maior');
+      p(N.arma, '⚔', 'Arma específica'); p(N.armadura, '🛡', 'Armadura/escudo específico'); p(N.esoterico, '🔮', 'Esotérico específico'); }
+    if (R && R.pocoes) p(R.pocoes, '🧪', 'Poção');
+    ARTEFATOS.forEach(a => l.push({ nome: a[0], ico: '🏺', rot: 'Artefato · ' + a[1] }));
+    if (N) _extras = l;
+    return l;
+  }
+  //  nomeado/poção: a mesma descrição das 🎁 Recompensas (preço, livro, texto)
+  function itemDaBusca(n) {
+    const x = extraDe(n), R = window.GA_Recompensas;
+    if (!x || !x.row) return { nome: n, qtd: 1 };
+    const d = R && R.descItem ? R.descItem(x.row) : '';
+    return { nome: (x.rot.indexOf('Poção') === 0 ? 'Poção: ' : '') + n, qtd: 1, obs: x.ico + ' ' + x.rot.split(' · ')[0], notas: d ? window.GA_nl2br(d) : '' };
+  }
+  const extraDe = n => extras().find(x => x.nome === n) || null;
   function achados() {
     const t0 = window.GA_semAcento(buscaLivro.trim()); if (t0.length < 2) return '';
     //  "pergaminho muralha", "pergaminho de muralha" ou só "muralha"
     const pm = t0.match(/^pergaminhos?\s*(?:d[eao]s?\s+)?(.*)$/), t = pm ? pm[1] : t0;
     const v = {}, cat = portas() ? portas().catalogo() : [];
-    const l = pm ? [] : cat.concat((window.GA_ItensNomeados && window.GA_ItensNomeados.TODOS) || []).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && window.GA_semAcento(n).indexOf(t) >= 0)
+    const l = pm ? [] : extras().concat(cat).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && window.GA_semAcento(n).indexOf(t) >= 0)
       .sort((a, b) => window.GA_semAcento(a).indexOf(t) - window.GA_semAcento(b).indexOf(t)).slice(0, 25);
     const mgs = (window.GA_MAGIAS || []).filter(m => !t || window.GA_semAcento(m.nome).indexOf(t) >= 0)
       .sort((a, b) => window.GA_semAcento(a.nome).indexOf(t) - window.GA_semAcento(b.nome).indexOf(t) || a.circulo - b.circulo).slice(0, pm ? 40 : 15);
-    const htmlItem = n => { const k = tipoItem(n); return `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(n)}">＋ ${k ? k.ico + ' ' : ''}${esc(n)}</button>`; };
+    const htmlItem = n => { const k = tipoItem(n), x = extraDe(n); return `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(n)}">＋ ${k ? k.ico + ' ' : x ? x.ico + ' ' : ''}${esc(n)}${x ? '<small>' + esc(x.rot) + '</small>' : ''}</button>`; };
     const htmlPerg = m => `<button type="button" class="ts-achado ts-achado--perg" data-td="item" data-nome="${esc('Pergaminho de ' + m.nome)}">＋ 📜 Pergaminho de <b>${esc(m.nome)}</b><small>${esc(rotuloMagia(m))}</small></button>`;
     return (l.map(htmlItem).join('') + (mgs.length ? '<p class="ts-achados-tit">📜 Pergaminhos de magia</p>' + mgs.map(htmlPerg).join('') : '')) ||
       `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(buscaLivro.trim())}">＋ “${esc(buscaLivro.trim())}” (fora do livro)</button>`;
@@ -599,7 +622,7 @@
     modal.addEventListener('input', entradaDisp);
     modal.addEventListener('change', e => { if (e.target.matches('[data-alvo]')) guardarLocal('alvos', [...modal.querySelectorAll('[data-alvo]:checked')].map(c => c.value)); });
     modal.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target.matches('[data-td-busca]') && buscaLivro.trim()) { const b = modal.querySelector('[data-td="item"]'); por({ itens: [{ nome: b ? b.dataset.nome : buscaLivro.trim(), qtd: 1 }] }); redesenhar(); modal.querySelector('[data-td-busca]').select(); }
+      if (e.key === 'Enter' && e.target.matches('[data-td-busca]') && buscaLivro.trim()) { const b = modal.querySelector('[data-td="item"]'); por({ itens: [itemDaBusca(b ? b.dataset.nome : buscaLivro.trim())] }); redesenhar(); modal.querySelector('[data-td-busca]').select(); }
     });
     redesenhar();
   }
@@ -640,7 +663,7 @@
       por(JSON.parse(JSON.stringify(g[+k]))); return redesenhar('cesta');
     }
     if (a === 'apagar') { if (!window.confirm('Apagar “' + g[+k].nome + '” dos guardados?')) return; g.splice(+k, 1); guardarLocal('guardados', g); return redesenhar(); }
-    if (a === 'item') { por({ itens: [{ nome: b.dataset.nome, qtd: 1 }] }); return redesenhar('cesta'); }
+    if (a === 'item') { por({ itens: [itemDaBusca(b.dataset.nome)] }); return redesenhar('cesta'); }
     if (a === 'texto') { const t = modal.querySelector('[data-td-texto]'); por(lerTexto(t.value)); t.value = ''; return redesenhar('cesta'); }
     if (a === 'tira') { cesta.itens = cesta.itens.filter(x => x.id !== b.dataset.id); salvarCesta(); return redesenhar('cesta'); }
     if (a === 'limpar') { cesta = vazia(); salvarCesta(); return redesenhar('cesta'); }

@@ -670,6 +670,7 @@
       <div class="ie-copiar">
         <button type="button" class="ie-cop" data-ie="copiar-ficha">⧉ Copiar para a ficha</button>
         ${partes.map((p, i) => `<button type="button" class="ie-cop ie-cop--discord" data-ie="copiar-discord" data-v="${i}">⧉ Discord${partes.length > 1 ? ' ' + (i + 1) + '/' + partes.length : ''}</button>`).join('')}
+        ${window.GA_Tesouro ? `<button type="button" class="ie-cop" data-ie="disparar" title="Põe na cesta do 🎁 Disparador como está nesta versão (o Do mestre vai como Revelado, sem os segredos)">🎁 Pôr no Disparador</button>` : ''}
         <button type="button" class="ie-bt" data-ie="copiar-nome" title="Só o nome, para a linha do inventário">⧉ Nome</button>
         <label class="ie-check"><input type="checkbox" data-ie-campo="descricoes"${comDesc ? ' checked' : ''}> com as descrições</label>
       </div>
@@ -825,6 +826,10 @@
     if (a === 'versao') { versao = v; return pintarCartao(); }
     if (a === 'copiar-ficha') return copiar(textoFicha(it, versao, opts()), bt);
     if (a === 'copiar-discord') return copiar(partesDiscord(it, versao, opts())[+v] || '', bt);
+    if (a === 'disparar') {
+      const vv = versao === 'mestre' ? 'revelado' : versao, B = blocos(it, vv, opts());
+      return window.GA_Tesouro.abrir({ itens: [{ nome: titulo(it, vv), base: it.base.nome || undefined, qtd: 1, obs: (it.maldicoes.length && vv !== 'visto' ? '☠ ' : '✨ ') + B.rotulo, notas: window.GA_nl2br(textoFicha(it, vv, opts())) }] });
+    }
     if (a === 'copiar-nome') return copiar(titulo(it, versao), bt);
     if (a === 'guardar') { guardar(); render(); const n = caixa.querySelector('[data-ie="guardar"]'); if (n) { n.textContent = '✓ Guardado'; setTimeout(() => { n.textContent = '💾 Guardar este item'; }, 1500); } return; }
     if (a === 'novo') { if (!podeTrocar()) return; lembrar(); const m = it.modo; dados.atual = novoItem(); dados.atual.modo = m; gerar(dados.atual, filtro); return mudou(); }
