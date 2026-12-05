@@ -100,3 +100,8 @@
   .rg-linha { grid-template-columns: 3rem minmax(0, 1fr); }
   .rg-linha small { grid-column: 2; }
 }
+/* 📜 pergaminhos e etiquetas de tipo (05/12) */
+.ts-tag { display: inline-block; margin: 0 0.25rem 0.15rem 0; padding: 0.05rem 0.45rem; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--gold); border-radius: 999px; color: var(--rust-dark); background: var(--parchment3); vertical-align: middle; }
+.ts-resumo { font-style: italic; color: var(--ink); }
+.ts-achados-tit { margin: 0.6rem 0 0.1rem; font-weight: 700; font-size: 0.85rem; color: var(--rust-dark); }
+.ts-achado small { display: block; font-size: 0.8rem; color: var(--ink-faded); }

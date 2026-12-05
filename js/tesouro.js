@@ -390,8 +390,8 @@
         : fs.length ? `<p class="ts-quem">Vai para <b>${esc(fs[0].nome)}</b> (${fs[0].carga}/${fs[0].limite} espaços)</p>` : '<p class="ts-erro">A sua ficha não está neste aparelho. Abra a aba 📖 Ficha; o tesouro espera.</p>'}
       ${p.t0 ? `<div class="ts-linha${p.t ? '' : ' ts-linha--fim'}"><div class="ts-linha-nome"><b>🪙 ${moeda(p.t)}</b>${p.t !== p.t0 ? ' <small>de ' + moeda(p.t0) + '</small>' : ''}${p.dividir ? '<small class="ts-sub">dividido: ' + moeda(cota(p)) + ' para cada</small>' : ''}</div>
         ${teto > 0 ? `<input type="number" min="0" step="0.01" max="${teto}" value="${alvos.length > 1 && !p.dividir ? Math.min(teto, Math.floor((p.t0 || 0) / alvos.length)) : teto}" data-ts-t aria-label="Quantos tibares"><button type="button" class="gd-btn" data-ts-pegar="t">Pegar</button>` : `<small>${p.t ? 'você já pegou a sua parte' : 'acabou'}</small>`}</div>` : ''}
-      ${itens.map(i => `<div class="ts-linha${i.q ? '' : ' ts-linha--fim'}"><div class="ts-linha-nome"><b>${esc(i.nome)}</b>${i.qtd > 1 ? ' <small>×' + i.q + '</small>' : ''}${i.obs ? '<small class="ts-sub">' + esc(i.obs) + '</small>' : ''}
-          ${i.notas ? `<details data-k="${esc(i.id)}"><summary>Descrição</summary><div class="ts-desc">${window.GA_limparHtml(i.notas)}</div></details>` : ''}</div>
+      ${itens.map(i => `<div class="ts-linha${i.q ? '' : ' ts-linha--fim'}"><div class="ts-linha-nome">${tipoItem(i.nome) ? '<span class="ts-tag">' + tipoItem(i.nome).ico + ' ' + tipoItem(i.nome).rot + '</span> ' : ''}<b>${esc(i.nome)}</b>${i.qtd > 1 ? ' <small>×' + i.q + '</small>' : ''}${i.obs ? '<small class="ts-sub">' + esc(i.obs) + '</small>' : ''}${magiaDoPergaminho(i.nome) ? '<small class="ts-sub ts-resumo">' + esc(magiaDoPergaminho(i.nome).resumo) + '</small>' : ''}
+          ${i.notas ? `<details data-k="${esc(i.id)}"><summary>${tipoItem(i.nome) && tipoItem(i.nome).perg ? '📖 Ler a magia' : 'Descrição'}</summary><div class="ts-desc">${window.GA_limparHtml(i.notas)}</div></details>` : ''}</div>
         ${i.q ? `${i.q > 1 ? `<input type="number" min="1" max="${i.q}" value="${so ? i.q : 1}" data-ts-n="${esc(i.id)}" aria-label="Quantos de ${esc(i.nome)}">` : ''}<button type="button" class="gd-btn" data-ts-pegar="${esc(i.id)}">Pegar</button>` : '<small>já levaram</small>'}</div>`).join('')}
       ${levou.length ? `<ul class="ts-levou">${levou.map(g => `<li>${esc(g.fichaNome)} pegou ${esc(descreverPega(p, g))}</li>`).join('')}</ul>` : ''}
       <p class="ts-erro" data-ts-erro hidden></p>
@@ -456,8 +456,47 @@
   const vazia = () => ({ titulo: '', t: 0, dividir: false, itens: [] });
   const carregarCesta = () => { cesta = cesta || lerLocal('cesta', vazia()); if (!Array.isArray(cesta.itens)) cesta = vazia(); return cesta; };
   const salvarCesta = () => guardarLocal('cesta', cesta);
+  //  📜 PERGAMINHOS: as 254 magias não estão no catálogo da Loja. "Pergaminho
+  //  de X", "Pergaminho (X)" ou "Pergaminho: X" → o registro da magia.
+  const ML = () => window.Magias || null;
+  let porNome = null;
+  function magiaDe(nomeMagia) {
+    const g = window.GA_MAGIAS || []; if (!g.length) return null;
+    if (!porNome) { porNome = {}; g.forEach(m => { porNome[window.GA_semAcento(m.nome)] = m; }); }
+    return porNome[window.GA_semAcento(String(nomeMagia || '').replace(/[\s.()"“”]+$/g, '').trim())] || null;
+  }
+  function magiaDoPergaminho(nome) {
+    const m = String(nome || '').trim().match(/^pergaminhos?\s*(?:d[eao]s?\s+|\(|:\s*|—\s*|-\s*)(.+?)\)?$/i);
+    return m ? magiaDe(m[1]) : null;
+  }
+  const rotuloMagia = m => m.circulo + 'º círculo · ' + m.tipo + ' · ' + m.escola + ' · ' + m.pm + ' PM';
+  function textoPergaminho(m) {
+    const M = ML(), fmt = n => Number(n).toLocaleString('pt-BR');
+    const p = M && M.montarPergaminho ? M.montarPergaminho({ nome: m.nome, circulo: m.circulo }) : null;
+    const precos = p ? ['Pergaminho: T$ ' + fmt(p.precoPergaminho) + ' · ½ espaço', 'Aprender: +T$ ' + fmt(p.precoAprender) + ' · ' + p.diasAprender + ' dia' + (p.diasAprender !== 1 ? 's' : '') + ' de trabalho'] : [];
+    const t = M && M.textoPuro ? M.textoPuro(m.nome, precos, { extrasNoCabecalho: true, aprimoramentosSoltos: true }) : (m.nome + '\n' + m.resumo);
+    return '📜 PERGAMINHO — lançar a magia uma vez, sem gastar PM (o pergaminho se desfaz).\n\n' + t;
+  }
+  //  o que é: ícone e etiqueta para a cesta e para o pop-up do jogador
+  function tipoItem(nome) {
+    const m = magiaDoPergaminho(nome);
+    if (m) return { ico: '📜', rot: 'Pergaminho', sub: rotuloMagia(m), perg: true };
+    if (/^pergaminho/i.test(nome)) return { ico: '📜', rot: 'Pergaminho' };
+    if (/^(po[çc][ãa]o|[óo]leo|elixir|ung[üu]ento)/i.test(nome)) return { ico: '🧪', rot: 'Poção' };
+    return null;
+  }
   //  completa com o livro o que faltar: espaços, descrição, ataque, peça
   function completar(i) {
+    const mg = magiaDoPergaminho(i.base || i.nome);
+    if (mg) {
+      const o = Object.assign({ qtd: 1, cada: true, obs: '', notas: '', pecas: {} }, i);
+      //  a rolagem traz só o resumo de uma linha: troca pelo texto inteiro
+      if (!o.notas || o.notas.length < 400) o.notas = window.GA_nl2br(textoPergaminho(mg));
+      if (o.espacos == null) o.espacos = 0.5;
+      if (!o.obs || /círculo/.test(o.obs)) o.obs = '📜 ' + rotuloMagia(mg);
+      delete o.base;
+      return o;
+    }
     const d = window.GA_Bau && window.GA_Bau.doLivro ? window.GA_Bau.doLivro(i.base || i.nome, i.qtd) : null;
     const o = Object.assign({ qtd: 1, cada: true, obs: '', notas: '', pecas: {} }, i);
     if (d) {
@@ -501,11 +540,17 @@
       <div class="ga-modal-acoes"><button type="button" class="ga-btn-principal" data-td="texto">＋ Pôr na cesta</button></div>`;
   }
   function achados() {
-    const t = window.GA_semAcento(buscaLivro.trim()); if (t.length < 2) return '';
+    const t0 = window.GA_semAcento(buscaLivro.trim()); if (t0.length < 2) return '';
+    //  "pergaminho muralha", "pergaminho de muralha" ou só "muralha"
+    const pm = t0.match(/^pergaminhos?\s*(?:d[eao]s?\s+)?(.*)$/), t = pm ? pm[1] : t0;
     const v = {}, cat = portas() ? portas().catalogo() : [];
-    const l = cat.concat((window.GA_ItensNomeados && window.GA_ItensNomeados.TODOS) || []).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && window.GA_semAcento(n).indexOf(t) >= 0)
+    const l = pm ? [] : cat.concat((window.GA_ItensNomeados && window.GA_ItensNomeados.TODOS) || []).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && window.GA_semAcento(n).indexOf(t) >= 0)
       .sort((a, b) => window.GA_semAcento(a).indexOf(t) - window.GA_semAcento(b).indexOf(t)).slice(0, 25);
-    return l.map(n => `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(n)}">＋ ${esc(n)}</button>`).join('') ||
+    const mgs = (window.GA_MAGIAS || []).filter(m => !t || window.GA_semAcento(m.nome).indexOf(t) >= 0)
+      .sort((a, b) => window.GA_semAcento(a.nome).indexOf(t) - window.GA_semAcento(b.nome).indexOf(t) || a.circulo - b.circulo).slice(0, pm ? 40 : 15);
+    const htmlItem = n => { const k = tipoItem(n); return `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(n)}">＋ ${k ? k.ico + ' ' : ''}${esc(n)}</button>`; };
+    const htmlPerg = m => `<button type="button" class="ts-achado ts-achado--perg" data-td="item" data-nome="${esc('Pergaminho de ' + m.nome)}">＋ 📜 Pergaminho de <b>${esc(m.nome)}</b><small>${esc(rotuloMagia(m))}</small></button>`;
+    return (l.map(htmlItem).join('') + (mgs.length ? '<p class="ts-achados-tit">📜 Pergaminhos de magia</p>' + mgs.map(htmlPerg).join('') : '')) ||
       `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(buscaLivro.trim())}">＋ “${esc(buscaLivro.trim())}” (fora do livro)</button>`;
   }
   function htmlAbertos() {
