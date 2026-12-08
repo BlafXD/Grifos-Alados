@@ -270,7 +270,7 @@ function bancoFalso(inicial) {
 }
 function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
-  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [] };
+  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [] };
   const window = {
     GA_esc: s => String(s ?? ''), GA_ColunaMesa: () => null,
     GA_Mesa: { db: () => banco, aoMudar: fn => fn({ mesaId: 's1', souMembro: true, transmite: papel !== 'jogador', mesa: { nome: 'Penitência' }, usuario: { uid: 'mestreUid', displayName: 'Mestre' } }) },
@@ -290,6 +290,7 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
         { id: 'c3', nome: 'Ogro', pv: { atual: 40, max: 50 }, condicoes: [], desloc: 12, morto: false },
       ],
       aplicar: (id, acao) => { feitos.combate.push([id, acao]); return '−' + (acao.dano || 0) + ' PV'; },
+      rolarDoMapa: (id, o) => { feitos.rolar.push([id, json(o)]); return { msg: '🎲 rolou' }; },
       condicoes: () => [{ chave: 'abalado', nome: 'Abalado' }, { chave: 'caido', nome: 'Caído' }], aoMudar() {},
     },
     GA_Iniciativa: {
@@ -421,8 +422,8 @@ test('ponte: ✨ a área do mapa — cria o 🔆, troca os alvos, e encerra só 
 });
 
 // ═══ AS CRIATURAS DA LUTA (GA_Combates, js/monstros.js) ═══════════
-function combates(dados) {
-  const window = { GA_esc: s => String(s ?? ''), addEventListener() {}, GA_guardar() { return true; }, GA_Sala: { id: 's1' }, GA_Dados: { rolar: () => 11 } };
+function combates(dados, extra) {
+  const window = Object.assign({ GA_esc: s => String(s ?? ''), addEventListener() {}, GA_guardar() { return true; }, GA_Sala: { id: 's1' }, GA_Dados: { rolar: () => 11 } }, extra || {});
   const ctx = vm.createContext({ window, console, setTimeout, clearTimeout, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null }, localStorage: { getItem: () => null } });
   const fonte = fs.readFileSync(path.join(raiz, 'js/monstros.js'), 'utf8');
   vm.runInContext(fonte.replace('window.GA_Monstros = {', 'window.__por = d => { dados = d; }; window.GA_Monstros = {'), ctx, { filename: 'monstros.js' });
@@ -438,7 +439,9 @@ test('GA_Combates: quem está na luta, com PV, condições, deslocamento e morte
     criatura('b', 'Ogro', ['-3', '50 (6d10+17)'], { statusMorte: { vivo: false, detalhe: '' }, stats: { pv: { padrao: '50 (6d10+17)', atual: '-3' }, deslocamento: { padrao: '12m', atual: '7,5 m' } } }),
     criatura('c', 'Fora', ['1', '1']),
   ] }] }] });
-  assert.deepEqual(json(C.emCombate()), [
+  const lista = json(C.emCombate());
+  assert.deepEqual(lista[0].ficha, { nd: '1', tipo: '', defesa: null, pm: null, testes: { fortitude: 4, reflexos: 3 }, sentidos: '', defesas: '', pericias: '', cab: '', ataques: [], habilidades: [] }, '🐉 a ficha do cartão do Owlbear');
+  assert.deepEqual(lista.map(({ ficha, ...x }) => x), [
     { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false, areas: [] },
     { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true, areas: [] },
   ], 'só as fixadas no Painel; PV vazio = cheio; o número da frente vale; resistência sem número (—) fica de fora');
@@ -455,6 +458,40 @@ test('GA_Combates: as áreas do bloco da criatura (sopro, magias) vão para o Ow
   assert.deepEqual([ar[2].pm, ar[2].cd, ar[2].d, ar[2].ti], [5, 20, '8d6', 'eletricidade'], 'magia: PM do cabeçalho e a CD das magias');
   assert.equal(C.aplicar('a', { gastaPm: 5, porQue: 'Relâmpago' }), '−5 PM (Relâmpago)'); assert.equal(g.stats.pm.atual, '5');
   assert.equal(C.aplicar('a', { gastaPm: 9 }), '−9 PM ⚠ não havia PM bastante'); assert.equal(g.stats.pm.atual, '0', 'nunca abaixo de 0');
+});
+test('GA_Combates: 🐉 a ficha da criatura para o Owlbear — ataques com a situação somada, habilidades, e o 🎯 que já diz se acerta', () => {
+  const pub = [];
+  const g = criatura('a', 'Dragão', ['7', '7'], {
+    situacao: { flanqueando: true },
+    ataques: 'Corpo a Corpo Mordida +15 (2d6+5, 19).<br>À Distância Espinho +10 (1d6).<br>Sopro (Padrão) Todas as criaturas em um cone de 6m sofrem 2d12 pontos de dano de fogo (Ref CD 18 reduz à metade).<br>Recarga (movimento).<br>Frenesi O dragão recebe +2 em testes de ataque.',
+    magiasAtivo: true, magiasCab: 'Lança magias (CD 20)', magias: '• Velocidade (Padrão, 3 PM, sustentada) Uma ação a mais.',
+    stats: { pv: { padrao: '7', atual: '' }, pm: { padrao: '10', atual: '6' }, defesa: { padrao: '22', atual: '' }, fortitude: { padrao: '+9', atual: '' } } });
+  let nat = 8;
+  const C = combates({ painel: ['a'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [g] }] }] },
+    { GA_Dados: { avaliar: e => ({ total: nat + (parseInt(e.slice(4), 10) || 0), detalhe: '<strong>x</strong>', dados: [{ lados: 20, rolls: [nat] }] }) }, GA_Rolagens: { publicar: e => pub.push(json(e)) } });
+  const fx = json(C.emCombate()[0].ficha);
+  assert.deepEqual([fx.defesa, fx.pm, fx.testes, fx.cab], [22, { atual: 6, max: 10 }, { fortitude: 9 }, 'Lança magias (CD 20)']);
+  assert.deepEqual(fx.ataques.map(a => [a.nome, a.corpo, a.bonus, a.dado, a.nota]), [['Mordida', true, '+17', '2d6+5', 'Flanqueando +2'], ['Espinho', false, '+10', '1d6', '']],
+    'flanqueando só soma no corpo a corpo — a mesma conta do 🎯 do card');
+  assert.deepEqual(fx.habilidades.map(h => [h.n, h.m, h.mg, h.pm, !!h.ar]), [['Sopro', 'Padrão', false, 0, true], ['Frenesi', '', false, 0, false], ['Velocidade', 'Padrão, 3 PM, sustentada', true, 3, false]],
+    'Corpo a Corpo/À Distância ficam nos ataques; o nome sem ponto do PDF ("Frenesi O dragão…") se separa');
+  assert.match(fx.habilidades[0].t, /Recarga \(movimento\)\.$/, 'a linha solta de baixo é da habilidade de cima');
+  //  🎯 com o alvo: 8 + 17 = 25 contra Defesa 20 acerta; contra 26 erra; 1 natural sempre erra
+  assert.match(C.rolarDoMapa('a', { k: 'atq', i: 0, contra: { nome: 'Bhardo', defesa: 20 } }).msg, /Dragão · Mordida \(ataque\): 25 — contra Bhardo \(Defesa 20\): ✔ acerta/);
+  assert.match(pub[0].pericia, /^1d20\+17 · situação: Flanqueando \+2 · contra Bhardo/);
+  assert.match(C.rolarDoMapa('a', { k: 'atq', i: 0, contra: { nome: 'Bhardo', defesa: 26 } }).msg, /✖ erra/);
+  nat = 1;
+  assert.match(C.rolarDoMapa('a', { k: 'atq', i: 0, contra: { nome: 'Bhardo', defesa: 2 } }).msg, /✖ erra — 1 natural/);
+  nat = 8;
+  assert.equal(pub.length, 3);
+  assert.equal(C.rolarDoMapa('a', { k: 'dano', i: 1 }).msg, '🎲 Dragão · Espinho (dano): 8');
+  assert.equal(pub[3].pericia, '1d6');
+  assert.match(C.rolarDoMapa('a', { k: 'teste', s: 'fortitude' }).msg, /Fortitude: 17$/);
+  assert.equal(pub[4].pericia, '1d20+9');
+  assert.equal(C.rolarDoMapa('a', { k: 'teste', s: 'defesa' }), null, 'Defesa não se rola');
+  assert.equal(C.rolarDoMapa('a', { k: 'atq', i: 9 }), null, 'ataque que não existe');
+  assert.equal(C.rolarDoMapa('zzz', { k: 'atq', i: 0 }), null);
+  assert.equal(pub.length, 5);
 });
 test('GA_Combates: dano, cura com teto, condição que entra e sai — pelo Owlbear', () => {
   const g = criatura('a', 'Goblin', ['7', '7']);
@@ -1222,6 +1259,39 @@ test('ponte: ✨ a lista da vez vai no resumo; 🔥 o pedido "gasto" desconta na
   assert.deepEqual([ds[0].tipo, ds[0].fichaId, ds[0].lote, ds[0].de], ['aplicar', 'bh', 'owlbear', 'mestreUid']);
   assert.deepEqual(ds[0].acao, { porQue: 'Silêncio (mapa)', magia: 'Silêncio', gastaPm: 6, sustenta: { n: 'Silêncio', ow: 'k-9' } }, 'a ✋ nasce ligada à área');
   assert.ok(['g1', 'g2', 'g3', 'g4', 'g5'].every(id => p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id) === undefined), 'feito (ou nada a fazer), some');
+});
+test('ponte: 🐉 a ficha da criatura vai no resumo, e o pedido "rolar" chega ao card com a Defesa do alvo', async () => {
+  const fx = { nd: '5', tipo: 'Monstro Grande', defesa: 22, pm: { atual: 6, max: 10 }, testes: { fortitude: 9 }, sentidos: 'visão no escuro', defesas: '', pericias: '', cab: '',
+    ataques: [{ nome: 'Mordida', corpo: true, bonus: '+17', dado: '2d6+5', dentro: '2d6+5, 19', falha: 0, nota: '' }],
+    habilidades: [{ n: 'Sopro', m: 'Padrão', t: 'x'.repeat(400), mg: false, pm: 0, ar: 'h2' }] };
+  const p = ponte({ criaturas: [{ id: 'c1', nome: 'Dragão', pv: { atual: 7, max: 7 }, condicoes: [], desloc: 9, morto: false, ficha: fx }],
+    fichas: [{ id: 'bh', dono: 'ana', minha: false, nome: 'Bhardo', pv: { atual: 18, max: 30 }, pm: { atual: 4, max: 9 }, desloc: 9, condicoes: [], livres: [], defesa: 19 }] });
+  await espera();
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.equal(m.fichas.bh.df, 19, 'a Defesa do personagem vai junto (o 🎯 da criatura usa)');
+  assert.deepEqual(m.criaturas.c1.fx, { nd: '5', tp: 'Monstro Grande', d: 22, pm: { a: 6, m: 10 }, ts: { f: 9 }, se: 'visão no escuro',
+    at: [{ n: 'Mordida', c: 1, b: '+17', d: '2d6+5', x: '2d6+5, 19' }], h: [{ n: 'Sopro', m: 'Padrão', t: 'x'.repeat(320), ar: 'h2' }] }, 'curta, com teto no texto');
+  const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1, tipo: 'rolar', alvo: { t: 'c', id: 'c1', n: 'Dragão' } }, v));
+  await ped('r1', { rk: 'atq', ri: 0, ct: 'bh' });
+  await ped('r2', { rk: 'teste', rs: 'fortitude' });
+  await ped('r3', { rk: 'inventado' });
+  await ped('r4', { rk: 'atq', ri: 0, alvo: { t: 'f', id: 'bh' } });
+  await espera();
+  assert.deepEqual(p.feitos.rolar, [['c1', { k: 'atq', i: 0, s: '', contra: { nome: 'Bhardo', defesa: 19 } }], ['c1', { k: 'teste', i: 0, s: 'fortitude', contra: null }]],
+    'o alvo vira a Defesa dele; o tipo inventado e o "rolar" numa ficha caem');
+});
+test('regras: 🐉 o pedido "rolar" do Owlbear', { skip: SEM }, () => {
+  const b = bancoR();
+  const ok = (v, msg) => assert.equal(escrever(OW + '/pedidos/n5', v, null, b), true, msg);
+  const nao = (v, msg) => assert.equal(escrever(OW + '/pedidos/n5', v, null, b), false, msg);
+  const r = o => Object.assign({ tipo: 'rolar', em: 5, de: 'GM', alvo: { t: 'c', id: 'c1', n: 'Dragão' }, rk: 'atq', ri: 0 }, o);
+  ok(r({}), 'o ataque');
+  ok(r({ ct: 'bh' }), 'com o alvo');
+  const t = r({ rk: 'teste', rs: 'fortitude' }); delete t.ri;
+  ok(t, 'o teste');
+  nao(r({ rk: 'magia' }), 'rolagem inventada');
+  nao(r({ ri: 99 }), 'índice fora');
+  nao(r({ ct: 'x'.repeat(81) }), 'alvo comprido');
 });
 test('regras: 🔥 o pedido "gasto" do Owlbear — com a chave da área e o ✋ da sustentada', { skip: SEM }, () => {
   const b = bancoR();

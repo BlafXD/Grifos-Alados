@@ -136,3 +136,20 @@ ul.feito li + li { margin-top: 2px; }
 .magias-ficha .chip-ef.sem-pm small { color: var(--obr-apagado); }
 .cartao--minha-vez .magias-ficha small { font-size: 12px; }
 .cartao--minha-vez .aviso--mira { margin-top: 8px; font-size: 13px; }
+/* 🐉 a ficha da criatura (08/12/2026): Defesa, testes, ataques e habilidades */
+.ficha-cr > summary small { color: var(--obr-apagado); font-weight: 400; }
+.fcr-topo { margin: 0 0 4px; }
+.fcr-alvo { margin: 0 0 8px; font-size: 13px; }
+.fcr-testes { margin-bottom: 6px; }
+.fcr-testes .chip-ef small, .fcr-atq .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
+.fcr-sec { margin: 10px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ouro); }
+.fcr-atq, .fcr-hab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 5px 0; border-top: 1px solid var(--linha); }
+.fcr-atq > div:first-child, .fcr-hab > div:first-child { flex: 1 1 180px; min-width: 0; }
+.fcr-atq .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); }
+.fcr-nota { display: block; color: var(--obr-apagado); }
+.fcr-hab { font-size: 13px; line-height: 1.35; }
+.fcr-hab small { color: var(--obr-apagado); }
+.fcr-hab--magia b { color: var(--ouro); }
+.fcr-cab { margin: 0 0 4px; font-size: 12.5px; }
+.fcr-extra { margin-top: 8px; display: grid; gap: 2px; }
+.fcr-extra small { color: var(--obr-apagado); }

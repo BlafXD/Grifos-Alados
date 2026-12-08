@@ -28,7 +28,7 @@ let papel = 'PLAYER', s = null, st = null, toks = [], sel = [], opc = L.opcoes()
 //  viraram área na cena, e o ✔ resultado da última área que este aparelho pôs
 let escalaGrade = null, rqFeitos = new Set(), resultado = null;
 //  o que está aberto (opções, código) sobrevive ao redesenho do painel
-const abertos = { opcoes: false, codigo: false, novaArea: false, rol: true, modelos: false };
+const abertos = { opcoes: false, codigo: false, novaArea: false, rol: true, modelos: false, fichaCr: true };
 //  ✨ as áreas no mapa (o fundo do mestre conta quem está dentro e manda), as
 //  do jogador (as que ele mesmo pôs), e o formulário da área nova — guardado
 //  aqui, para o redesenho não apagar o que se digitou
@@ -217,7 +217,7 @@ function htmlMestre() {
   sug = L.sugestoes(toks, ents);
   velhas = toks.filter(t => L.ligacao(t) && !L.dadoDe(L.ligacao(t), m));
   return topo() + (m.nome ? '<p class="apagado">Mesa: <b>' + esc(m.nome) + '</b></p>' : '') + htmlFrescor(m)
-    + htmlResolver(m) + htmlUltimo() + htmlVez(m) + htmlAreas(m) + htmlRolagens()
+    + htmlResolver(m) + htmlUltimo() + htmlVez(m) + htmlFichaCriatura(m) + htmlAreas(m) + htmlRolagens()
     + htmlSugestoes() + htmlListas(m, ents) + htmlVelhas() + htmlOpcoes() + rodape();
 }
 function htmlLigar(negado) {
@@ -258,6 +258,75 @@ function htmlVez(m) {
       : '<div class="aviso">Esta linha da iniciativa foi escrita à mão: não tem ficha nem criatura do Painel por trás, então não há token para achar.</div>';
   }
   return h + '</div>';
+}
+
+// ── 🐉 A FICHA DA CRIATURA (08/12/2026, pedido dele) ─────────────────────
+//  "É como se eu tivesse a ficha inteira dela no Owlbear": a criatura da vez
+//  (ou a que o mestre selecionou no mapa) com Defesa, PM, os testes, os
+//  ataques com 🎯/💥 e as habilidades e magias do bloco. Quem rola é o Grifos
+//  (o card dela, com situação e distinção somadas): o resultado cai no log da
+//  mesa e aparece aqui embaixo, em 🎲 Rolagens.
+//  O ALVO: com a criatura na vez, o token selecionado; com a criatura
+//  selecionada, o OUTRO token selecionado — o 🎯 já diz se acerta a Defesa dele.
+const TESTES_CR = [['f', 'fortitude', 'Fort'], ['r', 'reflexos', 'Ref'], ['v', 'vontade', 'Von'], ['i', 'iniciativa', 'Inic'], ['p', 'percepcao', 'Perc']];
+function quemNaFicha(m) {
+  const crs = (m && m.criaturas) || {};
+  const ligs = sel.map(id => { const t = toks.find(x => x.id === id); return t ? L.ligacao(t) : null; }).filter(Boolean);
+  const selCr = ligs.filter(l => l.t === 'c' && crs[l.id] && crs[l.id].fx);
+  const vez = m && m.ini && m.ini.vez && m.ini.vez.t === 'c' && crs[m.ini.vez.id] && crs[m.ini.vez.id].fx ? m.ini.vez : null;
+  const at = selCr[0] || vez;
+  if (!at) return null;
+  const alvo = ligs.find(l => !(l.t === at.t && l.id === at.id)) || null;
+  return { at: { t: 'c', id: at.id }, cr: crs[at.id], alvo: alvo, daVez: !selCr.length || (vez && vez.id === at.id) };
+}
+function defesaDoAlvo(m, a) {
+  if (!a) return null;
+  const x = a.t === 'f' ? m.fichas && m.fichas[a.id] : m.criaturas && m.criaturas[a.id];
+  if (!x) return null;
+  const d = a.t === 'f' ? x.df : x.fx && x.fx.d;
+  return { n: x.n || a.n || 'alvo', d: typeof d === 'number' ? d : null };
+}
+function htmlFichaCriatura(m) {
+  const q = quemNaFicha(m);
+  if (!q) return '';
+  const cr = q.cr, fx = cr.fx, id = q.at.id, nome = cr.n || 'Criatura', tok = L.tokenDe({ t: 'c', id }, toks);
+  const alvo = defesaDoAlvo(m, q.alvo);
+  const b = (attrs, txt, dica) => '<button type="button" class="chip-ef" data-a="cr-rolar" data-id="' + esc(id) + '" data-n="' + esc(nome) + '"' + attrs + ' title="' + esc(dica) + '">' + txt + '</button>';
+  let h = '<details data-dt="fichaCr"' + (abertos.fichaCr ? ' open' : '') + ' class="ficha-cr"><summary>🐉 Ficha de ' + esc(nome)
+    + (fx.nd ? ' <small>· ND ' + esc(fx.nd) + '</small>' : '') + (q.daVez ? '' : ' <small>· selecionada</small>') + '</summary><div class="cartao">';
+  //  a linha de cima: Defesa, PM e o alvo
+  const pm = fx.pm && typeof fx.pm.m === 'number' ? '🔥 PM <b>' + (typeof fx.pm.a === 'number' ? fx.pm.a : fx.pm.m) + '</b>/' + fx.pm.m : '';
+  h += '<p class="fcr-topo">' + (typeof fx.d === 'number' ? '🛡 Defesa <b>' + fx.d + '</b>' : '') + (pm ? ' · ' + pm : '')
+    + (fx.tp ? ' <span class="apagado">· ' + esc(fx.tp) + '</span>' : '') + '</p>';
+  h += '<p class="fcr-alvo">' + (alvo ? '🎯 Alvo: <b>' + esc(alvo.n) + '</b>' + (alvo.d != null ? ' (Defesa ' + alvo.d + ') — o ataque já diz se acerta' : ' — sem Defesa no Grifos')
+    : '<span class="apagado">🎯 Sem alvo: ' + (q.daVez ? 'selecione o token de quem ela ataca' : 'selecione também o token de quem ela ataca (Shift+clique)') + ' e o ataque já diz se acerta.</span>') + '</p>';
+  const ct = alvo && alvo.d != null ? ' data-ct="' + esc(q.alvo.id) + '"' : '';
+  //  🎲 os testes
+  const ts = fx.ts || {};
+  const testes = TESTES_CR.filter(([k]) => typeof ts[k] === 'number');
+  if (testes.length) h += '<div class="chips-ef fcr-testes">' + testes.map(([k, s, rot]) => b(' data-k="teste" data-s="' + s + '"', '🎲 ' + rot + ' <small>' + sinal(ts[k]) + '</small>', 'Rola 1d20' + sinal(ts[k]) + ' (' + rot + ') no Grifos')).join('') + '</div>';
+  //  ⚔ os ataques
+  const at = fx.at || [];
+  if (at.length) {
+    h += '<div class="fcr-sec">⚔ Ataques</div>' + at.map((a, i) => '<div class="fcr-atq"><div><b>' + (a.c ? '🗡 ' : '🏹 ') + esc(a.n) + '</b> <span>' + esc(a.b) + '</span> <small class="apagado">(' + esc(a.x || a.d) + ')</small>'
+      + (a.o ? '<small class="fcr-nota">já somado: ' + esc(a.o) + '</small>' : '') + '</div><div class="chips-ef">'
+      + b(' data-k="atq" data-i="' + i + '"' + ct, '🎯 ' + esc(a.b), 'Ataque: 1d20' + a.b + (alvo && alvo.d != null ? ' contra a Defesa ' + alvo.d + ' de ' + alvo.n : ''))
+      + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d) + '</div></div>').join('');
+  }
+  //  ✦ as habilidades e as magias
+  const hs = fx.h || [];
+  if (hs.length || fx.cb) {
+    h += '<div class="fcr-sec">✦ Habilidades' + (hs.some(x => x.g) ? ' e magias' : '') + '</div>' + (fx.cb ? '<p class="apagado fcr-cab">' + esc(fx.cb) + '</p>' : '');
+    h += hs.map(x => '<div class="fcr-hab' + (x.g ? ' fcr-hab--magia' : '') + '"><div>' + (x.n ? '<b>' + (x.g ? '✨ ' : '') + esc(x.n) + '</b>' + (x.m ? ' <small>(' + esc(x.m) + ')</small>' : '') + ' ' : '')
+      + '<span>' + esc(x.t) + '</span></div>'
+      + ((x.ar && tok) || x.pm ? '<div class="chips-ef">'
+        + (x.ar && tok ? '<button type="button" class="chip-ef" data-a="magia-ficha" data-t="c" data-f="' + esc(id) + '" data-i="' + esc(x.ar) + '" data-n="' + esc(x.n || 'área') + '" title="Mira a área no mapa (o PM sai quando ela cair)">🎯 Área</button>' : '')
+        + (x.pm && !x.ar ? '<button type="button" class="chip-ef" data-a="cr-pm" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-pm="' + x.pm + '" data-h="' + esc(x.n || 'habilidade') + '" title="Tira ' + x.pm + ' PM do card de ' + esc(nome) + ' no Grifos">🔥 ' + x.pm + ' PM</button>' : '')
+        + '</div>' : '') + '</div>').join('');
+  }
+  const extra = [fx.df && '🛡 ' + fx.df, fx.se && '👁 ' + fx.se, fx.pe && '📚 ' + fx.pe].filter(Boolean);
+  if (extra.length) h += '<div class="fcr-extra">' + extra.map(t => '<small>' + esc(t) + '</small>').join('') + '</div>';
+  return h + '</div></details>';
 }
 
 // ── ⚡ O RESOLVER: o efeito NA HORA da área ─────────────────────────────
@@ -908,6 +977,21 @@ async function clicar(ev) {
       OBR.broadcast.sendMessage(L.ID + '/mirar-magia', { f: b.dataset.f, t: b.dataset.t === 'c' ? 'c' : 'f', i: b.dataset.i, rq }, { destination: 'LOCAL' }).catch(() => {});
       return dizer(b.dataset.s ? '🔍 Só para ver ' + (b.dataset.n || 'a magia') + ': faltam PM na ficha — aponte para ver o tamanho e quem pega; o clique não lança. Esc sai.'
         : '🎯 Aponte no mapa e clique para lançar ' + (b.dataset.n || 'a magia') + ' — Esc desiste sem gastar PM');
+    }
+    //  🐉 a ficha da criatura: o Grifos rola (e o log da mesa mostra)
+    if (a === 'cr-rolar') {
+      const p = { tipo: 'rolar', alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) }, rk: b.dataset.k };
+      if (b.dataset.k === 'teste') p.rs = b.dataset.s; else p.ri = Number(b.dataset.i) || 0;
+      if (b.dataset.ct) p.ct = b.dataset.ct;
+      await pedir(st, p);
+      abertos.rol = true;
+      return dizer('🎲 Pedido enviado: o Grifos rola e o resultado aparece em 🎲 Rolagens');
+    }
+    if (a === 'cr-pm') {
+      const pm = Number(b.dataset.pm) || 0;
+      if (!pm) return;
+      await pedir(st, { tipo: 'gasto', alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) }, valor: pm, nome: String(b.dataset.h || 'habilidade').slice(0, 60) });
+      return dizer('🔥 ' + pm + ' PM: pedido enviado ao card de ' + (b.dataset.n || 'a criatura'));
     }
     if (a === 'rapida') {
       if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }

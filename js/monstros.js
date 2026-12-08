@@ -2613,7 +2613,8 @@
     };
   }
   function ataquesDe(cr) {
-    const texto = (typeof htmlParaTexto === 'function') ? htmlParaTexto(cr.ataques || '') : '';
+    //  sem o htmlParaTexto da página (nos testes), o leitor de linhas daqui
+    const texto = (typeof htmlParaTexto === 'function') ? htmlParaTexto(cr.ataques || '') : textoDasLinhas(cr.ataques).join(' ');
     if (!texto) return [];
     const achados = [];
     const vistos = {};
@@ -8342,6 +8343,141 @@
     });
     return out.slice(0, 12);
   }
+  //  ── 🦉 A FICHA DA CRIATURA NO OWLBEAR (08/12/2026, pedido dele) ──────
+  //  "É como se eu tivesse a ficha inteira dela no Owlbear": os ataques com o
+  //  que a mesa soma (a distinção e a situação da Tab. 5-3 — a MESMA conta
+  //  dos botões 🎯/💥 do card, blocoAtaqueBotoes), as habilidades e as
+  //  magias em linhas, e os testes. O mestre rola de lá; quem rola é AQUI,
+  //  e a rolagem vai para o log da mesa como qualquer outra.
+  function ataquesProntos(cr, si) {
+    const bd = bonusVivosDistincao(cr);
+    return ataquesDe(cr).map(a => {
+      const st = situacaoCr(cr, a.corpo, si);
+      return { nome: a.nome, corpo: !!a.corpo, bonus: _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma),
+        dado: _somarDadoDano(a.dado, bd.danoBonus, bd.danoDados), dentro: a.dentro || '', falha: st.falha || 0,
+        nota: st.partes.join(', ') };
+    });
+  }
+  //  As linhas de habilidade do bloco (o que não é "Corpo a Corpo"/"À
+  //  Distância") e as de magia, uma por habilidade: "Sopro (Padrão) Todas as
+  //  criaturas…". A linha solta que vem logo depois ("Recarga (movimento).")
+  //  é parte da de cima. `ar`: a área dela na lista de áreas (o 🎯 mira).
+  function habilidadesDaCriatura(cr) {
+    if (!cr) return [];
+    const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
+    const comArea = new Set(areasDaCriatura(cr).map(a => a.i));
+    const out = [];
+    hab.concat(mag).forEach((l, k) => {
+      if (k < hab.length && /^(Corpo a Corpo|À Dist[âa]ncia|A Dist[âa]ncia)\b/i.test(l)) return;
+      const magia = /^[•·]/.test(l), s = l.replace(/^[•·\-–]\s*/, '');
+      const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s), ponto = /^([^.(]{2,50})\.\s+(.+)$/.exec(s);
+      const ant = out[out.length - 1];
+      let n = '', m = '', t = '';
+      if (cab && cab[3].replace(/[.\s]/g, '')) { n = cab[1].trim(); m = cab[2].trim(); t = cab[3].trim(); }
+      else if (ponto) { n = ponto[1].trim(); t = ponto[2].trim(); }
+      //  linha curta e solta logo depois de uma habilidade ("Recarga (movimento)."): é dela
+      else if (ant && s.length <= 40) { ant.t = (ant.t + ' ' + s).slice(0, 700); return; }
+      //  o PDF perde o ponto depois do nome ("Frenesi O goblin recebe…", "Fluxo de
+      //  Mana O necrodraco…"): o nome são as palavras com maiúscula do começo,
+      //  até a que abre a frase (O, A, Caso, Vontade…) ou um número
+      else {
+        const nm = nomeSemPonto(s);
+        if (nm) { n = nm; t = s.slice(nm.length).trim(); } else t = s;
+      }
+      const pm = (/(\d+)\s*PM\b/.exec(m) || [])[1];
+      out.push({ n: n, m: m, t: t, mg: magia, pm: pm ? Number(pm) : 0, ar: comArea.has('h' + k) ? 'h' + k : '' });
+    });
+    return out;
+  }
+  function fichaParaFora(cr, si) {
+    const pm = (cr.stats || {}).pm || {}, pmMax = numeroDoPv(pm.padrao), pmA = numeroDoPv(pm.atual);
+    const testes = {};
+    ['fortitude', 'reflexos', 'vontade', 'iniciativa', 'percepcao'].forEach(k => { const m = modDoTeste(cr, si, k); if (m.ok) testes[k] = m.mod; });
+    const limpar = s => textoDasLinhas(s).join(' ');
+    return {
+      nd: String(cr.nd || ''), tipo: String(cr.tipoTamanho || cr.tipoCriatura || ''),
+      defesa: statDaCriatura(cr, 'defesa'),
+      pm: pmMax == null ? null : { atual: pmA == null ? pmMax : pmA, max: pmMax },
+      testes: testes,
+      sentidos: limpar(cr.tags), defesas: limpar(cr.condicoes), pericias: limpar(cr.pericias),
+      cab: String(cr.magiasCab || ''),
+      ataques: ataquesProntos(cr, si),
+      habilidades: habilidadesDaCriatura(cr),
+    };
+  }
+  const ABRE_FRASE = /^(O|A|Os|As|Um|Uma|Uns|Umas|Ele|Ela|Seu|Sua|Se|Caso|Quando|No|Na|Nos|Nas|Em|Ao|Até|Todas?|Todos|Sempre|Enquanto|Uma|Cada|Vontade|Fortitude|Reflexos|Von|Fort|Ref|Inimigos|Criaturas|Por|Para|Este|Esta|Esse|Essa)$/;
+  const LIGA_NOME = /^(de|do|da|dos|das|e|no|na|nos|nas|em|por|pelo|pela|a|à|ao|aos|as|os|com|para|sem)$/;
+  const MAIUSC = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/;
+  function nomeSemPonto(s) {
+    const pal = String(s || '').split(' ');
+    let k = pal[0] === '✦' ? 1 : 0, ini = k, fimMaiusc = false;
+    while (k < pal.length && k - ini < 6) {
+      const w = pal[k];
+      if (k > ini && (ABRE_FRASE.test(w) || /^[0-9+−-]/.test(w))) break;
+      if (k > ini && LIGA_NOME.test(w)) { k++; continue; }
+      if (!MAIUSC.test(w)) {
+        //  "Veneno Condição fraco…": a frase começou na última palavra com maiúscula
+        if (k - ini < 2) return '';
+        k--; fimMaiusc = true; break;
+      }
+      k++;
+    }
+    if (k <= ini || k >= pal.length) return '';
+    if (!fimMaiusc && !/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9+−-]/.test(pal[k])) return '';
+    while (k > ini + 1 && LIGA_NOME.test(pal[k - 1])) k--;
+    return pal.slice(0, k).join(' ');
+  }
+  //  Um número do card: o "Atual" quando há, senão o "Padrão" (o mesmo de modDoTeste)
+  function statDaCriatura(cr, k) {
+    const v = (cr.stats && cr.stats[k]) || {};
+    return numeroDoPv(String(v.atual == null ? '' : v.atual).trim() !== '' ? v.atual : v.padrao);
+  }
+  //  O 🎯 / 💥 / 🎲 que o Owlbear pediu. `o`: { k: 'atq'|'dano'|'teste', i, s,
+  //  contra: { nome, defesa } } — com o alvo, o ataque já diz se acertou.
+  //  Devolve { msg, total } (msg vai para o registro da aba 🦉).
+  function rolarDoMapa(id, o) {
+    const cr = acharPorId(id);
+    if (!cr || !cr.stats || !o) return null;
+    const si = sessaoDaCriatura(cr.id), nome = cr.nome || 'Criatura';
+    const D = window.GA_Dados, R = window.GA_Rolagens;
+    if (!D || !D.avaliar) return null;
+    let expr = '', rot = '', extra = '', a = null;
+    if (o.k === 'atq' || o.k === 'dano') {
+      a = ataquesProntos(cr, si)[o.i | 0];
+      if (!a) return null;
+      expr = o.k === 'atq' ? '1d20' + a.bonus : a.dado;
+      rot = nome + ' · ' + a.nome + (o.k === 'atq' ? ' (ataque)' : ' (dano)');
+      if (o.k === 'atq' && a.nota) extra = 'situação: ' + a.nota;
+    } else if (o.k === 'teste') {
+      const s = String(o.s || '');
+      if (!STATS.some(x => x.chave === s && x.rolavel)) return null;
+      const m = modDoTeste(cr, si, s);
+      if (!m.ok) return { msg: nome + ': a ficha não tem ' + s, total: null };
+      expr = '1d20' + (m.mod >= 0 ? '+' : '') + m.mod;
+      rot = nome + ' · ' + STATS.find(x => x.chave === s).rotulo;
+    } else return null;
+    const r = D.avaliar(expr);
+    const d20 = (r.dados || []).find(d => d.lados === 20), nat = d20 ? d20.rolls[0] : null;
+    let veredito = '';
+    if (o.k === 'atq' && o.contra && typeof o.contra.defesa === 'number') {
+      const acerta = nat === 20 || (nat !== 1 && r.total >= o.contra.defesa);
+      veredito = 'contra ' + o.contra.nome + ' (Defesa ' + o.contra.defesa + '): ' + (acerta ? '✔ acerta' : '✖ erra') + (nat === 20 ? ' — 20 natural' : nat === 1 ? ' — 1 natural' : '');
+    }
+    const pericia = [expr, extra, veredito].filter(Boolean).join(' · ');
+    if (R && R.publicar) R.publicar({ criatura: '🎲 ' + rot, pericia: pericia, formula: r.detalhe, tipo: 'chat' });
+    try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rot, expr); } catch (e) {}
+    //  💀 1 natural com Falhas Críticas: o mesmo aviso do card
+    if (o.k === 'atq' && regraCr(si, 'falhas')) {
+      const antes = cr.natural1; cr.natural1 = nat === 1 ? a.nome : '';
+      if (cr.natural1 || antes) { salvar(); render(); }
+    }
+    //  camuflagem/cegueira: o d10 da chance de falha, junto
+    if (o.k === 'atq' && a.falha && R && R.rolarEPublicar) {
+      const ate = a.falha / 10;
+      R.rolarEPublicar('1d10', rot + ' — chance de falha ' + a.falha + '% (1' + (ate > 1 ? '–' + ate : '') + ' no d10 = erra)');
+    }
+    return { msg: '🎲 ' + rot + ': ' + r.total + (veredito ? ' — ' + veredito : ''), total: r.total, nat: nat };
+  }
   function emCombate() {
     return criaturasDaLuta().map(cr => {
       const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
@@ -8359,6 +8495,8 @@
         resist: resist,
         morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
         areas: areasDaCriatura(cr),
+        //  🦉 (08/12/2026) a ficha dela no Owlbear: Defesa, PM, testes, ataques, habilidades
+        ficha: fichaParaFora(cr, si),
       };
     });
   }
@@ -8536,7 +8674,10 @@
     //  🦉 o Owlbear (js/owlbear.js): quem está na luta, mexer nela, e o aviso
     emCombate: emCombate,
     _areaDaLinha: areaDaLinha,
+    _habilidades: habilidadesDaCriatura,
     aplicar: aplicarNaCriatura,
+    //  🦉 o 🎯/💥/🎲 da ficha da criatura no Owlbear (08/12/2026)
+    rolarDoMapa: rolarDoMapa,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
   };

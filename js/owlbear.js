@@ -58,6 +58,26 @@
   //  Pequeno de propósito: só o que a extensão desenha. Objetos em vez de
   //  listas com buraco (o banco transforma lista com null em objeto).
   function num(v) { return typeof v === 'number' && Number.isFinite(v) ? v : undefined; }
+  //  🐉 A FICHA DA CRIATURA, curta, para o cartão do mestre no Owlbear. Chaves
+  //  de uma letra (o resumo vai inteiro a cada mudança) e tetos em tudo: um
+  //  dragão com 14 magias não pode pesar mais que a mesa inteira.
+  //  (O resumo é lido com a chave da mesa, como o PV das criaturas já era: o
+  //  painel só MOSTRA a ficha ao mestre.)
+  function fichaDaCriatura(x) {
+    if (!x) return undefined;
+    const s = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const ts = x.testes || {};
+    return limpo({
+      nd: s(x.nd, 8) || undefined, tp: s(x.tipo, 60) || undefined,
+      d: num(x.defesa),
+      pm: x.pm ? limpo({ a: num(x.pm.atual), m: num(x.pm.max) }) : undefined,
+      ts: vazioVira(limpo({ f: num(ts.fortitude), r: num(ts.reflexos), v: num(ts.vontade), i: num(ts.iniciativa), p: num(ts.percepcao) })),
+      se: s(x.sentidos, 160) || undefined, df: s(x.defesas, 200) || undefined, pe: s(x.pericias, 200) || undefined,
+      cb: s(x.cab, 120) || undefined,
+      at: (x.ataques || []).slice(0, 10).map(a => limpo({ n: s(a.nome, 40), c: a.corpo ? 1 : undefined, b: s(a.bonus, 8), d: s(a.dado, 30), x: s(a.dentro, 30) || undefined, o: s(a.nota, 80) || undefined })),
+      h: (x.habilidades || []).slice(0, 16).map(h => limpo({ n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined })),
+    });
+  }
   function resumo() {
     const F = window.GA_Ficha, C = window.GA_Combates, I = window.GA_Iniciativa;
     const fichas = {}, criaturas = {};
@@ -66,6 +86,8 @@
         n: String(f.nome || 'Personagem').slice(0, 60), j: String(f.jogador || '').slice(0, 60),
         pv: limpo({ a: num(f.pv && f.pv.atual), m: num(f.pv && f.pv.max), t: num(f.pv && f.pv.temp) || undefined }),
         pm: limpo({ a: num(f.pm && f.pm.atual), m: num(f.pm && f.pm.max) }),
+        //  🛡 (08/12/2026) a Defesa: o 🎯 da criatura no Owlbear diz se acerta
+        df: num(f.defesa),
         c: (f.condicoes || []).concat((f.livres || []).filter(x => x.indexOf('✋') !== 0).map(x => x.replace(/^✎ /, ''))).slice(0, 12).map(x => String(x).slice(0, 40)),
         ...desloc(f.deslocAgora, f.desloc), x: f.morto ? 'morto' : undefined,
         //  🎯 (03/12/2026, ideia 3) as magias de área, já com os aprimoramentos
@@ -94,6 +116,8 @@
         r: vazioVira(limpo({ f: num(rs.fortitude), r: num(rs.reflexos), v: num(rs.vontade) })),
         //  ✨ (04/12/2026) as áreas do bloco dela (sopro, magias…): a lista da vez do mestre
         ar: (c.areas || []).map(a => { const x = areaParaMapa(a); return x ? Object.assign({ i: String(a.i || '').slice(0, 40) }, x) : null; }).filter(x => x && x.i),
+        //  🐉 (08/12/2026) a ficha dela: o cartão 🐉 do mestre, com 🎯/💥/🎲
+        fx: fichaDaCriatura(c.ficha),
       });
     });
     const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
@@ -275,6 +299,27 @@
     //  (mirar e desistir não custa nada) e a sustentada vira a linha ✋ ligada à
     //  área (`rq`), para o Largar tirá-la. Quem pede é o fundo do mestre, uma vez
     //  por área. A ficha do mestre aplica aqui; a do jogador, pelo disparo.
+    //  🐉 (08/12/2026) o 🎯/💥/🎲 do cartão da criatura: quem rola é o card dela
+    //  (com a situação e a distinção somadas), e a rolagem vai ao log da mesa.
+    //  `ct`: o alvo selecionado no mapa — com a Defesa dele, o ataque já diz se acertou.
+    if (tipo === 'rolar') {
+      const C = window.GA_Combates;
+      if (alvo.t !== 'c' || !C || !C.rolarDoMapa) return '';
+      const k = ['atq', 'dano', 'teste'].indexOf(p.rk) >= 0 ? p.rk : '';
+      if (!k) return '';
+      let contra = null;
+      const ct = String(p.ct || '');
+      if (ct && k === 'atq') {
+        const F = window.GA_Ficha, f = (F && F.grupo ? F.grupo() : []).find(x => x.id === ct);
+        if (f && typeof f.defesa === 'number') contra = { nome: String(f.nome || 'o alvo').slice(0, 60), defesa: f.defesa };
+        else {
+          const cr = (C.emCombate ? C.emCombate() : []).find(x => x.id === ct);
+          if (cr && cr.ficha && typeof cr.ficha.defesa === 'number') contra = { nome: cr.nome, defesa: cr.ficha.defesa };
+        }
+      }
+      const r = C.rolarDoMapa(String(alvo.id || ''), { k: k, i: Math.max(0, Math.min(30, Math.round(Number(p.ri) || 0))), s: String(p.rs || '').slice(0, 12), contra: contra });
+      return r ? r.msg : String(alvo.n || 'Criatura').slice(0, 60) + ': não deu para rolar (a ficha mudou?)';
+    }
     if (tipo === 'gasto') {
       //  🔥 (04/12/2026) a área da CRIATURA caiu: o PM sai do card dela
       if (alvo.t === 'c') {
