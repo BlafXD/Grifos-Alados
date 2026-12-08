@@ -54,6 +54,8 @@
   //  ⏳ quando a lista foi MONTADA (02/12/2026): a Iniciativa rolada na ficha
   //  depois disso (com 2 min de folga) vira o número da linha sozinha
   let montadaEm = 0;
+  //  🩸 (ideia 2) a palavra do estado de cada criatura, e se o mestre a mostra
+  let estados = {}, estadoOn = false;
 
   //  A lista deste navegador é POR CAMPANHA (faxina de 25/11/2026): era uma
   //  chave só, e o combate velho da bancada aparecia em qualquer campanha.
@@ -93,7 +95,7 @@
   function baseVal() { return 'mesas/' + mesa.mesaId + '/iniciativaValores'; }
 
   // ── A LISTA DESTE NAVEGADOR ──────────────────────────────────────
-  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; montadaEm = 0; }
+  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; montadaEm = 0; estados = {}; estadoOn = false; }
   //  O carimbo vai com cada escrita: o do servidor na mesa, o do relógio aqui fora.
   function carimbo() {
     return (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
@@ -243,9 +245,14 @@
       rodada = (v && v.rodada) || 1;
       quando = (v && typeof v.atualizadoEm === 'number') ? v.atualizadoEm : 0;
       montadaEm = (v && typeof v.montadaEm === 'number') ? v.montadaEm : 0;
+      estados = (v && v.estados && typeof v.estados === 'object') ? v.estados : {};
       aoMudarAtual();
       preencherDasRolagens();
+      conferirEstados();
     });
+    //  🩸 o interruptor do estado das criaturas (só quem manda precisa saber:
+    //  o jogador mostra a palavra que estiver na linha)
+    if (mando()) ligar('mesas/' + mesa.mesaId + '/meta/estadoCriaturas', v => { estadoOn = v === true; conferirEstados(); });
     // os valores são só do mestre — assinar sendo jogador daria um
     // "permission denied" no console a cada carga, e por nada
     if (mando()) ligar(baseVal(), v => { valores = v || {}; preencherDasRolagens(); });
@@ -576,6 +583,13 @@
     } else publico.atual = (pedido && ids.indexOf(pedido) >= 0) ? pedido : (ids.length ? primeiro : null);
     if (o.montada) publico.montadaEm = carimbo();
     else if (montadaEm) publico.montadaEm = montadaEm;
+    //  🩸 a palavra de quem continua na lista vai junto (a escrita de cima troca
+    //  o nó inteiro), e a de quem entrou já nasce — sem piscar para os jogadores
+    if (!local() && estadoOn) {
+      const est = {}, calc = estadosCalculados(publico.linhas);
+      ids.forEach(id => { const e = id in calc ? calc[id] : estados[id]; if (e && publico.linhas[id].tipo !== 'jogador') est[id] = e; });
+      if (Object.keys(est).length) publico.estados = est;
+    }
 
     if (local()) {
       linhas = publico.linhas; valores = secreto;
@@ -589,6 +603,64 @@
     // desencontrados nem por um instante
     b.ref('mesas/' + mesa.mesaId).update({ iniciativa: publico, iniciativaValores: secreto })
       .catch(e => console.warn('[iniciativa] não deu para montar:', e && e.message));
+  }
+
+  // ── 🩸 O ESTADO DAS CRIATURAS PARA OS JOGADORES (08/12/2026, ideia 2) ──
+  //  O jogador nunca vê o PV de uma criatura, mas o personagem dele VÊ se ela
+  //  está inteira ou caindo aos pedaços. Com o 🩸 ligado pelo mestre (vale para
+  //  a campanha: `meta/estadoCriaturas`), cada criatura da lista ganha uma
+  //  palavra — Ileso, Arranhado, Ferido, Muito ferido, Quase caindo, Caído —
+  //  escrita pelo aparelho de quem manda em `iniciativa/estados/<linha>`. Fora
+  //  de `linhas` de propósito: a palavra de uma linha que acabou de sair não
+  //  ressuscita a linha. Número nenhum sai daqui.
+  //  As faixas são as mesmas do 🦉 Owlbear (owlbear/logica.js, estimativa).
+  function estimativa(atual, max) {
+    if (typeof atual !== 'number' || !isFinite(atual) || !(max > 0)) return '';
+    if (atual <= 0) return 'Caído';
+    if (atual >= max) return 'Ileso';
+    const p = atual / max;
+    return p > 0.75 ? 'Arranhado' : p > 0.5 ? 'Ferido' : p > 0.25 ? 'Muito ferido' : 'Quase caindo';
+  }
+  //  Só as criaturas que ESTE aparelho conhece (o Painel de combate é do
+  //  navegador do mestre): o auxiliar, sem elas, não apaga a palavra de ninguém.
+  function estadosCalculados(lns) {
+    const C = window.GA_Combates, cr = {}, out = {};
+    (C && C.emCombate ? C.emCombate() : []).forEach(c => { cr[c.id] = c; });
+    Object.keys(lns || {}).forEach(id => {
+      const l = lns[id], c = l && l.tipo !== 'jogador' && l.criaturaId ? cr[l.criaturaId] : null;
+      if (!c) return;
+      const e = estimativa(c.pv && c.pv.atual, c.pv && c.pv.max);
+      out[id] = e || null;      // null: conhece, mas sem PV máximo — tira a palavra
+    });
+    return out;
+  }
+  let tEstados = 0;
+  function conferirEstados() { clearTimeout(tEstados); tEstados = setTimeout(gravarEstados, 250); }
+  function gravarEstados() {
+    if (!mando() || local() || !naMesa()) return;
+    const calc = estadoOn ? estadosCalculados(linhas) : {}, patch = {};
+    Object.keys(estados).forEach(id => {
+      //  desligado, ou a linha saiu: some. Ligado, só muda o que este aparelho conhece.
+      if (!estadoOn || !linhas[id] || calc[id] === null) patch['estados/' + id] = null;
+    });
+    Object.keys(calc).forEach(id => { if (calc[id] && linhas[id] && estados[id] !== calc[id]) patch['estados/' + id] = calc[id]; });
+    if (!Object.keys(patch).length) return;
+    const b = db(); if (!b) return;
+    //  sem carimbo de hora: a palavra mudar não é "mexer na lista"
+    b.ref(base()).update(patch).catch(e => console.warn('[iniciativa] estado das criaturas:', e && e.message));
+  }
+  function trocarEstado() {
+    if (!mando() || local() || !naMesa()) return;
+    const b = db(); if (!b) return;
+    const novo = !estadoOn;
+    b.ref('mesas/' + mesa.mesaId + '/meta/estadoCriaturas').set(novo ? true : null)
+      .catch(e => console.warn('[iniciativa] estado das criaturas:', e && e.message));
+  }
+  const ESTADO_CLASSE = { 'Ileso': 'ileso', 'Arranhado': 'arranhado', 'Ferido': 'ferido', 'Muito ferido': 'muito', 'Quase caindo': 'quase', 'Caído': 'caido' };
+  function estadoHtml(l) {
+    const e = l.tipo !== 'jogador' && !l.morto ? estados[l.id] : '';
+    if (!e || !ESTADO_CLASSE[e]) return '';
+    return '<span class="ga-ini-est ga-ini-est--' + ESTADO_CLASSE[e] + '" title="O que os personagens enxergam (sem número): ' + esc(e) + '">' + esc(e) + '</span>';
   }
 
   // A lista de agora, no formato que o gravarLista come.
@@ -912,6 +984,7 @@
       visivel = false; guardar(VISIVEL_KEY, '0');
       return render();
     }
+    if (acao === 'estado') return trocarEstado();
     if (acao === 'trazer-sessao') {
       const l = largadaNaTela;
       const C = window.GA_Combates;
@@ -1091,6 +1164,7 @@
           ? '<span class="ga-ini-surpresa" title="Surpreendido (p. 231): desprevenido (−5 na Defesa e em Reflexos) e não age na 1ª rodada">😱 surpreso</span>' : '') +
         (l.espera && !atual && !l.morto
           ? '<span class="ga-ini-falta" title="Ainda sem iniciativa: role Iniciativa na ficha (o número vai sozinho para a lista)">⏳ rolar</span>' : '') +
+        estadoHtml(l) +
       '</button>' +
       '<span class="ga-ini-pvcel">' + pvHtml(l, fichas) + '</span>' + controles +
     '</li>';
@@ -1223,6 +1297,10 @@
             ? '<button type="button" class="ga-ini-btn" data-ini="surpresa-lado" data-tipo="jogador" title="Os jogadores não perceberam os inimigos: todos ficam surpreendidos na 1ª rodada (p. 231)">😱 Grupo surpreso</button>' +
               '<button type="button" class="ga-ini-btn" data-ini="surpresa-lado" data-tipo="criatura" title="As criaturas não perceberam o grupo: todas ficam surpreendidas na 1ª rodada (p. 231)">😱 Criaturas surpresas</button>'
             : '') +
+          (naMesa() ? '<button type="button" class="ga-ini-btn ga-ini-btn--estado" data-ini="estado" aria-pressed="' + estadoOn + '" title="' +
+            (estadoOn ? 'Ligado: os jogadores veem uma palavra do estado de cada criatura (Ileso, Arranhado, Ferido, Muito ferido, Quase caindo, Caído) — nunca o PV. Clique para desligar.'
+                      : 'Mostrar aos jogadores uma palavra do estado de cada criatura (Ileso, Arranhado, Ferido, Muito ferido, Quase caindo, Caído) — nunca o PV. Vale para a campanha.') +
+            '">🩸 Estado ' + (estadoOn ? 'à vista' : 'escondido') + '</button>' : '') +
           (temLista ? '<button type="button" class="ga-ini-btn" data-ini="ordena" title="Reordenar pelos valores">⇅ Ordenar</button>' +
                       '<button type="button" class="ga-ini-btn ga-ini-btn--x" data-ini="limpar">🗑 Limpar</button>' : '') +
         '</div>';
@@ -1329,8 +1407,9 @@
     //  a ficha; nada de valor rolado (que é secreto do mestre).
     combatentes: function () {
       return emOrdem().map(function (l) {
+        //  💀 `morto`: o 🗡 Alvo da ficha (js/ataques-alvo.js) não oferece quem caiu
         return { id: l.id, nome: l.nome, tipo: l.tipo || 'criatura',
-                 fichaId: l.fichaId || '', uid: l.uid || '', criaturaId: l.criaturaId || '' };
+                 fichaId: l.fichaId || '', uid: l.uid || '', criaturaId: l.criaturaId || '', morto: !!l.morto };
       });
     },
     //  🦉 O OWLBEAR (01/12/2026): de quem é a vez, quem vem depois e a ordem,
@@ -1345,12 +1424,15 @@
         rodada: rodada || 1,
         vez: ref(linhas[atual] ? Object.assign({ id: atual }, linhas[atual]) : null),
         prox: ref(seg && linhas[seg.proximo] ? Object.assign({ id: seg.proximo }, linhas[seg.proximo]) : null),
-        ordem: lista.map(l => Object.assign(ref(l), { vez: l.id === atual, morto: !!l.morto })),
+        ordem: lista.map(l => Object.assign(ref(l), { vez: l.id === atual, morto: !!l.morto }, estadoHtml(l) ? { estado: estados[l.id] } : {})),
         //  ⏳ montada, esperando: quem ainda não rolou (a vez é null até lá)
         esperando: atual ? [] : faltamNomes(),
       };
     },
     aoMudar: function (fn) { if (typeof fn === 'function') ouvintesFora.push(fn); },
+    //  🩸 o mestre mostra o estado das criaturas? (o 🦉 põe a palavra no token)
+    estadoVisivel: function () { return estadoOn && naMesa(); },
+    _estimativa: estimativa,
   };
 
   // ⚠ O GA_Mesa nasce no mesa.js, que é carregado DEPOIS deste arquivo
@@ -1442,6 +1524,13 @@
     });
   }
 
+  //  🩸 o PV de uma criatura mudou no Painel de combate: a palavra acompanha
+  let combatesLigados = false;
+  function ligarCombates() {
+    if (combatesLigados || !window.GA_Combates || !window.GA_Combates.aoMudar) return;
+    combatesLigados = true;
+    window.GA_Combates.aoMudar(conferirEstados);
+  }
   let rolagensLigadas = false;
   function ligarRolagens() {
     if (rolagensLigadas || !window.GA_Rolagens || !window.GA_Rolagens.aoMudar) return;
@@ -1450,6 +1539,7 @@
   }
   function init(segundaChance) {
     ligarFicha();
+    ligarCombates();
     ligarEfeitos();
     ligarRolagens();
     if (window.GA_Mesa) {

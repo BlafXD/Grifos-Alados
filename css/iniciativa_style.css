@@ -399,6 +399,18 @@
 .ga-ini-surpresa { margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 3px; font-size: 0.75em;
   background: var(--faixa); color: var(--faixa-tinta); white-space: nowrap; }
 
+/* 🩸 o estado aparente da criatura (ideia 2, 08/12/2026): uma palavra, sem
+   número — a mesma para o mestre e para os jogadores. Só contorno e letra
+   (nada de fundo): as cores de texto já mudam sozinhas no Modo Noturno. */
+.ga-ini-est { flex: 0 0 auto; margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 3px; font-size: 0.75em; font-weight: 600;
+  white-space: nowrap; border: 1px solid currentColor; color: var(--text-dim); }
+.ga-ini-est--ileso, .ga-ini-est--arranhado { color: var(--verde); }
+.ga-ini-est--ferido { color: var(--gold-deep); }
+.ga-ini-est--muito { color: var(--rust); }
+.ga-ini-est--quase, .ga-ini-est--caido { color: var(--carmim); }
+.ga-ini-est--caido { border-style: dashed; }
+.ga-ini-btn--estado[aria-pressed="true"] { border-color: var(--carmim); color: var(--carmim); }
+
 /* ── ABERTA, ELA CRESCE (26/11/2026, pedido dele) ──────────────────
    Em 19rem o mestre, com os 5 botões de controle por linha, ficava com
    o nome reduzido à primeira letra. Fechada continua pequena no canto;

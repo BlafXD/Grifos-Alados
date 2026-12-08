@@ -300,6 +300,10 @@
     if (/^[A-Za-z0-9_-]{1,40}$/.test(String(entrada.fimArea || ''))) linha.fimArea = String(entrada.fimArea);
     //  📜 o resultado de uma área aplicada no Owlbear: não volta para o mapa
     if (entrada.doMapa) linha.doMapa = true;
+    //  🗡 (08/12/2026, ideia 1) o ataque da ficha com ALVO: a fila 🗡 Ataques do
+    //  mestre (js/ataques-alvo.js) compara com a Defesa e aplica o dano
+    const alvo = limparAlvo(entrada.alvo), atq = alvo ? limparAtq(entrada.atq) : null;
+    if (alvo && atq) { linha.alvo = alvo; linha.atq = atq; }
     //  o "largou" não se esconde: a área que ele tira já estava à vista no mapa
     if (emSegredo() && !linha.fimArea) { esconder(linha); return 'escondida'; }
     linha.quando = firebase.database.ServerValue.TIMESTAMP;
@@ -312,6 +316,32 @@
     return 'ok';
   }
 
+  //  🗡 o alvo: a linha da iniciativa, a criatura do Painel de combate e o nome
+  function limparAlvo(a) {
+    if (!a || typeof a !== 'object') return null;
+    const l = String(a.l || ''), c = String(a.c || '');
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(l)) return null;
+    const o = { l: l, n: String(a.n || '').slice(0, 60) };
+    if (c && c.length <= 80) o.c = c;
+    return o;
+  }
+  //  🗡 o que a fila do mestre precisa do ataque: k = atq | dano | crit; a = o
+  //  nome; i = o índice na ficha; f = a ficha; t = o total; nat = o d20; m = a
+  //  margem de ameaça; x = o multiplicador; td = o tipo de dano; ex = os extras
+  function limparAtq(a) {
+    if (!a || typeof a !== 'object' || ['atq', 'dano', 'crit'].indexOf(a.k) < 0) return null;
+    const n = (v, min, max) => (typeof v === 'number' && isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : undefined);
+    const o = { k: a.k, a: String(a.a || 'ataque').slice(0, 60), f: String(a.f || '').slice(0, 80), fn: String(a.fn || '').slice(0, 60) };
+    const i = n(a.i, 0, 99), t = n(a.t, -999, 9999), nat = n(a.nat, 1, 20), m = n(a.m, 2, 20), x = n(a.x, 2, 10);
+    if (i !== undefined) o.i = i;
+    if (t !== undefined) o.t = t;
+    if (nat !== undefined) o.nat = nat;
+    if (m !== undefined) o.m = m;
+    if (x !== undefined) o.x = x;
+    if (a.td) o.td = String(a.td).slice(0, 30);
+    if (a.ex) o.ex = String(a.ex).slice(0, 120);
+    return o;
+  }
   function esconder(linha) {
     const s = mesa.mesaId;
     const l = Array.isArray(ocultas[s]) ? ocultas[s] : (ocultas[s] = []);
@@ -354,6 +384,7 @@
     if (o.area) lin.area = o.area;
     if (o.fimArea) lin.fimArea = o.fimArea;
     if (o.doMapa) lin.doMapa = true;
+    if (o.alvo && o.atq) { lin.alvo = o.alvo; lin.atq = o.atq; }
     return b.ref('mesas/' + s + '/rolagens').push(lin).then(() => {
       delete revelando[id];
       if (Array.isArray(ocultas[s])) ocultas[s] = ocultas[s].filter(x => x.id !== id);
@@ -380,10 +411,17 @@
   //  quem rolou, e repetir o nome logo abaixo era só eco.
   //  `extra` (opcional): { ini: true, fichaId } — a rolagem é a Iniciativa de
   //  uma ficha; o total vai junto para a lista do mestre se preencher sozinha.
+  //  🗡 { alvo, atq } — o ataque com alvo: o total e o d20 vão junto (ideia 1).
   function rolarEPublicar(expr, rotulo, extra) {
     const r = avaliar(expr);            // estoura se a expressão não presta
+    let atq;
+    if (extra && extra.alvo && extra.atq) {
+      const d20 = (r.dados || []).find(d => d.lados === 20);
+      atq = Object.assign({}, extra.atq, { t: r.total }, extra.atq.k === 'atq' && d20 ? { nat: d20.rolls[0] } : {});
+    }
     publicar({ criatura: rotulo ? '🎲 ' + rotulo : '', pericia: expr, formula: r.detalhe, tipo: 'chat',
-      ini: extra && extra.ini ? r.total : undefined, fichaId: extra && extra.ini ? extra.fichaId : undefined });
+      ini: extra && extra.ini ? r.total : undefined, fichaId: extra && extra.ini ? extra.fichaId : undefined,
+      alvo: atq ? extra.alvo : undefined, atq: atq });
     //  🎲 o dado rola na tela, com som (26/11/2026) — ficha, Combates, todo
     //  🎯/💥 passa por aqui. Só mostra: o número já saiu acima.
     try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rotulo, expr); } catch (e) {}

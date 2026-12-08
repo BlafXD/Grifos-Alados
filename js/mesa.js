@@ -797,6 +797,7 @@
     simples('rolagens',        base + 'rolagens');
     simples('iniciativa',      base + 'iniciativa');
     simples('valores da iniciativa', base + 'iniciativaValores');
+    simples('alvos dos ataques',     base + 'alvos');
     simples('efeitos em área', base + 'efeitosArea');
     simples('Loja, Bases e Viagens', base + 'dados');
     simples('inventário comum', base + 'jogadores/inventario');

@@ -13,6 +13,7 @@
     { k: 'ini', id: 'gaIniciativa', r: '⚔ Iniciativa', dentro: true },
     { k: 'gru', id: 'gaGrupo', r: '👥 Grupo' },
     { k: 'ctl', id: 'gaControlador', r: '🎯 Controlador' },
+    { k: 'atq', id: 'gaAtaquesAlvo', r: '🗡 Ataques' },
     { k: 'tes', id: 'gaTesouro', r: '🎁 Disparador' },
     { k: 'car', id: 'gaCartas', r: '🖼️ Cartas' },
     { k: 'owl', id: 'gaOwlbear', r: '🦉 Owlbear' },
@@ -116,7 +117,7 @@
     const l = ha();
     document.body.classList.toggle('dc-ativa', !!l.length);
     const ini = no(ABAS[0]), vez = ini && ini.querySelector('.ga-ini-linha--vez .ga-ini-txt'), passa = ini && ini.querySelector('[data-ini="passar"]');
-    const n = ['ctl', 'tes'].reduce((s, k) => s + (parseInt(selo(ABAS.find(a => a.k === k)), 10) || 0), 0);
+    const n = ['ctl', 'tes', 'atq'].reduce((s, k) => s + (parseInt(selo(ABAS.find(a => a.k === k)), 10) || 0), 0);
     const fix = Object.keys(pref.fixo).some(k => pref.fixo[k]);
     const h = !l.length ? '' : `<button type="button" class="dc-botao" data-dc-abrir title="Abrir (Alt+M)">${mestre() ? '🎛 Mestre' : '🎲 Mesa'}${n ? ' <b>' + n + '</b>' : ''}</button>` +
       (vez ? `<button type="button" class="dc-vez" data-dc="ini" title="De quem é a vez: abrir a iniciativa">⚔ ${esc(vez.textContent)}</button>` : '') +

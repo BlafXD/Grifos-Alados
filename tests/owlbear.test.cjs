@@ -297,6 +297,10 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
       paraFora: () => (ini === undefined ? { rodada: 2, vez: { id: 'l1', nome: 'Bhardo', tipo: 'jogador', fichaId: 'bh', criaturaId: '' }, prox: { id: 'l2', nome: 'Goblin 2', tipo: 'criatura', fichaId: '', criaturaId: 'c2' },
         ordem: [{ id: 'l1', nome: 'Bhardo', tipo: 'jogador', fichaId: 'bh', criaturaId: '', vez: true, morto: false }, { id: 'l2', nome: 'Goblin 2', tipo: 'criatura', fichaId: '', criaturaId: 'c2', vez: false, morto: true }, { id: 'l3', nome: 'Zé (à mão)', tipo: 'jogador', fichaId: '', criaturaId: '', vez: false, morto: false }] } : ini),
       podePassar: () => true, passar: () => { feitos.passar++; }, aoMudar() {}, quantas: () => emCombate, abrir: () => { feitos.abrir++; },
+      //  🗡 a lista de combate (o pedido `alvo` acha a linha da criatura)
+      combatentes: () => [{ id: 'l1', nome: 'Bhardo', tipo: 'jogador', fichaId: 'bh', uid: 'ana', criaturaId: '', morto: false },
+        { id: 'l2', nome: 'Goblin 2', tipo: 'criatura', fichaId: '', uid: '', criaturaId: 'c2', morto: true },
+        { id: 'l4', nome: 'Ogro', tipo: 'criatura', fichaId: '', uid: '', criaturaId: 'c3', morto: false }],
     },
     //  🎲 o log de rolagens da mesa (js/rolagens.js)
     GA_Rolagens: rolagens === undefined ? undefined : { lista: () => json(rolagens), aoMudar() {}, publicar: e => { feitos.log.push(json(e)); return 'ok'; } },
@@ -442,8 +446,8 @@ test('GA_Combates: quem está na luta, com PV, condições, deslocamento e morte
   const lista = json(C.emCombate());
   assert.deepEqual(lista[0].ficha, { nd: '1', tipo: '', defesa: null, pm: null, testes: { fortitude: 4, reflexos: 3 }, sentidos: '', defesas: '', pericias: '', cab: '', ataques: [], habilidades: [] }, '🐉 a ficha do cartão do Owlbear');
   assert.deepEqual(lista.map(({ ficha, ...x }) => x), [
-    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false, areas: [] },
-    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true, areas: [] },
+    { id: 'a', nome: 'Goblin', pv: { atual: 7, max: 7 }, condicoes: ['Abalado'], desloc: 9, deslocAgora: { m: 9, notas: [], duasAcoes: true }, resist: { fortitude: 4, reflexos: 3 }, morto: false, areas: [], defesaAlvo: null, rdDist: [] },
+    { id: 'b', nome: 'Ogro', pv: { atual: -3, max: 50 }, condicoes: [], desloc: 7.5, deslocAgora: { m: 7.5, notas: [], duasAcoes: true }, resist: {}, morto: true, areas: [], defesaAlvo: null, rdDist: [] },
   ], 'só as fixadas no Painel; PV vazio = cheio; o número da frente vale; resistência sem número (—) fica de fora');
 });
 test('GA_Combates: as áreas do bloco da criatura (sopro, magias) vão para o Owlbear, e o PM sai do card', () => {
@@ -1538,4 +1542,58 @@ test('ficha: ✋ a sustentada entra nas condições quando a área CAI, ligada a
 test('ficha: ✋ a chave da área sobrevive ao salvar e abrir (e a estranha cai)', () => {
   const { f } = fichaComOwlbear('ok', [], { condicoesLivres: [{ tipo: 'sustentada', texto: 'Silêncio', magia: true, ow: '-NxA9_b' }, { tipo: 'sustentada', texto: 'Teia', ow: '../x' }] });
   assert.deepEqual(json(f.condicoesLivres.map(c => c.ow ?? null)), ['-NxA9_b', null]);
+});
+
+// ═══ 08/12/2026, IDEIA 1: O ALVO DO ATAQUE PELO MAPA ═══════════════
+test('lógica: 🗡 o token de criatura que o jogador selecionou vira o pedido `alvo`', async () => {
+  const L = await logica();
+  const og = ligado(tok('t1', 'Ogro'), { t: 'c', id: 'c3', n: 'Ogro' });
+  const jog = (f, sel) => ({ connectionId: 'x', role: 'PLAYER', selection: sel, metadata: f === undefined ? {} : { [L.K.EXT]: { v: '1', f } } });
+  assert.deepEqual(json(L.pedidoDeAlvo(jog('bh', ['t1']), og)), { tipo: 'alvo', alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh' });
+  assert.equal(L.pedidoDeAlvo(jog(undefined, ['t1']), og), null, 'o fundo do jogador não contou a ficha (🙋 você)');
+  assert.equal(L.pedidoDeAlvo(jog('bh', ['t1', 't2']), og), null, 'dois selecionados: não é um alvo');
+  assert.equal(L.pedidoDeAlvo(jog('bh', ['t9']), og), null, 'o item não é o selecionado');
+  assert.equal(L.pedidoDeAlvo(jog('bh', ['t1']), ligado(tok('t1', 'Bhardo'), { t: 'f', id: 'bh' })), null, 'token de personagem não é alvo');
+  assert.equal(L.pedidoDeAlvo(jog('bh', ['t1']), tok('t1', 'Sem ligação')), null);
+  assert.equal(L.pedidoDeAlvo(jog('../x', ['t1']), og), null, 'ficha com nome estranho');
+  assert.equal(L.pedidoDeAlvo(null, og), null);
+});
+test('ponte: 🗡 o alvo escolhido no mapa vai para alvos/<ficha>, com a linha da iniciativa', async () => {
+  const p = ponte(); await espera();
+  const x = v => p.O._executar(Object.assign({ tipo: 'alvo', em: 1, alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh' }, v));
+  assert.match(x(), /Bhardo mira Ogro/);
+  assert.deepEqual(json(p.banco.pegar('mesas/s1/alvos/bh')), { l: 'l4', c: 'c3', n: 'Ogro', em: 999 });
+  assert.match(x({ alvo: { t: 'c', id: 'c2', n: 'Goblin 2' }, fi: 'meu' }), /não está na iniciativa/, 'quem caiu não vira alvo');
+  assert.equal(p.banco.pegar('mesas/s1/alvos/meu'), undefined);
+  assert.equal(x({ fi: '../x' }), '', 'ficha com nome estranho');
+  assert.equal(x({ alvo: { t: 'f', id: 'bh' } }), '', 'só criatura é alvo');
+});
+test('regras: 🗡 os alvos dos ataques — a mesa lê, só mestre e auxiliar gravam; o pedido `alvo` da extensão', { skip: SEM }, () => {
+  const b = bancoR(), A = 'mesas/s1/alvos/bh', v = { l: 'l4', c: 'c3', n: 'Ogro', em: 5 };
+  assert.equal(escrever(A, v, 'm', b), true);
+  assert.equal(escrever(A, v, 'aux', b), true);
+  assert.equal(escrever(A, v, 'ana', b), false, 'o jogador não grava o próprio alvo por aqui');
+  assert.equal(escrever(A, v, null, b), false);
+  assert.equal(escrever(A, Object.assign({}, v, { pv: 3 }), 'm', b), false, 'campo inventado');
+  assert.equal(escrever(A, { c: 'c3', em: 5 }, 'm', b), false, 'sem a linha');
+  assert.equal(escrever(A, Object.assign({}, v, { l: 'x'.repeat(61) }), 'm', b), false);
+  assert.equal(escrever(A, Object.assign({}, v, { em: 'agora' }), 'm', b), false);
+  assert.equal(ler('mesas/s1/alvos', 'ana', b), true, 'o jogador da mesa lê');
+  assert.equal(ler('mesas/s1/alvos', 'estranho', b), false);
+  assert.equal(ler('mesas/s1/alvos', null, b), false);
+  assert.equal(escrever(OW + '/pedidos/a1', { tipo: 'alvo', em: 5, de: 'Ana', alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh' }, null, b), true, 'a extensão manda o alvo');
+  assert.equal(escrever(OW + '/pedidos/a2', { tipo: 'alvo', em: 5, alvo: { t: 'c', id: 'c3' }, fi: 'x'.repeat(81) }, null, b), false);
+  assert.equal(escrever(OW + '/pedidos/a3', { tipo: 'alvo', em: 5, alvo: { t: 'c', id: 'c3' }, fi: '' }, null, b), false);
+});
+test('GA_Combates: 🗡 a Defesa que a fila de ataques compara (o Atual manda) e a RD da distinção', () => {
+  const ef = { pp: [{ tipo: 'rd', modo: 'sempre', valorRD: n => 5 + n, tipoDano: 'fogo e impacto' }], pc: [{ tipo: 'rd', modo: 'condicional', valorRD: 10 }] };
+  const C = combates({ painel: ['a'], sessoes: [{ mesa: '', cenas: [{ nome: 'Cripta', criaturas: [
+    criatura('a', 'Golem', ['', '40'], { distincoes: ['pp', 'pc'], stats: { pv: { padrao: '40', atual: '' }, defesa: { padrao: '18', atual: '20' }, deslocamento: { padrao: '9m', atual: '' } } }),
+  ] }] }] }, { GA_PODERES: [{ id: 'pp', nome: 'Pele de Pedra', grupo: 'distincao', distincao: 'x' }, { id: 'pc', nome: 'Casca', grupo: 'distincao', distincao: 'x' }], GA_DISTINCOES_EFEITOS: ef });
+  const c = json(C.emCombate())[0];
+  assert.equal(c.defesaAlvo, 20, 'a Defesa de agora (o Atual do card)');
+  assert.equal(c.rdDist.length, 1, 'a condicional fica de fora');
+  assert.equal(c.rdDist[0].t, 'fogo e impacto');
+  assert.equal(c.rdDist[0].de, 'Pele de Pedra');
+  assert.ok(c.rdDist[0].v >= 5);
 });

@@ -33,8 +33,10 @@ let rolAgora = [];   // as rolagens da sala de agora (o painel pede uma pelo id:
 
 OBR.onReady(async () => {
   papel = await OBR.player.getRole();
-  OBR.player.setMetadata({ [L.K.EXT]: { v: L.VERSAO } }).catch(() => {});
-  OBR.player.onChange(p => { if (p.role !== papel) { papel = p.role; religar(); } });
+  contarFicha();
+  OBR.player.onChange(p => { if (p.role !== papel) { papel = p.role; contarFicha(); religar(); } });
+  //  🗡 o mestre vê o que cada jogador selecionou (o alvo do ataque)
+  OBR.party.onChange(ps => { if (papel === 'GM') filaAlvo = filaAlvo.then(() => conferirAlvos(ps)).catch(() => {}); });
 
   const md = await OBR.room.getMetadata();
   opc = L.opcoes(md[L.K.OPC]);
@@ -120,6 +122,7 @@ OBR.onReady(async () => {
   //  mudada não precisa — ela é lida na hora de usar.
   OBR.broadcast.onMessage(L.ID + '/pedir-areas', () => contarAreas());   // o painel abriu agora
   OBR.broadcast.onMessage(L.ID + '/religar', () => {
+    contarFicha();      // o 🙋 você pode ter mudado
     if (JSON.stringify(codigoDaSala()) !== JSON.stringify((s && s.st.cod) || null)) religar(); else agendar();
   });
 
@@ -130,8 +133,63 @@ OBR.onReady(async () => {
       filter: { every: [{ key: 'layer', value: 'CHARACTER', coordinator: '||' }, { key: 'layer', value: 'MOUNT' }], roles: ['GM'] } }],
     embed: { url: '/owlbear/menu.html', height: 470 },
   });
+  //  ✨ (08/12/2026, ideia 19) a versão do site: a de agora, e de 3 em 3 min
+  //  (o painel que abre depois pergunta se já saiu outra)
+  OBR.broadcast.onMessage(L.ID + '/versao-pergunta', () => { if (VER.nova) OBR.broadcast.sendMessage(L.ID + '/versao', VER.nova, { destination: 'LOCAL' }).catch(() => {}); });
+  conferirVersao();
+  setInterval(() => { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') conferirVersao(); }, 3 * 60 * 1000);
   religar();
 });
+
+// ═══ ✨ O SITE ATUALIZOU (08/12/2026, ideia 19) ════════════════════
+//  O mesmo aviso do Grifos (js/versao.js), dentro da sala: o fundo pergunta
+//  qual versão está no ar (../api/versao). Se mudou desde que a sala abriu,
+//  busca de novo na rede os arquivos da extensão — a Vercel deixa o
+//  navegador guardar cada um por 5 min (vercel.json), e sem isso o F5 logo
+//  depois do aviso podia trazer o código velho —, avisa UMA vez e conta ao
+//  painel, que mostra a linha no alto até o F5. Fora da Vercel, calado.
+const VER = { ini: null, n0: '', vista: '', parado: false, nova: null };
+const ARQS_EXT = ['fundo.html', 'fundo.js', 'painel.html', 'painel.js', 'menu.html', 'menu.js', 'logica.js', 'sessao.js', 'banco.js', 'estilo.css', 'manifest.json', '../js/firebase-config.js'];
+const CH_VERSAO = 'grifosOwlbear.versao';
+const naWeb = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
+const daqui = a => new URL(a, location.href).href;
+async function conferirVersao() {
+  if (VER.parado || !naWeb()) return;
+  let j = null;
+  try {
+    const r = await fetch(daqui('../api/versao'), { cache: 'no-store' });
+    if (r.status === 404 || r.status === 405) { VER.parado = true; return; }
+    if (!r.ok) return;
+    j = await r.json();
+  } catch (e) { return; }
+  const v = j && typeof j.v === 'string' ? j.v.trim().slice(0, 80) : '';
+  if (!v) { VER.parado = true; return; }
+  const n = typeof j.n === 'string' ? j.n.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  let antes = '';
+  try { antes = localStorage.getItem(CH_VERSAO) || ''; localStorage.setItem(CH_VERSAO, v); } catch (e) {}
+  if (VER.ini === null) {
+    VER.ini = v; VER.n0 = n;
+    //  a sala abriu com o código que estava guardado no navegador, e saiu
+    //  versão desde a última vez: o código pode ser o velho
+    if (antes && antes !== v && veioDoCache()) return avisarVersao(v, n);
+    return;
+  }
+  if (v === VER.ini || v === VER.vista) return;
+  return avisarVersao(v, n !== VER.n0 ? n : '');
+}
+//  o fundo.js desta sala veio do cache do navegador (não da rede)?
+function veioDoCache() {
+  try {
+    const e = performance.getEntriesByName(daqui('fundo.js'))[0];
+    return !!e && e.transferSize === 0 && e.decodedBodySize > 0;
+  } catch (er) { return false; }
+}
+async function avisarVersao(v, n) {
+  VER.vista = v; VER.nova = { v: v, n: n || '' };
+  await Promise.all(ARQS_EXT.map(a => fetch(daqui(a), { cache: 'reload' }).catch(() => null)));
+  OBR.notification.show('✨ O Grifos Alados atualizou' + (n ? ': ' + n : '') + ' — aperte F5 para usar a versão nova', 'INFO').catch(() => {});
+  OBR.broadcast.sendMessage(L.ID + '/versao', VER.nova, { destination: 'LOCAL' }).catch(() => {});
+}
 
 async function lerGrade() {
   try {
@@ -151,6 +209,35 @@ function religar() {
     }
   }
   agendar();
+}
+
+// ═══ 🗡 O ALVO PELO MAPA (08/12/2026, ideia 1) ══════════════════════
+//  O jogador seleciona o token de uma criatura: a ficha dele passa a mirar
+//  aquela criatura no Grifos (o 🎯 e o dano chegam à fila 🗡 Ataques do
+//  mestre já com o alvo). O fundo do jogador conta qual é a ficha dele (🙋
+//  você) nos dados de jogador; o mestre vê a seleção de cada um (OBR.party)
+//  e manda o pedido `alvo`, que a ponte grava na mesa. Só o que mudou sai —
+//  selecionar outra coisa (ou nada) não apaga a escolha.
+function contarFicha() {
+  const v = papel === 'GM' ? null : voce();
+  OBR.player.setMetadata({ [L.K.EXT]: Object.assign({ v: L.VERSAO }, v ? { f: v.id } : {}) }).catch(() => {});
+}
+const alvoVisto = new Map();
+let filaAlvo = Promise.resolve();      // um jogador por vez, na ordem (a seleção muda rápido)
+async function conferirAlvos(jogadores) {
+  if (papel !== 'GM' || !s || !s.st.cod) return;
+  for (const p of jogadores || []) {
+    const sel = p && Array.isArray(p.selection) ? p.selection : [];
+    if (sel.length !== 1) continue;
+    let it = null;
+    try { it = (await OBR.scene.items.getItems([sel[0]]))[0] || null; } catch (e) { it = null; }
+    const ped = L.pedidoDeAlvo(p, it);
+    if (!ped) continue;
+    const k = ped.fi + '>' + ped.alvo.id;
+    if (alvoVisto.get(p.connectionId) === k) continue;
+    alvoVisto.set(p.connectionId, k);
+    try { await pedir(s.st, ped); } catch (e) { alvoVisto.delete(p.connectionId); }
+  }
 }
 
 function agendar() {
@@ -411,7 +498,9 @@ async function publicarVez(ini, vezTok) {
   //  `f`: a ficha da linha, quando é um personagem — o 🙋 de cada jogador acha a
   //  própria linha e a própria vez (ids internos: nada de número)
   const daFicha = r => (r && r.t === 'f' && r.id ? { f: String(r.id) } : {});
-  const ordem = ini ? (ini.ordem || []).slice(0, 40).map(l => ({ n: l.n || '', vez: !!l.vez, morto: !!l.morto, ...daFicha(l) })) : [];
+  //  🩸 `e`: a palavra do estado da criatura (Ferido…), quando o mestre a mostra
+  const est = l => (l && l.t === 'c' && typeof l.e === 'string' && l.e ? { e: l.e.slice(0, 20) } : {});
+  const ordem = ini ? (ini.ordem || []).slice(0, 40).map(l => ({ n: l.n || '', vez: !!l.vez, morto: !!l.morto, ...daFicha(l), ...est(l) })) : [];
   const v = ini && ini.vez ? {
     n: ini.vez.n || '', r: ini.r || 1, tok: vezTok && vezTok.visible ? vezTok.id : null, ordem, ...daFicha(ini.vez),
   } : ini && ordem.length ? { n: '', r: ini.r || 1, tok: null, ordem, esp: (ini.esp || []).slice(0, 40).map(x => String(x).slice(0, 60)) } : null;

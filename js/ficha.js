@@ -946,6 +946,8 @@
       // ⭐ favorito: a arma que você mais usa sobe pro topo e entra no
       // filtro "só favoritos" do combate.
       fav: !!(a && a.fav),
+      //  🤸 (08/12/2026) Armas Ágeis: true/false = à mão; sem a chave, vale o nome
+      ...((a && typeof a.agil === 'boolean') ? { agil: a.agil } : {}),
       //  🏹 (01/12/2026) o item da mochila que este ataque gasta, e o
       //  alternador gastar / não gastar. Sem item, nada é gasto.
       municao: { item: String((a && a.municao && a.municao.item) || ''), gasta: !(a && a.municao && a.municao.gasta === false) },
@@ -1715,7 +1717,75 @@
   function cdHabilidades(f) { return cdBase(f) + (f.cdHabOutros || 0); }
   //  O 'tudo'/'pericias' já veio pela perícia (o ataque É um teste dela); aqui
   //  só se acrescenta o alcance 'ataque e dano', para não contar duas vezes.
-  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a); }
+  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a) + agilAtaque(f, a); }
+  // ── 🤸 ARMAS LEVES E ÁGEIS (Heróis p. 296; 08/12/2026, ideia 15) ────
+  //  Com a regra ligada na campanha (⚖ Regras da mesa), a arma leve, ágil ou
+  //  de arremesso usa a Destreza no lugar da Força no ataque corpo a corpo e
+  //  no dano — o que o poder Acuidade com Arma faz (JdA p. 124); quem TEM o
+  //  poder ganha o mesmo 🤸 sem a regra (aí só a arma leve, ágil ou de arremesso).
+  //  A ficha reconhece a arma pelo NOME (as listas do livro, abaixo); o 🤸 da
+  //  linha liga ou desliga à mão (a.agil true/false; sem nada, vale o nome).
+  //  · no ATAQUE (só Luta): soma o que a Des tem a mais que o atributo da Luta;
+  //  · no DANO: o campo de dano já leva a Força escrita (a nota do cartão pede
+  //    isso), então soma o que a Des tem a mais que a For — uma vez, sem
+  //    multiplicar no crítico (só os dados multiplicam, p. 142).
+  //  "Pode usar": Des menor que For não muda nada.
+  //  "Mais Armas Ágeis" (p. 304): azagaia (corpo a corpo), bordão e lança.
+  const ARMAS_LEVES = ['adaga', 'adaga oposta', 'agulha de ahlen', 'bastao ludico', 'cinquedea', 'dirk', 'espada curta', 'foice', 'kimbata', 'machadinha', 'martelo leve', 'neko-te', 'porrete',
+    'ataque desarmado', 'desarmado'];     // o desarmado conta como arma leve (p. 143)
+  const ARMAS_AGEIS = ['chicote', 'cimitarra', 'corrente de espinhos', 'florete', 'katana', 'espada canora', 'espada-gadanho', 'rapieira'];
+  const MAIS_AGEIS = ['azagaia', 'bordao', 'lanca'];
+  const ARMAS_ARREMESSO = ['adaga', 'arpao', 'azagaia', 'boleadeira', 'chakram', 'dardo', 'dardos', 'lanca', 'machadinha', 'martelo leve', 'rede', 'shuriken', 'tridente'];
+  //  as de nome mais comprido que NÃO entram (a lança montada não é a lança)
+  const ARMAS_OUTRAS = ['lanca montada', 'lanca de justa', 'lanca de fogo', 'lanca de falange', 'besta leve', 'foice longa'];
+  const ARMAS_TODAS = [...new Set([].concat(ARMAS_LEVES, ARMAS_AGEIS, MAIS_AGEIS, ARMAS_ARREMESSO, ARMAS_OUTRAS))];
+  //  a arma que o nome do ataque diz: o nome conhecido MAIS COMPRIDO que
+  //  aparece inteiro ("Adaga +1 (arremesso)" é adaga; "Lança montada" não é lança)
+  function armaDoNome(nome) {
+    const sa = window.GA_semAcento ? window.GA_semAcento(String(nome || '')) : String(nome || '');
+    const n = ' ' + sa.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim() + ' ';
+    let melhor = '';
+    ARMAS_TODAS.forEach(w => { if (w.length > melhor.length && n.indexOf(' ' + w + ' ') >= 0) melhor = w; });
+    return melhor;
+  }
+  //  Quem tem o PODER Acuidade com Arma faz a mesma troca sem a regra opcional
+  //  (é a regra básica: arma leve ou de arremesso, e a ágil conta como leve).
+  function temAcuidade(f) { return (f.poderes || []).some(p => mesmoNome(p.nome, 'Acuidade com Arma')); }
+  function fonteAgil(f) { return regra(f, 'armasAgeis') ? 'Armas Leves e Ágeis (Heróis p. 296)' : temAcuidade(f) ? 'Acuidade com Arma (p. 124)' : ''; }
+  //  { liga, por, arma } — null sem a regra e sem o poder
+  function agilDe(f, a) {
+    if (!f || !a || !fonteAgil(f)) return null;
+    const w = armaDoNome(a.nome), luta = a.pericia !== 'pontaria';
+    let por = '';
+    if (w && luta && ARMAS_LEVES.indexOf(w) >= 0) por = 'arma leve';
+    else if (w && luta && (ARMAS_AGEIS.indexOf(w) >= 0 || (regra(f, 'maisAgeis') && MAIS_AGEIS.indexOf(w) >= 0))) por = 'arma ágil';
+    else if (w && !luta && ARMAS_ARREMESSO.indexOf(w) >= 0) por = 'arma de arremesso';
+    return { liga: a.agil === true || (a.agil !== false && !!por), por: por, arma: w };
+  }
+  function atrDaLuta(f) { return atrPericia(D.pericia('luta'), (f.pericias || {}).luta); }
+  function agilAtaque(f, a) {
+    const g = agilDe(f, a);
+    if (!g || !g.liga || a.pericia === 'pontaria') return 0;
+    return Math.max(0, atr(f, 'des') - atr(f, atrDaLuta(f)));
+  }
+  function agilDano(f, a) {
+    const g = agilDe(f, a);
+    return g && g.liga ? Math.max(0, atr(f, 'des') - atr(f, 'for')) : 0;
+  }
+  function tituloAgil(f, a) {
+    const g = agilDe(f, a) || { liga: false, por: '' };
+    const atq = agilAtaque(f, a), dn = agilDano(f, a);
+    const pq = a.agil === true ? 'marcada à mão' : a.agil === false ? 'desligada à mão' : g.por ? g.por + ', pelo nome' : 'o nome não é de arma leve, ágil ou de arremesso';
+    return '🤸 ' + fonteAgil(f) + ': Destreza no lugar da Força' + (a.pericia === 'pontaria' ? ' no dano (arremesso)' : ' no ataque e no dano') +
+      ' — ' + (g.liga ? 'LIGADA' : 'desligada') + ' (' + pq + ').' +
+      (g.liga ? (atq || dn ? ' Agora: ' + [atq ? 'ataque ' + sinal(atq) : '', dn ? 'dano ' + sinal(dn) : ''].filter(Boolean).join(', ') + '.' : ' A Destreza não é maior: nada muda.') : '') +
+      ' O dano escrito leva a Força; a ficha soma só a diferença. Clique para ' + (g.liga ? 'desligar' : 'ligar') + '.';
+  }
+  function botaoAgil(f, a, i) {
+    if (!fonteAgil(f)) return '';
+    const g = agilDe(f, a);
+    return '<button type="button" class="fi-mini fi-atq-agil' + (g && g.liga ? ' fi-mini--on' : '') + '" data-acao="atq-agil" data-i="' + i + '" aria-pressed="' + !!(g && g.liga) + '" title="' + esc(tituloAgil(f, a)) + '" aria-label="Arma leve ou ágil: Destreza no lugar da Força">🤸</button>';
+  }
   //  ⚙ condições na conta: o −2 de ataque (Ofuscado, Enredado, Agarrado) e
   //  o −5 do Caído no corpo a corpo (p. 394)
   function penCondAtaque(f, a) {
@@ -1987,6 +2057,49 @@
     //  com o dado animado, a pílula ainda vai ser pintada quando ele parar
     if (!(window.GA_DadoAnimado && window.GA_DadoAnimado.duracao && window.GA_DadoAnimado.duracao())) pintarResultado(slot);
   }
+  // ── 🗡 O ALVO DO ATAQUE (08/12/2026, ideia 1) ─────────────────────
+  //  Com uma criatura da iniciativa escolhida, o 🎯 e o dano vão ao log da
+  //  mesa com o alvo junto: a aba 🗡 Ataques do mestre compara com a Defesa
+  //  dela e aplica o dano com um clique. Quem guarda a escolha (à mão ou pelo
+  //  token selecionado no 🦉 Owlbear) é o js/ataques-alvo.js.
+  const AA = () => window.GA_AtaquesAlvo || null;
+  function blocoAlvo(f) {
+    const A = AA(), ops = A ? A.opcoes() : [];
+    if (!f || !ops.length) return '';
+    const a = A.alvoDe(f.id);
+    return '<label class="fi-alvo-rot">🗡 Alvo <select class="fi-sel fi-sel--mini" data-alvo-sel aria-label="Quem este personagem ataca">' +
+      '<option value="">— nenhum: o 🎲 só rola —</option>' +
+      ops.map(l => '<option value="' + esc(l.id) + '"' + (a && a.l === l.id ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('') +
+      '</select></label><small class="fi-alvo-nota">' + (a
+        ? (a.ow ? '🦉 escolhido no mapa · ' : '') + 'o 🎯 e o dano vão ao mestre com o alvo'
+        : 'escolha a criatura: o mestre recebe o ataque pronto para aplicar') + '</small>';
+  }
+  function lugarDoAlvo(f) {
+    const h = blocoAlvo(f);
+    return '<div class="fi-alvo" data-alvo-lugar' + (h ? '' : ' hidden') + '>' + h + '</div>';
+  }
+  //  A iniciativa mudou (ou o mapa escolheu): só o pedaço do alvo se refaz
+  function pintarAlvo() {
+    const f = fichaAberta(), el = secao && secao.querySelector('[data-alvo-lugar]');
+    if (!f || !el || el.contains(document.activeElement)) return;
+    const h = blocoAlvo(f);
+    if (el.innerHTML === h) return;
+    el.innerHTML = h; el.hidden = !h;
+  }
+  // "19/×3" → 19 · "18-20" → 18 · "×3" ou vazio → 20
+  function margemDe(critico) {
+    const m = String(critico || '').match(/^\s*(\d{1,2})/), v = m ? parseInt(m[1], 10) : 20;
+    return v >= 2 && v <= 20 ? v : 20;
+  }
+  //  O que vai junto da rolagem quando há alvo: `k` = atq | dano | crit
+  function extraAlvo(f, i, k, mult) {
+    const A = AA(), a = f && f.ataques[i], alvo = A && a ? A.alvoDe(f.id) : null;
+    if (!alvo) return undefined;
+    const ex = k === 'atq' ? '' : extrasAtivos(a).map(x => sinalDeExtra(x.dado).replace(/^\+/, '') + (x.fonte ? ' ' + x.fonte : '')).join(', ');
+    return { alvo: { l: alvo.l, c: alvo.c, n: alvo.n },
+      atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemDe(a.critico), x: mult || multiplicadorCritico(a.critico), td: String(a.tipo || ''), ex: ex } };
+  }
+  const setaAlvo = x => (x ? ' → ' + x.alvo.n : '');
   function rolarAtaqueFicha(f, i, slot) {
     const a = f.ataques[i];
     if (!a) return null;
@@ -1996,9 +2109,9 @@
       pintarResultado(slot);
       return { nome: nome, erro: resultados[slot].erro };
     }
-    const st = situacaoNoAtaque(f, a), notas = [];
-    const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + nome +
-      (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''));
+    const st = situacaoNoAtaque(f, a), notas = [], ex = extraAlvo(f, i, 'atq');
+    const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + nome + setaAlvo(ex) +
+      (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''), ex);
     ultimoAtaque = i; roEscolha = { tipo: '', local: '' };
     if (!r) return { nome: nome, erro: (resultados[slot] || {}).erro || 'não deu para rolar' };
     const natural = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
@@ -2028,8 +2141,9 @@
     const mult = multiplicadorCritico(a.critico) + (crit && regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
     if (crit) ultimoAtaque = i;
     const nome = (crit ? '💥 crítico ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque');
+    const ex = extraAlvo(f, i, crit ? 'crit' : 'dano', mult);
     const r = rolar(crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr,
-      quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + rotuloExtras(a, f), slot, crit ? '💥 Crítico ×' + mult : 'Dano');
+      quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + setaAlvo(ex) + rotuloExtras(a, f), slot, crit ? '💥 Crítico ×' + mult : 'Dano', ex);
     return r ? { nome: nome, r: r, detalhe: r.detalhe } : null;
   }
 
@@ -3675,6 +3789,7 @@
       if (!a) return null;
       L.push({ rot: a.pericia === 'pontaria' ? 'Pontaria' : 'Luta', val: valorPericia(f, a.pericia) });
       if (a.extra) L.push({ rot: 'extra', val: a.extra });
+      if (agilAtaque(f, a)) L.push({ rot: '🤸 Des no lugar de ' + atrCurto(atrDaLuta(f)), val: agilAtaque(f, a) });
       efj('ataque', null, true);
       return { rot: a.nome || 'Ataque', total: valorAtaque(f, a), linhas: L, sinalTotal: true };
     }
@@ -5503,6 +5618,7 @@
           <button type="button" class="fi-atq-val" data-acao="rolar-ataque" data-i="${i}"
                   title="Rolar 1d20 ${sinal(valorAtaque(f, a))} de ataque"><span class="fi-atq-num${brilho(efAtaque(f, a))}">${sinal(valorAtaque(f, a))}</span> 🎲</button>
           ${botaoBd('ataque:' + i, a.nome || 'o ataque')}
+          ${botaoAgil(f, a, i)}
         </span>
         <input class="fi-txt fi-txt--mini" type="text" value="${esc(a.dano)}" data-campo="ataques.${i}.dano"
                placeholder="1d8+3" autocomplete="off">
@@ -5556,6 +5672,7 @@
         </h2>
         ${f.ataques.length > 1 ? barraBusca('ataques', filtroAtaques, 'buscar arma, tipo, dano, alcance…', true, soFavAtaques) : ''}
         ${f.ataques.length ? blocoSituacao(f) : ''}
+        ${f.ataques.length ? lugarDoAlvo(f) : ''}
         ${blocoRegrasAtaque(f)}
         <div class="fi-atq-cab">
           <span>Arma</span><span>Perícia</span><span>Extra</span><span>Ataque</span>
@@ -5700,17 +5817,17 @@
   function danoComExtras(a, f) {
     const r = danoDoAtaque(a);
     const ativos = extrasAtivos(a);
-    const efeito = bonusEmJogo(f, 'dano');
+    const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
     return { base: r, extras: ativos,
-      expr: (r.expr || '') + ativos.map(e => sinalDeExtra(e.dado)).join('') + (efeito ? sinal(efeito) : '') };
+      expr: (r.expr || '') + ativos.map(e => sinalDeExtra(e.dado)).join('') + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '') };
   }
   //  "1d6 Imolação Sagrada, +2 veneno" — o que dizer na pílula da rolagem.
   function rotuloExtras(a, f) {
     const e = extrasAtivos(a);
     const extra = e.length ? ' + ' + e.map(x => sinalDeExtra(x.dado).replace(/^\+/, '') +
       (x.fonte ? ' ' + x.fonte : '')).join(', ') : '';
-    const efeitos = resumoEfj(f, 'dano');
-    return extra + (efeitos ? ' (' + efeitos + ')' : '');
+    const efeitos = resumoEfj(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    return extra + (ag ? ' + ' + ag + ' 🤸 Des no lugar de For' : '') + (efeitos ? ' (' + efeitos + ')' : '');
   }
   //  A expressão do CRÍTICO: os dados da arma dobram (expressaoCritica),
   //  e o dano extra SÓ dobra se a linha tiver o 💥 ligado (exceção dos
@@ -5720,8 +5837,8 @@
     const ativos = extrasAtivos(a);
     const dobram = ativos.filter(e => e.critico).map(e => sinalDeExtra(e.dado)).join('');
     const umaVez = ativos.filter(e => !e.critico).map(e => sinalDeExtra(e.dado)).join('');
-    const efeito = bonusEmJogo(f, 'dano');
-    return expressaoCritica((r.expr || '') + dobram, mult) + umaVez + (efeito ? sinal(efeito) : '');
+    const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    return expressaoCritica((r.expr || '') + dobram, mult) + umaVez + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
   }
   function tituloCriticoAtq(a, f) {
     const mult = multiplicadorCritico(a.critico);
@@ -6004,7 +6121,7 @@
     if (tem('desafiando')) p.push('<div class="ro-linha">' + (f.regras.desafiando ? '🔥 <b>Desafiando a morte</b>: limite de PM +2; se chegar ao limite de PV, morre de verdade. <button type="button" class="fi-add fi-add--menor" data-acao="ro-desafio-fim">Acabou a cena</button>'
       : '<button type="button" class="fi-add fi-add--menor" data-acao="ro-desafiar" title="Só quando há risco real de morrer. Rola 2d6 PM temporários por patamar">🔥 Desafiar a morte</button>') + '</div>');
     if (tem('morteAlternativa') && (f.regras.morte.vezes || f.regras.morte.testes)) p.push('<div class="ro-linha">☠ Nesta cena: moribundo ' + f.regras.morte.vezes + '×, ' + f.regras.morte.testes + ' teste(s). <button type="button" class="fi-add fi-add--menor" data-acao="ro-morte-zera">Nova cena</button></div>');
-    const lem = R.lista.filter(r => (r.k === 'armasAgeis' || r.k === 'maisAgeis' || r.k === 'oportunidade' || r.k === 'lancinante' || r.k === 'acoesRapidas' || r.k === 'intercalado' || r.k === 'posicionamento' || r.k === 'saqueLimitado') && tem(r.k));
+    const lem = R.lista.filter(r => (r.k === 'oportunidade' || r.k === 'lancinante' || r.k === 'acoesRapidas' || r.k === 'intercalado' || r.k === 'posicionamento' || r.k === 'saqueLimitado') && tem(r.k));
     if (lem.length) p.push('<div class="ro-linha">📖 ' + lem.map(r => '<span title="' + esc(r.t) + '">' + esc(r.n) + '</span>').join(' · ') + '</div>');
     if (recadoRegra.id === f.id && recadoRegra.t) p.push('<p class="ro-res" role="status">' + esc(recadoRegra.t) + '</p>');
     return p.length ? '<div class="ro-bloco"><b>⚖ Regras da mesa</b> <button type="button" class="fi-add fi-add--menor" data-rm-abrir>ver todas</button>' + p.join('') + '</div>' : '';
@@ -9387,6 +9504,11 @@
       const a = f.ataques[+b.dataset.i];
       if (a) { const sp = b.querySelector('.fi-atq-num'); if (sp) { sp.textContent = sinal(valorAtaque(f, a)); sp.className = 'fi-atq-num' + brilho(efAtaque(f, a)); } else b.textContent = sinal(valorAtaque(f, a)) + ' 🎲'; }
     });
+    secao.querySelectorAll('[data-acao="atq-agil"]').forEach(b => {
+      const a = f.ataques[+b.dataset.i], g = a && agilDe(f, a);
+      if (!a) return;
+      b.classList.toggle('fi-mini--on', !!(g && g.liga)); b.setAttribute('aria-pressed', String(!!(g && g.liga))); b.title = tituloAgil(f, a);
+    });
     // e a dica do 💥 Crítico segue o que está escrito no campo "19/×3" —
     // com o dado já andado pelos passos
     secao.querySelectorAll('[data-acao="rolar-critico"]').forEach(b => {
@@ -10810,6 +10932,14 @@
     }
     //  A estrela SIM mora na ficha (sincroniza entre aparelhos). Marcar
     //  reordena a lista (favoritas no topo), então redesenha.
+    //  🤸 Armas Ágeis à mão: o clique inverte o que vale agora
+    if (acao === 'atq-agil') {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a) return;
+      const g = agilDe(f, a);
+      a.agil = !(g && g.liga);
+      sujar(f.id, 'ataques'); salvar(); return render();
+    }
     if (acao === 'fav-ataque') {
       const a = f.ataques[+btn.dataset.i];
       if (!a) return;
@@ -11011,8 +11141,9 @@
       const r = danoDoAtaque(a);
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
-      rolar(ex.expr, quem(f) + ' · dano de ' + (a.nome || 'ataque') + p + rotuloExtras(a, f),
-            'dano:' + btn.dataset.i, 'Dano' + p + (ex.extras.length ? ' +extra' : ''));
+      const xa = extraAlvo(f, +btn.dataset.i, 'dano');      // 🗡 com alvo, vai junto
+      rolar(ex.expr, quem(f) + ' · dano de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
+            'dano:' + btn.dataset.i, 'Dano' + p + (ex.extras.length ? ' +extra' : ''), xa);
       return;
     }
     if (acao === 'rolar-critico') {
@@ -11023,9 +11154,10 @@
       const r = danoDoAtaque(a);
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
+      const xa = extraAlvo(f, i, 'crit', mult);
       rolar(danoCriticoExpr(a, mult, f),
-            quem(f) + ' · 💥 CRÍTICO ×' + mult + ' de ' + (a.nome || 'ataque') + p + rotuloExtras(a, f),
-            'crit:' + i, '💥 Crítico ×' + mult + p + (ex.extras.length ? ' +extra' : ''));
+            quem(f) + ' · 💥 CRÍTICO ×' + mult + ' de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
+            'crit:' + i, '💥 Crítico ×' + mult + p + (ex.extras.length ? ' +extra' : ''), xa);
       return;
     }
     if (acao === 'limpar-hist') {
@@ -12940,6 +13072,14 @@
       if (k === 'escala') { f.regras.escaladaAlvo = +e.target.value; sujar(f.id, 'regras'); salvar(); render(); }
       else if (k === 'tipo' || k === 'local') roEscolha[k] = e.target.value;
     });
+    //  🗡 o alvo do ataque (js/ataques-alvo.js guarda)
+    secao.addEventListener('change', e => {
+      const f = fichaAberta();
+      if (!f || !e.target.matches || !e.target.matches('[data-alvo-sel]') || !AA()) return;
+      AA().escolher(f.id, e.target.value);
+      const nota = e.target.closest('[data-alvo-lugar]');
+      if (nota) { const h = blocoAlvo(f), t = document.createElement('div'); t.innerHTML = h; const novo = t.querySelector('.fi-alvo-nota'), velho = nota.querySelector('.fi-alvo-nota'); if (novo && velho) velho.replaceWith(novo); }
+    });
     secao.addEventListener('change', e => {
       const s = e.target.dataset && e.target.dataset.munSel, f = fichaAberta();
       if (s === undefined || !f) return;
@@ -13416,6 +13556,8 @@
   }
   function aoTerminarDeCarregar() {
     ligarEfeitosArea();
+    //  🗡 o alvo: a iniciativa mudou ou o 🦉 mapa escolheu outro (js/ataques-alvo.js)
+    document.addEventListener('ga-alvo', pintarAlvo);
     //  ⚖ a mesa ligou ou desligou uma regra: os números mudam na hora. (Aqui,
     //  e não no init: o regras-mesa.js carrega depois deste arquivo.)
     if (window.GA_RegrasMesa) window.GA_RegrasMesa.aoMudar(() => { if (!digitando()) render(); });

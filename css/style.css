@@ -3244,6 +3244,11 @@ html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-b
   font-family: var(--ga-fonte-corpo); font-size: 0.95rem; line-height: 1.3; animation: ga-versao-entra .25s ease-out both; }
 .ga-versao[hidden] { display: none; }
 .ga-versao-btn, .ga-versao-x { flex: 0 0 auto; white-space: nowrap; }
+/* 📰 com a frase do que mudou (novidade.json): duas linhas, cantos menos
+   redondos, e a frase quebra antes de empurrar os botões para fora */
+.ga-versao-txt { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.ga-versao-nov { font-size: 0.84rem; line-height: 1.25; opacity: 0.92; }
+.ga-versao--nov { border-radius: 14px; max-width: min(34rem, calc(100vw - 1.5rem)); padding-top: 0.45rem; padding-bottom: 0.45rem; }
 .ga-versao-btn { font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; padding: 0.25rem 0.75rem; border-radius: 999px;
   border: 1px solid var(--faixa-tinta); background: var(--faixa-tinta); color: var(--faixa); }
 .ga-versao-btn:hover, .ga-versao-btn:focus-visible { background: var(--faixa-ouro); border-color: var(--faixa-ouro); }
@@ -3251,3 +3256,31 @@ html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-b
 .ga-versao-x:hover, .ga-versao-x:focus-visible { background: rgba(255,255,255,.14); }
 @keyframes ga-versao-entra { from { opacity: 0; transform: translate(-50%, -0.6rem); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .ga-versao { animation: none; } }
+
+/* ═══ 🗡 ATAQUES NO ALVO — a fila do mestre (08/12/2026, js/ataques-alvo.js) ═══ */
+.aa-modal { max-width: min(96vw, 40rem) !important; }
+.aa-corpo { display: flex; flex-direction: column; gap: 0.6rem; }
+.aa-avisar { display: flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; }
+.aa-avisar small { opacity: 0.75; }
+.aa-vazio { margin: 0.4rem 0; font-style: italic; opacity: 0.85; line-height: 1.45; }
+.aa-lista, .aa-feitos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.aa-golpe { padding: 0.5rem 0.7rem; border: 1px solid var(--parchment3); border-left: 4px solid var(--neutra); border-radius: var(--raio); background: var(--parchment); }
+.aa-golpe--acerto { border-left-color: var(--verde); }
+.aa-golpe--crit { border-left-color: var(--gold); }
+.aa-golpe--erro { border-left-color: var(--carmim); }
+.aa-golpe p { margin: 0.15rem 0; }
+.aa-cab small { opacity: 0.7; margin-left: 0.3rem; }
+.aa-linha { font-size: 0.92rem; }
+.aa-det { opacity: 0.8; font-size: 0.85rem; margin-left: 0.25rem; }
+.aa-ok { color: var(--verde); }
+.aa-erro { color: var(--carmim); }
+.aa-crit { color: var(--gold-deep); }
+.aa-aviso { font-size: 0.82rem; color: var(--rust-dark); }
+.aa-espera { font-size: 0.85rem; font-style: italic; opacity: 0.75; }
+.aa-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-top: 0.35rem; }
+.aa-num-rot { display: inline-flex; align-items: center; gap: 0.2rem; font-weight: 700; }
+.aa-num { width: 4.6rem; font: inherit; padding: 0.15rem 0.35rem; border: 1px solid var(--parchment3); border-radius: var(--raio); background: var(--parchment2); color: var(--text); }
+.aa-mag { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.85rem; }
+.aa-feitos-tit { margin: 0.4rem 0 0; font-weight: 700; font-size: 0.85rem; opacity: 0.8; }
+.aa-feitos li { font-size: 0.85rem; opacity: 0.85; display: flex; align-items: center; gap: 0.4rem; }
+.aa-volta { padding: 0 0.45rem; font-size: 0.85rem; }

@@ -2078,6 +2078,10 @@
 /* O total e sua explicação compartilham a coluna Ataque. */
 .fi-atq-rolagem { display: flex; align-items: center; gap: 0.2rem; min-width: 0; }
 .fi-atq-rolagem .fi-atq-val { flex: 1 1 auto; }
+/* 🤸 Armas Leves e Ágeis (08/12/2026): apagado quando não vale, aceso quando a
+   Destreza entra no lugar da Força neste ataque */
+.fi-atq-agil { flex: 0 0 auto; opacity: 0.5; filter: grayscale(1); }
+.fi-atq-agil.fi-mini--on, .fi-atq-agil:hover, .fi-atq-agil:focus-visible { opacity: 1; filter: none; }
 .fi-atq-fav {
   flex: 0 0 auto;
   padding: 0 0.1rem;
@@ -5642,3 +5646,11 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
   border: 1px dashed var(--gold-deep); border-radius: 6px; font-size: .9rem; }
 .fi-armado:not(.fi-armado--livre) { border-style: solid; background: color-mix(in srgb, var(--gold-deep) 12%, transparent); }
 .fi-mag-tag--amp { border-color: var(--gold-deep); font-weight: 600; }
+
+/* 🗡 o alvo do ataque (08/12/2026, ideia 1 — js/ataques-alvo.js) */
+.fi-alvo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; margin: -0.2rem 0 0.55rem;
+  padding: 0.35rem 0.6rem; border: 1px dashed var(--parchment3); border-radius: var(--raio); }
+.fi-alvo[hidden] { display: none; }
+.fi-alvo-rot { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.88rem; }
+.fi-alvo-rot select { max-width: 14rem; }
+.fi-alvo-nota { font-size: 0.8rem; opacity: 0.8; }

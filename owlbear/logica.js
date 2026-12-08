@@ -724,6 +724,18 @@ export function textoDoResultado(d) {
 //  O jogador diz uma vez qual ficha é a dele (ou aprende sozinho no 1º 🎯 da
 //  ficha): a área sai do token dele sem selecionar, a magia mandada pela
 //  ficha mira aqui sozinha, e a vez dele avisa diferente.
+//  🗡 (08/12/2026, ideia 1) o jogador selecionou UM token de criatura e o fundo
+//  dele contou a ficha que joga ali (🙋 você, nos dados de jogador): vira o
+//  pedido `alvo` — a ponte do mestre grava a linha da criatura para a ficha.
+export function pedidoDeAlvo(jogador, item) {
+  const ext = jogador && jogador.metadata && jogador.metadata[K.EXT];
+  const f = ext && typeof ext.f === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(ext.f) ? ext.f : '';
+  const sel = jogador && Array.isArray(jogador.selection) ? jogador.selection : [];
+  if (!f || sel.length !== 1 || !item || item.id !== sel[0]) return null;
+  const lig = ligacao(item);
+  if (!lig || lig.t !== 'c') return null;
+  return { tipo: 'alvo', alvo: { t: 'c', id: String(lig.id).slice(0, 80), n: String(lig.n == null ? '' : lig.n).slice(0, 60) }, fi: f };
+}
 export function limparVoce(v) {
   return v && typeof v === 'object' && v.t === 'f' && /^[A-Za-z0-9_-]{1,80}$/.test(String(v.id || ''))
     ? { t: 'f', id: String(v.id), n: String(v.n == null ? '' : v.n).trim().slice(0, 60) } : null;
@@ -938,9 +950,25 @@ export function textoMestre(e, o) {
   const c = [estado(e)].concat(e.c || []).filter(Boolean);
   return c.length ? l1 + '\n' + c.slice(0, 3).join(' · ') + (c.length > 3 ? ' +' + (c.length - 3) : '') : l1;
 }
-//  o que o jogador pode ver: o que o personagem dele ENXERGA — nada de número
-export function textoAparente(e) {
-  const c = [estado(e)].concat(e.c || []).filter(Boolean);
+//  🩸 (08/12/2026, ideia 2) o estado aparente de uma criatura, sem número: as
+//  MESMAS faixas da iniciativa do Grifos (js/iniciativa.js, estimativa)
+export const ESTIMATIVAS = ['Ileso', 'Arranhado', 'Ferido', 'Muito ferido', 'Quase caindo', 'Caído'];
+export function estimativa(e) {
+  const a = pvA(e), m = pvM(e);
+  if (a == null || !(m > 0)) return '';
+  if (a <= 0) return 'Caído';
+  if (a >= m) return 'Ileso';
+  const p = a / m;
+  return p > 0.75 ? 'Arranhado' : p > 0.5 ? 'Ferido' : p > 0.25 ? 'Muito ferido' : 'Quase caindo';
+}
+export function classeDaEstimativa(t) { return ['ileso', 'arranhado', 'ferido', 'muito', 'quase', 'caido'][ESTIMATIVAS.indexOf(t)] || 'ferido'; }
+//  o que o jogador pode ver: o que o personagem dele ENXERGA — nada de número.
+//  `o.cond`: as condições (a opção do mestre); `o.est`: a palavra do estado da
+//  CRIATURA (o 🩸 do Grifos). Sem `o`, como sempre foi: só as condições.
+export function textoAparente(e, o) {
+  const op = o || { cond: true }, st = estado(e);
+  const est = op.est && e.t === 'c' && !st ? estimativa(e) : '';
+  const c = [est, st].concat(op.cond ? e.c || [] : []).filter(Boolean);
   return c.length ? c.slice(0, 3).join(' · ') + (c.length > 3 ? ' +' + (c.length - 3) : '') : '';
 }
 
@@ -959,7 +987,8 @@ export function plano(ctx) {
     saida.push({ chave: t.id + ':pv', camada: 'local', tipo: 'rotulo', token: t.id, visivel: true,
       texto: textoMestre(e, o), cor: corDe(e),
       x: r(t.b.center.x), y: r(t.b.max.y + dpi * 0.02), fonte: 15 });
-    const ap = o.condJog ? textoAparente(e) : '';
+    const est = !!(ctx.mesa && ctx.mesa.est);
+    const ap = o.condJog || est ? textoAparente(e, { cond: o.condJog, est }) : '';
     if (ap) saida.push({ chave: t.id + ':aparente', camada: 'cena', tipo: 'aparente', token: t.id, visivel: !!t.visible,
       texto: ap, x: r(t.b.center.x), y: r(t.b.min.y - dpi * 0.02), fonte: 13 });
   }

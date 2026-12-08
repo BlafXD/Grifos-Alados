@@ -153,3 +153,15 @@ ul.feito li + li { margin-top: 2px; }
 .fcr-cab { margin: 0 0 4px; font-size: 12.5px; }
 .fcr-extra { margin-top: 8px; display: grid; gap: 2px; }
 .fcr-extra small { color: var(--obr-apagado); }
+/* ✨ (08/12/2026, ideia 19) o site atualizou: a linha no alto até o F5. A
+   frase do que mudou quebra a linha (não corta com "…" como as outras). */
+.aviso--versao { border-left-color: var(--ouro); background: color-mix(in srgb, var(--ouro) 12%, transparent); padding-top: 2px; padding-bottom: 2px; }
+.aviso--versao .linha { border-bottom: 0; }
+.aviso--versao .linha .nome small { white-space: normal; }
+/* 🩸 (08/12/2026, ideia 2) o estado aparente da criatura na ordem do jogador:
+   uma palavra, sem número */
+.ordem small.est { margin-left: 4px; padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; font-weight: 600; }
+.ordem small.est--ileso, .ordem small.est--arranhado { color: var(--bom); }
+.ordem small.est--ferido { color: var(--alerta); }
+.ordem small.est--muito, .ordem small.est--quase, .ordem small.est--caido { color: var(--ruim); }
+.ordem small.est--caido { border-style: dashed; }

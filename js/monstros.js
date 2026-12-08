@@ -8575,8 +8575,17 @@
         areas: areasDaCriatura(cr),
         //  🦉 (08/12/2026) a ficha dela no Owlbear: Defesa, PM, testes, ataques, habilidades
         ficha: fichaParaFora(cr, si),
+        //  🗡 (08/12/2026, ideia 1) a fila 🗡 Ataques do mestre: a Defesa de verdade
+        //  (com a Épica, se a mesa usa) e a RD que as distinções dão
+        defesaAlvo: defesaComEpica(cr, si).total,
+        rdDist: rdDaDistincao(cr),
       };
     });
+  }
+  function rdDaDistincao(cr) {
+    return efeitosDaCriatura(cr).filter(x => x.ef.tipo === 'rd' && x.ef.modo !== 'condicional')
+      .map(x => ({ v: Number(_valorOuFn(x.ef.valorRD, x.n)) || 0, t: String(x.ef.tipoDano || ''), de: (x.poder && x.poder.nome) || '' }))
+      .filter(x => x.v > 0);
   }
   function deslocDaCriatura(cr, m) {
     if (m == null) return null;
@@ -8603,7 +8612,8 @@
         if (n(acao.dano)) { novo -= n(acao.dano); partes.push('−' + n(acao.dano) + ' PV' + (acao.tipoDano ? ' de ' + String(acao.tipoDano).slice(0, 30) : '')); }
         if (n(acao.cura)) { novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura))); partes.push('+' + n(acao.cura) + ' PV'); }
         pv.atual = String(novo);
-        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — pelo Owlbear', antes, cr);
+        //  `via`: quem mandou (o 🗡 ataque de um jogador, 08/12/2026); sem ele, foi o Owlbear
+        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
       }
     }
     //  🔥 (04/12/2026) a área da criatura caiu no mapa: o PM dela sai (nunca abaixo de 0)

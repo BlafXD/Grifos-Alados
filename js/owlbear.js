@@ -125,8 +125,11 @@
       v: 2,
       nome: String((mesa && mesa.mesa && mesa.mesa.nome) || '').slice(0, 80),
       fichas: vazioVira(fichas), criaturas: vazioVira(criaturas),
+      //  🩸 (ideia 2) o mestre mostra o estado das criaturas: o token ganha a palavra
+      est: I && I.estadoVisivel && I.estadoVisivel() ? 1 : undefined,
       ini: ini ? limpo({ r: ini.rodada || 1, vez: ref(ini.vez), prox: ref(ini.prox),
-        ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto })),
+        //  🩸 (ideia 2) a palavra do estado da criatura, se o mestre a mostra
+        ordem: ini.ordem.slice(0, 40).map(l => Object.assign(ref(l), { vez: !!l.vez, morto: !!l.morto }, l.estado ? { e: String(l.estado).slice(0, 20) } : {})),
         //  ⏳ montada, esperando a iniciativa destes (a vez ainda não é de ninguém)
         esp: (ini.esperando || []).slice(0, 40).map(x => String(x).slice(0, 60)) }) : undefined,
       //  🎲 as últimas rolagens da mesa: o Owlbear avisa todo mundo (só as públicas)
@@ -282,6 +285,19 @@
       }
       E.trocarAlvos(id, alvos, falhou);
       return '✨ ' + (ef.nome || 'área') + ': ' + nomes;
+    }
+    //  🗡 (08/12/2026, ideia 1) o jogador selecionou o token de uma criatura no
+    //  mapa: a ficha dele (`fi`) passa a mirar a linha dela na iniciativa. Vai
+    //  para `mesas/<sala>/alvos/<ficha>`, que o js/ataques-alvo.js do jogador ouve.
+    if (tipo === 'alvo') {
+      const fi = String(p.fi || '');
+      if (alvo.t !== 'c' || !alvo.id || !/^[A-Za-z0-9_-]{1,80}$/.test(fi) || !I || !I.combatentes || !db()) return '';
+      const l = I.combatentes().find(x => x.criaturaId === String(alvo.id) && !x.morto);
+      if (!l) return '🗡 ' + String(alvo.n || 'a criatura').slice(0, 60) + ' não está na iniciativa (ou caiu): o alvo não mudou';
+      db().ref('mesas/' + sala() + '/alvos/' + fi).set({ l: String(l.id).slice(0, 60), c: String(alvo.id).slice(0, 80), n: String(l.nome || '').slice(0, 60), em: carimbo() })
+        .catch(e => console.warn('[owlbear] alvo:', e && e.message));
+      const F = window.GA_Ficha, fx = F && F.grupo ? F.grupo().find(x => x.id === fi) : null;
+      return '🗡 ' + String((fx && fx.nome) || 'a ficha do jogador').slice(0, 60) + ' mira ' + l.nome;
     }
     //  📜 (03/12/2026) o resultado da área aplicada no Owlbear vira uma linha no
     //  log de rolagens da mesa (com o 🙈 do mestre ligado, fica só com ele)

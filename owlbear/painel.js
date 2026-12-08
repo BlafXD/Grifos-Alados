@@ -63,6 +63,8 @@ let mirando = null, vigiaMira = 0;
 let esperaLista = '', vigiaLista = 0;
 //  o aviso da mira já saiu na lista da vez (o formulário não repete)
 let mirandoNaLista = false;
+//  ✨ (ideia 19) o site atualizou: o fundo conta; o ✕ esconde aquela versão
+let versaoNova = null, versaoFechada = '';
 
 OBR.onReady(async () => {
   aplicarTema();
@@ -107,6 +109,13 @@ OBR.onReady(async () => {
     render();
   });
   OBR.broadcast.sendMessage(L.ID + '/pedir-areas', {}, { destination: 'LOCAL' }).catch(() => {});
+  OBR.broadcast.onMessage(L.ID + '/versao', ev => {
+    const d = ev && ev.data;
+    if (!d || typeof d.v !== 'string' || !d.v) return;
+    versaoNova = { v: d.v.slice(0, 80), n: typeof d.n === 'string' ? d.n.slice(0, 160) : '' };
+    render();
+  });
+  OBR.broadcast.sendMessage(L.ID + '/versao-pergunta', {}, { destination: 'LOCAL' }).catch(() => {});
   document.body.addEventListener('input', digitar);
   document.body.addEventListener('click', clicar);
   document.body.addEventListener('change', mudar);
@@ -205,7 +214,14 @@ function chip() {
   if (st.estado !== 'ok' || !st.mesa) return '<span class="chip chip--meio">Conectando…</span>';
   return fresco ? '<span class="chip chip--ok">Ligado</span>' : '<span class="chip chip--meio">Grifos quieto</span>';
 }
-function topo() { return '<div class="topo"><h1>🦅 Grifos Alados</h1>' + chip() + '</div>'; }
+function topo() { return '<div class="topo"><h1>🦅 Grifos Alados</h1>' + chip() + '</div>' + htmlVersao(); }
+//  ✨ (ideia 19) a versão nova do site: a linha fica no alto até o F5 (ou o ✕)
+function htmlVersao() {
+  if (!versaoNova || versaoNova.v === versaoFechada) return '';
+  return '<div class="aviso aviso--versao" role="status">' + linha('<b>✨ O Grifos Alados atualizou</b>' + (versaoNova.n ? '<small>' + esc(versaoNova.n) + '</small>' : '')
+    + '<small>Aperte <b>F5</b> (recarregar a página do Owlbear) para usar a versão nova.</small>',
+    '<button class="btn btn--mini" data-a="versao-fechar" title="Fechar o aviso (volta se sair outra versão)" aria-label="Fechar o aviso">✕</button>') + '</div>';
+}
 
 function htmlMestre() {
   if (!st) return topo();
@@ -831,7 +847,7 @@ function htmlResultado() {
 }
 function htmlJogador() {
   const p = prefs('PLAYER'), eu = voce();
-  let h = '<h1>🦅 Grifos Alados</h1>' + htmlVoce() + htmlResultado();
+  let h = '<h1>🦅 Grifos Alados</h1>' + htmlVersao() + htmlVoce() + htmlResultado();
   if (vezJog && !vezJog.n && Array.isArray(vezJog.ordem) && vezJog.ordem.length) {
     const esp = Array.isArray(vezJog.esp) ? vezJog.esp : [];
     h += '<div class="cartao cartao--vez"><p><b>⚔ Combate! Rolem a Iniciativa na ficha do Grifos</b></p>'
@@ -846,7 +862,9 @@ function htmlJogador() {
         + htmlMagiasDaFicha(t) + '</div>';
     }
     h += '<h2>⚔ Iniciativa · rodada ' + (vezJog.r || 1) + '</h2><ol class="ordem">'
-      + (vezJog.ordem || []).map(l => '<li class="' + (l.vez ? 'agora' : '') + (l.morto ? ' morto' : '') + (eu && l.f === eu.id ? ' eu' : '') + '">' + esc(l.n) + (eu && l.f === eu.id ? ' <small>(você)</small>' : '') + '</li>').join('') + '</ol>';
+      + (vezJog.ordem || []).map(l => '<li class="' + (l.vez ? 'agora' : '') + (l.morto ? ' morto' : '') + (eu && l.f === eu.id ? ' eu' : '') + '">' + esc(l.n) + (eu && l.f === eu.id ? ' <small>(você)</small>' : '')
+        //  🩸 o estado aparente da criatura (sem número), quando o mestre mostra
+        + (typeof l.e === 'string' && l.e && !l.morto ? ' <small class="est est--' + esc(L.classeDaEstimativa(l.e)) + '">' + esc(l.e) + '</small>' : '') + '</li>').join('') + '</ol>';
     if (vezJog.tok) h += '<div class="acoes"><button class="btn" data-a="ir" data-tok="' + esc(vezJog.tok) + '">📍 Ir até quem está na vez</button></div>';
   } else h += '<p class="apagado">Sem combate agora.</p>';
   h += htmlRolagens();
@@ -931,6 +949,7 @@ async function clicar(ev) {
   const a = b.dataset.a;
   try {
     if (a === 'ir') return await irAte(b.dataset.tok);
+    if (a === 'versao-fechar') { versaoFechada = versaoNova ? versaoNova.v : ''; return render(); }
     if (a === 'passar') { await pedir(st, { tipo: 'passar' }); return dizer('▶ Pedido enviado ao Grifos'); }
     if (a === 'montar') { await pedir(st, { tipo: 'montar' }); return dizer('⚔ Pedido enviado: o Grifos monta a iniciativa e espera os jogadores rolarem'); }
     if (a === 'ligar-sel') {

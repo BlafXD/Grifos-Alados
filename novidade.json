@@ -1,0 +1,4 @@
+{
+  "_como": "Uma frase curta do que mudou, para os jogadores. Aparece embaixo de 'O site atualizou' e no aviso do Owlbear. Troque o texto antes do push; se não trocar, o aviso sai sem frase (a mesma frase não aparece duas vezes). Aspas dentro do texto precisam de contrabarra antes.",
+  "texto": "Ataque direto no alvo, estado das criaturas na iniciativa e Armas Ágeis automáticas"
+}
