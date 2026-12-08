@@ -3234,13 +3234,16 @@ html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-b
 
 /* ═══ ✨ "O SITE ATUALIZOU" (js/versao.js, 08/12/2026) ════════════════
    Pílula no topo, na cor da faixa (não inverte à noite). Aparece quando a
-   versão no ar muda depois que a página abriu; o botão recarrega. */
-.ga-versao { position: fixed; top: 0.7rem; left: 50%; transform: translateX(-50%); z-index: 10040;
-  display: flex; align-items: center; gap: 0.6rem; max-width: calc(100vw - 1.5rem);
+   versão no ar muda depois que a página abriu; o botão recarrega.
+   Fica LOGO ABAIXO da barra que gruda no topo (--nav-h, publicado pelo
+   script.js): rolando a página, ela não cobre o menu nem o ☰ do celular. */
+.ga-versao { position: fixed; top: calc(var(--nav-h, 3rem) + 0.5rem); left: 50%; transform: translateX(-50%); z-index: 10040;
+  display: flex; align-items: center; gap: 0.6rem; width: max-content; max-width: calc(100vw - 1.5rem);
   padding: 0.35rem 0.45rem 0.35rem 0.9rem; border-radius: 999px; border: 1px solid var(--faixa-ouro);
   background: var(--faixa); color: var(--faixa-tinta); box-shadow: 0 4px 16px rgba(0,0,0,.35);
   font-family: var(--ga-fonte-corpo); font-size: 0.95rem; line-height: 1.3; animation: ga-versao-entra .25s ease-out both; }
 .ga-versao[hidden] { display: none; }
+.ga-versao-btn, .ga-versao-x { flex: 0 0 auto; white-space: nowrap; }
 .ga-versao-btn { font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; padding: 0.25rem 0.75rem; border-radius: 999px;
   border: 1px solid var(--faixa-tinta); background: var(--faixa-tinta); color: var(--faixa); }
 .ga-versao-btn:hover, .ga-versao-btn:focus-visible { background: var(--faixa-ouro); border-color: var(--faixa-ouro); }
