@@ -3554,6 +3554,37 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   color: var(--carmim);
   border-color: var(--carmim);
 }
+/* 🧬 a implantação do simbionte (08/12/2026): o que falhou fica na ficha,
+   apagado, com a etiqueta — ainda ocupa um item vestido */
+.fi-pod-tag--falho { font-style: normal; color: var(--carmim); border-color: var(--carmim); border-style: dashed; }
+.fi-pod--falho .fi-pod-nome { text-decoration: line-through; text-decoration-color: var(--carmim); }
+.fi-pod--falho .fi-pod-desc { opacity: 0.6; }
+.fi-simb {
+  margin: 0.4rem 0;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--parchment3);
+  border-left: 3px solid var(--gold-deep);
+  border-radius: 4px;
+  font-size: 0.86rem;
+}
+.fi-simb p { margin: 0.15rem 0; }
+.fi-simb--ok { border-left-color: var(--verde-dark, #3d6b35); }
+.fi-simb--falho { border-left-color: var(--carmim); }
+.fi-simb-marcar em, .fi-simb-peca { color: var(--text-dim); }
+/* o "ver os 👕 vestidos": um botão com cara de link, no meio da frase */
+.fi-simb-ir {
+  background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--gold-deep); text-underline-offset: 2px;
+}
+.fi-simb-ir:hover, .fi-simb-ir:focus-visible { color: var(--carmim); }
+.fi-pod-esc--falho .fi-pod-esc-nome { text-decoration: line-through; text-decoration-color: var(--carmim); }
+.fi-pod-esc--falho .fi-pod-esc-nome em { display: inline-block; text-decoration: none; }
+/* 👕 os itens vestidos (até 4, T20 p. 141) */
+.fi-vestidos { margin: -0.2rem 0 0.5rem; font-size: 0.84rem; color: var(--text-dim); }
+.fi-vestidos strong { color: var(--ink, inherit); }
+.fi-vestidos--passou { color: var(--carmim); }
+.fi-vestidos--passou strong { color: var(--carmim); }
 
 .fi-pod-corpo { grid-column: 1 / -1; }
 .fi-pod-fonte {

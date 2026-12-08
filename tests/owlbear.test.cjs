@@ -268,7 +268,7 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas } = {}) {
+function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
   const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [] };
   const window = {
@@ -290,7 +290,7 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
         { id: 'c3', nome: 'Ogro', pv: { atual: 40, max: 50 }, condicoes: [], desloc: 12, morto: false },
       ],
       aplicar: (id, acao) => { feitos.combate.push([id, acao]); return '−' + (acao.dano || 0) + ' PV'; },
-      rolarDoMapa: (id, o) => { feitos.rolar.push([id, json(o)]); return { msg: '🎲 rolou' }; },
+      rolarDoMapa: (id, o) => { feitos.rolar.push([id, json(o)]); return rolarResp ? rolarResp(o) : { msg: '🎲 rolou' }; },
       condicoes: () => [{ chave: 'abalado', nome: 'Abalado' }, { chave: 'caido', nome: 'Caído' }], aoMudar() {},
     },
     GA_Iniciativa: {
@@ -492,6 +492,69 @@ test('GA_Combates: 🐉 a ficha da criatura para o Owlbear — ataques com a sit
   assert.equal(C.rolarDoMapa('a', { k: 'atq', i: 9 }), null, 'ataque que não existe');
   assert.equal(C.rolarDoMapa('zzz', { k: 'atq', i: 0 }), null);
   assert.equal(pub.length, 5);
+});
+test('GA_Combates: 💥 o parêntese do ataque — margem, multiplicador, tipo e o dano extra', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const L = s => json(C._lerDentro(s));
+  assert.deepEqual(L('2d6+5'), { margem: 20, mult: 2, tipo: '', extras: [] }, 'sem nada: 20 e ×2');
+  assert.deepEqual(L('4d10+25, 18'), { margem: 18, mult: 2, tipo: '', extras: [] });
+  assert.deepEqual(L('1d12+8, x3'), { margem: 20, mult: 3, tipo: '', extras: [] });
+  assert.deepEqual(L('2d8+10, 19/x3, mais 2d8 trevas'), { margem: 19, mult: 3, tipo: '', extras: [{ d: '2d8', tipo: 'trevas' }] });
+  assert.deepEqual(L('1d8+10 impacto, x2, mais 1d8 ácido'), { margem: 20, mult: 2, tipo: 'impacto', extras: [{ d: '1d8', tipo: 'ácido' }] });
+  assert.deepEqual(L('2d8+18 mais 2d6 de fogo'), { margem: 20, mult: 2, tipo: '', extras: [{ d: '2d6', tipo: 'fogo' }] });
+  assert.deepEqual(L('2d6+5, 19, mais 2d6+2 matéria vermelha'), { margem: 19, mult: 2, tipo: '', extras: [{ d: '2d6+2', tipo: 'matéria vermelha' }] });
+  assert.deepEqual(L('4d12+31, x3, mais 2d8 contra não lefeu'), { margem: 20, mult: 3, tipo: '', extras: [] }, 'o extra com condição fica com o mestre');
+  assert.deepEqual(L('1d6+4, alcance 12m'), { margem: 20, mult: 2, tipo: '', extras: [] }, 'alcance não é margem');
+  assert.equal(C._lerDentro('1d6 perfuração, alcance curto').tipo, 'perfuração');
+  assert.equal(C._tipoPeloNome('Mordida'), 'perfuração');
+  assert.equal(C._tipoPeloNome('Garras'), 'corte');
+  assert.equal(C._tipoPeloNome('Ataque desarmado'), 'impacto');
+  assert.equal(C._tipoPeloNome('Coisa estranha'), '', 'sem arma natural e sem a Loja: sem tipo');
+});
+test('GA_Combates: ⚔ atacar e aplicar — acertou, rola o dano por tipo; no crítico só o dado da arma multiplica', () => {
+  const pub = [], exprs = [];
+  let nat = 10, d10 = 5;
+  const g = criatura('a', 'Dragão', ['7', '7'], {
+    ataques: 'Corpo a Corpo Mordida +15 (2d6+5, 19/x3, mais 1d6 fogo).<br>À Distância Espinho +10 (1d6 perfuração).',
+    stats: { pv: { padrao: '7', atual: '' }, defesa: { padrao: '22', atual: '' } } });
+  const C = combates({ painel: ['a'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [g] }] }] },
+    { GA_Dados: { avaliar: e => { exprs.push(e);
+      if (e.startsWith('1d20')) return { total: nat + (parseInt(e.slice(4), 10) || 0), detalhe: '', dados: [{ lados: 20, rolls: [nat] }] };
+      if (e === '1d10') return { total: d10, detalhe: '', dados: [{ lados: 10, rolls: [d10] }] };
+      return { total: 9, detalhe: '', dados: [] }; } },
+      GA_Rolagens: { publicar: e => pub.push(json(e)) } });
+  const alvo = { nome: 'Bhardo', defesa: 20 };
+  const atacar = (i, o) => { exprs.length = 0; return json(C.rolarDoMapa('a', Object.assign({ k: 'atq', i: i, contra: alvo, aplicar: true }, o))); };
+  //  10 + 15 = 25 contra 20: acerta — 2d6+5 de perfuração (mordida) e o 1d6 de fogo à parte
+  let r = atacar(0);
+  assert.deepEqual(exprs, ['1d20+15', '2d6+5', '1d6']);
+  assert.deepEqual(r.danos, [{ valor: 9, tipo: 'perfuração' }, { valor: 9, tipo: 'fogo' }]);
+  assert.deepEqual([r.acerta, r.critico, r.ataque], [true, false, 'Mordida']);
+  assert.match(r.msg, /✔ acerta → 💥 9 de perfuração \+ 9 de fogo$/);
+  //  19 natural na margem 19/x3: crítico — 6d6+5; o fogo extra não multiplica
+  nat = 19; r = atacar(0);
+  assert.deepEqual(exprs, ['1d20+15', '6d6+5', '1d6']);
+  assert.equal(r.critico, true);
+  assert.match(r.msg, /💥 CRÍTICO \(19 natural, ×3\)/);
+  assert.equal(pub.find(p => /crítico ×3/.test(p.criatura)).pericia, '6d6+5 de perfuração · em Bhardo');
+  //  sem o "aplicar": o crítico só é dito, nada de dano
+  r = atacar(0, { aplicar: false });
+  assert.deepEqual([exprs, r.danos], [['1d20+15'], null]);
+  r = atacar(0, { contra: null });
+  assert.match(r.msg, /19 natural: crítico se acertar \(×3\)/, 'sem alvo, avisa');
+  //  errou: nada rola
+  nat = 2; r = atacar(0);
+  assert.deepEqual([exprs, r.danos, r.acerta], [['1d20+15'], null, false]);
+  //  20 natural sempre acerta (p. 221): o Espinho (20, ×2) vira 2d6
+  nat = 20; r = atacar(1, { contra: { nome: 'Muralha', defesa: 99 } });
+  assert.deepEqual([exprs, r.danos], [['1d20+10', '2d6'], [{ valor: 9, tipo: 'perfuração' }]]);
+  //  camuflagem total (50%): o d10 decide — 1 a 5 erra
+  g.situacao = { camTotal: true };
+  nat = 10; d10 = 3; r = atacar(1);
+  assert.deepEqual([r.falhou, r.danos, exprs], [true, null, ['1d20+10', '1d10']]);
+  assert.match(r.msg, /a chance de falha pegou/);
+  d10 = 8; r = atacar(1);
+  assert.deepEqual([r.falhou, exprs], [false, ['1d20+10', '1d10', '1d6']]);
 });
 test('GA_Combates: dano, cura com teto, condição que entra e sai — pelo Owlbear', () => {
   const g = criatura('a', 'Goblin', ['7', '7']);
@@ -1277,8 +1340,31 @@ test('ponte: 🐉 a ficha da criatura vai no resumo, e o pedido "rolar" chega ao
   await ped('r3', { rk: 'inventado' });
   await ped('r4', { rk: 'atq', ri: 0, alvo: { t: 'f', id: 'bh' } });
   await espera();
-  assert.deepEqual(p.feitos.rolar, [['c1', { k: 'atq', i: 0, s: '', contra: { nome: 'Bhardo', defesa: 19 } }], ['c1', { k: 'teste', i: 0, s: 'fortitude', contra: null }]],
+  assert.deepEqual(p.feitos.rolar, [['c1', { k: 'atq', i: 0, s: '', contra: { nome: 'Bhardo', defesa: 19 }, aplicar: false }], ['c1', { k: 'teste', i: 0, s: 'fortitude', contra: null, aplicar: false }]],
     'o alvo vira a Defesa dele; o tipo inventado e o "rolar" numa ficha caem');
+});
+test('ponte: ⚔ "atacar e aplicar" — o dano de cada tipo vai ao alvo (o jogador confere; a criatura, direto)', async () => {
+  const p = ponte({
+    rolarResp: o => (o.aplicar ? { msg: '🎲 Garra: 25 — ✔ acerta → 💥 12 de corte + 3 de fogo', danos: [{ valor: 12, tipo: 'corte' }, { valor: 3, tipo: 'fogo' }, { valor: 0, tipo: 'frio' }], ataque: 'Garra' } : { msg: '🎲 rolou' }),
+    criaturas: [{ id: 'c1', nome: 'Dragão', pv: { atual: 7, max: 7 }, condicoes: [], desloc: 9, morto: false, ficha: { defesa: 22 } },
+      { id: 'c3', nome: 'Ogro', pv: { atual: 40, max: 50 }, condicoes: [], desloc: 12, morto: false, ficha: { defesa: 15 } },
+      { id: 'c4', nome: 'Sombra', pv: { atual: 9, max: 9 }, condicoes: [], desloc: 9, morto: false, ficha: { defesa: null } }],
+    fichas: [{ id: 'bh', dono: 'ana', minha: false, nome: 'Bhardo', pv: { atual: 18, max: 30 }, pm: { atual: 4, max: 9 }, desloc: 9, condicoes: [], livres: [], defesa: 19 },
+      { id: 'meu', dono: 'mestreUid', minha: true, nome: 'Aliado', pv: { atual: 10, max: 10 }, pm: { atual: 0, max: 0 }, desloc: 9, condicoes: [], livres: [], defesa: 12 }] });
+  await espera();
+  const x = v => p.O._executar(Object.assign({ tipo: 'rolar', em: 1, alvo: { t: 'c', id: 'c1', n: 'Dragão' }, rk: 'atq', ri: 0, ap: true }, v));
+  assert.equal(x({ ct: 'bh' }), '🎲 Garra: 25 — ✔ acerta → 💥 12 de corte + 3 de fogo · Bhardo: enviado (o jogador confere o dano de corte) · Bhardo: enviado (o jogador confere o dano de fogo)');
+  const ds = Object.values(p.banco.pegar('mesas/s1/disparos/ana') || {}).sort((a, b) => b.acao.dano - a.acao.dano);
+  assert.deepEqual(ds.map(d => [d.tipo, d.fichaId, d.lote, d.acao]), [['aplicar', 'bh', 'owlbear', { porQue: 'Dragão · Garra', dano: 12, tipoDano: 'corte' }], ['aplicar', 'bh', 'owlbear', { porQue: 'Dragão · Garra', dano: 3, tipoDano: 'fogo' }]],
+    'um disparo por tipo (a RD de cada um é outra conta); o 0 não vai');
+  assert.equal(x({ ct: 'c3' }), '🎲 Garra: 25 — ✔ acerta → 💥 12 de corte + 3 de fogo · Ogro: −12 PV · Ogro: −3 PV');
+  assert.deepEqual(json(p.feitos.combate), [['c3', { porQue: 'Dragão · Garra', dano: 12, tipoDano: 'corte' }], ['c3', { porQue: 'Dragão · Garra', dano: 3, tipoDano: 'fogo' }]], 'a criatura: direto no card');
+  x({ ct: 'meu' });
+  assert.deepEqual(json(p.feitos.deFora).map(([id, a]) => [id, a.dano, a.tipoDano]), [['meu', 12, 'corte'], ['meu', 3, 'fogo']], 'a ficha do mestre, aberta aqui: direto');
+  assert.equal(x({ ct: 'c4' }), '🎲 rolou — 💥 sem a Defesa do alvo no Grifos: o dano fica à mão');
+  assert.equal(x({ ct: 'bh', rk: 'dano' }), '🎲 rolou', 'o "ap" só vale no ataque');
+  assert.deepEqual(p.feitos.rolar.map(([, o]) => [o.k, o.aplicar, o.contra && o.contra.nome]),
+    [['atq', true, 'Bhardo'], ['atq', true, 'Ogro'], ['atq', true, 'Aliado'], ['atq', false, null], ['dano', false, null]]);
 });
 test('regras: 🐉 o pedido "rolar" do Owlbear', { skip: SEM }, () => {
   const b = bancoR();
@@ -1292,6 +1378,8 @@ test('regras: 🐉 o pedido "rolar" do Owlbear', { skip: SEM }, () => {
   nao(r({ rk: 'magia' }), 'rolagem inventada');
   nao(r({ ri: 99 }), 'índice fora');
   nao(r({ ct: 'x'.repeat(81) }), 'alvo comprido');
+  ok(r({ ct: 'bh', ap: true }), '⚔ atacar e aplicar');
+  nao(r({ ct: 'bh', ap: 'sim' }), 'o "ap" é sim/não');
 });
 test('regras: 🔥 o pedido "gasto" do Owlbear — com a chave da área e o ✋ da sustentada', { skip: SEM }, () => {
   const b = bancoR();

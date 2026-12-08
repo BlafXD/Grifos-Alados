@@ -231,13 +231,35 @@ function largarSumidas() {
       .catch(e => console.warn('[grifos] largar ✋:', e && e.message));
   }
 }
+//  🔒 DUAS JANELAS DO MESTRE (08/12/2026): o código da mesa mora no navegador,
+//  então duas abas da sala no mesmo navegador cobravam a MESMA área duas vezes
+//  (as duas viam a área sem `pago` ao mesmo tempo). Com outro mestre na sala,
+//  cada aba escreve a SUA marca (o id da conexão), espera a cena assentar e só
+//  cobra se a marca que ficou for a dela: a última escrita ganha, e as duas
+//  leem o mesmo vencedor. Sozinho na sala, cobra na hora, como sempre.
+const ESPERA_TRAVA = 700;
+async function outroMestreNaSala() {
+  try { return (await OBR.party.getPlayers()).some(p => p && p.role === 'GM'); } catch (e) { return false; }
+}
+async function travarPago(novas) {
+  let eu = '';
+  try { eu = await OBR.player.getConnectionId(); } catch (e) {}
+  const disputa = !!eu && await outroMestreNaSala();
+  const ids = novas.map(a => a.id);
+  try { await OBR.scene.items.updateItems(ids, its => { for (const it of its) { const m = it.metadata[L.K.AREA]; if (m && !m.pago) m.pago = disputa ? eu : true; } }); }
+  catch (e) { console.warn('[grifos] pago:', e && e.message); }
+  if (!disputa) return novas;
+  await new Promise(r => setTimeout(r, ESPERA_TRAVA));
+  let depois = [];
+  try { depois = await OBR.scene.items.getItems(ids); } catch (e) { return []; }
+  return novas.filter(a => { const it = depois.find(x => x.id === a.id), m = it && it.metadata[L.K.AREA]; return !!m && m.pago === eu; });
+}
 async function cobrarAreas() {
   const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.ft !== 'c' && a.du === 'sust' && a.rq)));
   if (!novas.length) return;
   novas.forEach(a => cobradas.add(a.id));
-  try { await OBR.scene.items.updateItems(novas.map(a => a.id), its => { for (const it of its) if (it.metadata[L.K.AREA]) it.metadata[L.K.AREA].pago = true; }); }
-  catch (e) { console.warn('[grifos] pago:', e && e.message); }
-  for (const a of novas) {
+  const minhas = await travarPago(novas);
+  for (const a of minhas) {
     //  (04/12/2026) `ft: 'c'`: a área é de uma CRIATURA — o PM sai do card dela
     const p = { tipo: 'gasto', valor: a.pm || 0, nome: a.nome, alvo: { t: a.ft === 'c' ? 'c' : 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } };
     if (a.rq) p.rq = a.rq;

@@ -151,3 +151,17 @@ test('Tempo recupera registros válidos quando uma entrada persistida é nula', 
   assert.equal(data.jogadores[0].acoes.length, 1);
   assert.equal(data.jogadores[0].acoes[0].nota, 'Encontrar mentor');
 });
+
+// 🎁 (08/12/2026) a busca do Disparador (js/tesouro.js) lê estes dois; sem
+// eles as poções não apareciam e o item nomeado ia para a mochila sem texto
+test('GA_Recompensas dá ao Disparador a Tabela de Poções e a descrição das Recompensas', () => {
+  const env = recompensas();
+  const R = env.window.GA_Recompensas;
+  assert.ok(Array.isArray(R.pocoes) && R.pocoes.length >= 60, 'a tabela inteira');
+  const cura = R.pocoes.find(p => p.item === 'Curar Ferimentos (2d8+2 PV)');
+  assert.deepEqual(plain([cura.preco, cura.livro, cura.pag]), ['30', 'Tormenta20', 189]);
+  const d = R.descItem(cura);
+  assert.match(d, /^Preço: 30 T\$/);
+  assert.match(d, /Fonte: Tormenta20, p\. 189/);
+  assert.equal(R.descItem(null), '', 'nada não quebra');
+});

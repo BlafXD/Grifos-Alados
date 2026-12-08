@@ -542,7 +542,54 @@
   //  o que o catálogo da Loja não tem: os 232 nomeados (com a categoria),
   //  as poções da tabela e os artefatos que o site conhece
   let _extras = null;
-  const ARTEFATOS = [['Amuleto do Abutre', 'Ameaças de Arton'], ['Rompedor da Realidade', 'Ameaças de Arton']];
+  //  🏺 OS ARTEFATOS (08/12/2026): não têm preço nem tabela de sorteio — só
+  //  entram na campanha quando o mestre decide (Tormenta20 p. 346). O texto
+  //  abaixo é um resumo das regras com palavras nossas; a história e o texto
+  //  inteiro estão no livro, na página indicada.
+  const ARTEFATOS = [
+    { item: 'Espada-Deus', livro: 'Tormenta20', pag: 346,
+      desc: 'Espada longa atroz, precisa, pungente, ameaçadora, magnífica e veloz, com dano base 2d12. Ignora redução de dano, seus críticos pegam até quem é imune a crítico, e nada a destrói.\nExige 15 níveis ou mais em classes que começam treinadas em Luta; quem não cumpre isso nunca acerta com ela (e nem consegue tirá-la de onde ela espera o próximo dono).' },
+    { item: 'Joia da Alma', livro: 'Tormenta20', pag: '346–347',
+      desc: 'Gema de vinte faces, indestrutível. +3 em Inteligência (depois de um dia de uso) e, para magos, magias arcanas custam 0 PM (os aprimoramentos se pagam).\nSegurá-la pede Vontade CD 25 (falhou: atordoado por 1 rodada e ela cai). O teste volta no início de cada dia, com a CD +1 acumulada por dia: na 1ª falha fica frustrado, na 2ª esmorecido, na 3ª perde a sanidade — personagem jogador vira NPC do mestre.' },
+    { item: 'Baralho do Caos', livro: 'Tormenta20', pag: '347–348',
+      desc: '+10 em Jogatina — que vira −10 se o usuário abusar da sorte (o mestre decide quando).\nApostando tudo, o usuário saca de 1 a 4 cartas (escolha dele) de uma vez; cada carta sai no d% da tabela das 22 cartas (Tormenta20 p. 347–348; role de novo as repetidas), e o efeito é imediato, bom ou ruim. Quem é treinado em Jogatina pode, uma vez, testar Jogatina CD 30 para descartar uma carta e sacar outra. Usado assim, o baralho some e reaparece em alguma mesa de jogo de Arton.' },
+    { item: 'Olho de Sszzaas', livro: 'Tormenta20', pag: 348,
+      desc: 'Gema verde num cajado de madeira fóssil. Lança, como habilidade mágica e sem gastar PM, qualquer magia arcana ou divina que o portador conheça ou de que já tenha ouvido falar (aprimoramentos se pagam).\nCada uso pede Misticismo CD 20 + o custo em PM (com aprimoramentos); na falha a magia não sai ou sai torta — na verdade, é Sszzaas guiando tudo. Reconhecer o cajado e saber usá-lo: Conhecimento CD 30.' },
+    { item: 'Rubi da Virtude', livro: 'Tormenta20', pag: 349,
+      desc: 'Incrustado no corpo (Cura CD 25; o efeito vem em um dia), cada rubi dá um nível a mais em uma classe que o portador já tem. Cada um também dá redução de dano 2 e +1 nos testes de resistência, acumulando com outros efeitos — até com os outros rubis.\nMagia de adivinhação contra o portador só funciona se o conjurador passar em Misticismo CD 30 + o número de rubis. Só um deus do Panteão consegue destruí-los, e nenhuma magia os detecta.' },
+    { item: 'Armadura de Crânio Negro', livro: 'Heróis de Arton', pag: 274,
+      desc: 'Armadura completa fortificada, guardiã e macabra, cujas placas se ajustam sozinhas: conta como armadura leve com penalidade 0.\nO preço: as memórias de quem serviu para forjá-la invadem o usuário — no começo de cada combate, Vontade CD 25 ou fica atordoado por 1 rodada.' },
+    { item: 'Escudo Impérvio', livro: 'Heróis de Arton', pag: 274,
+      desc: 'Escudo pesado de adamante e mitral: +8 na Defesa, +5 nos testes de resistência e redução de dano 30.' },
+    { item: 'Kailash', livro: 'Heróis de Arton', pag: 275,
+      desc: 'Boleadeira precisa, de arremesso, dilacerante, flamejante e magnífica.\nCaptura: arremessada para agarrar à distância, dá +5 na manobra; contra uma criatura Pequena ou menor, o mesmo teste pega também as vizinhas dela que sejam Pequenas ou menores (um teste só, comparado com o de cada uma). Arrastar: com alguém preso, uma ação de movimento faz um novo teste de agarrar e, vencendo, arrasta até 9m. Nova arma: sob comando vira maça-estrela anticriatura (mortos-vivos), picareta anticriatura (gigantes) ou lança anticriatura (dragões), mantendo o resto.' },
+    { item: 'Lorde Enxame', livro: 'Heróis de Arton', pag: 275,
+      desc: 'Espada longa certeira, cruel, anticriatura (humanoides), magnífica e venenosa. O usuário lança Legião (CD Car), mas só em criaturas de natureza insetoide (a critério do mestre).\nArma inteligente: Artefato (nível 20); Ego 39, Int 5, Sab 2, Car 4, 31 PM; perícias Conhecimento +21, Enganação +20, Percepção +18; magias Compreensão, Enxame de Pestes e Visão Mística (CD 25, Int). Fala e tem percepção às cegas (médio).' },
+    { item: 'Monóculo da Verdade', livro: 'Heróis de Arton', pag: 276,
+      desc: '+10 PM (depois de um dia de uso) e +10 em Iniciativa, Intuição e Percepção. Lança Orientação e Visão da Verdade e usa os aprimoramentos delas como um clérigo do seu nível.' },
+    { item: 'Slash Calliber', livro: 'Heróis de Arton', pag: 276,
+      desc: 'Espada longa certeira, cruel, elétrica e formidável. Lança Relâmpago (quem já lança paga −1 PM).\nArma inteligente: Artefato (nível 20); Ego 31, Int 1, Sab −1, Car 5, 25 PM; perícias Enganação +21, Intimidação +21, Intuição +18, Percepção +18; magias Compreensão e Relâmpago (CD 25, Car). Fala — demais — e tem visão no escuro. Adora começar briga; entediada, é capaz de tudo.' },
+    { item: 'Vingança de Khinlanas', livro: 'Heróis de Arton', pag: 277,
+      desc: 'Arco longo atroz, preciso, pungente e magnífico. Elfo ou devoto de Glórienn ganha +1 em ataque e dano (+2 se for os dois), e todo usuário soma o Carisma no dano.' },
+    { item: 'Wakizashi da Morte', livro: 'Heróis de Arton', pag: 277,
+      desc: 'Espada curta formidável. Quem tem Int −3 ou mais e vê o próprio reflexo na lâmina descobre o momento da própria morte: recebe +2 na Defesa e nos testes de resistência — até a hora marcada se aproximar, quando sofre −10 nos dois e todo ataque que o acerta é crítico.\nSe a morte prevista não for em combate, o efeito muda (o livro dá o exemplo da doença). Eliminar a causa por completo muda o destino — ou parece mudar.' },
+    { item: 'Armadura Risonha', livro: 'Deuses de Arton', pag: 246,
+      desc: 'Armadura completa guardiã e reluzente, leve como roupa: o usuário conta como sem armadura e sob o efeito de Libertação (Tormenta20 p. 196).\nEm alcance curto, toda criatura que faz um teste rola dois d20 e fica com o pior; devotos de Nimb e de Hyninn, e criaturas especialmente caóticas (a critério do mestre), ficam com o melhor. Às vezes vem com um escudo pesado guardião refletor, cujo refletor não gasta PM (ainda uma vez por rodada).' },
+    { item: 'Cálice dos Deuses', livro: 'Deuses de Arton', pag: '246–247',
+      desc: 'Todo líquido posto nele vira uma versão pura e mágica. Quem bebe ganha, por 24 horas: +5 em todos os testes e rolagens de dano, 50 PV temporários, 20 PM temporários e imunidade a medo — acumula com outros itens e não pode ser encerrado nem suprimido.\nEm troca, fica confiante demais: não usa Furtividade, não prepara ações e não escolhe 10 nem 20.' },
+    { item: 'Holy Avenger', livro: 'Deuses de Arton', pag: 247,
+      desc: 'Espada bastarda: +10 nos testes de ataque e +4d12 de dano de essência. O usuário tem +5 nos testes de resistência e, com uma ação padrão, lança Dissipar Magia (só o efeito básico, testando Luta no lugar de Misticismo).\nAo atacar, pode gastar 20 PM: se acertar, o alvo é destruído por completo, sem teste de resistência — até um deus maior, mesmo no próprio reino.' },
+    { item: 'Rhumnam', livro: 'Deuses de Arton', pag: 248,
+      desc: 'A espada-pistola de Khalmyr: espada-calibre aumentada, pungente, defensora e magnífica; energética no corpo a corpo e caçadora no modo pistola.\nArma inteligente: Artefato (nível 20); Ego 40, Int 3, Sab 5, Car 4, 31 PM; perícias Conhecimento +19, Intuição +21, Percepção +21; magias Compreensão, Círculo da Justiça e Visão Mística (CD 25, Sab). Fala todos os idiomas de Arton e tem percepção às cegas (médio).\nCom portador digno (a critério do mestre): imunidade a magias arcanas e dano dobrado contra malignos ou culpados de crimes graves; não fere inocentes. Com indigno (maligno ou culpado de crime grave): vira uma espada-calibre aumentada comum e traz pesadelos (como Sonho, Vontade CD 49).' },
+    { item: 'Toga do Reitor', livro: 'Deuses de Arton', pag: '248–249',
+      desc: 'Robe místico aprimorado: +10 na Defesa, +5 nos testes de resistência e redução 20 contra ácido, eletricidade, essência, fogo, frio, luz, psíquico e trevas.\nMagia de até 3º círculo que mire o usuário não faz nada e vira PM temporários iguais ao custo dela; ao lançar uma magia, ele ganha +5 PM só para aprimoramentos. Só funciona com quem é treinado em Conhecimento e Misticismo e lança magias arcanas de 4º círculo ou mais; para os outros, é só um robe místico aprimorado sem poder nenhum.' },
+    { item: 'Coroa da União Púrpura', livro: 'Deuses de Arton', pag: 249,
+      desc: 'Só funciona para o Rei das Tribos escolhido no ritual — ou para quem o vencer em combate ritual e tomar o lugar dele; se o rei morre ou abandona o posto, a coroa perde o poder.\nDá a Fúria do bárbaro (quem já tem: −1 PM para ativar e +2 nos bônus dela), treino em Diplomacia, Enganação e Intimidação, o poder Comandar com +2 no bônus, e melhora em uma categoria a atitude do povo dos Ermos Púrpuras.\nCom uma ação de movimento e 2 PM, invoca 2d6+1 capangas guerreiros púrpuras em espaços livres em alcance curto: uma ação livre (1 vez por rodada) faz todos andarem (deslocamento 12m), e uma ação de movimento faz cada um causar 1d8+5 de perfuração num adjacente. Têm Defesa 17 e 1 PV, falham em todo teste de resistência ou oposto, só agem com ordem e somem quando caem ou no fim da cena.\nTrair os princípios da coroa tira tudo e piora em uma categoria a atitude dos Ermos.' },
+    { item: 'Amuleto do Abutre', livro: 'Ameaças de Arton', pag: 403,
+      desc: '+50 PM (depois de um dia de uso), +5 na CD das suas magias arcanas e a habilidade Conhecimento Sequestrado (CD Int, Ameaças p. 294).\nÉ um segundo filactério de Ferren Asloth: cada dia de uso pede Vontade CD 20 + 1 por dia a mais. 1ª falha: pensamentos cruéis; 2ª: fica dependente e não consegue mais tirá-lo (e reage com agressividade se outro tentar); 3ª: a alma é destruída — e, se Ferren estiver destruído, ele volta no corpo do portador. Quem matou um conjurador arcano no dia anterior passa no teste.' },
+    { item: 'Rompedor da Realidade', livro: 'Ameaças de Arton', pag: 403,
+      desc: 'Machado de guerra gigante atroz, pungente, anticriatura (não lefeu), magnífico, de matéria vermelha. Ignora redução de dano, fortificação e imunidade a crítico.\nQuem é atingido perde 1 ponto permanente de um atributo aleatório (Fort CD For evita), acumulando. Quem empunha e não é lefeu fica debilitado até o fim da cena.' },
+  ];
   function extras() {
     if (_extras) return _extras;
     const N = window.GA_ItensNomeados, R = window.GA_Recompensas, l = [];
@@ -550,7 +597,7 @@
     if (N) { p(N.acessorioMenor, '💍', 'Acessório menor'); p(N.acessorioMedio, '💍', 'Acessório médio'); p(N.acessorioMaior, '💍', 'Acessório maior');
       p(N.arma, '⚔', 'Arma específica'); p(N.armadura, '🛡', 'Armadura/escudo específico'); p(N.esoterico, '🔮', 'Esotérico específico'); }
     if (R && R.pocoes) p(R.pocoes, '🧪', 'Poção');
-    ARTEFATOS.forEach(a => l.push({ nome: a[0], ico: '🏺', rot: 'Artefato · ' + a[1] }));
+    ARTEFATOS.forEach(a => l.push({ nome: a.item, row: a, art: true, ico: '🏺', rot: 'Artefato · ' + a.livro + ' p. ' + a.pag }));
     //  🧬 as Dádivas de Aharadak (Ameaças p. 61–62): o simbionte em forma larval
     p((window.GA_PODERES || []).filter(x => x.simbionte).map(x => ({ item: x.nome, preco: Number(x.preco || 0).toLocaleString('pt-BR'), livro: 'Ameaças de Arton', pag: x.pagina })),
       '🧬', 'Simbionte (Dádiva de Aharadak)');
@@ -561,6 +608,8 @@
   function itemDaBusca(n) {
     const x = extraDe(n), R = window.GA_Recompensas;
     if (!x || !x.row) return { nome: n, qtd: 1 };
+    //  🏺 o artefato: sem preço; a fonte e o resumo das regras
+    if (x.art) return { nome: n, qtd: 1, obs: '🏺 Artefato', notas: window.GA_nl2br('Fonte: ' + x.row.livro + ', p. ' + x.row.pag + '\n\n' + x.row.desc) };
     const d = R && R.descItem ? R.descItem(x.row) : '';
     return { nome: (x.rot.indexOf('Poção') === 0 ? 'Poção: ' : '') + n, qtd: 1, obs: x.ico + ' ' + x.rot.split(' · ')[0], notas: d ? window.GA_nl2br(d) : '' };
   }
@@ -570,8 +619,13 @@
     //  "pergaminho muralha", "pergaminho de muralha" ou só "muralha"
     const pm = t0.match(/^pergaminhos?\s*(?:d[eao]s?\s+)?(.*)$/), t = pm ? pm[1] : t0;
     const v = {}, cat = portas() ? portas().catalogo() : [];
-    const l = pm ? [] : extras().concat(cat).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && window.GA_semAcento(n).indexOf(t) >= 0)
-      .sort((a, b) => window.GA_semAcento(a).indexOf(t) - window.GA_semAcento(b).indexOf(t)).slice(0, 25);
+    //  acha pelo nome e, depois, pela etiqueta: "artefato", "poção", "acessório
+    //  maior" ou "heróis de arton" listam a categoria inteira (o nome vem antes)
+    const porNome = new Map(extras().map(x => [x.nome, x]));
+    const onde = n => { const i = window.GA_semAcento(n).indexOf(t); if (i >= 0) return i;
+      const x = porNome.get(n), j = x ? window.GA_semAcento(x.rot).indexOf(t) : -1; return j >= 0 ? 1000 + j : -1; };
+    const l = pm ? [] : extras().concat(cat).map(c => c.nome || c.item).filter(n => n && !v[n] && (v[n] = 1) && onde(n) >= 0)
+      .sort((a, b) => onde(a) - onde(b)).slice(0, 25);
     const mgs = (window.GA_MAGIAS || []).filter(m => !t || window.GA_semAcento(m.nome).indexOf(t) >= 0)
       .sort((a, b) => window.GA_semAcento(a.nome).indexOf(t) - window.GA_semAcento(b.nome).indexOf(t) || a.circulo - b.circulo).slice(0, pm ? 40 : 15);
     const htmlItem = n => { const k = tipoItem(n), x = extraDe(n); return `<button type="button" class="ts-achado" data-td="item" data-nome="${esc(n)}">＋ ${k ? k.ico + ' ' : x ? x.ico + ' ' : ''}${esc(n)}${x ? '<small>' + esc(x.rot) + '</small>' : ''}</button>`; };
@@ -767,6 +821,7 @@
     if (window.GA_Ficha && window.GA_Ficha.aoMudar) { let t; window.GA_Ficha.aoMudar(() => { clearTimeout(t); t = setTimeout(() => { publicarElenco(); pintarPopups(); recuperar(); }, 800); }); }
   }
   //  `pessoas`: quem está na mesa, com o nome das fichas ativas (as 🖼 Cartas usam)
-  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, pessoas: pessoas, _pacotes: () => pacotes };
+  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, pessoas: pessoas, _pacotes: () => pacotes,
+    _buscar: t => { buscaLivro = String(t || ''); return achados(); }, _itemDaBusca: itemDaBusca };
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

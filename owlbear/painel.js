@@ -311,7 +311,10 @@ function htmlFichaCriatura(m) {
     h += '<div class="fcr-sec">⚔ Ataques</div>' + at.map((a, i) => '<div class="fcr-atq"><div><b>' + (a.c ? '🗡 ' : '🏹 ') + esc(a.n) + '</b> <span>' + esc(a.b) + '</span> <small class="apagado">(' + esc(a.x || a.d) + ')</small>'
       + (a.o ? '<small class="fcr-nota">já somado: ' + esc(a.o) + '</small>' : '') + '</div><div class="chips-ef">'
       + b(' data-k="atq" data-i="' + i + '"' + ct, '🎯 ' + esc(a.b), 'Ataque: 1d20' + a.b + (alvo && alvo.d != null ? ' contra a Defesa ' + alvo.d + ' de ' + alvo.n : ''))
-      + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d) + '</div></div>').join('');
+      + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d)
+      //  ⚔ com alvo: rola o ataque e, se acertar, o dano (crítico incluso) vai ao alvo
+      + (ct ? b(' data-k="atq" data-i="' + i + '"' + ct + ' data-ap="1"', '⚔ Atacar e aplicar', 'Ataca ' + alvo.n + ': se acertar, o Grifos rola o dano (no crítico, multiplica o dado da arma) e manda a ' + alvo.n
+        + (q.alvo.t === 'f' ? ' — o jogador confere a RD e aplica' : ' — sai do card dela')) : '') + '</div></div>').join('');
   }
   //  ✦ as habilidades e as magias
   const hs = fx.h || [];
@@ -983,9 +986,11 @@ async function clicar(ev) {
       const p = { tipo: 'rolar', alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) }, rk: b.dataset.k };
       if (b.dataset.k === 'teste') p.rs = b.dataset.s; else p.ri = Number(b.dataset.i) || 0;
       if (b.dataset.ct) p.ct = b.dataset.ct;
+      if (b.dataset.ct && b.dataset.ap === '1' && b.dataset.k === 'atq') p.ap = true;
       await pedir(st, p);
       abertos.rol = true;
-      return dizer('🎲 Pedido enviado: o Grifos rola e o resultado aparece em 🎲 Rolagens');
+      return dizer(p.ap ? '⚔ Pedido enviado: se acertar, o Grifos rola o dano e manda ao alvo — veja em 🎲 Rolagens'
+        : '🎲 Pedido enviado: o Grifos rola e o resultado aparece em 🎲 Rolagens');
     }
     if (a === 'cr-pm') {
       const pm = Number(b.dataset.pm) || 0;

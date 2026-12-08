@@ -8352,11 +8352,62 @@
   function ataquesProntos(cr, si) {
     const bd = bonusVivosDistincao(cr);
     return ataquesDe(cr).map(a => {
-      const st = situacaoCr(cr, a.corpo, si);
+      const st = situacaoCr(cr, a.corpo, si), dn = lerDentro(a.dentro);
       return { nome: a.nome, corpo: !!a.corpo, bonus: _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma),
         dado: _somarDadoDano(a.dado, bd.danoBonus, bd.danoDados), dentro: a.dentro || '', falha: st.falha || 0,
-        nota: st.partes.join(', ') };
+        nota: st.partes.join(', '),
+        margem: dn.margem, mult: dn.mult, tipo: dn.tipo || tipoPeloNome(a.nome), extras: dn.extras };
     });
+  }
+  //  ── O PARÊNTESE DO ATAQUE, POR INTEIRO (08/12/2026) ──────────────────
+  //  Levantado nas 827 linhas de ataque dos livros: depois do dado vêm a
+  //  margem e o multiplicador do crítico (", 18", ", x3", ", 19/x3"; sem
+  //  nada = 20 e ×2), às vezes o TIPO do dano ("1d8+5 impacto") e o dano
+  //  EXTRA ("mais 1d6 trevas"). No crítico só os dados da arma multiplicam;
+  //  o bônus fixo e os dados extras ficam como estão (T20 p. 142). O extra
+  //  com condição ("mais 2d8 contra não lefeu") fica de fora: é o mestre quem sabe.
+  const TIPOS_DANO = ['corte', 'perfuração', 'impacto', 'ácido', 'eletricidade', 'essência', 'fogo', 'frio', 'luz', 'psíquico', 'trevas', 'matéria vermelha'];
+  const RE_TIPO = new RegExp('^(?:de\\s+)?(' + TIPOS_DANO.join('|') + ')\\b', 'i');
+  function lerDentro(dentro) {
+    const t = String(dentro || '').replace(/[–−]/g, '-');
+    const resto = t.replace(/^\s*\d+d\d+(?:\s*[+-]\s*\d+)?/, '');
+    let margem = 20, mult = 2, x;
+    if ((x = /(?:^|,)\s*(\d{2})\s*\/\s*x\s*(\d)/i.exec(resto))) { margem = +x[1]; mult = +x[2]; }
+    else if ((x = /(?:^|,)\s*x\s*(\d)/i.exec(resto))) mult = +x[1];
+    else if ((x = /(?:^|,)\s*(1\d|20)(?!\d|[,.]\d|\s*m\b)/.exec(resto))) margem = +x[1];
+    const tm = RE_TIPO.exec(resto.trim());
+    const extras = [];
+    const re = /\bmais\s+(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+)\s+(?:pontos\s+de\s+dano\s+)?(?:de\s+)?([a-zà-ú]+(?:\s+vermelha)?)/gi;
+    while ((x = re.exec(resto))) {
+      const tipo = TIPOS_DANO.find(k => k === x[2].toLowerCase());
+      if (tipo) extras.push({ d: x[1].replace(/\s+/g, ''), tipo: tipo });
+    }
+    return { margem: margem, mult: mult, tipo: tm ? tm[1].toLowerCase() : '', extras: extras };
+  }
+  //  Sem o tipo no parêntese: a arma natural (Tabela 2-1 das Ameaças) ou a do
+  //  catálogo da Loja ("Espada longa" → corte). Nada achado: sem tipo (a RD
+  //  "a todo dano" vale; a de um tipo, não).
+  function tipoPeloNome(nome) {
+    const n = String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const nat = ARMAS_NATURAIS.find(a => n.indexOf(a.nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().slice(0, 5)) >= 0);
+    if (nat) return nat.tipo;
+    if (/\b(?:desarmad|soco|punho|pisao|cabecada|chute)/.test(n)) return 'impacto';   // desarmado: impacto (p. 142)
+    const LC = typeof LojaCompleta !== 'undefined' ? LojaCompleta : window.LojaCompleta;
+    if (!LC || !LC.statsDeItem) return '';
+    //  "[Bando] duas espadas curtas 2x" → "espada curta"; "Adaga da Tormenta" → "adaga"
+    const pal = String(nome || '').replace(/^\s*\[[^\]]*\]\s*/, '').replace(/^(?:duas|dois|tr[eê]s|quatro)\s+/i, '')
+      .replace(/\s*(?:\d+\s*x|x\s*\d+)\s*$/i, '').trim().split(/\s+/);
+    const sing = w => (w.length > 3 && /s$/i.test(w) ? w.slice(0, -1) : w);
+    for (let k = pal.length; k >= 1; k--) {
+      const parte = pal.slice(0, k);
+      const st = LC.statsDeItem(parte.join(' ')) || LC.statsDeItem(parte.map(sing).join(' '));
+      if (st && st.tipo) return String(st.tipo).toLowerCase().split(/\s*(?:\/|\bou\b|\be\b)\s*/)[0];
+    }
+    return '';
+  }
+  //  "4d10+25+1d6" no crítico ×2 → "8d10+25+1d6": só o PRIMEIRO dado (o da arma)
+  function dadoCritico(expr, mult) {
+    return String(expr || '').replace(/(\d+)d(\d+)/, (m, q, l) => (+q * (mult || 2)) + 'd' + l);
   }
   //  As linhas de habilidade do bloco (o que não é "Corpo a Corpo"/"À
   //  Distância") e as de magia, uma por habilidade: "Sopro (Padrão) Todas as
@@ -8458,11 +8509,16 @@
     } else return null;
     const r = D.avaliar(expr);
     const d20 = (r.dados || []).find(d => d.lados === 20), nat = d20 ? d20.rolls[0] : null;
-    let veredito = '';
+    //  🎯 a margem de ameaça do ataque ("19/x3"): o natural dentro dela, se
+    //  acertar, é crítico. Um 20 natural sempre acerta e um 1 sempre erra (p. 221).
+    const ameaca = o.k === 'atq' && nat != null && nat >= (a.margem || 20);
+    let veredito = '', acerta = null;
     if (o.k === 'atq' && o.contra && typeof o.contra.defesa === 'number') {
-      const acerta = nat === 20 || (nat !== 1 && r.total >= o.contra.defesa);
-      veredito = 'contra ' + o.contra.nome + ' (Defesa ' + o.contra.defesa + '): ' + (acerta ? '✔ acerta' : '✖ erra') + (nat === 20 ? ' — 20 natural' : nat === 1 ? ' — 1 natural' : '');
-    }
+      acerta = nat === 20 || (nat !== 1 && r.total >= o.contra.defesa);
+      veredito = 'contra ' + o.contra.nome + ' (Defesa ' + o.contra.defesa + '): '
+        + (acerta ? (ameaca ? '✔ acerta — 💥 CRÍTICO (' + nat + ' natural, ×' + (a.mult || 2) + ')' : '✔ acerta') : '✖ erra')
+        + (!acerta || !ameaca ? (nat === 20 ? ' — 20 natural' : nat === 1 ? ' — 1 natural' : '') : '');
+    } else if (ameaca) veredito = nat + ' natural: crítico se acertar (×' + (a.mult || 2) + ')';
     const pericia = [expr, extra, veredito].filter(Boolean).join(' · ');
     if (R && R.publicar) R.publicar({ criatura: '🎲 ' + rot, pericia: pericia, formula: r.detalhe, tipo: 'chat' });
     try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rot, expr); } catch (e) {}
@@ -8471,12 +8527,34 @@
       const antes = cr.natural1; cr.natural1 = nat === 1 ? a.nome : '';
       if (cr.natural1 || antes) { salvar(); render(); }
     }
-    //  camuflagem/cegueira: o d10 da chance de falha, junto
-    if (o.k === 'atq' && a.falha && R && R.rolarEPublicar) {
-      const ate = a.falha / 10;
-      R.rolarEPublicar('1d10', rot + ' — chance de falha ' + a.falha + '% (1' + (ate > 1 ? '–' + ate : '') + ' no d10 = erra)');
+    //  camuflagem/cegueira: o d10 da chance de falha, junto (no "aplicar", ele decide)
+    let falhou = false;
+    if (o.k === 'atq' && a.falha) {
+      const ate = a.falha / 10, rotF = rot + ' — chance de falha ' + a.falha + '% (1' + (ate > 1 ? '–' + ate : '') + ' no d10 = erra)';
+      const rf = R && R.rolarEPublicar ? R.rolarEPublicar('1d10', rotF) : D.avaliar('1d10');
+      falhou = !!(rf && typeof rf.total === 'number' && rf.total <= ate);
     }
-    return { msg: '🎲 ' + rot + ': ' + r.total + (veredito ? ' — ' + veredito : ''), total: r.total, nat: nat };
+    //  💥 APLICAR NO ALVO (08/12/2026): o ataque que acertou já rola o dano e
+    //  devolve um valor por TIPO (a RD de cada tipo é outra conta); a ponte do
+    //  Owlbear manda cada um ao alvo. No crítico, só o dado da arma multiplica.
+    let danos = null;
+    if (o.k === 'atq' && o.aplicar && acerta && !falhou) {
+      const crit = ameaca, exprD = crit ? dadoCritico(a.dado, a.mult || 2) : a.dado;
+      const em = ' · em ' + o.contra.nome;
+      const rd = D.avaliar(exprD);
+      if (R && R.publicar) R.publicar({ criatura: '💥 ' + nome + ' · ' + a.nome + ' (dano' + (crit ? ', crítico ×' + (a.mult || 2) : '') + ')',
+        pericia: exprD + (a.tipo ? ' de ' + a.tipo : '') + em, formula: rd.detalhe, tipo: 'chat' });
+      danos = [{ valor: Math.max(0, rd.total | 0), tipo: a.tipo || '' }];
+      (a.extras || []).forEach(x => {
+        const rx = D.avaliar(x.d);
+        if (R && R.publicar) R.publicar({ criatura: '💥 ' + nome + ' · ' + a.nome + ' (mais ' + x.tipo + ')', pericia: x.d + ' de ' + x.tipo + em, formula: rx.detalhe, tipo: 'chat' });
+        const v = Math.max(0, rx.total | 0), igual = danos.find(d => d.tipo === x.tipo);
+        if (igual) igual.valor += v; else danos.push({ valor: v, tipo: x.tipo });
+      });
+    }
+    const conta = danos ? ' → 💥 ' + danos.map(d => d.valor + (d.tipo ? ' de ' + d.tipo : '')).join(' + ') : '';
+    return { msg: '🎲 ' + rot + ': ' + r.total + (veredito ? ' — ' + veredito : '') + (falhou ? ' — ✖ a chance de falha pegou' : '') + conta,
+      total: r.total, nat: nat, acerta: acerta, critico: !!(acerta && ameaca), falhou: falhou, danos: danos, ataque: a ? a.nome : '' };
   }
   function emCombate() {
     return criaturasDaLuta().map(cr => {
@@ -8675,6 +8753,9 @@
     emCombate: emCombate,
     _areaDaLinha: areaDaLinha,
     _habilidades: habilidadesDaCriatura,
+    _ataques: ataquesDe,
+    _lerDentro: lerDentro,
+    _tipoPeloNome: tipoPeloNome,
     aplicar: aplicarNaCriatura,
     //  🦉 o 🎯/💥/🎲 da ficha da criatura no Owlbear (08/12/2026)
     rolarDoMapa: rolarDoMapa,

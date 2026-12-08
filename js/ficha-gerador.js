@@ -503,7 +503,13 @@ window.GA_FichaGerador = (function () {
     if (/poder(es)?\b[^]*tormenta|tormenta[^]*poder(es)?\b/.test(t)) {   // "quatro outros poderes da Tormenta"
       const w = (/\b(um|uma|outro|outra|dois|duas|tres|quatro|cinco)\b/.exec(t) || [])[1];
       const n = NUMPT[w] || 1;
-      return (f.poderes || []).filter(x => x.grupo === 'tormenta' || x.contaTormenta).length >= n;
+      //  🧬 o simbionte conta como dois; o que falhou na implantação, nenhum (Ameaças p. 61)
+      const peso = x => {
+        if (x.grupo !== 'tormenta') return x.contaTormenta ? 1 : 0;
+        const b = PODERES().find(p => p.id === x.pid);
+        return b && b.simbionte ? (x.implante === 'falhou' ? 0 : (b.vale || 2)) : 1;
+      };
+      return (f.poderes || []).reduce((s, x) => s + peso(x), 0) >= n;
     }
     return poderNaFichaPorNome(f, cl);                        // senão: é o nome de outro poder
   }

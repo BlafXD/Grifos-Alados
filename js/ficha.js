@@ -728,6 +728,8 @@
       // linha curta ("na mochila do Elias"); isto é o texto.
       notas: String((it && it.notas) || ''),
       aberto: (it && it.aberto) === true,       // a caixa está desdobrada?
+      //  👕 vestido: conta no limite de itens vestidos (quatro, T20 p. 141)
+      vestido: (it && it.vestido) === true,
       //  🏹 pacote de munição já aberto: quantas unidades vinham em cada um e
       //  quanto espaço ele ocupava (os espaços descem conforme se gasta)
       ...(it && it.pacote && it.pacote.n > 1 ? { pacote: { n: Math.round(+it.pacote.n), esp: Math.max(0, +it.pacote.esp || 0) } } : {}),
@@ -833,6 +835,10 @@
       contaTormenta: !!(p && p.contaTormenta),
       // ⭐ favorito: sobe pro topo da gaveta dele e entra no "só favoritos"
       fav: !!(p && p.fav),
+      //  🧬 o teste de Constituição da implantação do simbionte (Ameaças p. 61):
+      //  '' = não marcado (o simbionte funciona, como o livro supõe), 'ok' =
+      //  passou, 'falhou' = a ligação não pegou (o simbionte não faz efeito)
+      implante: (p && (p.implante === 'ok' || p.implante === 'falhou')) ? p.implante : '',
     }));
     // o que conta como poder da Tormenta e não é poder nenhum (os bônus
     // da Deformidade do lefou, p. 24)
@@ -6995,12 +7001,25 @@
   //  A conta mora em js/ficha-tormenta.js — cópia da do Bestiário, por
   //  decisão dele: a ficha do jogador não toca no arquivo das criaturas.
   function poderesDaTormenta(f) { return f.poderes.filter(p => p.grupo === 'tormenta'); }
-  //  🧬 o SIMBIONTE (Dádivas de Aharadak, Ameaças de Arton p. 61) "conta como dois
-  //  poderes da Tormenta" — sem exceção, então vale 2 nos dois contadores
+  //  🧬 o SIMBIONTE (Dádivas de Aharadak, Ameaças de Arton p. 61) vale por dois
+  //  poderes da Tormenta — sem exceção, então vale 2 nos dois contadores.
+  //  O que FALHOU na implantação vale 0: no caso da falha, o livro troca o
+  //  "vale por dois" pela perda de 1 ponto de Carisma (o Carisma entra à
+  //  parte, em carismaDosFalhos).
+  function baseSimbionte(p) {
+    const d = p && p.pid && Array.isArray(window.GA_PODERES) ? window.GA_PODERES.find(x => x.id === p.pid) : null;
+    return d && d.simbionte ? d : null;
+  }
   function pesoTormenta(p) {
+    if (p && p.implante === 'falhou' && baseSimbionte(p)) return 0;
     const d = p && p.pid && Array.isArray(window.GA_PODERES) ? window.GA_PODERES.find(x => x.id === p.pid) : null;
     return d && d.vale > 1 ? d.vale : 1;
   }
+  function simbiontesDaFicha(f) { return f.poderes.filter(p => baseSimbionte(p)); }
+  function carismaDosFalhos(f) { return simbiontesDaFicha(f).filter(p => p.implante === 'falhou').length; }
+  //  A CD da implantação: 10, mais 1 por OUTRO poder da Tormenta que ele tiver
+  //  — os que contam como (Deformidade) também; o próprio simbionte, não.
+  function cdImplante(f, p) { return 10 + totalDaTormenta(f) - pesoTormenta(p); }
   function somaTormenta(l) { return l.reduce((s, p) => s + pesoTormenta(p), 0); }
   function marcadosComoTormenta(f) {
     return f.poderes.filter(p => p.grupo !== 'tormenta' && p.contaTormenta);
@@ -7017,14 +7036,23 @@
     if (!meus.length && !marcados.length && !soltos) return '';
     const reais = somaTormenta(meus);
     const n = reais + marcados.length + soltos;
-    const car = T ? T.carismaPerdido(reais) : 0;
-    const ids = meus.map(p => p.pid).filter(Boolean);
+    const falhos = carismaDosFalhos(f);
+    const car = (T ? T.carismaPerdido(reais) : 0) + falhos;
+    //  os pré-requisitos (tantos outros poderes da Tormenta) contam pelo PESO:
+    //  o simbionte entra duas vezes, o que falhou nenhuma, e o que "conta como"
+    //  (a Deformidade do lefou, p. 24) entra também
+    const ids = [];
+    meus.forEach(p => { for (let k = 0; k < pesoTormenta(p); k++) if (p.pid) ids.push(p.pid); });
+    for (let k = 0; k < marcados.length + soltos; k++) ids.push('conta-como:' + k);
+    const simbs = meus.filter(p => baseSimbionte(p));
     const linhas = meus.map(p => {
       const e = T && T.escala(p.pid, n);
       const falta = T ? T.faltando(p.pid, ids) : [];
+      const simb = baseSimbionte(p);
       return `
-        <li class="fi-pod-esc">
-          <span class="fi-pod-esc-nome">${esc(p.nome)}${pesoTormenta(p) > 1 ? ' <em>(simbionte: conta como ' + pesoTormenta(p) + ')</em>' : ''}</span>
+        <li class="fi-pod-esc${simb && p.implante === 'falhou' ? ' fi-pod-esc--falho' : ''}">
+          <span class="fi-pod-esc-nome">${esc(p.nome)}${!simb ? '' : p.implante === 'falhou'
+            ? ' <em>(simbionte que falhou: não conta; custa 1 de Carisma)</em>' : ' <em>(simbionte: conta como ' + pesoTormenta(p) + ')</em>'}</span>
           ${e ? `<span class="fi-pod-esc-vale">${esc(e.txt)}</span>` : ''}
           ${e && e.calc ? `<em class="fi-pod-esc-conta">${esc(e.calc)}</em>` : ''}
           ${falta.length ? `<em class="fi-pod-esc-falta">⚠ falta ${esc(falta.join(', '))}</em>` : ''}
@@ -7034,11 +7062,11 @@
       <div class="fi-pod-tormenta">
         <h3 class="fi-pod-tormenta-tit">🩸 Poderes da Tormenta
           <span class="fi-pod-tormenta-n">${n} contando${n !== reais
-            ? ` <em>(${reais} de verdade + ${n - reais} que contam como)</em>` : reais !== meus.length
-            ? ` <em>(${meus.length} poderes; o simbionte vale 2)</em>` : ''}</span>
+            ? ` <em>(${reais} de verdade + ${n - reais} que contam como)</em>` : simbs.length
+            ? ` <em>(${meus.length} poder${meus.length > 1 ? 'es' : ''}; ${[simbs.length > falhos ? 'o simbionte vale 2' : '', falhos ? 'o que falhou não conta' : ''].filter(Boolean).join(', ')})</em>` : ''}</span>
         </h3>
         <p class="fi-pod-carisma">Carisma <strong>−${car}</strong>
-          <em>(1 pelo primeiro + 1 a cada dois outros — p. 136)</em>
+          <em>(${reais ? '1 pelo primeiro + 1 a cada dois outros — p. 136' : ''}${reais && falhos ? '; ' : ''}${falhos ? '+ 1 por simbionte que falhou na implantação — Ameaças p. 61' : ''})</em>
           — a ficha só mostra a conta; quem muda o Car na caixa de atributos é você.</p>
         <p class="fi-pod-comoconta">
           <span>Contam como poder da Tormenta sem ser um:</span>
@@ -7071,6 +7099,20 @@
     'flagelo-do-devorador': { k: 'escudo', nome: 'Flagelo do Devorador', defesa: 1, penalidade: 1, ativo: true,
       notas: 'Simbionte (Ameaças de Arton p. 62): escudo leve de matéria vermelha, preso ao antebraço. Matéria vermelha: 10% de chance de falha para cada ataque contra você (cumulativa com a da armadura); −2 em perícias de Carisma (exceto Intimidação). Lança Jato Corrosivo como ação de movimento.' },
   };
+  //  a peça do simbionte que está no cartão da Defesa (pelo nome), ou null
+  function pecaDoSimbionte(f, p) {
+    const s = SIMB_PECA[p && p.pid];
+    if (!s) return null;
+    const x = pecaDefesa(f, s.k);
+    return x && mesmoNome(x.nome, s.nome) ? x : null;
+  }
+  //  marca o resultado da implantação; o que falhou desliga a peça dele na Defesa
+  function marcarImplante(f, p, v) {
+    p.implante = v === 'ok' || v === 'falhou' ? v : '';
+    const x = p.implante === 'falhou' ? pecaDoSimbionte(f, p) : null;
+    if (x && x.ativo) { x.ativo = false; sujar(f.id, 'equipDefesa'); }
+    sujar(f.id, 'poderes');
+  }
   function blocoPecaSimbionte(f, pid) {
     const s = SIMB_PECA[pid], p = pecaDefesa(f, s.k), ja = mesmoNome(p.nome, s.nome);
     const dica = ja ? 'Já está no 🛡 Vestido e empunhado.'
@@ -7079,6 +7121,37 @@
       : s.k === 'armadura' ? 'entra desativada: ative no 🧥 do cartão da Defesa' : 'entra empunhado';
     return '<p class="fi-pod-agora"><button type="button" class="fi-mini" data-acao="simbionte-peca" data-pid="' + esc(pid) + '"' + (ja ? ' disabled' : '') +
       ' title="' + esc(dica) + '">' + (s.k === 'armadura' ? '🧥 Pôr como armadura' : '✋ Pôr como escudo') + '</button> <em>' + esc(nota) + '</em></p>';
+  }
+  //  🧬 A IMPLANTAÇÃO (Ameaças de Arton p. 61, pedido dele de 08/12/2026: o
+  //  Flagelo de um jogador falhou). Três estados no cartão do simbionte:
+  //  não marcado (funciona, como o livro supõe), passou, falhou. O que falhou
+  //  continua na ficha (o livro não dá jeito de tirar um simbionte), ocupa um
+  //  item vestido e custa 1 de Carisma, e só.
+  function blocoImplante(f, p, i) {
+    const cd = cdImplante(f, p), con = atr(f, 'con'), v = vestidosDaFicha(f);
+    //  o 👕 mora no 🎒 Inventário, que fica na aba Equipamentos: o botão leva lá
+    const vest = esc('ocupa 1 dos ' + v.limite + ' itens vestidos (' + v.lista.length + ' em uso — ') +
+      '<button type="button" class="fi-simb-ir" data-acao="ir-vestidos" title="Abre a aba 🎒 Equipamentos na linha dos itens vestidos">ver os 👕 vestidos</button>)';
+    const desfazer = '<button type="button" class="fi-mini" data-acao="simb-implante" data-v="" data-i="' + i + '" title="Voltar a não marcado">↺</button>';
+    const pill = '<span class="fi-res" data-res="simb:' + esc(p.id) + '" hidden></span>';
+    if (p.implante === 'falhou') {
+      return '<div class="fi-simb fi-simb--falho"><p><strong>✖ A implantação falhou.</strong> ' + desfazer + ' ' + pill + '</p>' +
+        '<p>O simbionte não faz nada, <strong>não conta como poder da Tormenta</strong> e <strong>custa 1 de Carisma</strong> (já somado no 🩸 Poderes da Tormenta). ' +
+        'Continua no corpo — não há como tirar — e ' + vest + '.</p>' +
+        (pecaDoSimbionte(f, p) ? '<p class="fi-simb-peca">A peça dele no 🛡 Vestido e empunhado ficou <strong>desligada</strong> (não soma na Defesa); apague lá se quiser.</p>' : '') +
+        '</div>';
+    }
+    if (p.implante === 'ok') {
+      return '<div class="fi-simb fi-simb--ok"><p><strong>✔ Implantado:</strong> funciona normalmente e conta como 2 poderes da Tormenta; ' + vest + '. ' + desfazer + ' ' + pill + '</p></div>';
+    }
+    return '<div class="fi-simb"><p><strong>🧬 Implantação:</strong> teste de Constituição <strong>CD ' + cd + '</strong> ' +
+      '<em>(10 + 1 por outro poder da Tormenta que você tem)</em>. ' +
+      '<button type="button" class="fi-mini" data-acao="simb-rolar" data-i="' + i + '" title="Rola ' + esc(d20(con)) + ' contra a CD ' + cd + ' e marca o resultado">🎲 Rolar ' + esc(d20(con)) + '</button> ' +
+      pill + '</p>' +
+      '<p class="fi-simb-marcar">Rolou na mesa? ' +
+      '<button type="button" class="fi-mini" data-acao="simb-implante" data-v="ok" data-i="' + i + '">✔ Passou</button> ' +
+      '<button type="button" class="fi-mini fi-mini--x" data-acao="simb-implante" data-v="falhou" data-i="' + i + '" title="Falhou: não conta como poder da Tormenta, custa 1 de Carisma e ainda ocupa um item vestido">✖ Falhou</button>' +
+      ' <em>Sem marcar, ele funciona e ' + vest + '.</em></p></div>';
   }
   function cartaoPoder(f, p, i, pos, quantos) {
     const fechado = !!poderesFechados[p.id];
@@ -7101,8 +7174,9 @@
     //  que o jogador escreveu por cima (29/10/2026).
     const kPm = chavePmPoder(p);
     const cPm = custoPmDe(f, kPm, p.custo, (p.texto || []).join(' '), p.nome, 'poder');
+    const simbionte = !!baseSimbionte(p);
     return `
-      <li class="fi-pod${fechado ? ' fi-pod--fechado' : ''}${p.contaTormenta ? ' fi-pod--conta' : ''}${p.fav ? ' fi-pod--fav' : ''}" data-fav="${p.fav ? '1' : '0'}" data-busca="${esc(buscaDePoder(p))}">
+      <li class="fi-pod${fechado ? ' fi-pod--fechado' : ''}${p.contaTormenta ? ' fi-pod--conta' : ''}${p.fav ? ' fi-pod--fav' : ''}${simbionte && p.implante === 'falhou' ? ' fi-pod--falho' : ''}" data-fav="${p.fav ? '1' : '0'}" data-busca="${esc(buscaDePoder(p))}">
         <button type="button" class="fi-pod-abrir" data-acao="dobra-poder" data-i="${i}"
                 aria-expanded="${!fechado}"
                 title="${fechado ? 'Abrir' : 'Recolher'} o texto de ${esc(p.nome)}">
@@ -7112,6 +7186,7 @@
           ${p.tags ? `<span class="fi-pod-tag">${esc(p.tags)}</span>` : ''}
           ${p.deus ? `<span class="fi-pod-tag fi-pod-tag--deus">${esc(p.deus)}</span>` : ''}
           ${p.contaTormenta ? '<span class="fi-pod-tag fi-pod-tag--conta">🩸 conta como Tormenta</span>' : ''}
+          ${simbionte && p.implante === 'falhou' ? '<span class="fi-pod-tag fi-pod-tag--falho">✖ implantação falhou</span>' : ''}
         </button>
         <span class="fi-pod-ordem">${setasDeOrdem('pod', i, pos, quantos, p.nome, '')}</span>
         <span class="fi-pod-acoes">
@@ -7140,7 +7215,8 @@
                     title="Para poder em que a magia depende da sua escolha, ou escrito à mão">${magica ? '✦ tirar a marca de mágica' : '✦ marcar como mágica'}</button>
             <small>${base ? (magicaLivro ? 'o livro imprime o ✦ neste poder' : 'o livro não imprime o ✦ neste poder') : 'poder escrito à mão'}${p.magicaMao ? ' · <strong>marcado à mão</strong> (clique de novo para voltar ao livro)' : ''}</small>
           </p>
-          ${SIMB_PECA[p.pid] ? blocoPecaSimbionte(f, p.pid) : ''}
+          ${simbionte ? blocoImplante(f, p, i) : ''}
+          ${SIMB_PECA[p.pid] && p.implante !== 'falhou' ? blocoPecaSimbionte(f, p.pid) : ''}
           ${escala ? `<p class="fi-pod-agora"><strong>Agora:</strong> ${esc(escala.txt)}
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
           ${cPm.caixa}
@@ -8819,6 +8895,26 @@
   //  que faz a regra do livro E a decisão do mestre caberem na mesma
   //  linha: duas poções de ½ dão 1 espaço (cada), e duas armaduras que
   //  o mestre disse que juntas ocupam 5 dão 5 (no total).
+  //  ── 👕 OS ITENS VESTIDOS (08/12/2026) ──────────────────────────────
+  //  Só quatro itens vestidos dão benefício ao mesmo tempo (T20 p. 141);
+  //  Costas Largas dá mais um (p. 130). Conta o que o jogador marca com 👕
+  //  na mochila e, sozinhos, os simbiontes — cada um vale um item vestido,
+  //  mesmo o que falhou (Ameaças p. 61).
+  function vestidosDaFicha(f) {
+    const lista = f.inventario.filter(it => it.vestido).map(it => ({ nome: it.nome || 'item sem nome', simb: false, falho: false }))
+      .concat(simbiontesDaFicha(f).map(p => ({ nome: p.nome, simb: true, falho: p.implante === 'falhou' })));
+    const costas = f.poderes.some(p => p.pid === 'costas-largas');
+    return { lista: lista, limite: 4 + (costas ? 1 : 0), costas: costas };
+  }
+  function linhaVestidos(f) {
+    const v = vestidosDaFicha(f);
+    if (!v.lista.length) return '';
+    const n = v.lista.length, passou = n > v.limite;
+    const nomes = v.lista.map(x => esc(x.nome) + (x.simb ? ' <em>(simbionte' + (x.falho ? ', falhou' : '') + ')</em>' : '')).join(', ');
+    return '<p class="fi-vestidos' + (passou ? ' fi-vestidos--passou' : '') + '" title="Marque 👕 nos itens que você veste (armadura, anel, manto…); os simbiontes contam sozinhos.">' +
+      '👕 <strong>' + n + ' de ' + v.limite + '</strong> itens vestidos' + (v.costas ? ' <em>(+1 de Costas Largas)</em>' : '') + ': ' + nomes +
+      (passou ? ' — <strong>⚠ passou do limite:</strong> o que passar não dá benefício até você tirar outro (p. 141).' : '.') + '</p>';
+  }
   function blocoInventario(f) {
     const opsEsp = D.ESPACOS.map(e =>
       `<option value="${e.v}">${e.rot} — ${esc(e.ex)}</option>`).join('');
@@ -8859,6 +8955,9 @@
                     title="Mover para baixo" aria-label="Mover ${esc(it.nome || 'este item')} para baixo">↓</button>
           </span>
           <span class="fi-inv-fim">
+            <button type="button" class="fi-mini${it.vestido ? ' fi-mini--on' : ''}" data-acao="inv-vestido" data-i="${i}" aria-pressed="${!!it.vestido}"
+                    title="${it.vestido ? 'Vestido: conta nos itens vestidos (até 4, p. 141). Clique para despir.' : 'Vestir: conta nos itens vestidos (até 4, p. 141) — armadura, anel, manto, amuleto…'}"
+                    aria-label="${it.vestido ? 'Despir' : 'Vestir'} ${esc(it.nome || 'este item')}">👕</button>
             <button type="button" class="fi-mini ${it.aberto ? 'fi-mini--on' : ''}${it.notas && !it.aberto ? ' fi-mini--tem' : ''}"
                     data-acao="item-texto" data-i="${i}"
                     title="${it.aberto ? 'Fechar o texto deste item' : 'Escrever sobre este item — o que ele faz, o encanto, a habilidade que custa PM'}"
@@ -8899,6 +8998,7 @@
                    data-campo="carga.outros" data-der="eco:carga.outros"></label>
         </div>
         <p class="fi-conta fi-inv-conta-max" data-der="cargamaxconta">${contaCargaMax(f)}</p>
+        ${linhaVestidos(f)}
         ${window.GA_Tesouro ? window.GA_Tesouro.faixa(f.id) : ''}
         <div class="fi-inv-cab">
           <span>Item</span><span>Quantas</span><span>Espaços</span><span>Ocupa</span><span>Anotação</span><span>Ordem</span><span></span>
@@ -9710,6 +9810,14 @@
       });
       return;
     }
+    //  👕 do cartão do simbionte: abre a aba Equipamentos na linha dos vestidos
+    if (acao === 'ir-vestidos') {
+      const aba = document.querySelector('.fi-abas-btn[data-aba="equip"]');
+      if (aba) aba.click();
+      const linha = document.querySelector('.fi-vestidos');
+      if (linha) try { linha.scrollIntoView({ block: 'center' }); } catch (e) {}
+      return;
+    }
     // o ✕ da pílula: some com a rolagem daqui. A da mesa (o painel
     // 🎲 Rolagens) continua lá — aquela é o histórico de todo mundo
     if (acao === 'fecha-res') {
@@ -9958,6 +10066,21 @@
       else if (acao === 'defesa-fonte-temp') x.auto.temp = !x.auto.temp;
       else x.auto.armTudo = !x.auto.armTudo;
       sujar(f.id, 'defesa'); salvar(); return render();
+    }
+    //  🧬 a implantação do simbionte: marcar à mão, ou rolar o teste de Con
+    if (acao === 'simb-implante' || acao === 'simb-rolar') {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p || !baseSimbionte(p)) return;
+      if (acao === 'simb-implante') { marcarImplante(f, p, btn.dataset.v); salvar(); return render(); }
+      const cd = cdImplante(f, p);
+      const r = rolar(d20(atr(f, 'con')), quem(f) + ' · implantar ' + p.nome + ' (Constituição, CD ' + cd + ')', 'simb:' + p.id, 'Con');
+      if (!r) return;
+      marcarImplante(f, p, r.total >= cd ? 'ok' : 'falhou');
+      salvar();
+      //  o número aparece no pill quando o 🎲 animado para; o cartão muda junto
+      const espera = window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
+      if (espera) setTimeout(render, espera); else render();
+      return;
     }
     if (acao === 'simbionte-peca') {
       const s = SIMB_PECA[btn.dataset.pid];
@@ -10446,6 +10569,12 @@
     if (acao === 'inv-modo') {
       const it = f.inventario[+btn.dataset.i];
       if (it) { it.cada = !it.cada; sujar(f.id, 'inventario'); salvar(); render(); }
+      return;
+    }
+    //  👕 vestir/despir: só a conta dos itens vestidos (p. 141) muda
+    if (acao === 'inv-vestido') {
+      const it = f.inventario[+btn.dataset.i];
+      if (it) { it.vestido = !it.vestido; sujar(f.id, 'inventario'); salvar(); render(); }
       return;
     }
     // a caixa grande do item: abre e fecha, e o estado fica guardado —

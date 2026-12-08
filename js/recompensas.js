@@ -2818,6 +2818,11 @@ function recompensaCesta(en) {
 window.GA_Recompensas = {
   log: () => { if (!recompLog.length) carregarLogRecompensas(); return recompLog; },
   cesta: en => { try { return recompensaCesta(en); } catch (e) { console.warn('[recompensas] cesta:', e); return { t: _cestaT(en && en.resDinheiro), itens: [] }; } },
+  //  🎁 a busca do Disparador (js/tesouro.js): as poções da Tabela de Poções
+  //  e a mesma descrição (preço, livro, texto) que a rolagem põe na cesta.
+  //  Sem estes dois, as poções não apareciam e o nomeado ia sem texto (08/12/2026).
+  pocoes: POCAO_TABLE,
+  descItem: it => { try { return _cestaDesc(it); } catch (e) { return ''; } },
 };
 
 // Escapa texto para dentro de um atributo HTML preservando as quebras de

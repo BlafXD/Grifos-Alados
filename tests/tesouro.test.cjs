@@ -106,3 +106,20 @@ test('banco: registro só acrescenta e assinado; relógio secreto e regras são 
   for (const n of ['relogios/r', 'relogiosSecretos/r', 'regrasMesa/x']) { assert(pode('mesas/s/' + n, true, 'm', B)); assert(!pode('mesas/s/' + n, true, 'a', B)); }
   assert(pode('mesas/s/elenco/a', { f: 'Ana' }, 'a', B)); assert(!pode('mesas/s/elenco/b', { f: 'x' }, 'a', B));
 });
+// 🏺 (08/12/2026) os artefatos dos livros no 📖 Livro do Disparador
+test('artefatos: a busca acha pelo nome e por "artefato", e o item leva a fonte e o resumo das regras', () => {
+  w.GA_semAcento = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  w.GA_nl2br = s => String(s).replace(/\n/g, '<br>');
+  const G = w.GA_Tesouro;
+  const nomes = h => [...String(h).matchAll(/data-nome="([^"]+)"/g)].map(m => m[1]);
+  const todos = nomes(G._buscar('artefato'));
+  assert.equal(todos.length, 21, '5 do Tormenta20, 8 do Heróis, 6 do Deuses de Arton e 2 do Ameaças');
+  assert.ok(['Espada-Deus', 'Rubi da Virtude', 'Kailash', 'Holy Avenger', 'Coroa da União Púrpura', 'Amuleto do Abutre'].every(n => todos.includes(n)));
+  igual(nomes(G._buscar('holy')), ['Holy Avenger']);
+  assert.match(G._buscar('holy'), /🏺 Holy Avenger<small>Artefato · Deuses de Arton p\. 247<\/small>/);
+  const it = G._itemDaBusca('Escudo Impérvio');
+  assert.equal(it.obs, '🏺 Artefato');
+  assert.match(it.notas, /^Fonte: Heróis de Arton, p\. 274<br><br>Escudo pesado/);
+  assert.match(it.notas, /redução de dano 30/);
+  igual(G._itemDaBusca('Coisa que não existe'), { nome: 'Coisa que não existe', qtd: 1 });
+});

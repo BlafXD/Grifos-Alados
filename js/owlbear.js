@@ -307,18 +307,34 @@
       if (alvo.t !== 'c' || !C || !C.rolarDoMapa) return '';
       const k = ['atq', 'dano', 'teste'].indexOf(p.rk) >= 0 ? p.rk : '';
       if (!k) return '';
-      let contra = null;
-      const ct = String(p.ct || '');
+      let contra = null, fAlvo = null, crAlvo = null;
+      const ct = String(p.ct || ''), F = window.GA_Ficha;
       if (ct && k === 'atq') {
-        const F = window.GA_Ficha, f = (F && F.grupo ? F.grupo() : []).find(x => x.id === ct);
-        if (f && typeof f.defesa === 'number') contra = { nome: String(f.nome || 'o alvo').slice(0, 60), defesa: f.defesa };
+        fAlvo = (F && F.grupo ? F.grupo() : []).find(x => x.id === ct) || null;
+        if (fAlvo && typeof fAlvo.defesa === 'number') contra = { nome: String(fAlvo.nome || 'o alvo').slice(0, 60), defesa: fAlvo.defesa };
         else {
-          const cr = (C.emCombate ? C.emCombate() : []).find(x => x.id === ct);
-          if (cr && cr.ficha && typeof cr.ficha.defesa === 'number') contra = { nome: cr.nome, defesa: cr.ficha.defesa };
+          fAlvo = null;
+          crAlvo = (C.emCombate ? C.emCombate() : []).find(x => x.id === ct) || null;
+          if (crAlvo && crAlvo.ficha && typeof crAlvo.ficha.defesa === 'number') contra = { nome: crAlvo.nome, defesa: crAlvo.ficha.defesa };
+          else crAlvo = null;
         }
       }
-      const r = C.rolarDoMapa(String(alvo.id || ''), { k: k, i: Math.max(0, Math.min(30, Math.round(Number(p.ri) || 0))), s: String(p.rs || '').slice(0, 12), contra: contra });
-      return r ? r.msg : String(alvo.n || 'Criatura').slice(0, 60) + ': não deu para rolar (a ficha mudou?)';
+      //  💥 (08/12/2026) "atacar e aplicar": acertou, o dano vai ao alvo — na
+      //  ficha do jogador como sugestão (ele confere a RD), no card da criatura direto
+      const ap = p.ap === true && k === 'atq' && !!contra;
+      const r = C.rolarDoMapa(String(alvo.id || ''), { k: k, i: Math.max(0, Math.min(30, Math.round(Number(p.ri) || 0))), s: String(p.rs || '').slice(0, 12), contra: contra, aplicar: ap });
+      if (!r) return String(alvo.n || 'Criatura').slice(0, 60) + ': não deu para rolar (a ficha mudou?)';
+      if (p.ap === true && k === 'atq' && !contra) return r.msg + ' — 💥 sem a Defesa do alvo no Grifos: o dano fica à mão';
+      if (!ap || !r.danos) return r.msg;
+      const porQueAtq = (String(alvo.n || 'Criatura').slice(0, 30) + ' · ' + String(r.ataque || 'ataque').slice(0, 28)).slice(0, 60);
+      const feitos = r.danos.filter(d => d.valor > 0).map(d => {
+        const acao = { porQue: porQueAtq, dano: d.valor };
+        if (d.tipo) acao.tipoDano = String(d.tipo).slice(0, 30);
+        if (fAlvo) return mandarParaFicha(F, fAlvo, acao);
+        const m = C.aplicar ? C.aplicar(ct, acao) : '';
+        return m ? crAlvo.nome + ': ' + m : '';
+      }).filter(Boolean);
+      return r.msg + (feitos.length ? ' · ' + feitos.join(' · ') : '');
     }
     if (tipo === 'gasto') {
       //  🔥 (04/12/2026) a área da CRIATURA caiu: o PM sai do card dela
@@ -418,18 +434,21 @@
       //  🛡 PV temporários da área: somam aos atuais e são os primeiros a sair (p. 105)
       else if (tipo === 'temp') acao.pvTemp = n(p.valor);
       else return '';
-      //  a ficha do próprio mestre, aberta aqui: aplica direto
-      if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
-      //  a do jogador: o disparo de sempre — a condição e a cura entram
-      //  sozinhas; o dano chega como sugestão, e o jogador confere e aplica
-      const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + id).set({
-        tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: 'owlbear',
-        fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
-      }).catch(e => console.warn('[owlbear] disparo:', e && e.message));
-      return f.nome + ': enviado ' + (acao.dano ? '(o jogador confere o dano)' : '');
+      return mandarParaFicha(F, f, acao);
     }
     return '';
+  }
+  //  a ficha do próprio mestre, aberta aqui: aplica direto. A do jogador: o
+  //  disparo de sempre — a condição e a cura entram sozinhas; o dano chega
+  //  como sugestão, e o jogador confere (RD, resistência) e aplica.
+  function mandarParaFicha(F, f, acao) {
+    if (f.minha && F.ehDaqui && F.ehDaqui(f.id)) { const m = F.aplicarDeFora(f.id, acao); return m ? f.nome + ': ' + m : ''; }
+    const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + id).set({
+      tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: 'owlbear',
+      fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
+    }).catch(e => console.warn('[owlbear] disparo:', e && e.message));
+    return f.nome + ': enviado ' + (acao.dano ? '(o jogador confere o dano' + (acao.tipoDano ? ' de ' + acao.tipoDano : '') + ')' : '');
   }
 
   // ═══ AS ESCUTAS ═══════════════════════════════════════════════════
