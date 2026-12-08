@@ -3874,7 +3874,30 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 }
 .fi-desl-m { font-family: var(--ga-fonte-nota); font-size: 0.85rem; color: var(--text-dim); }
 .fi-desl-linha .fi-txt { min-width: 0; }
-.fi-defesa-fontes .fi-desl-linha { grid-template-columns: 4.2rem 1fr auto; }
+.fi-defesa-fontes .fi-desl-linha { grid-template-columns: 1.7rem 4.2rem 1fr auto; }
+/* ◉ liga/desliga e a fonte que soma um atributo (08/12/2026) */
+.fi-dfonte-liga { font-size: 0.85rem; padding: 0 0.3rem; }
+.fi-dfonte--off > :not(.fi-dfonte-liga):not(.fi-mini--x) { opacity: 0.45; }
+.fi-dfonte--off .fi-dfonte-val, .fi-dfonte--off input[type=number] { text-decoration: line-through; }
+.fi-dfonte-val { text-align: center; font-size: 1rem; color: var(--rust-dark); border: 1px solid var(--gold-dim); border-radius: 4px; padding: 0.1rem 0; background: var(--parchment2); }
+.fi-dfonte--bloq .fi-dfonte-val { color: var(--text-dim); border-style: dashed; }
+.fi-dfonte-ajustes { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.fi-dfonte-ajustes .fi-mini { font-size: 0.78rem; padding: 0.05rem 0.4rem; width: auto; }
+.fi-dfonte-conta { grid-column: 2 / -1; font-family: var(--ga-fonte-nota); font-size: 0.82rem; font-style: italic; color: var(--text-dim); }
+.fi-dfonte--bloq .fi-dfonte-conta { color: var(--carmim); }
+.fi-dfonte--auto { padding: 0.25rem 0; border-bottom: 1px dotted var(--parchment3); }
+.fi-dfonte-menu { position: relative; margin-left: auto; }
+.fi-dfonte-menu > summary { list-style: none; cursor: pointer; }
+.fi-dfonte-menu > summary::-webkit-details-marker { display: none; }
+.fi-dfonte-menu + .fi-add { margin-left: 0; }
+.fi-dfonte-menu-lista { position: absolute; right: 0; z-index: 30; width: min(88vw, 24rem); max-height: 18rem; overflow: auto; background: var(--parchment); border: 1px solid var(--gold-deep); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.25); padding: 0.25rem; }
+.fi-dfonte-op { display: block; width: 100%; text-align: left; font: inherit; font-size: 0.9rem; padding: 0.35rem 0.45rem; background: none; border: 0; border-bottom: 1px solid var(--parchment3); color: var(--ink); cursor: pointer; }
+.fi-dfonte-op:hover, .fi-dfonte-op:focus-visible { background: var(--gold-pale); }
+.fi-dfonte-op small { display: block; color: var(--text-dim); font-size: 0.78rem; }
+.fi-dfonte-oferta { margin: 0.35rem 0 0; font-size: 0.88rem; color: var(--ink); }
+.fi-dfonte-oferta .fi-mini { width: auto; padding: 0.05rem 0.45rem; }
+.fi-peca-pesada { width: auto; padding: 0.05rem 0.4rem; font-size: 0.78rem; white-space: nowrap; }
+.fi-peca:has(.fi-peca-pesada) { grid-template-columns: auto auto minmax(6rem, 1fr) auto auto auto auto; }
 .fi-desl-vazio,
 .fi-desl-conta {
   margin: 0.35rem 0 0;
@@ -4189,7 +4212,7 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .fi-peca-n .fi-num--mini { width: 3.1rem; }
 .fi-peca-texto { grid-column: 1 / -1; }
 @media (max-width: 640px) {
-  .fi-peca { grid-template-columns: auto auto 1fr auto; }
+  .fi-peca, .fi-peca:has(.fi-peca-pesada) { grid-template-columns: auto auto 1fr auto; }
   .fi-peca-nome { grid-column: 3 / -1; }
   .fi-peca-n   { grid-column: span 2; }
 }
@@ -4381,7 +4404,7 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 
 @media (max-width: 560px) {
   .fi-desl-linha { grid-template-columns: 4rem 1rem 1fr auto; }
-  .fi-defesa-fontes .fi-desl-linha { grid-template-columns: 4rem 1fr auto; }
+  .fi-defesa-fontes .fi-desl-linha { grid-template-columns: 1.6rem 3.6rem 1fr auto; }
   .fi-pmlim-fontes .fi-desl-linha { grid-template-columns: 3.2rem minmax(5rem, auto) 1fr auto; }
   .fi-pmred-fontes .fi-desl-linha { grid-template-columns: 3.2rem minmax(5rem, auto) 1fr auto; }
 }

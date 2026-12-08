@@ -393,6 +393,9 @@
         notas: String(p.notas || ''),
         aberto: !!p.aberto,
       };
+      //  ⚖ armadura PESADA (08/12/2026): sim/não à mão; sem a chave, vale o
+      //  nome (o catálogo do livro sabe quais são) — ver armaduraPesada()
+      if (k === 'armadura' && (p.pesada === true || p.pesada === false)) f.equipDefesa[k].pesada = p.pesada;
     });
     //  Migração: os três números antigos viram a peça. A penalidade
     //  inteira vai para a armadura (é de lá que ela quase sempre vem);
@@ -430,11 +433,36 @@
     //  ("magia", um item, um poder). Assim o +2 da Bênção não some dentro
     //  de "Outros"; fica escrito o que é. Some tudo na Defesa (defesa()).
     if (!Array.isArray(f.defesa.fontes)) f.defesa.fontes = [];
-    f.defesa.fontes = f.defesa.fontes.map(x => ({
-      id: (x && x.id) || novoId(),
-      valor: (x && typeof x.valor === 'number') ? x.valor : 0,   // pode ser negativo
-      de: String((x && x.de) || ''),                             // "magia (Bênção)", "item"…
-    }));
+    //  (08/12/2026, pedido dele) ◉ LIGADO/DESLIGADO em cada fonte: em vez de
+    //  apagar e escrever de novo a Bênção toda cena, desliga e liga.
+    //  E a fonte AUTOMÁTICA (`auto`): soma um ATRIBUTO, com as amarras do
+    //  livro — limitado pelo nível, só sem armadura pesada, a escada de +1
+    //  da classe (Casca Grossa, Insolência, Defesa Estratégica…). O valor
+    //  é conta (valorFonteDefesa); o `valor` guardado fica parado.
+    f.defesa.fontes = f.defesa.fontes.map(x => {
+      const o = {
+        id: (x && x.id) || novoId(),
+        valor: (x && typeof x.valor === 'number') ? x.valor : 0,   // pode ser negativo
+        de: String((x && x.de) || ''),                             // "magia (Bênção)", "item"…
+        ativo: !(x && x.ativo === false),
+      };
+      const a = x && x.auto;
+      if (a && typeof a === 'object' && ehAtributo(a.atr)) {
+        const e = a.escada && typeof a.escada === 'object' ? a.escada : null;
+        const classes = e && Array.isArray(e.classes) ? e.classes.map(String).filter(Boolean).slice(0, 4) : [];
+        o.auto = {
+          atr: a.atr,
+          hab: String(a.hab || ''),
+          lim: a.lim === 'nivel' ? 'nivel' : '',
+          temp: a.temp !== false,                       // soma o atributo temporário (o padrão)
+          arm: ['sem-pesada', 'sem-armadura', 'so-pesada'].indexOf(a.arm) >= 0 ? a.arm : '',
+          armTudo: !!a.armTudo,                         // a armadura corta também a escada de +1
+          min: a.min ? 1 : 0,                           // "(mínimo +1)" do Explorador
+          escada: classes.length ? { classes: classes, ini: Math.max(1, parseInt(e.ini, 10) || 1), cada: Math.max(1, parseInt(e.cada, 10) || 4) } : null,
+        };
+      }
+      return o;
+    });
     // ── LIMITE DE PM POR MAGIA + FONTES (11/11/2026, pedido dele) ──
     //  O livro põe um teto no PM que se gasta POR USO de uma habilidade:
     //  "o máximo de PM que pode ser gasto é igual ao seu nível" (p. 224).
@@ -1364,7 +1392,75 @@
   // soma o dele, quem escolheu nenhum não soma atributo, e a conta por
   // extenso diz qual foi.
   function somaFontesDefesa(f) {
-    return ((f.defesa && f.defesa.fontes) || []).reduce((s, x) => s + (x.valor || 0), 0);
+    return ((f.defesa && f.defesa.fontes) || []).reduce((s, x) => s + (x.ativo === false ? 0 : valorFonteDefesa(f, x).v), 0);
+  }
+  //  ── A FONTE QUE SOMA UM ATRIBUTO (08/12/2026, pedido dele) ──────────
+  //  Casca Grossa (p. 77): "soma sua Constituição na Defesa, limitado pelo
+  //  seu nível e apenas se não estiver usando armadura pesada. Além disso,
+  //  no 7º nível, e a cada quatro níveis, você recebe +1 na Defesa."
+  //   · "seu nível" = o de PERSONAGEM (p. 35); o "7º nível" da escada é o da
+  //     CLASSE (é a tabela da classe que o dá);
+  //   · o "Além disso" deixa a escada FORA da amarra da armadura — quem lê
+  //     diferente liga o `armTudo` na linha;
+  //   · o temporário soma (é o atributo do momento), salvo o ⏱ desligado.
+  //  Devolve a conta inteira, para a linha e o ⓘ explicarem o número.
+  function valorFonteDefesa(f, x) {
+    const a = x && x.auto;
+    if (!a) return { v: (x && x.valor) || 0 };
+    const pa = pecaDefesa(f, 'armadura');
+    const vestida = !!(pa.ativo && (pa.nome.trim() || pa.defesa));
+    const pesada = vestida && armaduraPesada(f);
+    let bloq = '';
+    if (a.arm === 'sem-pesada' && pesada) bloq = 'armadura pesada vestida' + (pa.nome ? ' (' + pa.nome + ')' : '');
+    else if (a.arm === 'sem-armadura' && vestida) bloq = 'armadura vestida' + (pa.nome ? ' (' + pa.nome + ')' : '');
+    else if (a.arm === 'so-pesada' && !pesada) bloq = 'sem armadura pesada vestida';
+    const cru = a.temp ? atr(f, a.atr) : atrBase(f, a.atr);
+    let atrV = a.min ? Math.max(a.min, cru) : cru;
+    const lim = a.lim === 'nivel' ? nivel(f) : null;
+    const limitou = lim != null && atrV > lim;
+    if (limitou) atrV = lim;
+    let esc = 0, nc = 0, classeEsc = '';
+    if (a.escada) {
+      a.escada.classes.forEach(k => { const n = nivelNaClasse(f, k); if (n > nc) { nc = n; classeEsc = k; } });
+      if (nc >= a.escada.ini) esc = 1 + Math.floor((nc - a.escada.ini) / a.escada.cada);
+    }
+    const v = (bloq ? 0 : atrV) + (bloq && a.armTudo ? 0 : esc);
+    return { v, atrV, cru, limitou, lim, esc, nc, classeEsc, bloq };
+  }
+  //  A conta da fonte automática por extenso: "Con +6 → limitado ao nível 5
+  //  · +1 (Lutador 7º) · ⛔ armadura pesada: o Con não soma".
+  function contaFonteDefesa(f, x) {
+    const a = x && x.auto;
+    if (!a) return '';
+    const r = valorFonteDefesa(f, x), C = r.classeEsc && D.classe(r.classeEsc);
+    const p = [atrCurto(a.atr) + ' ' + sinal(r.cru) + (a.temp ? '' : ' (sem o temporário)') +
+      (a.min && r.cru < a.min ? ' → mínimo ' + sinal(a.min) : '') +
+      (r.limitou ? ' → limitado ao nível (' + r.lim + ')' : a.lim ? ' (limite: nível ' + r.lim + ')' : '')];
+    if (a.escada) p.push(r.esc ? sinal(r.esc) + ' (' + (C ? C.nome : 'classe') + ' ' + r.nc + 'º)'
+      : 'a escada começa no ' + a.escada.ini + 'º nível de ' + a.escada.classes.map(k => (D.classe(k) || {}).nome || k).join('/'));
+    if (r.bloq) p.push('⛔ ' + r.bloq + ': ' + (a.armTudo || !r.esc ? 'não soma' : 'o ' + atrCurto(a.atr) + ' não soma'));
+    return p.join(' · ');
+  }
+  //  ⚖ A ARMADURA PESADA (p. 152). A peça diz à mão (o ⚖ dela); sem isso,
+  //  o nome manda: começa com o nome de uma pesada do catálogo do livro
+  //  ("Armadura completa espinhosa" é completa) ou é uma pesada que o
+  //  catálogo não tem (a Armadura do Devorador, Ameaças de Arton p. 62).
+  const PESADAS_FORA = ['armadura do devorador'];
+  let _pesadas = null;
+  function pesadaPeloNome(nome) {
+    const n = window.GA_semAcento ? window.GA_semAcento(String(nome || '').trim()) : String(nome || '').trim().toLowerCase();
+    if (!n) return false;
+    if (!_pesadas) {
+      const cat = catalogoDaLoja();
+      if (!cat.length) return PESADAS_FORA.some(p => n.indexOf(p) === 0);
+      _pesadas = cat.filter(c => c.kind === 'armor' && /pesad/i.test(c.categoria || ''))
+        .map(c => window.GA_semAcento ? window.GA_semAcento(c.nome) : c.nome.toLowerCase()).concat(PESADAS_FORA);
+    }
+    return _pesadas.some(p => n.indexOf(p) === 0);
+  }
+  function armaduraPesada(f) {
+    const p = pecaDefesa(f, 'armadura');
+    return p.pesada === true || p.pesada === false ? p.pesada : pesadaPeloNome(p.nome);
   }
   //  A peça (armadura ou escudo) de uma ficha, sempre com os campos
   //  completos — uma ficha que chegou da mesa pode vir sem ela.
@@ -2968,6 +3064,12 @@
           <input class="fi-num fi-num--mini" type="number" min="0" value="${p.penalidade}"
                  data-campo="equipDefesa.${k}.penalidade"
                  title="A penalidade de armadura desta peça, sem sinal (o livro imprime −3; escreva 3). Cai em Acrobacia, Furtividade e Ladinagem — e só enquanto a peça estiver em uso."></label>
+        ${ehEscudo ? '' : (() => {
+          const pes = armaduraPesada(f), mao = p.pesada === true || p.pesada === false;
+          return `<button type="button" class="fi-mini fi-peca-pesada${pes ? ' fi-mini--on' : ''}" data-acao="peca-pesada" aria-pressed="${pes}"
+                title="${esc((pes ? 'Armadura PESADA' : 'Armadura leve (ou nenhuma)') + (mao ? ' — marcado à mão.' : ' — pelo nome, do catálogo do livro.') +
+                  ' Pesada corta o que pede «sem armadura pesada» (Casca Grossa, Insolência…) nas Fontes de Defesa. Clique para trocar.')}">⚖ ${pes ? 'pesada' : 'leve'}</button>`;
+        })()}
         <button type="button" class="fi-mini ${p.aberto ? 'fi-mini--on' : ''}${p.notas && !p.aberto ? ' fi-mini--tem' : ''}"
                 data-acao="peca-texto" data-peca="${k}" aria-pressed="${!!p.aberto}"
                 title="${p.aberto ? 'Dobrar a descrição desta peça' : 'Abrir a descrição — material especial, melhorias, encantos, o que ela faz'}">✎</button>
@@ -3004,26 +3106,98 @@
       </div>`;
   }
 
+  //  ── AS HABILIDADES QUE SOMAM UM ATRIBUTO NA DEFESA (08/12/2026) ──────
+  //  Lidas do texto do livro (habilidades de classe, poderes, raça). `fixa`:
+  //  [classe, nome] da habilidade de classe que a ficha já tem sozinha;
+  //  `poder`: o nome na aba ✨ Poderes. Com uma delas na ficha, o bloco
+  //  OFERECE a linha (nada entra sem o jogador clicar).
+  const DEF_HABS = [
+    { k: 'casca-grossa', nome: 'Casca Grossa', quem: 'Lutador · Atleta (p. 77)', atr: 'con', lim: 'nivel', arm: 'sem-pesada',
+      escada: { classes: ['lutador', 'atleta'], ini: 7, cada: 4 }, fixa: [['lutador', 'Casca Grossa'], ['atleta', 'Casca Grossa']] },
+    { k: 'insolencia', nome: 'Insolência', quem: 'Bucaneiro · Duelista (também não vale imóvel)', atr: 'car', lim: 'nivel', arm: 'sem-pesada',
+      fixa: [['bucaneiro', 'Insolência'], ['duelista', 'Insolência']] },
+    { k: 'tanga-de-peles', nome: 'Tanga de Peles', quem: 'Machado de Pedra (sem armadura)', atr: 'con', arm: 'sem-armadura',
+      escada: { classes: ['machado-de-pedra'], ini: 3, cada: 4 }, fixa: [['machado-de-pedra', 'Tanga de Peles']] },
+    { k: 'defesa-estrategica', nome: 'Defesa Estratégica', quem: 'Guerreiro, poder (Heróis p. 67)', atr: 'int', lim: 'nivel', poder: 'Defesa Estratégica' },
+    { k: 'carapaca-kappa', nome: 'Carapaça Kappa', quem: 'Kappa, raça', atr: 'con', lim: 'nivel' },
+    { k: 'duro-como-aco', nome: 'Duro como Aço', quem: 'Anão, poder — só com armadura pesada; a Des sai (atributo da Defesa: «— nenhum»)', atr: 'con', arm: 'so-pesada', poder: 'Duro como Aço' },
+    { k: 'torre-inabalavel', nome: 'Torre Inabalável', quem: 'Cavaleiro, postura — nasce desligada', atr: 'con', poder: 'Postura de Combate: Torre Inabalável', desligada: true },
+    { k: 'explorador', nome: 'Explorador', quem: 'Caçador, no terreno escolhido (mínimo +1) — nasce desligada', atr: 'sab', min: 1, fixa: [['cacador', 'Explorador']], desligada: true },
+    { k: 'livre', nome: 'Outro atributo', quem: 'monte à mão: atributo, limite e armadura', atr: 'con' },
+  ];
+  //  A ficha tem esta habilidade? (a fixa alcançada e não removida, a extra, ou o poder)
+  function temHabDefesa(f, h) {
+    const fixa = (h.fixa || []).some(([cl, nome]) => {
+      const d = fixaData(cl, nome);
+      const auto = d && (f.classes || []).some(c => c.classe === cl && (c.nivel || 0) >= d.nivel) && !fixaRemovida(f, chaveFixa(cl, nome));
+      return auto || (f.fixasExtras || []).some(x => x.classe === cl && x.nome === nome);
+    });
+    return fixa || (!!h.poder && (f.poderes || []).some(p => mesmoNome(p.nome, h.poder)));
+  }
+  function novaFonteDeHab(h) {
+    return { id: novoId(), valor: 0, de: h.k === 'livre' ? '' : h.nome, ativo: !h.desligada,
+      auto: { atr: h.atr, hab: h.k, lim: h.lim || '', temp: true, arm: h.arm || '', armTudo: false, min: h.min || 0,
+        escada: h.escada ? { classes: h.escada.classes.slice(), ini: h.escada.ini, cada: h.escada.cada } : null } };
+  }
+  const ARM_ROT = { '': 'com qualquer armadura', 'sem-pesada': 'só sem armadura pesada', 'sem-armadura': 'só sem armadura', 'so-pesada': 'só com armadura pesada' };
   function blocoFontesDefesa(f) {
     const fontes = (f.defesa.fontes) || [];
-    const linhas = fontes.map((x, i) => `
-      <li class="fi-desl-linha">
+    const liga = (x, i) => `<button type="button" class="fi-mini fi-dfonte-liga${x.ativo ? ' fi-mini--on' : ''}" data-acao="defesa-fonte-liga" data-i="${i}"
+                aria-pressed="${x.ativo}" title="${x.ativo ? 'Ligada — entra na Defesa. Clique para desligar (fica guardada).' : 'Desligada — guardada, não soma. Clique para ligar.'}">◉</button>`;
+    const linhas = fontes.map((x, i) => {
+      const off = x.ativo ? '' : ' fi-dfonte--off';
+      if (!x.auto) return `
+      <li class="fi-desl-linha fi-dfonte${off}">
+        ${liga(x, i)}
         <input class="fi-num fi-num--mini" type="number" step="1" value="${x.valor}"
                data-campo="defesa.fontes.${i}.valor" title="Quanto de Defesa esta fonte dá (ou tira, com o sinal −)">
         <input class="fi-txt" type="text" value="${esc(x.de)}" data-campo="defesa.fontes.${i}.de"
                placeholder="magia (Bênção), item, poder…" autocomplete="off">
         <button type="button" class="fi-mini fi-mini--x" data-acao="tira-defesa-fonte" data-i="${i}"
                 title="Tirar esta fonte">✕</button>
-      </li>`).join('');
+      </li>`;
+      const a = x.auto, r = valorFonteDefesa(f, x);
+      const atrOps = D.ATRIBUTOS.map(t => `<option value="${t.chave}"${t.chave === a.atr ? ' selected' : ''}>${esc(atrCurto(t.chave))}</option>`).join('');
+      const armOps = Object.keys(ARM_ROT).map(k => `<option value="${k}"${k === a.arm ? ' selected' : ''}>${esc(ARM_ROT[k])}</option>`).join('');
+      return `
+      <li class="fi-desl-linha fi-dfonte fi-dfonte--auto${off}${r.bloq ? ' fi-dfonte--bloq' : ''}">
+        ${liga(x, i)}
+        <strong class="fi-dfonte-val" data-der="dfonte:${i}" title="Conta da ficha — muda sozinha com o atributo, o nível e a armadura">${sinal(r.v)}</strong>
+        <input class="fi-txt" type="text" value="${esc(x.de)}" data-campo="defesa.fontes.${i}.de"
+               placeholder="nome da habilidade" autocomplete="off">
+        <button type="button" class="fi-mini fi-mini--x" data-acao="tira-defesa-fonte" data-i="${i}"
+                title="Tirar esta fonte">✕</button>
+        <div class="fi-dfonte-ajustes">
+          <select class="fi-sel fi-sel--mini" data-campo="defesa.fontes.${i}.auto.atr" title="O atributo que esta habilidade soma">${atrOps}</select>
+          <button type="button" class="fi-mini${a.lim ? ' fi-mini--on' : ''}" data-acao="defesa-fonte-lim" data-i="${i}" aria-pressed="${!!a.lim}"
+                  title="${a.lim ? 'Limitado pelo seu nível de personagem (' + nivel(f) + '). Clique para tirar o limite.' : 'Sem limite. Clique para limitar pelo nível de personagem.'}">≤ nível</button>
+          <button type="button" class="fi-mini${a.temp ? ' fi-mini--on' : ''}" data-acao="defesa-fonte-temp" data-i="${i}" aria-pressed="${a.temp}"
+                  title="${a.temp ? 'Soma COM o atributo temporário (o quadradinho dos Atributos). Clique para usar só o atributo base.' : 'Soma só o atributo BASE, sem o temporário. Clique para somar com ele.'}">⏱ temporário</button>
+          <select class="fi-sel fi-sel--mini" data-campo="defesa.fontes.${i}.auto.arm" title="Quando a armadura corta esta habilidade">${armOps}</select>
+          ${a.escada && a.arm ? `<button type="button" class="fi-mini${a.armTudo ? ' fi-mini--on' : ''}" data-acao="defesa-fonte-armtudo" data-i="${i}" aria-pressed="${a.armTudo}"
+                  title="${a.armTudo ? 'A armadura corta TUDO, inclusive o +1 da escada. Clique para cortar só o atributo.' : 'A armadura corta só o atributo; o +1 da escada continua (o livro diz «Além disso»). Clique se a sua mesa lê que corta tudo.'}">corta o +1 também</button>` : ''}
+        </div>
+        <small class="fi-dfonte-conta" data-der="dfconta:${i}">${esc(contaFonteDefesa(f, x))}</small>
+      </li>`;
+    }).join('');
+    const ja = new Set(fontes.map(x => x.auto && x.auto.hab).filter(Boolean));
+    const ofertas = DEF_HABS.filter(h => h.k !== 'livre' && !ja.has(h.k) && temHabDefesa(f, h));
     return `
       <div class="fi-desl fi-defesa-fontes">
         <div class="fi-desl-topo">
           <span class="fi-desl-rot">Fontes de Defesa</span>
+          <details class="fi-dfonte-menu">
+            <summary class="fi-add fi-add--menor" title="Uma habilidade que soma um atributo na Defesa — a conta fica com a ficha">＋ Habilidade</summary>
+            <div class="fi-dfonte-menu-lista">${DEF_HABS.map(h => `<button type="button" class="fi-dfonte-op" data-acao="add-defesa-hab" data-k="${h.k}">
+              <b>${esc(h.nome)}</b> <small>${esc(atrCurto(h.atr))}${h.lim ? ' ≤ nível' : ''}${h.escada ? ' · +1 a cada ' + h.escada.cada + ' níveis' : ''} — ${esc(h.quem)}</small></button>`).join('')}</div>
+          </details>
           <button type="button" class="fi-add fi-add--menor" data-acao="add-defesa-fonte"
                   title="Uma fonte de Defesa com nome — em vez de somar tudo em «Outros», diz de onde vem cada ponto">＋ Acrescentar</button>
         </div>
+        ${ofertas.map(h => `<p class="fi-dfonte-oferta">✨ Você tem <b>${esc(h.nome)}</b> — ${esc(atrCurto(h.atr))} na Defesa${h.lim ? ', limitado pelo nível' : ''}.
+          <button type="button" class="fi-mini" data-acao="add-defesa-hab" data-k="${h.k}">＋ pôr na Defesa</button></p>`).join('')}
         ${linhas ? `<ul class="fi-desl-lista">${linhas}</ul>`
-          : '<p class="fi-desl-vazio">Nenhuma fonte com nome. Use para o +2 de uma magia, de um item ou de um poder — sem misturar em «Outros».</p>'}
+          : '<p class="fi-desl-vazio">Nenhuma fonte com nome. Use para o +2 de uma magia, de um item ou de um poder — sem misturar em «Outros». O ◉ de cada linha liga e desliga sem apagar.</p>'}
       </div>`;
   }
 
@@ -3391,7 +3565,8 @@
     if (defesaEpica(f))    p.push('Defesa Épica ' + sinal(defesaEpica(f)));
     if (condPen(f).defesa) p.push(esc(nomeCondK(condPen(f).defesa.de)) + ' −' + condPen(f).defesa.v);
     ((f.defesa.fontes) || []).forEach(x => {
-      if (x.valor) p.push((x.de ? esc(x.de) : 'fonte') + ' ' + sinal(x.valor));
+      const v = x.ativo === false ? 0 : valorFonteDefesa(f, x).v;
+      if (v) p.push((x.de ? esc(x.de) : 'fonte') + ' ' + sinal(v));
     });
     //  Os efeitos em jogo com ∑ ligado que miram a Defesa — a conta diz a
     //  fonte ("Oração +2"), senão o número subia sem explicação.
@@ -3435,7 +3610,11 @@
       if (f.defesa.outros)   L.push({ rot: 'outros', val: f.defesa.outros });
       if (defesaEpica(f))    L.push({ rot: 'Defesa Épica', val: defesaEpica(f) });
       if (condPen(f).defesa) L.push({ rot: nomeCondK(condPen(f).defesa.de) + ' (⚙ condição)', val: -condPen(f).defesa.v });
-      ((f.defesa.fontes) || []).forEach(x => { if (x.valor) L.push({ rot: x.de || 'fonte', val: x.valor }); });
+      ((f.defesa.fontes) || []).forEach(x => {
+        if (x.ativo === false) return;
+        const r = valorFonteDefesa(f, x);
+        if (r.v || r.bloq) L.push({ rot: (x.de || 'fonte') + (x.auto ? ' (' + contaFonteDefesa(f, x) + ')' : ''), val: r.v });
+      });
       efj('defesa');
       return { rot: 'Defesa', total: defesa(f), linhas: L, sinalTotal: false };
     }
@@ -6816,11 +6995,18 @@
   //  A conta mora em js/ficha-tormenta.js — cópia da do Bestiário, por
   //  decisão dele: a ficha do jogador não toca no arquivo das criaturas.
   function poderesDaTormenta(f) { return f.poderes.filter(p => p.grupo === 'tormenta'); }
+  //  🧬 o SIMBIONTE (Dádivas de Aharadak, Ameaças de Arton p. 61) "conta como dois
+  //  poderes da Tormenta" — sem exceção, então vale 2 nos dois contadores
+  function pesoTormenta(p) {
+    const d = p && p.pid && Array.isArray(window.GA_PODERES) ? window.GA_PODERES.find(x => x.id === p.pid) : null;
+    return d && d.vale > 1 ? d.vale : 1;
+  }
+  function somaTormenta(l) { return l.reduce((s, p) => s + pesoTormenta(p), 0); }
   function marcadosComoTormenta(f) {
     return f.poderes.filter(p => p.grupo !== 'tormenta' && p.contaTormenta);
   }
   function totalDaTormenta(f) {
-    return poderesDaTormenta(f).length + marcadosComoTormenta(f).length + (f.tormentaConta || 0);
+    return somaTormenta(poderesDaTormenta(f)) + marcadosComoTormenta(f).length + (f.tormentaConta || 0);
   }
 
   function blocoTormenta(f) {
@@ -6829,15 +7015,16 @@
     const marcados = marcadosComoTormenta(f);
     const soltos = f.tormentaConta || 0;
     if (!meus.length && !marcados.length && !soltos) return '';
-    const n = meus.length + marcados.length + soltos;
-    const car = T ? T.carismaPerdido(meus.length) : 0;
+    const reais = somaTormenta(meus);
+    const n = reais + marcados.length + soltos;
+    const car = T ? T.carismaPerdido(reais) : 0;
     const ids = meus.map(p => p.pid).filter(Boolean);
     const linhas = meus.map(p => {
       const e = T && T.escala(p.pid, n);
       const falta = T ? T.faltando(p.pid, ids) : [];
       return `
         <li class="fi-pod-esc">
-          <span class="fi-pod-esc-nome">${esc(p.nome)}</span>
+          <span class="fi-pod-esc-nome">${esc(p.nome)}${pesoTormenta(p) > 1 ? ' <em>(simbionte: conta como ' + pesoTormenta(p) + ')</em>' : ''}</span>
           ${e ? `<span class="fi-pod-esc-vale">${esc(e.txt)}</span>` : ''}
           ${e && e.calc ? `<em class="fi-pod-esc-conta">${esc(e.calc)}</em>` : ''}
           ${falta.length ? `<em class="fi-pod-esc-falta">⚠ falta ${esc(falta.join(', '))}</em>` : ''}
@@ -6846,8 +7033,9 @@
     return `
       <div class="fi-pod-tormenta">
         <h3 class="fi-pod-tormenta-tit">🩸 Poderes da Tormenta
-          <span class="fi-pod-tormenta-n">${n} contando${n !== meus.length
-            ? ` <em>(${meus.length} de verdade + ${n - meus.length} que contam como)</em>` : ''}</span>
+          <span class="fi-pod-tormenta-n">${n} contando${n !== reais
+            ? ` <em>(${reais} de verdade + ${n - reais} que contam como)</em>` : reais !== meus.length
+            ? ` <em>(${meus.length} poderes; o simbionte vale 2)</em>` : ''}</span>
         </h3>
         <p class="fi-pod-carisma">Carisma <strong>−${car}</strong>
           <em>(1 pelo primeiro + 1 a cada dois outros — p. 136)</em>
@@ -6871,6 +7059,27 @@
   //  `pos`/`quantos` são o lugar DENTRO da gaveta em que o cartão está
   //  desenhado: as setas andam com os vizinhos que se vê, não com a
   //  lista crua (ver pod-sobe, em aoClicar).
+  //  🧬 Os simbiontes que SÃO peça (Ameaças de Arton p. 62): a Armadura do
+  //  Devorador "funciona como uma armadura completa espinhosa selada sob medida
+  //  de matéria vermelha" (+10, penalidade 5 − 2 do sob medida = 3, pesada) e
+  //  o Flagelo "conta como um escudo leve de matéria vermelha" (+1, −1). O
+  //  botão do cartão põe a peça no 🛡 Vestido e empunhado; a armadura entra
+  //  DESLIGADA (ela é invocada) e o 🧥 dela é o ativar — que rola o 1d4 da dor.
+  const SIMB_PECA = {
+    'armadura-do-devorador': { k: 'armadura', nome: 'Armadura do Devorador', defesa: 10, penalidade: 3, pesada: true, ativo: false,
+      notas: 'Simbionte (Ameaças de Arton p. 62): armadura completa espinhosa selada sob medida de matéria vermelha, sem exigir proficiência. Invocar e desativar: ação livre. Ativa sozinha como reação ao sofrer dano (Vontade CD 10 + dano para evitar). Ao ativar: perde 1d4 PV e qualquer outra armadura vestida é destruída. Ativa, não precisa respirar.<br>Selada: +1 nos testes de resistência. Espinhosa: agarrar ou ser agarrado causa dano de perfuração igual à sua Força. Matéria vermelha: 25% de chance de falha para cada ataque contra você; −2 em perícias de Carisma (exceto Intimidação).' },
+    'flagelo-do-devorador': { k: 'escudo', nome: 'Flagelo do Devorador', defesa: 1, penalidade: 1, ativo: true,
+      notas: 'Simbionte (Ameaças de Arton p. 62): escudo leve de matéria vermelha, preso ao antebraço. Matéria vermelha: 10% de chance de falha para cada ataque contra você (cumulativa com a da armadura); −2 em perícias de Carisma (exceto Intimidação). Lança Jato Corrosivo como ação de movimento.' },
+  };
+  function blocoPecaSimbionte(f, pid) {
+    const s = SIMB_PECA[pid], p = pecaDefesa(f, s.k), ja = mesmoNome(p.nome, s.nome);
+    const dica = ja ? 'Já está no 🛡 Vestido e empunhado.'
+      : 'Põe ' + s.nome + ' como ' + s.k + ' no cartão da Defesa' + (p.nome ? ' (no lugar de ' + p.nome + ')' : '') + '.';
+    const nota = ja ? 'já está na Defesa' + (s.k === 'armadura' ? ' — o 🧥 dela ativa e desativa (ativar rola 1d4 de perda de PV)' : '')
+      : s.k === 'armadura' ? 'entra desativada: ative no 🧥 do cartão da Defesa' : 'entra empunhado';
+    return '<p class="fi-pod-agora"><button type="button" class="fi-mini" data-acao="simbionte-peca" data-pid="' + esc(pid) + '"' + (ja ? ' disabled' : '') +
+      ' title="' + esc(dica) + '">' + (s.k === 'armadura' ? '🧥 Pôr como armadura' : '✋ Pôr como escudo') + '</button> <em>' + esc(nota) + '</em></p>';
+  }
   function cartaoPoder(f, p, i, pos, quantos) {
     const fechado = !!poderesFechados[p.id];
     const T = window.GA_FICHA_TORMENTA;
@@ -6931,6 +7140,7 @@
                     title="Para poder em que a magia depende da sua escolha, ou escrito à mão">${magica ? '✦ tirar a marca de mágica' : '✦ marcar como mágica'}</button>
             <small>${base ? (magicaLivro ? 'o livro imprime o ✦ neste poder' : 'o livro não imprime o ✦ neste poder') : 'poder escrito à mão'}${p.magicaMao ? ' · <strong>marcado à mão</strong> (clique de novo para voltar ao livro)' : ''}</small>
           </p>
+          ${SIMB_PECA[p.pid] ? blocoPecaSimbionte(f, p.pid) : ''}
           ${escala ? `<p class="fi-pod-agora"><strong>Agora:</strong> ${esc(escala.txt)}
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
           ${cPm.caixa}
@@ -8943,6 +9153,12 @@
         if (cel) cel.classList.toggle('fi-atr--temp', t !== 0);
         return;
       }
+      //  a fonte de Defesa que soma atributo: o número e a conta dela
+      if (d.slice(0, 7) === 'dfonte:' || d.slice(0, 8) === 'dfconta:') {
+        const i = +d.slice(d.indexOf(':') + 1), x = (f.defesa.fontes || [])[i];
+        if (x) el.textContent = d.slice(0, 7) === 'dfonte:' ? sinal(valorFonteDefesa(f, x).v) : contaFonteDefesa(f, x);
+        return;
+      }
       if (d.slice(0, 4) === 'per:') { el.textContent = sinal(valorPericia(f, d.slice(4))); return; }
       if (d.slice(0, 4) === 'atq:') { el.textContent = sinal(valorAtaque(f, f.ataques[+d.slice(4)] || {})); return; }
       if (d.slice(0, 7) === 'passos:') {
@@ -9360,6 +9576,7 @@
       //  E para o parceiro: trocar o tipo ou o nível de poder troca o
       //  benefício escrito embaixo da linha, que vem do livro.
       if (campo.indexOf('classes.') === 0 || campo.indexOf('amigos.') === 0 ||
+          /^defesa\.fontes\.\d+\.auto\./.test(campo) ||   // o atributo/armadura da fonte automática refaz a linha
           campo.indexOf('treinador.') === 0 || campo.indexOf('maos.') === 0 ||
           campo.indexOf('efeitosEmJogo.') === 0 ||   // trocar o alcance mostra/esconde a perícia e refaz os totais
           /^parceiros\.\d+\.(tipo|nivel)$/.test(campo) ||
@@ -9705,7 +9922,15 @@
       const p = f.equipDefesa && f.equipDefesa[k];
       if (!p) return;
       p.ativo = !p.ativo;
-      sujar(f.id, 'equipDefesa'); salvar(); return render();
+      sujar(f.id, 'equipDefesa');
+      //  🧬 a Armadura do Devorador (Ameaças de Arton p. 62): ativar dói —
+      //  "o hospedeiro perde 1d4 pontos de vida devido à dor da transformação"
+      if (k === 'armadura' && p.ativo && /^armadura do devorador/.test(semAcento(p.nome || '').trim())) {
+        let n = 1 + Math.floor(Math.random() * 4);
+        try { if (window.GA_Rolagens) n = window.GA_Rolagens.rolarEPublicar('1d4', quem(f) + ' · Armadura do Devorador (dor da transformação)').total || n; } catch (e) {}
+        aplicarDano(f, 'pv', n, 'dor da Armadura do Devorador');
+      }
+      salvar(); return render();
     }
     if (acao === 'peca-texto') {
       const k = btn.dataset.peca;
@@ -9721,6 +9946,40 @@
     }
     if (acao === 'tira-defesa-fonte') {
       f.defesa.fontes.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'defesa'); salvar(); return render();
+    }
+    //  ◉ liga/desliga, e os ajustes da fonte que soma atributo (08/12/2026)
+    if (acao === 'defesa-fonte-liga' || acao === 'defesa-fonte-lim' || acao === 'defesa-fonte-temp' || acao === 'defesa-fonte-armtudo') {
+      const x = f.defesa.fontes[+btn.dataset.i];
+      if (!x) return;
+      if (acao === 'defesa-fonte-liga') x.ativo = !x.ativo;
+      else if (!x.auto) return;
+      else if (acao === 'defesa-fonte-lim') x.auto.lim = x.auto.lim ? '' : 'nivel';
+      else if (acao === 'defesa-fonte-temp') x.auto.temp = !x.auto.temp;
+      else x.auto.armTudo = !x.auto.armTudo;
+      sujar(f.id, 'defesa'); salvar(); return render();
+    }
+    if (acao === 'simbionte-peca') {
+      const s = SIMB_PECA[btn.dataset.pid];
+      if (!s) return;
+      //  (a peça de antes sai do cartão; o botão avisa no title. Na mochila, nada muda)
+      f.equipDefesa[s.k] = { nome: s.nome, defesa: s.defesa, penalidade: s.penalidade, ativo: s.ativo,
+        notas: s.notas, aberto: false };
+      if (s.pesada) f.equipDefesa[s.k].pesada = true;
+      sujar(f.id, 'equipDefesa'); salvar(); return render();
+    }
+    if (acao === 'peca-pesada') {
+      const p = f.equipDefesa && f.equipDefesa.armadura;
+      if (!p) return;
+      const agora = armaduraPesada(f);
+      //  voltou a bater com o nome? some a marca à mão (o nome volta a mandar)
+      if (pesadaPeloNome(p.nome) === !agora) delete p.pesada; else p.pesada = !agora;
+      sujar(f.id, 'equipDefesa'); salvar(); return render();
+    }
+    if (acao === 'add-defesa-hab') {
+      const h = DEF_HABS.find(z => z.k === btn.dataset.k);
+      if (!h) return;
+      f.defesa.fontes.push(novaFonteDeHab(h));
       sujar(f.id, 'defesa'); salvar(); return render();
     }
 

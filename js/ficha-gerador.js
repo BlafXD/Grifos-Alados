@@ -527,8 +527,10 @@ window.GA_FichaGerador = (function () {
   //  Poderes gerais de certas gavetas (combate, destino, grupo, magia…).
   function poolGeral(categorias, nivel, f, base) {
     const ja = pidsNaFicha(f);
+    //  🧬 o simbionte (Dádiva de Aharadak) é item caro, não poder de subir de
+    //  nível: o mestre dá, o sorteio não
     return PODERES().filter(p =>
-      categorias.indexOf(p.grupo) >= 0 && !ja.has(p.id) && preReqOk(p, f, nivel, base));
+      categorias.indexOf(p.grupo) >= 0 && !p.simbionte && !ja.has(p.id) && preReqOk(p, f, nivel, base));
   }
   //  Poderes de raça (🧬, Heróis de Arton) marcados com a raça nas tags.
   function poolRaca(racaNome, nivel, f, base) {

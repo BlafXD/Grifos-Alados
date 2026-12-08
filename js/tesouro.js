@@ -551,6 +551,9 @@
       p(N.arma, '⚔', 'Arma específica'); p(N.armadura, '🛡', 'Armadura/escudo específico'); p(N.esoterico, '🔮', 'Esotérico específico'); }
     if (R && R.pocoes) p(R.pocoes, '🧪', 'Poção');
     ARTEFATOS.forEach(a => l.push({ nome: a[0], ico: '🏺', rot: 'Artefato · ' + a[1] }));
+    //  🧬 as Dádivas de Aharadak (Ameaças p. 61–62): o simbionte em forma larval
+    p((window.GA_PODERES || []).filter(x => x.simbionte).map(x => ({ item: x.nome, preco: Number(x.preco || 0).toLocaleString('pt-BR'), livro: 'Ameaças de Arton', pag: x.pagina })),
+      '🧬', 'Simbionte (Dádiva de Aharadak)');
     if (N) _extras = l;
     return l;
   }
