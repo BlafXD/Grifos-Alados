@@ -15,8 +15,8 @@ test('fundamentalista recebe extra, dogma e arma favorita; clérigo recebe três
  const w=motor();for(const classe of ['cavaleiro','clerigo']){
  const f=w.GA_FichaGerador.gerar({nivel:1,raca:'raca-humano',classe,divindade:'khalmyr',fundamentalista:true,itens:'gratis'});
  assert.equal(f.poderes.filter(p=>p.grupo==='concedido').length,classe==='clerigo'?3:2);
- assert.match(f.anotacoes,/Fundamentalista de Khalmyr/);assert.match(f.anotacoes,/necessitado por dia/);
- assert.match(f.anotacoes,/Espada longa/i);
+ assert.match(f.blocos.anotacoes,/Fundamentalista de Khalmyr/);assert.match(f.blocos.anotacoes,/necessitado por dia/);
+ assert.match(f.blocos.anotacoes,/Espada longa/i);
  }
 });
 test('recusa combinações incompatíveis sem criar ficha',()=>{
@@ -48,6 +48,6 @@ test('todos os deuses oferecem dogma e três poderes ao clérigo fundamentalista
  for(const deus of w.GA_DEVOTOS.deuses){
  const f=w.GA_FichaGerador.gerar({classe:'clerigo',raca:'raca-humano',divindade:deus.chave,fundamentalista:true,nivel:1});
  assert.equal(f.poderes.filter(p=>p.grupo==='concedido').length,3,deus.nome);
- assert.match(f.anotacoes,/Dogma:/);
+ assert.match(f.blocos.anotacoes,/Dogma:/);
  }
 });

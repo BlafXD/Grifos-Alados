@@ -3284,3 +3284,8 @@ html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-b
 .aa-feitos-tit { margin: 0.4rem 0 0; font-weight: 700; font-size: 0.85rem; opacity: 0.8; }
 .aa-feitos li { font-size: 0.85rem; opacity: 0.85; display: flex; align-items: center; gap: 0.4rem; }
 .aa-volta { padding: 0 0.45rem; font-size: 0.85rem; }
+/* 🔮 (ideia 23) a magia de um alvo só: a resistência da criatura */
+.aa-golpe--mag { border-left-color: var(--roxo); }
+.aa-acoes--res { margin-top: 0.1rem; }
+.aa-res { padding: 0.25rem 0.6rem; font-size: 0.72rem; }
+.aa-res[aria-pressed="true"] { background: var(--faixa); color: var(--faixa-tinta); }

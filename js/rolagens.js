@@ -156,6 +156,25 @@
       dados: tokens.filter(t => t.tipo === 'dado').map(t => ({ lados: t.lados, rolls: t.rolls.slice() })),
     };
   }
+  //  🗡 (08/12/2026, ideia 24) O dano em PARTES — a arma e cada dano extra com
+  //  o seu tipo: cada pedaço rola à parte e o total é a soma (a mesma conta da
+  //  expressão inteira, que só soma os pedaços). `partes`: [{ e: '1d8+3' }, { e: '+1d6' }].
+  function avaliarPartes(partes) {
+    const rs = partes.map(p => {
+      const tokens = tokenizar(p.e), t = calcular(tokens);
+      return { t: Number.isInteger(t) ? t : Math.round(t * 100) / 100, det: detalhar(tokens), tokens: tokens };
+    });
+    const total = rs.reduce((s, r) => s + r.t, 0);
+    const totalFmt = Number.isInteger(total) ? total : Math.round(total * 100) / 100;
+    //  o pedaço que já começa com sinal ("+ 1d6 (4)") cola com espaço; o resto, com " + "
+    const det = rs.map((r, k) => (k ? (/^[+−-]/.test(r.det) ? ' ' : ' + ') : '') + r.det).join('');
+    return {
+      total: totalFmt,
+      detalhe: det + ' = <strong>' + totalFmt + '</strong>',
+      dados: [].concat.apply([], rs.map(r => r.tokens.filter(t => t.tipo === 'dado').map(t => ({ lados: t.lados, rolls: t.rolls.slice() })))),
+      partes: rs.map(r => r.t),
+    };
+  }
 
   window.GA_Dados = {
     rolar: rolar, formatarD20: formatarD20, avaliar: avaliar,
@@ -323,16 +342,22 @@
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(l)) return null;
     const o = { l: l, n: String(a.n || '').slice(0, 60) };
     if (c && c.length <= 80) o.c = c;
+    //  🧱 (09/12/2026, ideia 21) a cobertura que o mapa mediu: 'l' leve, 't' total
+    if (a.cob === 'l' || a.cob === 't') o.cob = a.cob;
     return o;
   }
   //  🗡 o que a fila do mestre precisa do ataque: k = atq | dano | crit; a = o
   //  nome; i = o índice na ficha; f = a ficha; t = o total; nat = o d20; m = a
   //  margem de ameaça; x = o multiplicador; td = o tipo de dano; ex = os extras
+  //  (ideias 22–24) q = QUEM ataca ('' o personagem; 'am0'… o parceiro ou o
+  //  melhor amigo da ficha); p = o dano em partes [{t, td}]; k 'mag' = o dano
+  //  de uma magia de alvo único, com rs = a resistência (fort/ref/von),
+  //  ef = o que ela faz no sucesso (metade/anula/parcial) e cd = a CD da ficha
   function limparAtq(a) {
-    if (!a || typeof a !== 'object' || ['atq', 'dano', 'crit'].indexOf(a.k) < 0) return null;
+    if (!a || typeof a !== 'object' || ['atq', 'dano', 'crit', 'mag'].indexOf(a.k) < 0) return null;
     const n = (v, min, max) => (typeof v === 'number' && isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : undefined);
     const o = { k: a.k, a: String(a.a || 'ataque').slice(0, 60), f: String(a.f || '').slice(0, 80), fn: String(a.fn || '').slice(0, 60) };
-    const i = n(a.i, 0, 99), t = n(a.t, -999, 9999), nat = n(a.nat, 1, 20), m = n(a.m, 2, 20), x = n(a.x, 2, 10);
+    const i = n(a.i, 0, 99), t = n(a.t, -999, 9999), nat = n(a.nat, 1, 20), m = n(a.m, 2, 20), x = n(a.x, 2, 10), cd = n(a.cd, 0, 99);
     if (i !== undefined) o.i = i;
     if (t !== undefined) o.t = t;
     if (nat !== undefined) o.nat = nat;
@@ -340,6 +365,16 @@
     if (x !== undefined) o.x = x;
     if (a.td) o.td = String(a.td).slice(0, 30);
     if (a.ex) o.ex = String(a.ex).slice(0, 120);
+    if (typeof a.q === 'string' && /^[a-z0-9]{1,8}$/.test(a.q)) o.q = a.q;
+    if (Array.isArray(a.p) && a.p.length > 1) {
+      const ps = a.p.slice(0, 8).map(x2 => ({ t: n(x2 && x2.t, -999, 9999), td: String((x2 && x2.td) || '').slice(0, 30) })).filter(x2 => x2.t !== undefined);
+      if (ps.length > 1) o.p = ps;
+    }
+    if (a.k === 'mag') {
+      if (['fort', 'ref', 'von'].indexOf(a.rs) >= 0) o.rs = a.rs;
+      if (['metade', 'anula', 'parcial'].indexOf(a.ef) >= 0) o.ef = a.ef;
+      if (cd !== undefined) o.cd = cd;
+    }
     return o;
   }
   function esconder(linha) {
@@ -412,12 +447,16 @@
   //  `extra` (opcional): { ini: true, fichaId } — a rolagem é a Iniciativa de
   //  uma ficha; o total vai junto para a lista do mestre se preencher sozinha.
   //  🗡 { alvo, atq } — o ataque com alvo: o total e o d20 vão junto (ideia 1).
+  //  🗡 `partes` (ideia 24): o dano da arma e de cada extra, cada um com o seu
+  //  tipo — rola pedaço a pedaço e o total de cada um vai junto (`atq.p`).
   function rolarEPublicar(expr, rotulo, extra) {
-    const r = avaliar(expr);            // estoura se a expressão não presta
+    const porPartes = extra && extra.alvo && extra.atq && Array.isArray(extra.partes) && extra.partes.length > 1 && extra.partes.length <= 8;
+    const r = porPartes ? avaliarPartes(extra.partes) : avaliar(expr);   // estoura se a expressão não presta
     let atq;
     if (extra && extra.alvo && extra.atq) {
       const d20 = (r.dados || []).find(d => d.lados === 20);
-      atq = Object.assign({}, extra.atq, { t: r.total }, extra.atq.k === 'atq' && d20 ? { nat: d20.rolls[0] } : {});
+      atq = Object.assign({}, extra.atq, { t: r.total }, extra.atq.k === 'atq' && d20 ? { nat: d20.rolls[0] } : {},
+        porPartes ? { p: r.partes.map((t, k) => ({ t: t, td: String(extra.partes[k].td || '') })) } : {});
     }
     publicar({ criatura: rotulo ? '🎲 ' + rotulo : '', pericia: expr, formula: r.detalhe, tipo: 'chat',
       ini: extra && extra.ini ? r.total : undefined, fichaId: extra && extra.ini ? extra.fichaId : undefined,

@@ -21,13 +21,15 @@
 //  tracejado e a área não passa dele; e quem pôs a área recebe o ✔ resultado
 //  quando o mestre aplica.
 // ═══════════════════════════════════════════════════════════════════
-import { buildLabel, buildShape, buildCurve } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
+import { buildLabel, buildShape, buildCurve, buildPath } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
 import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea, previaDaArea, porAreaNoMapa, PREVIA,
-  guardarModelo, voce, guardarResultado, podePorArea } from './sessao.js';
+  guardarModelo, voce, guardarResultado, podePorArea, lerParedes, coberturaEntre } from './sessao.js';
 
 let papel = 'PLAYER', s = null, mesa = null, cenaPronta = false, grade = null, opc = L.opcoes();
 let chaveVez = '', inicioVez = null, vezJogPublicada = '', vezJogVista = '', viEspera = false, espJogVista = '';
 let fila = Promise.resolve(), timer = 0, batida = 0;
+//  🧱 (09/12/2026, ideia 21) as paredes da névoa NESTE aparelho (L.paredesDosItens) e a assinatura delas
+let paredes = [], sigPar = L.sigParedes([]);
 const rolVistas = new Set();
 let rolAgora = [];   // as rolagens da sala de agora (o painel pede uma pelo id: 🎯 da ficha)
 
@@ -107,17 +109,20 @@ OBR.onReady(async () => {
   OBR.broadcast.onMessage(L.ID + '/mira-trocar', () => naFila(() => (mira ? trocarForma(mira) : null)));
 
   cenaPronta = await OBR.scene.isReady();
-  if (cenaPronta) { await lerGrade(); limparPrevias(); }   // a prévia de uma mira que ficou pela metade
+  if (cenaPronta) { await lerGrade(); limparPrevias(); trocarParedes(await lerParedes()); agendarSombras(); }   // a prévia de uma mira que ficou pela metade
   OBR.scene.onReadyChange(async r => {
     cenaPronta = r; chaveVez = ''; inicioVez = null;
     //  ✋ outra cena: as sustentadas da cena velha não "saíram do mapa" (não larga a linha)
     sustNoMapa.clear();
     if (!r && mira) naFila(() => terminarMira(true, true));   // trocou de cena no meio da mira
-    if (r) await lerGrade();
-    agendar();
+    if (r) { await lerGrade(); trocarParedes(await lerParedes()); }
+    agendar(); agendarSombras();
   });
-  OBR.scene.grid.onChange(async () => { await lerGrade(); agendar(); });
-  OBR.scene.items.onChange(() => agendar());
+  OBR.scene.grid.onChange(async () => { await lerGrade(); agendar(); agendarSombras(); });
+  OBR.scene.items.onChange(() => { agendar(); agendarSombras(); });
+  //  🧱 as paredes da névoa moram na cena LOCAL: mudou alguma (a porta abriu,
+  //  o mestre desenhou outra), conta de novo quem a área pega e a sombra dela
+  OBR.scene.local.onChange(its => { if (trocarParedes(L.paredesDosItens((its || []).filter(i => i && i.type === 'WALL')))) { agendar(); agendarSombras(); } });
   //  o painel guardou outro código (ou esqueceu): reconecta. Preferência
   //  mudada não precisa — ela é lida na hora de usar.
   OBR.broadcast.onMessage(L.ID + '/pedir-areas', () => contarAreas());   // o painel abriu agora
@@ -208,7 +213,7 @@ function religar() {
       bate(); batida = setInterval(bate, 30000);
     }
   }
-  agendar();
+  agendar(); agendarSombras();
 }
 
 // ═══ 🗡 O ALVO PELO MAPA (08/12/2026, ideia 1) ══════════════════════
@@ -224,6 +229,24 @@ function contarFicha() {
 }
 const alvoVisto = new Map();
 let filaAlvo = Promise.resolve();      // um jogador por vez, na ordem (a seleção muda rápido)
+//  🧱 (09/12/2026, ideia 21) a cobertura vai junto (p. 239): do token da ficha
+//  até o da criatura, pelas paredes da névoa e pelos outros tokens no meio.
+//  ficha → { tok (o da criatura), alvo, cob } — o desenho refaz quando alguém anda.
+const alvosAtivos = new Map();
+async function coberturaDaFicha(fi, tokAlvo, todos) {
+  const t = L.tokenDe({ t: 'f', id: fi }, todos || await tokens());
+  return t ? L.letraDaCobertura(await coberturaEntre(t.id, tokAlvo, paredes)) : '';
+}
+//  as regras do banco ainda sem o `cob` (o mestre não colou as novas): vai sem ele
+async function pedirAlvo(ped) {
+  try { await pedir(s.st, ped); }
+  catch (e) {
+    if (!ped.cob) throw e;
+    const sem = Object.assign({}, ped);
+    delete sem.cob;
+    await pedir(s.st, sem);
+  }
+}
 async function conferirAlvos(jogadores) {
   if (papel !== 'GM' || !s || !s.st.cod) return;
   for (const p of jogadores || []) {
@@ -236,7 +259,32 @@ async function conferirAlvos(jogadores) {
     const k = ped.fi + '>' + ped.alvo.id;
     if (alvoVisto.get(p.connectionId) === k) continue;
     alvoVisto.set(p.connectionId, k);
-    try { await pedir(s.st, ped); } catch (e) { alvoVisto.delete(p.connectionId); }
+    let cob = '';
+    try { cob = await coberturaDaFicha(ped.fi, it.id); } catch (e) { cob = ''; }
+    if (cob) ped.cob = cob;
+    try {
+      await pedirAlvo(ped);
+      alvosAtivos.set(ped.fi, { tok: it.id, alvo: ped.alvo, cob });
+    } catch (e) { alvoVisto.delete(p.connectionId); }
+  }
+}
+//  alguém andou (ou a porta abriu): a cobertura de cada alvo escolhido no mapa
+//  é contada de novo, e só a que MUDOU vai ao Grifos
+let sigCobertura = '';
+async function atualizarCoberturas(todos) {
+  if (papel !== 'GM' || !alvosAtivos.size || !s || !s.st.cod) return;
+  const sg = sigPar + '|' + todos.map(t => t.id + '@' + Math.round(t.position.x) + ',' + Math.round(t.position.y) + (t.visible === false ? '-' : '')).join(';');
+  if (sg === sigCobertura) return;
+  sigCobertura = sg;
+  for (const [fi, a] of [...alvosAtivos]) {
+    if (!todos.some(t => t.id === a.tok)) { alvosAtivos.delete(fi); continue; }
+    let cob = '';
+    try { cob = await coberturaDaFicha(fi, a.tok, todos); } catch (e) { continue; }
+    if (cob === a.cob) continue;
+    const antes = a.cob;
+    a.cob = cob;
+    try { await pedirAlvo(Object.assign({ tipo: 'alvo', alvo: a.alvo, fi }, cob ? { cob } : {})); }
+    catch (e) { a.cob = antes; sigCobertura = ''; }
   }
 }
 
@@ -276,6 +324,7 @@ async function desenhar() {
   await sincronizar(OBR.scene.items, plano.filter(p => p.camada === 'cena'));
   await conferirAreas(precisam);
   await cuidarDasDuracoes(ini);
+  await atualizarCoberturas(todos);
 }
 
 // ── ✨ QUEM ESTÁ EM CADA ÁREA ────────────────────────────────────────
@@ -286,7 +335,11 @@ async function desenhar() {
 let areasAgora = [], enviadas = {}, esperaArea = 0;
 async function conferirAreas(tokensComCaixa) {
   const itens = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]));
-  areasAgora = itens.map(geometriaDaArea).filter(Boolean).map(a => Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado) }));
+  //  🧱 quem está na forma mas atrás de uma parede da névoa fica fora (vai para `atras`)
+  areasAgora = itens.map(geometriaDaArea).filter(Boolean).map(a => {
+    const atras = [];
+    return Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado, paredes, atras), atras });
+  });
   if (papel === 'GM') largarSumidas();
   //  🎯 pedido novo na cena: as rolagens da sala saem de novo, com ele em `fe`
   if (anotarRqs(areasAgora.map(a => a.rq))) agendar();
@@ -386,8 +439,55 @@ function contarAreas() {
     efeito: a.efeito, nasce: a.nasce, criado: a.criado, ligadoA: a.efeito && efs[a.efeito] ? efs[a.efeito].n : '',
     de: a.de, origem: a.origem, ma: a.ma, mi: a.mi, hora: a.hora, rolado: a.rolado, resolvido: a.resolvido, autorId: a.autorId, al: a.al, rq: a.rq,
     n: a.n, du: a.du, r0: a.r0, n0: a.n0,
-    dentro: a.dentro.map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })) })), { destination: 'LOCAL' }).catch(() => {});
+    dentro: a.dentro.map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })),
+    atras: (a.atras || []).map(x => ({ t: x.t, id: x.id, n: x.n, rel: x.rel, token: x.token })) })), { destination: 'LOCAL' }).catch(() => {});
   avisarPendentes();
+}
+
+// ── 🧱 AS PAREDES DA NÉVOA (09/12/2026, ideia 21) ───────────────────
+//  O Dynamic Fog e o Smoke & Spectre põem as paredes na cena LOCAL de cada
+//  aparelho. Mudou alguma: a conta de quem a área pega e a sombra dela
+//  refazem. Devolve se mudou.
+function trocarParedes(p) {
+  const sg = L.sigParedes(p);
+  if (sg === sigPar) return false;
+  paredes = p; sigPar = sg;
+  return true;
+}
+//  🧱 A SOMBRA DE CADA ÁREA: o pedaço que a parede tapa, escurecido. Em TODO
+//  aparelho (cada um com as paredes que a névoa pôs nele), só local — e o
+//  jogador não vê a sombra da área escondida.
+const SOMBRA = L.ID + '/sombra';
+const COR_SOMBRA = '#0b0d14';
+let esperaSombra = 0, filaSombra = Promise.resolve(), sombrasPostas = true;   // true: a 1ª vez confere (sobra de antes do F5)
+function agendarSombras() {
+  //  sem parede e sem sombra no mapa, não há o que fazer (o jogador nem pergunta à cena)
+  if (!paredes.length && !sombrasPostas) return;
+  clearTimeout(esperaSombra);
+  esperaSombra = setTimeout(() => { filaSombra = filaSombra.then(desenharSombras).catch(e => console.warn('[grifos] sombra:', e)); }, 120);
+}
+async function desenharSombras() {
+  const querem = [];
+  if (cenaPronta && paredes.length) {
+    const itens = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREA]));
+    for (const it of itens) {
+      if (papel !== 'GM' && it.visible === false) continue;
+      const g = geometriaDaArea(it), polis = g ? L.sombrasDaArea(g, paredes) : [];
+      if (!polis.length) continue;
+      const ref = { x: g.x, y: g.y }, cmds = L.comandosDaSombra(polis, ref);
+      querem.push({ k: it.id + '#' + L.assinatura(JSON.stringify(cmds)), area: it.id, ref, cmds });
+    }
+  }
+  let existentes = [];
+  try { existentes = await OBR.scene.local.getItems(i => !!(i.metadata && i.metadata[SOMBRA])); } catch (e) { return; }
+  const quer = new Set(querem.map(x => x.k)), tem = new Set(existentes.map(i => i.metadata[SOMBRA].k));
+  const apagar = existentes.filter(i => !quer.has(i.metadata[SOMBRA].k)).map(i => i.id);
+  const criar = querem.filter(x => !tem.has(x.k)).map(x => buildPath().commands(x.cmds).fillRule('nonzero').position(x.ref)
+    .fillColor(COR_SOMBRA).fillOpacity(0.55).strokeColor(COR_SOMBRA).strokeOpacity(0).strokeWidth(0)
+    .layer('DRAWING').locked(true).disableHit(true).name('Grifos Alados: sombra da área').metadata({ [SOMBRA]: { k: x.k, area: x.area } }).build());
+  if (apagar.length) await OBR.scene.local.deleteItems(apagar);
+  if (criar.length) await OBR.scene.local.addItems(criar);
+  sombrasPostas = querem.length > 0;
 }
 //  ⚡ ÁREA COM EFEITO NA HORA, AINDA SEM RESOLVER (o Sopro do Lucas): o painel
 //  do mestre abre sozinho — uma vez por área — e o escudo mostra quantas são
@@ -877,8 +977,13 @@ async function contarDentro(m) {
   const g = Object.assign({}, m.geo, { x: m.pos.x, y: m.pos.y, rot: m.rot, escala: m.escala || { x: 1, y: 1 } });
   //  🧩 e as peças já marcadas (cada uma no seu lugar e giro)
   const marcadas = m.multi ? m.multi.pecas.map(pc => Object.assign({}, m.geo, { x: pc.x, y: pc.y, rot: pc.rot, escala: { x: 1, y: 1 } })) : [];
-  const dentro = m.alvos.filter(t => !(m.gira && t.id === m.origem) && (L.dentroDaArea(t.c, g) || marcadas.some(q => L.dentroDaArea(t.c, q))));
-  const k = dentro.map(t => t.id).join(',');
+  //  🧱 (ideia 21) a parede da névoa tapa: quem está na forma mas atrás dela
+  //  (visto da origem da peça) fica fora — e a sombra mostra o pedaço tapado
+  const pecas = [g, ...marcadas], vale = t => !(m.gira && t.id === m.origem);
+  const dentro = m.alvos.filter(t => vale(t) && pecas.some(q => L.dentroDaArea(t.c, q) && L.alcancaNaArea(q, t.c, paredes)));
+  const atras = paredes.length ? m.alvos.filter(t => vale(t) && !dentro.includes(t) && pecas.some(q => L.dentroDaArea(t.c, q))) : [];
+  m.filaSombra = (m.filaSombra || Promise.resolve()).then(() => sombraDaMira(m, pecas)).catch(() => {});
+  const k = dentro.map(t => t.id).join(',') + '|' + atras.map(t => t.id).join(',');
   if (k === m.dentroK || mira !== m || m.fim) return;
   m.dentroK = k;
   const quer = new Set(dentro.map(t => t.id)), sair = [];
@@ -896,14 +1001,38 @@ async function contarDentro(m) {
     //  a mira terminou enquanto os anéis iam: eles não ficam para trás
     if (m.fim || mira !== m) { await OBR.scene.local.deleteItems(novos.map(i => i.id)).catch(() => {}); return; }
   }
-  OBR.broadcast.sendMessage(L.ID + '/mira-dentro', { pedido: m.pedido || '', n: dentro.map(t => t.n).slice(0, 12), mais: Math.max(0, dentro.length - 12) }, { destination: 'LOCAL' }).catch(() => {});
+  OBR.broadcast.sendMessage(L.ID + '/mira-dentro', Object.assign({ pedido: m.pedido || '', n: dentro.map(t => t.n).slice(0, 12), mais: Math.max(0, dentro.length - 12) },
+    atras.length ? { b: atras.map(t => t.n).slice(0, 12) } : {}), { destination: 'LOCAL' }).catch(() => {});
+}
+//  🧱 a sombra da mira: o pedaço da área (e das peças marcadas) que as paredes
+//  tapam, num desenho só deste aparelho que anda com o mouse
+async function sombraDaMira(m, pecas) {
+  if (m.fim || mira !== m) return;
+  const polis = paredes.length ? [].concat(...pecas.map(q => L.sombrasDaArea(q, paredes))) : [];
+  const ref = { x: m.pos.x, y: m.pos.y }, cmds = L.comandosDaSombra(polis, ref);
+  const sig = cmds.length ? L.assinatura(JSON.stringify(cmds)) : '';
+  if (sig === (m.sombraSig || '')) return;
+  m.sombraSig = sig;
+  if (!m.sombraId) {
+    if (!cmds.length) return;
+    const it = buildPath().commands(cmds).fillRule('nonzero').position(ref).fillColor(COR_SOMBRA).fillOpacity(0.5).strokeColor(COR_SOMBRA).strokeOpacity(0).strokeWidth(0)
+      .layer('DRAWING').locked(true).disableHit(true).name('Grifos Alados: sombra da mira').metadata({ [PREVIA]: true }).build();
+    m.sombraId = it.id;
+    await OBR.scene.local.addItems([it]);
+    //  a mira terminou enquanto a sombra ia: ela não fica para trás
+    if (m.fim || mira !== m) await OBR.scene.local.deleteItems([it.id]).catch(() => {});
+    return;
+  }
+  await OBR.scene.local.updateItems([m.sombraId], its => {
+    for (const it of its) { if (cmds.length) { it.commands = cmds; it.position = ref; } it.visible = !!cmds.length; }
+  });
 }
 async function terminarMira(desfazer, jaSaiu) {
   const m = mira;
   if (!m || m.fim) return;
   m.fim = true; clearTimeout(m.atraso); mira = null;
   //  os anéis e o 📏 contorno do alcance saem junto
-  const sobras = [...m.aneis.values(), ...(m.extras || []), ...(m.multi ? m.multi.fixos : [])];
+  const sobras = [...m.aneis.values(), ...(m.extras || []), ...(m.multi ? m.multi.fixos : []), ...(m.sombraId ? [m.sombraId] : [])];
   if (sobras.length) OBR.scene.local.deleteItems(sobras).catch(() => {});
   //  onde o clique deixou (em cima da própria ponta: o giro de agora)
   const v = desfazer || m.multi ? null : await alvoDaMira(m);

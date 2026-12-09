@@ -56,6 +56,29 @@ button.gr-per:hover { background: var(--parchment3); }
 .gr-aviso { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--carmim); }
 .gr-aviso[hidden] { display: none; }
 .gr-fogo { flex: 1 1 100%; font-size: 1.05rem; padding: 0.6rem; }
+/* ⭐ XP para o grupo (08/12/2026): a conta do livro e quem sobe, antes de mandar */
+.gr-xp-modos { flex: 1 1 100%; }
+.gr-xp input[type=text] { font: inherit; font-size: 1rem; padding: 0.35rem 0.45rem; color: var(--ink); background: var(--parchment2); border: 1px solid var(--ink-faded); }
+.gr-xp-porque { flex: 1 1 16rem; }
+.gr-xp-porque input { width: 100%; box-sizing: border-box; }
+.gr-xp-nota { margin: 0; color: var(--ink-faded); font-style: italic; }
+[data-gr-xp-previa] { flex: 1 1 100%; }
+.gr-xp-conta { margin: 0 0 0.3rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.gr-xp-aviso { margin: 0 0 0.3rem; color: var(--rust-dark); font-weight: 700; }
+.gr-xp-lista, .gr-xp-feitos { list-style: none; margin: 0; padding: 0; color: var(--ink); }
+.gr-xp-lista li { display: grid; grid-template-columns: minmax(7rem, 14rem) 5rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: baseline; padding: 0.15rem 0; border-bottom: 1px dotted var(--gold-dim); }
+.gr-xp-lista b { text-align: right; font-variant-numeric: tabular-nums; }
+.gr-xp-lista small { color: var(--ink-faded); font-variant-numeric: tabular-nums; }
+.gr-xp-lista em { font-style: normal; color: var(--ink-faded); font-size: 0.85rem; }
+.gr-xp-lista em.gr-xp-sobe { color: var(--verde); font-weight: 700; font-size: 0.95rem; }
+.gr-xp-feitos li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; padding: 0.2rem 0; border-top: 1px solid var(--gold-dim); }
+.gr-xp-feitos small { color: var(--ink-faded); }
+.gr-xp-feitos em { font-style: normal; font-size: 0.88rem; color: var(--ink-faded); }
+.gr-xp-feitos em.gr-ok { color: var(--verde); font-weight: 700; }
+@media (max-width: 640px) {
+  .gr-xp-lista li { grid-template-columns: minmax(0, 1fr) auto; }
+  .gr-xp-lista small, .gr-xp-lista em { grid-column: 1 / -1; }
+}
 .gr-lote { border-top: 1px solid var(--gold-dim); padding: 0.5rem 0; color: var(--ink); }
 .gr-lote-cab { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; align-items: baseline; margin: 0 0 0.2rem; }
 .gr-lote-cab small { color: var(--ink-faded); }

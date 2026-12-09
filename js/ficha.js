@@ -35,6 +35,12 @@
   const rico = html => window.GA_limparHtml ? window.GA_limparHtml(html || '') : esc(html || '');
   const D = window.GA_FichaData;
   const STORAGE_KEY = 'grifosAlados.fichasPersonagem';
+  //  🗡 (ideia 24) os tipos que um dano extra pode ter: os 11 do livro (p. 229),
+  //  a perda de PV (não é dano: RD não reduz) e o veneno (perda de PV que a
+  //  imunidade a veneno anula). 'arma' = o tipo da própria arma.
+  const TIPOS_EXTRA = [['arma', '= o tipo da arma'], ['acido', 'ácido'], ['corte', 'corte'], ['eletricidade', 'eletricidade'],
+    ['essencia', 'essência'], ['fogo', 'fogo'], ['frio', 'frio'], ['impacto', 'impacto'], ['luz', 'luz'], ['perfuracao', 'perfuração'],
+    ['psiquico', 'psíquico'], ['trevas', 'trevas'], ['perda', 'perda de PV (sem RD)'], ['veneno', 'veneno (perda de PV)']];
 
   let dados = { fichas: [], aberta: null };
   let ultimoDano = '';          // "−7 PV: 5 dos temporários e 2 do PV"
@@ -942,6 +948,11 @@
         // Dano extra NÃO multiplica no crítico, em geral (p. 142) — nasce
         // false. Alguns encantos são exceção e dobram: o 💥 da linha liga.
         critico: !!(e && e.critico),
+        //  🗡 (08/12/2026, ideia 24) o TIPO do dano extra: '' = pelo texto da
+        //  fonte ("Flamejante" é fogo; sem tipo no texto, o da arma) ou o
+        //  escolhido na caixa. A fila 🗡 Ataques do mestre tira RD e
+        //  imunidade de cada parte pelo tipo dela.
+        tipo: TIPOS_EXTRA.some(t => t[0] === (e && e.tipo)) ? e.tipo : '',
       })) : [],
       // ⭐ favorito: a arma que você mais usa sobe pro topo e entra no
       // filtro "só favoritos" do combate.
@@ -1301,6 +1312,11 @@
   //  tela e o que põe o atributo no nome da rolagem que vai para a mesa.
   function trocouAtr(P, e) { return !!P && atrPericia(P, e) !== P.atr; }
 
+  //  O PV de cada nível depois do 1º: "Some sua Constituição aos PV que ganha
+  //  por nível (mas você sempre ganha pelo menos 1 PV ao subir de nível)" —
+  //  p. 34. Sem o mínimo, um arcanista (2 por nível) com Con −2 não ganhava nada.
+  function pvDoNivel(C, con) { return Math.max(1, C.pvNivel + con); }
+  function pvDoNivelTxt(C, con) { return C.pvNivel + con >= 1 ? '(' + C.pvNivel + sinalCon(con) + ')' : '1 (o mínimo)'; }
   // PV: a PRIMEIRA classe dá o PV inicial dela; o primeiro nível de uma
   // classe nova dá PV de nível subsequente, não do 1º (p. 40).
   function pvMax(f) {
@@ -1311,8 +1327,8 @@
       const n = c.nivel || 0;
       if (!C || n <= 0) return;
       total += (i === 0)
-        ? C.pvBase + con + (n - 1) * (C.pvNivel + con)
-        : n * (C.pvNivel + con);
+        ? C.pvBase + con + (n - 1) * pvDoNivel(C, con)
+        : n * pvDoNivel(C, con);
     });
     return total + (f.pv.outros || 0);
   }
@@ -2063,28 +2079,34 @@
   //  dela e aplica o dano com um clique. Quem guarda a escolha (à mão ou pelo
   //  token selecionado no 🦉 Owlbear) é o js/ataques-alvo.js.
   const AA = () => window.GA_AtaquesAlvo || null;
-  function blocoAlvo(f) {
+  function blocoAlvo(f, onde) {
     const A = AA(), ops = A ? A.opcoes() : [];
     if (!f || !ops.length) return '';
     const a = A.alvoDe(f.id);
+    //  (ideia 23) no cartão de Magias: só a magia de UM alvo vai com ele
+    const vai = onde === 'mag' ? 'o 🎲 da magia de um alvo só vai ao mestre com o alvo, a resistência e a sua CD' : 'o 🎯 e o dano vão ao mestre com o alvo';
     return '<label class="fi-alvo-rot">🗡 Alvo <select class="fi-sel fi-sel--mini" data-alvo-sel aria-label="Quem este personagem ataca">' +
       '<option value="">— nenhum: o 🎲 só rola —</option>' +
       ops.map(l => '<option value="' + esc(l.id) + '"' + (a && a.l === l.id ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('') +
       '</select></label><small class="fi-alvo-nota">' + (a
-        ? (a.ow ? '🦉 escolhido no mapa · ' : '') + 'o 🎯 e o dano vão ao mestre com o alvo'
+        ? (a.ow ? '🦉 escolhido no mapa · ' : '') + (a.cob === 'l' ? (onde !== 'mag' && (f.situacao || {}).alvoCobertura ? '🧱 cobertura leve pelo mapa (o chip da 🎯 Situação já conta: vale uma vez só) · ' : onde === 'mag' ? '' : '🧱 cobertura leve pelo mapa: +5 na Defesa dele · ')
+          : a.cob === 't' ? (onde === 'mag' ? '🧱 parede no caminho pelo mapa: sem linha de efeito, a magia não chega · ' : '🧱 cobertura total pelo mapa: pelo livro, não dá para atacá-lo · ') : '') + vai
         : 'escolha a criatura: o mestre recebe o ataque pronto para aplicar') + '</small>';
   }
-  function lugarDoAlvo(f) {
-    const h = blocoAlvo(f);
-    return '<div class="fi-alvo" data-alvo-lugar' + (h ? '' : ' hidden') + '>' + h + '</div>';
+  function lugarDoAlvo(f, onde) {
+    const h = blocoAlvo(f, onde);
+    return '<div class="fi-alvo" data-alvo-lugar="' + (onde || '') + '"' + (h ? '' : ' hidden') + '>' + h + '</div>';
   }
   //  A iniciativa mudou (ou o mapa escolheu): só o pedaço do alvo se refaz
+  //  (o seletor mora no cartão de Ataques e em cima das armas do melhor amigo)
   function pintarAlvo() {
-    const f = fichaAberta(), el = secao && secao.querySelector('[data-alvo-lugar]');
-    if (!f || !el || el.contains(document.activeElement)) return;
-    const h = blocoAlvo(f);
-    if (el.innerHTML === h) return;
-    el.innerHTML = h; el.hidden = !h;
+    const f = fichaAberta();
+    if (!f || !secao) return;
+    secao.querySelectorAll('[data-alvo-lugar]').forEach(el => {
+      const h = blocoAlvo(f, el.dataset.alvoLugar);
+      if (el.contains(document.activeElement) || el.innerHTML === h) return;
+      el.innerHTML = h; el.hidden = !h;
+    });
   }
   // "19/×3" → 19 · "18-20" → 18 · "×3" ou vazio → 20
   function margemDe(critico) {
@@ -2096,10 +2118,51 @@
     const A = AA(), a = f && f.ataques[i], alvo = A && a ? A.alvoDe(f.id) : null;
     if (!alvo) return undefined;
     const ex = k === 'atq' ? '' : extrasAtivos(a).map(x => sinalDeExtra(x.dado).replace(/^\+/, '') + (x.fonte ? ' ' + x.fonte : '')).join(', ');
-    return { alvo: { l: alvo.l, c: alvo.c, n: alvo.n },
+    return { alvo: alvoDaRolagem(alvo),
       atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemDe(a.critico), x: mult || multiplicadorCritico(a.critico), td: String(a.tipo || ''), ex: ex } };
   }
   const setaAlvo = x => (x ? ' → ' + x.alvo.n : '');
+  //  o alvo que vai na rolagem — 🧱 (ideia 21) com a cobertura que o mapa mediu
+  function alvoDaRolagem(alvo) {
+    return Object.assign({ l: alvo.l, c: alvo.c, n: alvo.n }, alvo.cob === 'l' || alvo.cob === 't' ? { cob: alvo.cob } : {});
+  }
+  //  🔮 (08/12/2026, ideia 23) A MAGIA DE ALVO ÚNICO: sem área e com 1 alvo
+  //  (o que o 🎯 do Owlbear também usa: owDaMagia, com os aprimoramentos
+  //  ligados — o que dá mais alvos tira a magia daqui). O 🎲 de dano vai à
+  //  fila do mestre com a resistência que o livro pede e a CD desta ficha.
+  function magiaDeUmAlvo(m) {
+    const b = daBase(m && m.mid);
+    if (!b) return null;
+    const ow = owDaMagia(m, b);
+    return ow.alvos === 1 ? ow : null;
+  }
+  //  "Fortitude reduz à metade" → { rs: 'fort', ef: 'metade' }
+  function resistenciaDaMagia(txt) {
+    const r = semAcento(String(txt || '')).toLowerCase();
+    const rs = /fortitude/.test(r) ? 'fort' : /reflexos/.test(r) ? 'ref' : /vontade/.test(r) ? 'von' : '';
+    const ef = !rs ? '' : /metade/.test(r) ? 'metade' : /anula/.test(r) ? 'anula' : /parcial/.test(r) ? 'parcial' : '';
+    return { rs: rs, ef: ef };
+  }
+  function extraAlvoMagia(f, m, d) {
+    const A = AA(), alvo = A && m && d ? A.alvoDe(f.id) : null;
+    if (!alvo || /cura|tempor/i.test(d.rotulo || '')) return undefined;
+    const ow = magiaDeUmAlvo(m);
+    if (!ow) return undefined;
+    const r = resistenciaDaMagia(ow.r), i = f.magias.indexOf(m);
+    return { alvo: alvoDaRolagem(alvo),
+      atq: Object.assign({ k: 'mag', a: m.nome || 'magia', i: i >= 0 && i < 100 ? i : 0, q: 'mag', f: f.id, fn: quem(f),
+        td: d.rotulo && d.rotulo !== 'dano' ? d.rotulo : '', cd: cdDaMagia(f, m) }, r.rs ? { rs: r.rs } : {}, r.ef ? { ef: r.ef } : {}) };
+  }
+  //  🗡 (08/12/2026, ideia 22) o golpe do MELHOR AMIGO mira o alvo da ficha:
+  //  q = 'am' + o índice dele (a fila não mistura o 🎯 dele com o do dono)
+  function extraAlvoAmigo(f, ai, a, j, x, k, mult) {
+    const A = AA(), alvo = A && x ? A.alvoDe(f.id) : null;
+    if (!alvo) return undefined;
+    //  (ideia 21) a cobertura foi medida do token da FICHA; o amigo ataca de onde ele está — não vai
+    return { alvo: { l: alvo.l, c: alvo.c, n: alvo.n },
+      atq: { k: k, a: x.nome || 'ataque', i: j, q: 'am' + ai, f: f.id, fn: (nomeAmigo(a) + ' (' + quem(f) + ')').slice(0, 60),
+        m: margemDe(x.critico), x: mult || multiplicadorCritico(x.critico), td: String(x.tipo || '') } };
+  }
   function rolarAtaqueFicha(f, i, slot) {
     const a = f.ataques[i];
     if (!a) return null;
@@ -2110,6 +2173,8 @@
       return { nome: nome, erro: resultados[slot].erro };
     }
     const st = situacaoNoAtaque(f, a), notas = [], ex = extraAlvo(f, i, 'atq');
+    //  🧱 o chip "Alvo com cobertura leve" já tirou 5 do ataque: a do mapa não soma de novo na Defesa
+    if (ex && ex.alvo.cob === 'l' && (f.situacao || {}).alvoCobertura) delete ex.alvo.cob;
     const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + nome + setaAlvo(ex) +
       (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''), ex);
     ultimoAtaque = i; roEscolha = { tipo: '', local: '' };
@@ -2142,7 +2207,7 @@
     if (crit) ultimoAtaque = i;
     const nome = (crit ? '💥 crítico ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque');
     const ex = extraAlvo(f, i, crit ? 'crit' : 'dano', mult);
-    const r = rolar(crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr,
+    const r = rolar(exprComPartes(f, a, ex, crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr, crit ? mult : 0),
       quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + setaAlvo(ex) + rotuloExtras(a, f), slot, crit ? '💥 Crítico ×' + mult : 'Dano', ex);
     return r ? { nome: nome, r: r, detalhe: r.detalhe } : null;
   }
@@ -2743,6 +2808,8 @@
                     title="Somar ao total e anotar no caderno">＋ Somar</button>
           </span>
           <span class="fi-xp-conta" data-der="xpconta">${contaXp(f)}</span>
+          <button type="button" class="fi-add fi-add--menor fi-subir${podeSubirXp(f) ? ' fi-subir--pronto' : ''}" data-acao="subir-nivel" data-der="xpsobe"
+                  title="O passo a passo de subir: a classe, o PV e o PM com a conta, as habilidades do nível, o poder e as magias a escolher">⬆ Subir de nível</button>
           <span class="fi-xp-barra" data-der="xpbarra" aria-hidden="true">${barraXp(f)}</span>
           ${blocoXpLog(f)}
         </div>
@@ -2927,6 +2994,246 @@
     return '<span class="fi-xp-parte" style="width:' + p + '%"></span>';
   }
   function num(n) { return (n || 0).toLocaleString('pt-BR'); }
+
+  // ══ ⬆ SUBIR DE NÍVEL (08/12/2026, ideia 7) ═══════════════════════════
+  //  O passo a passo de quando o XP chega. As regras (Tormenta20, p. 34–35):
+  //   · PV e PM da classe, com o atributo do PV somado (nunca menos de 1 PV
+  //     por nível); as habilidades do nível alcançado, pela tabela; e o
+  //     bônus de perícia (metade do nível) — esse a ficha já faz sozinha.
+  //   · multiclasse: o 1º nível de uma classe nova dá o PV de nível seguinte
+  //     (não o do 1º) e NÃO dá as perícias treinadas nem as proficiências dela.
+  //   · um "poder de <classe>" em TODO nível do 2º ao 20º da classe (conferido
+  //     nas tabelas das 14 básicas, do Frade e do Treinador), e "você sempre
+  //     pode substituir um poder de classe por um poder geral".
+  //   · as magias, pela regra de cada classe (as do gerador, GA_FichaGerador.regras).
+  //  A ficha já calcula PV, PM, fixas e perícias pelas classes: subir é só
+  //  mudar o nível de UMA classe. O que é ESCOLHA (o poder, as magias) abre
+  //  as mesmas buscas da ficha, já filtradas, e o assistente vai marcando.
+  //  O nível não sobe sozinho com o XP — subir é escolher.
+  function podeSubirXp(f) {
+    if (!f || !D.nivelDoXp) return 0;
+    const n = nivel(f);
+    return n < 20 && D.nivelDoXp(Math.max(0, f.xp || 0)) > n ? n + 1 : 0;
+  }
+  const classesValidas = f => f.classes.filter(c => D.classe(c.classe));
+  //  quantas magias a classe conhece e até que círculo, neste nível DELA
+  function magiasDaLinha(linha, n) {
+    const R = window.GA_FichaGerador && window.GA_FichaGerador.regras;
+    if (!R || !linha || n < 1) return { conhece: 0, circ: 0 };
+    const base = D.basicaDe(linha.classe) || linha.classe;
+    return { conhece: R.magiasConhecidas(linha.classe, base, n, linha.caminho || '') || 0, circ: R.circuloMax(base, n) || 0 };
+  }
+  //  O que muda subindo UM nível na classe `chave`. A conta sai de uma CÓPIA
+  //  da ficha, pelas mesmas funções que desenham o PV e o PM — a prévia não
+  //  tem como discordar do que a ficha vai mostrar depois.
+  function previaSubida(f, chave) {
+    const C = D.classe(chave);
+    if (!C || nivel(f) >= 20) return null;
+    const i = f.classes.findIndex(c => c.classe === chave);
+    const antes = i >= 0 ? (f.classes[i].nivel || 0) : 0, n = antes + 1;
+    const copia = JSON.parse(JSON.stringify(f));
+    if (i >= 0) copia.classes[i].nivel = n;
+    else copia.classes.push({ classe: chave, nivel: 1, caminho: '', linhagem: '' });
+    const linha = i >= 0 ? f.classes[i] : { classe: chave, caminho: '' };
+    const m0 = magiasDaLinha(linha, antes), m1 = magiasDaLinha(linha, n);
+    const con = conPv(f), nomeAtrPv = (D.ATRIBUTOS.find(a => a.chave === atrDoPv(f)) || {}).nome || 'Constituição';
+    const n0 = nivel(f), n1 = nivel(copia), pm0 = pmMax(f), pm1 = pmMax(copia), pmAtr = pm1 - pm0 - C.pmNivel;
+    const TAB = window.GA_HABILIDADES_CLASSE || {};
+    return {
+      C: C, chave: chave, antes: antes, n: n, nova: i < 0, nivel0: n0, nivel1: n1,
+      pv: [pvMax(f), pvMax(copia)], pm: [pm0, pm1],
+      pvConta: C.pvNivel + ' do ' + C.nome + (con ? sinalCon(con) + ' de ' + nomeAtrPv : '') + (C.pvNivel + con < 1 ? ' — o mínimo é 1 (p. 34)' : ''),
+      //  o atributo-chave entra no PM uma vez por classe conjuradora (p. 37) —
+      //  só aparece aqui no 1º nível de uma classe que traz atributo novo
+      pmConta: C.pmNivel + ' do ' + C.nome + (pmAtr ? (pmAtr > 0 ? ' + ' : ' − ') + Math.abs(pmAtr) + ' do atributo-chave' : ''),
+      metade: Math.floor(n1 / 2) - Math.floor(n0 / 2), treinoMais: treino(n1, true) - treino(n0, true),
+      temTabela: Array.isArray(TAB[chave]),
+      fixas: (TAB[chave] || []).filter(a => a.nivel === n),
+      poder: n >= 2,
+      //  a variante ganha o poder da BÁSICA: "poder de arcanista" na tabela do Necromante
+      nomePoder: ((D.classe(D.basicaDe(chave) || chave) || C).nome || '').toLowerCase(),
+      magias: Math.max(0, m1.conhece - m0.conhece), circ: m1.circ, circNovo: m1.circ > m0.circ ? m1.circ : 0,
+      lista: (D.basicaDe(chave) || chave) === 'arcanista' || (D.basicaDe(chave) || chave) === 'bardo' ? 'arcana' : 'divina',
+    };
+  }
+  //  o que entrou na ficha DEPOIS de subir (o poder e as magias escolhidos)
+  function escolhidosDesde(f, antes) {
+    return { poderes: f.poderes.filter(p => !antes.poderes.has(p.id)), magias: f.magias.filter(m => !antes.magias.has(m.id)) };
+  }
+  //  Sobe UM nível na classe da prévia `p` e devolve o que o ↩ desfaz. O
+  //  desfazer volta só o que ESTA subida fez (o nível daquela classe, o PV e
+  //  o PM somados, o que foi escolhido aqui): um dano que o mestre aplicou com
+  //  a janela aberta continua aplicado.
+  function aplicarSubida(f, p, somar) {
+    const a = { p: p, somouPv: 0, somouPm: 0,
+      poderes: new Set(f.poderes.map(x => x.id)), magias: new Set(f.magias.map(x => x.id)) };
+    const i = f.classes.findIndex(c => c.classe === p.chave);
+    if (i >= 0) f.classes[i].nivel = p.n;
+    else f.classes.push({ classe: p.chave, nivel: 1, caminho: '', linhagem: '' });
+    sujar(f.id, 'classes');
+    if (somar) {
+      const dPv = p.pv[1] - p.pv[0], dPm = p.pm[1] - p.pm[0];
+      if (f.pv.atual != null && dPv > 0) { f.pv.atual += dPv; a.somouPv = dPv; sujar(f.id, 'pv'); }
+      if (f.pm.atual != null && dPm > 0) { f.pm.atual += dPm; a.somouPm = dPm; sujar(f.id, 'pm'); }
+    }
+    return a;
+  }
+  function desfazerSubida(f, a) {
+    const p = a.p, e = escolhidosDesde(f, a), i = f.classes.findIndex(c => c.classe === p.chave);
+    if (i >= 0) { if (p.nova) f.classes.splice(i, 1); else f.classes[i].nivel = p.antes; }
+    sujar(f.id, 'classes');
+    if (a.somouPv && f.pv.atual != null) { f.pv.atual -= a.somouPv; sujar(f.id, 'pv'); }
+    if (a.somouPm && f.pm.atual != null) { f.pm.atual -= a.somouPm; sujar(f.id, 'pm'); }
+    if (e.poderes.length) { f.poderes = f.poderes.filter(x => a.poderes.has(x.id)); sujar(f.id, 'poderes'); }
+    if (e.magias.length) { f.magias = f.magias.filter(x => a.magias.has(x.id)); sujar(f.id, 'magias'); }
+    return e;
+  }
+  //  a janela de baixo fica sabendo quando a de cima (a busca) fecha
+  function quandoFechar(overlay, cb) {
+    if (!overlay || typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(() => { if (!overlay.isConnected) { mo.disconnect(); cb(); } });
+    mo.observe(document.body, { childList: true });
+  }
+  function abrirSubirNivel(f) {
+    if (!f || !window.GA_abrirModal) return null;
+    const validas = classesValidas(f);
+    const overlay = window.GA_abrirModal(`
+      <div class="ga-modal-cab"><span>⬆ Subir de nível — ${esc(quem(f))}</span>
+        <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>
+      <div class="fi-sn" data-sn-corpo></div>`);
+    overlay.querySelector('.ga-modal').classList.add('fi-sn-modal');
+    const corpo = overlay.querySelector('[data-sn-corpo]');
+    //  multiclasse só com classe de OUTRA básica: classe e variante "são a mesma
+    //  classe" e não se misturam (Heróis, p. 22)
+    const basica = k => D.basicaDe(k) || k;
+    const outras = () => D.CLASSES.filter(C => !f.classes.some(c => c.classe && basica(c.classe) === basica(C.chave)));
+    const st = { chave: (validas[0] || {}).classe || '', outra: '', somar: true, passo: 'escolher', antes: null };
+
+    function telaEscolher() {
+      const sai = '<div class="ga-modal-acoes"><button type="button" class="ga-btn-principal" data-ga-fechar data-sn-pronto>Entendi</button></div>';
+      if (!validas.length) return '<p class="fi-sn-nota">Escolha a classe no topo da ficha primeiro: é dela que saem o PV, o PM e as habilidades.</p>' + sai;
+      const p = previaSubida(f, st.chave);
+      if (!p) return '<p class="fi-sn-nota">Nível 20 — o teto do livro.</p>' + sai;
+      const xp = Math.max(0, f.xp || 0), alvo = xpDoNivel(p.nivel0 + 1);
+      const linhaXp = podeSubirXp(f)
+        ? `<span class="fi-sn-xp fi-sn-xp--ok">✔ o XP já dá o ${p.nivel0 + 1}º nível (${num(xp)} de ${num(alvo)})</span>`
+        : `<span class="fi-sn-xp">o XP ainda não chega ao ${p.nivel0 + 1}º nível (faltam ${num(alvo - xp)}) — se a mesa sobe por marcos, suba assim mesmo</span>`;
+      const ehOutra = !validas.some(c => c.classe === st.chave);
+      const ops = validas.map(c => `<label class="fi-sn-op"><input type="radio" name="fiSnClasse" value="${esc(c.classe)}" data-sn-classe${st.chave === c.classe ? ' checked' : ''}>
+          <b>${esc(D.classe(c.classe).nome)}</b> ${c.nivel || 0} → ${(c.nivel || 0) + 1}</label>`).join('') +
+        (outras().length ? `<label class="fi-sn-op"><input type="radio" name="fiSnClasse" value="" data-sn-classe${ehOutra ? ' checked' : ''}> outra classe (multiclasse):</label>
+          <select class="fi-sel fi-sel--mini" data-sn-outra aria-label="A classe nova">${outras().map(C =>
+            `<option value="${esc(C.chave)}"${st.outra === C.chave ? ' selected' : ''}>${esc(C.nome)}</option>`).join('')}</select>` : '');
+      const li = [
+        `❤ <b>PV máximo ${p.pv[0]} → ${p.pv[1]}</b> <small>(+${p.pv[1] - p.pv[0]}: ${esc(p.pvConta)})</small>`,
+        `✦ <b>PM máximo ${p.pm[0]} → ${p.pm[1]}</b> <small>(+${p.pm[1] - p.pm[0]}: ${esc(p.pmConta)})</small>`,
+      ];
+      if (p.metade || p.treinoMais) li.push('🎯 Perícias: ' + [p.metade ? '<b>+1 em todas</b> (o bônus é a metade do nível)' : '',
+        p.treinoMais ? '<b>+2 nas treinadas</b> (o treino vira +' + treino(p.nivel1, true) + ', p. 114)' : ''].filter(Boolean).join(' e ') + ' — a ficha já soma');
+      if (!p.temTabela) li.push('⚔ A tabela de ' + esc(p.C.nome) + ' não está na ficha: confira no livro o que o ' + p.n + 'º nível dá.');
+      else if (p.fixas.length) li.push('⚔ ' + (p.fixas.length > 1 ? 'Habilidades' : 'Habilidade') + ' do ' + p.n + 'º nível de ' + esc(p.C.nome) + ': ' +
+        p.fixas.map(a => '<b>' + esc(a.nome) + '</b>').join(', ') + ' <small>— entra' + (p.fixas.length > 1 ? 'm' : '') + ' sozinha' + (p.fixas.length > 1 ? 's' : '') + ' na ficha</small>');
+      if (p.poder) li.push('✨ <b>1 poder de ' + esc(p.nomePoder) + '</b> à sua escolha — ou um poder geral no lugar <small>(p. 34)</small>');
+      if (p.magias) li.push('📖 <b>' + p.magias + (p.magias > 1 ? ' magias novas' : ' magia nova') + '</b>, até o ' + p.circ + 'º círculo' +
+        (p.circNovo && p.antes ? ' <em>— agora você lança magias de ' + p.circNovo + 'º círculo</em>' : ''));
+      else if (p.circNovo && p.antes) li.push('📖 Agora você lança magias de <b>' + p.circNovo + 'º círculo</b>');
+      if (p.nova) li.push('<span class="fi-sn-aviso">⚠ Multiclasse: o 1º nível de ' + esc(p.C.nome) + ' dá o PV de nível seguinte (não o do 1º) e ' +
+        '<b>não</b> dá as perícias treinadas nem as proficiências dela (p. 35).' +
+        ((D.basicaDe(p.chave) || p.chave) === 'arcanista' ? ' Depois, escolha o Caminho do Arcanista no topo da ficha.' : '') + '</span>');
+      const contaAtual = f.pv.atual != null || f.pm.atual != null;
+      return `<p class="fi-sn-topo">Nível <b>${p.nivel0}</b> → <b>${p.nivel1}</b> ${linhaXp}</p>
+        <fieldset class="fi-sn-classes"><legend>1 · Em que classe?</legend>${ops}</fieldset>
+        <div class="fi-sn-previa"><p class="fi-sn-tit">2 · O que muda</p><ul>${li.map(x => '<li>' + x + '</li>').join('')}</ul></div>
+        ${contaAtual ? `<label class="fi-sn-somar"><input type="checkbox" data-sn-somar${st.somar ? ' checked' : ''}>
+          somar o PV e o PM ganhos aos atuais também <small>(hoje ${pvAtual(f)} PV e ${pmAtual(f)} PM)</small></label>` : ''}
+        <div class="ga-modal-acoes">
+          <button type="button" class="ga-btn-sec" data-ga-fechar>Agora não</button>
+          <button type="button" class="ga-btn-principal" data-sn="subir">⬆ Subir para o nível ${p.nivel1}</button>
+        </div>`;
+    }
+    function telaFeito() {
+      const p = st.antes.p, e = escolhidosDesde(f, st.antes);
+      const linha = f.classes.find(c => c.classe === p.chave);
+      const itens = [];
+      if (p.poder) itens.push(`<li class="${e.poderes.length ? 'fi-sn-ok' : ''}">✨ <b>Poder de ${esc(p.nomePoder)}</b> (ou um geral):
+          ${e.poderes.length ? e.poderes.map(x => '<b>' + esc(x.nome) + '</b>').join(', ') + ' ✔' : 'falta escolher'}
+          <button type="button" class="fi-add fi-add--menor" data-sn="poder">${e.poderes.length ? '＋ outro' : 'Escolher o poder…'}</button></li>`);
+      if (p.magias) itens.push(`<li class="${e.magias.length >= p.magias ? 'fi-sn-ok' : ''}">📖 <b>${e.magias.length} de ${p.magias}</b> ${p.magias > 1 ? 'magias' : 'magia'} (até o ${p.circ}º círculo)${
+          e.magias.length ? ': ' + e.magias.map(x => esc(x.nome)).join(', ') : ''}${e.magias.length >= p.magias ? ' ✔' : ''}
+          <button type="button" class="fi-add fi-add--menor" data-sn="magia">${e.magias.length >= p.magias ? '＋ outra' : 'Escolher magia…'}</button>
+          ${(D.basicaDe(p.chave) || p.chave) === 'bardo' || (D.basicaDe(p.chave) || p.chave) === 'druida' ? '<small>só das três escolas que você escolheu</small>' : ''}</li>`);
+      return `<p class="fi-sn-pronto">✔ <b>${esc(quem(f))}</b> agora é <b>${esc(p.C.nome)} ${linha ? linha.nivel : p.n}</b> — nível ${nivel(f)}.
+          PV máximo ${pvMax(f)}, PM máximo ${pmMax(f)}.</p>
+        ${itens.length ? '<p class="fi-sn-tit">Agora as escolhas</p><ul class="fi-sn-falta">' + itens.join('') + '</ul>' +
+            '<p class="fi-sn-nota">Dá para fechar e escolher depois: é o mesmo ＋ Adicionar dos cartões ⚔ Habilidades de classe e poderes e ✨ Magias.</p>'
+          : '<p class="fi-sn-nota">Neste nível não há nada para escolher: o que ele dá já está na ficha.</p>'}
+        <div class="ga-modal-acoes">
+          <button type="button" class="ga-btn-sec" data-sn="desfazer" title="Volta o nível e tira o que foi escolhido aqui">↩ Desfazer a subida</button>
+          <button type="button" class="ga-btn-principal" data-ga-fechar data-sn-pronto>Pronto</button>
+        </div>`;
+    }
+    //  Redesenhar trocaria o nó com foco: quem usa o teclado voltaria para o
+    //  começo da página. O foco volta para o "mesmo" controle; sem ele, para
+    //  a próxima escolha pendente (ou o Pronto) — nunca para o ↩ Desfazer.
+    function pintarSn() {
+      if (!overlay.isConnected) return;
+      const caixa = overlay.querySelector('.ga-modal');
+      const a = document.activeElement, dentro = !!(a && corpo.contains(a));
+      const marca = !dentro ? null : { sn: a.dataset.sn || '', classe: a.matches('[data-sn-classe]') ? a.value : null,
+        outra: a.matches('[data-sn-outra]'), somar: a.matches('[data-sn-somar]') };
+      corpo.innerHTML = st.passo === 'feito' ? telaFeito() : telaEscolher();
+      //  o foco estava em outro lugar de verdade (o ✕, outra janela): fica lá
+      const solto = document.activeElement === caixa || !caixa.contains(document.activeElement);
+      if (!dentro && !solto) return;
+      const els = Array.prototype.slice.call(corpo.querySelectorAll('input,select,button'));
+      const igual = marca && els.find(x => (marca.classe != null && x.matches('[data-sn-classe]') && x.value === marca.classe) ||
+        (marca.outra && x.matches('[data-sn-outra]')) || (marca.somar && x.matches('[data-sn-somar]')) || (marca.sn && x.dataset.sn === marca.sn));
+      const volta = igual || corpo.querySelector('[data-sn-classe]:checked, [data-sn="poder"], [data-sn="magia"]') ||
+        corpo.querySelector('[data-sn="subir"], [data-sn-pronto]');
+      if (volta) volta.focus();
+    }
+    function subir() {
+      const p = previaSubida(f, st.chave);
+      if (!p) return;
+      const H = window.GA_HistoricoJogo, foto = H && H.foto ? H.foto(f, ['classes', 'pv', 'pm']) : null;
+      st.antes = aplicarSubida(f, p, st.somar);
+      registrarHistoricoFicha(f, 'Subiu para o nível ' + p.nivel1 + ' (' + p.C.nome + ' ' + p.n + ')', foto);
+      salvar(); render();
+      st.passo = 'feito'; pintarSn();
+    }
+    function desfazer() {
+      const a = st.antes;
+      if (!a) return;
+      const e = escolhidosDesde(f, a);
+      if (!window.confirm('Desfazer a subida?\n\nO nível volta para ' + a.p.nivel0 +
+        (e.poderes.length || e.magias.length ? ', e sai o que foi escolhido aqui: ' + e.poderes.concat(e.magias).map(x => x.nome).join(', ') : '') + '.')) return;
+      const H = window.GA_HistoricoJogo, foto = H && H.foto ? H.foto(f, ['classes', 'pv', 'pm', 'poderes', 'magias']) : null;
+      desfazerSubida(f, a);
+      registrarHistoricoFicha(f, 'Desfez a subida para o nível ' + a.p.nivel1, foto);
+      salvar(); render();
+      st.antes = null; st.passo = 'escolher'; pintarSn();
+    }
+    overlay.addEventListener('change', ev => {
+      const t = ev.target;
+      if (t.matches('[data-sn-classe]')) st.chave = t.value || st.outra || (outras()[0] || {}).chave || st.chave;
+      else if (t.matches('[data-sn-outra]')) { st.outra = t.value; st.chave = t.value; }
+      else if (t.matches('[data-sn-somar]')) { st.somar = t.checked; return; }
+      else return;
+      pintarSn();
+    });
+    overlay.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-sn]');
+      if (!b) return;
+      const k = b.dataset.sn, p = st.antes && st.antes.p;
+      if (k === 'subir') return subir();
+      if (k === 'desfazer') return desfazer();
+      if (k === 'poder' && p) return quandoFechar(abrirBuscaPoder(f, 'classePoderes', { grupo: 'classe', classe: classeDosPoderes(p.chave) }), pintarSn);
+      if (k === 'magia' && p) return quandoFechar(abrirBuscaMagia(f, { lista: p.lista, circMax: p.circ, classe: p.chave,
+        rotulo: 'as magias ' + (p.lista === 'arcana' ? 'arcanas' : 'divinas') + ' até o ' + p.circ + 'º círculo' }), pintarSn);
+    });
+    pintarSn();
+    return overlay;
+  }
 
   // ── ESTADO DE COMBATE: a barra que liga e desliga o rascunho ─────
   //  Desligado, um convite discreto. Ligado, uma faixa carmim que não
@@ -3519,8 +3826,8 @@
     const partes = c.map((x, i) => {
       const C = D.classe(x.classe);
       return i === 0
-        ? `${esc(C.nome)}: ${C.pvBase}${sinalCon(con)} + ${x.nivel - 1}×(${C.pvNivel}${sinalCon(con)})`
-        : `${esc(C.nome)}: ${x.nivel}×(${C.pvNivel}${sinalCon(con)})`;
+        ? `${esc(C.nome)}: ${C.pvBase}${sinalCon(con)} + ${x.nivel - 1}×${pvDoNivelTxt(C, con)}`
+        : `${esc(C.nome)}: ${x.nivel}×${pvDoNivelTxt(C, con)}`;
     });
     const pm = c.map(x => `${D.classe(x.classe).pmNivel}×${x.nivel}`).join(' + ') +
       atributosDoPm(f).map(x => {
@@ -3747,11 +4054,11 @@
       c.forEach((x, i) => {
         const C = D.classe(x.classe);
         if (ehPv) {
-          const val = (i === 0) ? C.pvBase + con + (x.nivel - 1) * (C.pvNivel + con)
-                                : x.nivel * (C.pvNivel + con);
+          const val = (i === 0) ? C.pvBase + con + (x.nivel - 1) * pvDoNivel(C, con)
+                                : x.nivel * pvDoNivel(C, con);
           const detalhe = (i === 0)
-            ? C.pvBase + sinalCon(con) + ' + ' + (x.nivel - 1) + '×(' + C.pvNivel + sinalCon(con) + ')'
-            : x.nivel + '×(' + C.pvNivel + sinalCon(con) + ')';
+            ? C.pvBase + sinalCon(con) + ' + ' + (x.nivel - 1) + '×' + pvDoNivelTxt(C, con)
+            : x.nivel + '×' + pvDoNivelTxt(C, con);
           L.push({ rot: C.nome + ' — ' + detalhe, val });
         } else {
           L.push({ rot: C.nome + ' — ' + x.nivel + '×' + C.pmNivel, val: x.nivel * C.pmNivel });
@@ -5473,6 +5780,7 @@
         <input class="fi-txt fi-txt--mini fi-atq-extra-fonte" type="text" value="${esc(e.fonte)}"
                data-campo="ataques.${i}.danoExtra.${j}.fonte" placeholder="de onde vem (Imolação Sagrada, fogo)" autocomplete="off"
                title="De onde vem — um poder, um encanto, uma magia">
+        ${selTipoExtra(a, e, i, j)}
         <button type="button" class="fi-mini fi-atq-extra-crit ${e.critico ? 'fi-mini--on' : ''}"
                 data-acao="atq-extra-crit" data-i="${i}" data-j="${j}" aria-pressed="${e.critico}"
                 title="${e.critico ? 'DOBRA no acerto crítico (exceção — só alguns encantos dobram).' : 'Normal: dano extra NÃO dobra no crítico. Ligue só se o encanto disser que dobra.'}">💥</button>
@@ -5839,6 +6147,61 @@
     const umaVez = ativos.filter(e => !e.critico).map(e => sinalDeExtra(e.dado)).join('');
     const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
     return expressaoCritica((r.expr || '') + dobram, mult) + umaVez + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
+  }
+  // ── 🗡 O TIPO DE CADA DANO EXTRA (08/12/2026, ideia 24) ─────────────
+  //  Sem escolha, o tipo sai do texto da fonte: a palavra do tipo ("fogo") ou
+  //  o nome do encanto (Flamejante, Congelante…). Nada no texto: o da arma.
+  const ENCANTO_TIPO = { flamejante: 'fogo', congelante: 'frio', corrosiva: 'acido', eletrica: 'eletricidade', cristalina: 'luz' };
+  function tipoAutoDoExtra(e) {
+    const bruto = String((e && e.fonte) || '');
+    const sa = (window.GA_semAcento ? window.GA_semAcento(bruto) : bruto).toLowerCase();
+    const t = ' ' + sa.replace(/[^a-z]+/g, ' ').trim() + ' ';
+    if (/ (veneno|peconha) /.test(t)) return 'veneno';
+    if (/ perda de (vida|pv) /.test(t)) return 'perda';
+    let melhor = '', pos = Infinity;
+    TIPOS_EXTRA.forEach(([k]) => {
+      if (k === 'arma' || k === 'perda' || k === 'veneno') return;
+      const p = t.indexOf(' ' + k + ' ');
+      if (p >= 0 && p < pos) { pos = p; melhor = k; }
+    });
+    if (melhor) return melhor;
+    for (const n in ENCANTO_TIPO) if (t.indexOf(' ' + n + ' ') >= 0) return ENCANTO_TIPO[n];
+    return '';
+  }
+  //  o tipo que vale: o escolhido, senão o do texto, senão 'arma'
+  function tipoDoExtra(e) { return (e && e.tipo) || tipoAutoDoExtra(e) || 'arma'; }
+  const nomeTipoExtra = k => (TIPOS_EXTRA.find(t => t[0] === k) || [k, k])[1];
+  function selTipoExtra(a, e, i, j) {
+    const auto = tipoAutoDoExtra(e);
+    return '<select class="fi-sel fi-sel--mini fi-atq-extra-tipo" data-campo="ataques.' + i + '.danoExtra.' + j + '.tipo" aria-label="Tipo deste dano extra"' +
+      ' title="O tipo deste dano extra. Com um alvo escolhido, o mestre desconta a RD, a imunidade e a vulnerabilidade da criatura pelo tipo de cada parte.">' +
+      '<option value="">auto: ' + esc(auto ? nomeTipoExtra(auto) : 'o da arma') + '</option>' +
+      TIPOS_EXTRA.map(t => '<option value="' + t[0] + '"' + (e.tipo === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select>';
+  }
+  //  O dano em PARTES: a arma (com a Des do 🤸 e os efeitos em jogo) e cada
+  //  extra ligado com o seu tipo. `mult` > 0: o crítico — os dados da arma
+  //  multiplicam, e os do extra só com o 💥 da linha. O total é o mesmo da
+  //  expressão de sempre (danoComExtras / danoCriticoExpr), só em outra ordem.
+  function partesDoDano(f, a, mult) {
+    const r = danoDoAtaque(a), ativos = extrasAtivos(a);
+    const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    const base = (mult ? expressaoCritica(r.expr || '', mult) : (r.expr || '')) + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
+    const partes = [];
+    if (base) partes.push({ e: base, td: String(a.tipo || '') });
+    ativos.forEach(x => {
+      const e = sinalDeExtra(x.dado), k = tipoDoExtra(x);
+      partes.push({ e: mult && x.critico ? expressaoCritica(e, mult) : e, td: k === 'arma' ? String(a.tipo || '') : k });
+    });
+    return { expr: partes.map((p, k) => (k && !/^[+\-]/.test(p.e) ? '+' : '') + p.e).join(''), partes: partes };
+  }
+  //  🗡 com alvo e dano extra ligado, a rolagem vai por partes (a fila do
+  //  mestre separa os tipos); sem isso, a expressão de sempre
+  function exprComPartes(f, a, xa, expr, mult) {
+    if (!xa || !extrasAtivos(a).length) return expr;
+    const pd = partesDoDano(f, a, mult);
+    if (pd.partes.length < 2) return expr;
+    xa.partes = pd.partes;
+    return pd.expr;
   }
   function tituloCriticoAtq(a, f) {
     const mult = multiplicadorCritico(a.critico);
@@ -6602,6 +6965,7 @@
         <div class="fi-am-bloco">
           <h3 class="fi-am-tit">Ataques
             <span class="fi-cartao-nota">escreva só o dado da arma — a Força${marcialAmigo(f, a) ? ' e o Treinamento Marcial entram' : ' entra'} sozinha${marcialAmigo(f, a) ? 's' : ''}</span></h3>
+          ${a.ataques.length ? lugarDoAlvo(f) : ''}
           <div class="fi-atq-cab fi-atq--am">
             <span>Arma</span><span>Perícia</span><span>Extra</span><span>Ataque</span>
             <span>Dado</span><span title="Passos de dano — Tabela 3-2, p. 143">Passos</span><span></span><span>Crítico</span><span></span><span>Tipo</span><span></span>
@@ -8017,7 +8381,7 @@
               ＋ Adicionar magia</button>
           </span>
         </h2>
-        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) + blocoArmar(f) : ''}
+        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) + blocoArmar(f) + lugarDoAlvo(f, 'mag') : ''}
         ${total > 1 ? `
         <div class="fi-mag-filtro">
           <span class="fi-mag-filtro-lupa" aria-hidden="true">🔍</span>
@@ -9440,6 +9804,7 @@
       }
       if (d === 'xpconta')   el.innerHTML = contaXp(f);
       if (d === 'xpbarra')   el.innerHTML = barraXp(f);
+      if (d === 'xpsobe')    el.classList.toggle('fi-subir--pronto', !!podeSubirXp(f));
       if (d === 'danoeco')   {
         el.innerHTML = ultimoDano;
         const ecoCaixa = el.closest('.fi-dano-eco');
@@ -10197,7 +10562,9 @@
       const cd = cdImplante(f, p);
       const r = rolar(d20(atr(f, 'con')), quem(f) + ' · implantar ' + p.nome + ' (Constituição, CD ' + cd + ')', 'simb:' + p.id, 'Con');
       if (!r) return;
-      marcarImplante(f, p, r.total >= cd ? 'ok' : 'falhou');
+      //  20 natural sempre passa e 1 natural sempre falha (p. 221)
+      const nat = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
+      marcarImplante(f, p, nat === 20 || (nat !== 1 && r.total >= cd) ? 'ok' : 'falhou');
       salvar();
       //  o número aparece no pill quando o 🎲 animado para; o cartão muda junto
       const espera = window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
@@ -10583,6 +10950,7 @@
     }
 
     if (acao === 'xp-log') { xpLogAberto = !(btn.closest('details') || {}).open; return; }
+    if (acao === 'subir-nivel') { abrirSubirNivel(f); return; }
     if (acao === 'xp-somar') {
       const campo = secao.querySelector('#fiXpQuanto');
       const nota  = secao.querySelector('#fiXpNota');
@@ -11040,9 +11408,10 @@
       const dd = dadosDaMagia(m);
       const d = dd.bases[+btn.dataset.b || 0];
       if (!d) return;
+      const xa = extraAlvoMagia(f, m, d);       // 🔮 (ideia 23) a magia de um alvo só
       rolar(d.expr + dd.bonus,
-            quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : ''),
-            'magia:' + m.id, '🎲 ' + m.nome);
+            quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa),
+            'magia:' + m.id, '🎲 ' + m.nome, xa);
       return;
     }
     if (acao === 'owlbear-magia') {
@@ -11142,7 +11511,7 @@
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
       const xa = extraAlvo(f, +btn.dataset.i, 'dano');      // 🗡 com alvo, vai junto
-      rolar(ex.expr, quem(f) + ' · dano de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
+      rolar(exprComPartes(f, a, xa, ex.expr, 0), quem(f) + ' · dano de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
             'dano:' + btn.dataset.i, 'Dano' + p + (ex.extras.length ? ' +extra' : ''), xa);
       return;
     }
@@ -11155,7 +11524,7 @@
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
       const xa = extraAlvo(f, i, 'crit', mult);
-      rolar(danoCriticoExpr(a, mult, f),
+      rolar(exprComPartes(f, a, xa, danoCriticoExpr(a, mult, f), mult),
             quem(f) + ' · 💥 CRÍTICO ×' + mult + ' de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
             'crit:' + i, '💥 Crítico ×' + mult + p + (ex.extras.length ? ' +extra' : ''), xa);
       return;
@@ -11281,22 +11650,25 @@
       return d.depois();
     }
     if (!x) return;
+    //  🗡 (ideia 22) com o alvo da ficha escolhido, o golpe do amigo também
+    //  vai à fila 🗡 Ataques do mestre (q = 'am' + i separa quem bateu)
     if (acao === 'am-rolar-atq') {
-      const d = usarDirecionar(f, a);
-      rolar(d20(valorAtaqueAmigo(f, a, x) + d.bonus), rot + ' · ' + (x.nome || 'ataque') + d.rotulo, 'am:' + i + ':atq:' + j,
-            d.bonus ? 'Ataque direcionado' : 'Ataque');
+      const d = usarDirecionar(f, a), xa = extraAlvoAmigo(f, i, a, j, x, 'atq');
+      rolar(d20(valorAtaqueAmigo(f, a, x) + d.bonus), rot + ' · ' + (x.nome || 'ataque') + setaAlvo(xa) + d.rotulo, 'am:' + i + ':atq:' + j,
+            d.bonus ? 'Ataque direcionado' : 'Ataque', xa);
       return d.depois();
     }
     const dano = danoAmigo(f, a, x);
     if (!dano) return;
     if (acao === 'am-rolar-dano') {
-      rolar(dano, rot + ' · dano de ' + (x.nome || 'ataque'), 'am:' + i + ':dano:' + j, 'Dano');
+      const xa = extraAlvoAmigo(f, i, a, j, x, 'dano');
+      rolar(dano, rot + ' · dano de ' + (x.nome || 'ataque') + setaAlvo(xa), 'am:' + i + ':dano:' + j, 'Dano', xa);
       return;
     }
     if (acao === 'am-rolar-crit') {
-      const mult = multiplicadorCritico(x.critico);
-      rolar(expressaoCritica(dano, mult), rot + ' · 💥 CRÍTICO ×' + mult + ' de ' + (x.nome || 'ataque'), 'am:' + i + ':crit:' + j,
-            '💥 Crítico ×' + mult);
+      const mult = multiplicadorCritico(x.critico), xa = extraAlvoAmigo(f, i, a, j, x, 'crit', mult);
+      rolar(expressaoCritica(dano, mult), rot + ' · 💥 CRÍTICO ×' + mult + ' de ' + (x.nome || 'ataque') + setaAlvo(xa), 'am:' + i + ':crit:' + j,
+            '💥 Crítico ×' + mult, xa);
     }
   }
 
@@ -12213,9 +12585,16 @@
     salvar();
   }
 
-  function abrirBuscaMagia(f) {
-    const base = window.GA_MAGIAS || [];
-    if (!base.length || !window.GA_abrirModal) return;
+  //  `filtro` (⬆ subir de nível, 08/12/2026): { lista: 'arcana'|'divina',
+  //  circMax, rotulo, classe } — a busca começa só com o que a classe aprende
+  //  neste nível; o "ver todas" tira o filtro (magia de poder, de item…). A
+  //  `classe` vai para a magia: em multiclasse ela decide o teto de PM (p. 224).
+  function abrirBuscaMagia(f, filtro) {
+    const todas = window.GA_MAGIAS || [];
+    if (!todas.length || !window.GA_abrirModal) return null;
+    let filtrar = !!filtro;
+    const cabe = m => !filtrar || ((!filtro.lista || (m.listas || []).indexOf(filtro.lista) >= 0) &&
+      (!filtro.circMax || (m.circulo || 0) <= filtro.circMax));
 
     const overlay = window.GA_abrirModal(`
       <div class="ga-modal-cab" id="fiMagCab">
@@ -12226,8 +12605,12 @@
     const corpo = overlay.querySelector('#fiMagCorpo');
 
     function telaBusca(termo) {
-      corpo.innerHTML = `
-        <p class="ga-modal-dica">As ${base.length} magias do livro, as mesmas das Consultas.
+      const base = todas.filter(cabe);
+      corpo.innerHTML = `${filtro ? `
+        <p class="fi-mag-so-classe">${filtrar ? '🔎 Só ' + esc(filtro.rotulo || 'as da classe') + ' <em>(' + base.length + ')</em>'
+          : '🔎 Todas as ' + todas.length + ' magias'}
+          <button type="button" class="fi-pod-chip" data-so-classe>${filtrar ? 'ver todas' : 'só as da classe'}</button></p>` : ''}
+        <p class="ga-modal-dica">As ${todas.length} magias do livro, as mesmas das Consultas.
           Busque pelo nome, pela escola ou pelo círculo (<code>3º</code>, <code>evocação</code>, <code>arcana</code>…).</p>
         <input type="text" class="fi-busca-mag" id="fiBuscaMag" placeholder="bola de fogo, cura, ilusão…"
                autocomplete="off" aria-label="Buscar magia" value="${esc(termo || '')}">
@@ -12258,6 +12641,8 @@
         const b = e.target.closest('[data-mid]');
         if (b) telaMagia(b.dataset.mid, campo.value);
       });
+      const so = corpo.querySelector('[data-so-classe]');
+      if (so) so.addEventListener('click', () => { filtrar = !filtrar; telaBusca(campo.value); });
       listar();
       campo.focus();
     }
@@ -12283,13 +12668,13 @@
         b.addEventListener('click', () => telaBusca(termo)));
       const add = corpo.querySelector('[data-add]');
       if (add && !jaTem) add.addEventListener('click', () => {
-        f.magias.push({
+        f.magias.push(Object.assign({
           id: novoId(), mid: m.id, nome: m.nome, circulo: m.circulo, pm: m.pm,
           tipo: m.tipo || '', escola: m.escola || '', execucao: m.execucao || '',
           alcance: m.alcance || '', alvo: m.alvo || m.area || m.efeito || '',
           duracao: m.duracao || '', resistencia: m.resistencia || '',
           resumo: m.resumo || '', obs: '',
-        });
+        }, filtro && filtro.classe ? { classe: filtro.classe } : {}));
         sujar(f.id, 'magias');
         salvar();
         overlay._fechar();
@@ -12298,6 +12683,7 @@
     }
 
     telaBusca('');
+    return overlay;
   }
 
   //  A BUSCA DOS PODERES. Dois passos, como a das magias: achar e, só
@@ -12362,7 +12748,9 @@
     campo.focus();
   }
 
-  function abrirBuscaPoder(f, campo) {
+  //  `inicio` (⬆ subir de nível, 08/12/2026): { grupo: 'classe', classe:
+  //  '<básica>' } abre já nos poderes da classe que subiu.
+  function abrirBuscaPoder(f, campo, inicio) {
     //  A busca é ESCOPADA ao cartão que a abriu (23/09/2026): o de raça e
     //  origem só acha habilidade de raça e poder de origem; o de classe e
     //  poderes acha o resto, com o poder de raça, os DE classe (GA_PODERES_
@@ -12376,7 +12764,7 @@
       .concat(daClasse ? todasFixasPseudo() : [])
       .concat(daClasse ? dadivasComoPoderes() : []);
     const gruposAqui = gruposDePoder().filter(g => g.chave !== 'livre' && blocoDoGrupo(g.chave) === campo);
-    if (!base.length || !window.GA_abrirModal) return;
+    if (!base.length || !window.GA_abrirModal) return null;
 
     const overlay = window.GA_abrirModal(`
       <div class="ga-modal-cab">
@@ -12385,8 +12773,8 @@
       </div>
       <div id="fiPodCorpo"></div>`);
     const corpo = overlay.querySelector('#fiPodCorpo');
-    let grupo = '';        // '' = todos
-    let classe = '';       // dentro de ⚔ Classe: '' = todas
+    let grupo = (inicio && inicio.grupo) || '';        // '' = todos
+    let classe = (inicio && inicio.classe) || '';      // dentro de ⚔ Classe: '' = todas
     let distAberta = '';   // dentro de 🎖 Distinção: '' = a vitrine de cartões
 
     //  As classes que ESTA ficha tem, já resolvendo a variante para a
@@ -12764,6 +13152,7 @@
     }
 
     telaBusca('');
+    return overlay;
   }
 
   //  O poder que não está na base: os de CLASSE (que ficaram para outra
@@ -12867,7 +13256,7 @@
     const aparas = l => (l || []).filter(x => x.valor || x.do_).map(x => [x.valor, x.do_].filter(Boolean).join(' ')).join(', ');
     return grupoCru().map(({ f, dono }) => ({
       id: f.id, dono: dono, minha: dono === meuUid, nome: quem(f), jogador: f.jogador || (dono === meuUid ? '' : nomeDoDono(dono, f)),
-      nivel: nivel(f), patamar: patamar(nivel(f)), raca: f.raca || '', tamanho: f.tamanho || '',
+      nivel: nivel(f), patamar: patamar(nivel(f)), raca: f.raca || '', tamanho: f.tamanho || '', xp: Math.max(0, f.xp || 0),
       classes: f.classes.map(c => { const C = D.classe(c.classe); return (C ? C.nome : c.classe) + ' ' + c.nivel; }).filter(Boolean).join(' / '),
       pv: { atual: pvAtual(f), max: pvMax(f), temp: f.pv.temp || 0, manchado: manchado(f) },
       pm: { atual: pmAtual(f), max: pmMax(f), temp: f.pm.temp || 0 },
@@ -13078,7 +13467,7 @@
       if (!f || !e.target.matches || !e.target.matches('[data-alvo-sel]') || !AA()) return;
       AA().escolher(f.id, e.target.value);
       const nota = e.target.closest('[data-alvo-lugar]');
-      if (nota) { const h = blocoAlvo(f), t = document.createElement('div'); t.innerHTML = h; const novo = t.querySelector('.fi-alvo-nota'), velho = nota.querySelector('.fi-alvo-nota'); if (novo && velho) velho.replaceWith(novo); }
+      if (nota) { const h = blocoAlvo(f, nota.dataset.alvoLugar), t = document.createElement('div'); t.innerHTML = h; const novo = t.querySelector('.fi-alvo-nota'), velho = nota.querySelector('.fi-alvo-nota'); if (novo && velho) velho.replaceWith(novo); }
     });
     secao.addEventListener('change', e => {
       const s = e.target.dataset && e.target.dataset.munSel, f = fichaAberta();
@@ -13418,6 +13807,16 @@
       if (repintarTurnoAberto) repintarTurnoAberto(f);
       return (acharCond(k) || {}).nome || String(acao.condicao);
     },
+    //  ⬆ (08/12/2026, ideias 6 e 7) o aviso do XP que chegou pergunta se dá
+    //  para subir (o próximo nível, ou 0) e abre o assistente daqui
+    podeSubir: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      return f ? podeSubirXp(f) : 0;
+    },
+    subirDeNivel: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      return f ? abrirSubirNivel(f) : null;
+    },
     aplicarDeFora: function (fichaId, acao) {
       const f = (dados.fichas || []).find(x => x.id === fichaId);
       if (!f || !acao) return '';
@@ -13491,6 +13890,18 @@
           sujar(f.id, 'condicoesLivres');
           partes.push('✋ ' + String(sai[0].texto || 'a sustentada').slice(0, 40) + ' saiu do mapa: largada');
         }
+      }
+      //  ⭐ (08/12/2026, ideia 6) o XP que o mestre deu pelo 👥 Grupo: entra no
+      //  caderno do XP como uma soma do ＋ Somar (o ↩ de lá desfaz igual). O
+      //  nível NÃO sobe sozinho — subir é escolher; o ⬆ assistente faz isso.
+      if (n(acao.xp)) {
+        const q = Math.min(200000, n(acao.xp));
+        f.xp = Math.max(0, (f.xp || 0) + q);
+        f.xpLog.unshift({ quando: Date.now(), quanto: q, nota: ('⭐ do mestre' + (porQue ? ': ' + porQue : '')).slice(0, 80), total: f.xp });
+        f.xpLog = f.xpLog.slice(0, XPLOG_MAX);
+        sujar(f.id, 'xp'); sujar(f.id, 'xpLog');
+        const nx = D.nivelDoXp ? D.nivelDoXp(f.xp) : nivel(f);
+        partes.push('+' + num(q) + ' XP (agora ' + num(f.xp) + ')' + (nx > nivel(f) ? ' · ⬆ a tabela já dá o nível ' + nx : ''));
       }
       if (acao.efeito && typeof acao.efeito === 'object') {
         const e = acao.efeito;

@@ -137,3 +137,13 @@ test('🔥 o PM da magia que caiu no mapa e a ✋ da sustentada: só o mestre ma
   assert(!pode('mesas/m/disparos/ana/g4', { tipo: 'aplicar', de: 'mestre', em: 6, acao: { gastaPm: 1000 } }, 'mestre', b), 'custo absurdo');
   assert(!pode('mesas/m/disparos/ana/g5', { tipo: 'aplicar', de: 'mestre', em: 6, acao: { sustenta: { n: 'Silêncio' } } }, 'mestre', b), 'sustentada sem a chave da área');
 });
+
+test('⭐ XP para o grupo (ideia 6): só o mestre/auxiliar dá XP, de 1 a 200.000', { skip: SEM }, () => {
+  const b = banco();
+  const xp = n => ({ tipo: 'aplicar', de: 'mestre', em: 7, fichaId: 'f1', fichaNome: 'Bhardo', acao: { xp: n, porQue: 'o ogro da ponte' } });
+  assert(pode('mesas/m/disparos/ana/x1', xp(1250), 'mestre', b), 'o mestre dá XP');
+  assert(!pode('mesas/m/disparos/bia/x2', Object.assign(xp(500), { tipo: 'efeito', de: 'ana' }), 'ana', b), 'jogador não dá XP a outro');
+  assert(!pode('mesas/m/disparos/ana/x3', xp(0), 'mestre', b), 'zero não');
+  assert(!pode('mesas/m/disparos/ana/x4', xp(200001), 'mestre', b), 'mais que o nível 20 inteiro não');
+  assert(!pode('mesas/m/disparos/ana/x5', xp('300'), 'mestre', b), 'só número');
+});

@@ -110,6 +110,21 @@ test('a CD da implantação, o 🎲 que marca o resultado, e o que falhou deslig
   assert.equal(f.poderes[1].implante, 'falhou', '4 contra a CD da Armadura: falhou');
   assert.equal(t.totalDaTormenta(f), 3, 'sobram Antenas (1) + Flagelo (2)');
 });
+test('🎲 a implantação: 20 natural passa e 1 natural falha, não importa a CD (p. 221)', () => {
+  let total = 15, nat = 13;
+  const { api, t, window } = ambiente({ GA_Dados: { avaliar() {} },
+    GA_Rolagens: { rolarEPublicar: () => ({ total, detalhe: '', dados: [{ lados: 20, rolls: [nat] }] }) } });
+  api.criarEabrir({ id: 'a', nome: 'Brakk', classes: [{ classe: 'lutador', nivel: 7 }], atributos: { con: 2 },
+    poderes: [poder(window, 'antenas'), poder(window, 'armadura-do-devorador'), poder(window, 'flagelo-do-devorador')] });
+  const f = api.minhasFichas()[0];
+  const clicar = (acao, i, v) => t.aoClicar({ target: { closest: () => ({ dataset: { acao, i: String(i), v } }) } });
+  total = 30; nat = 1;
+  clicar('simb-rolar', 2);
+  assert.equal(f.poderes[2].implante, 'falhou', '1 natural: falha, mesmo com 30 contra 13');
+  total = 5; nat = 20;
+  clicar('simb-rolar', 2);
+  assert.equal(f.poderes[2].implante, 'ok', '20 natural: passa, mesmo com 5 contra 13');
+});
 test('👕 os itens vestidos: os marcados na mochila e os simbiontes, mesmo o que falhou; Costas Largas dá mais um', () => {
   const { api, t, window } = ambiente();
   api.criarEabrir({ id: 'a', nome: 'Brakk', classes: [{ classe: 'lutador', nivel: 7 }],

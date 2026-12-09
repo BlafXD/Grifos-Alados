@@ -46,6 +46,7 @@
       if (/^imun/.test(mk.k)) {
         por(d.imune, tiposDe(seg.slice(mk.k.length)));
         if (/acertos? criticos?/.test(seg)) d.criticos = true;
+        if (/\bveneno/.test(seg)) d.imuneVeneno = true;      // (ideia 24) o veneno do dano extra
       } else if (/^vulnera/.test(mk.k)) por(d.vuln, tiposDe(seg.slice(mk.k.length)));
       else if (mk.k === 'reducao de' || mk.k === 'rd') {
         const r = seg.match(/^(?:reducao de|rd)\s*([a-z ,]*?)\s*(\d+)\s*(?:\/\s*([a-z]+(?:\s*(?:,|\be\b)\s*[a-z]+)*))?/);
@@ -92,18 +93,88 @@
     if (rd) { v = Math.max(0, v - rd); passos.push('− ' + fontes.join(' − ') + ' = ' + v); }
     return { v: v, passos: passos, tipo: tp, rd: rd };
   }
+  //  🗡 (08/12/2026, ideia 24) O dano em PARTES, cada uma com o seu tipo (a
+  //  arma e cada dano extra). Por parte: a imunidade zera e a vulnerabilidade
+  //  dá +50% (para baixo). A "redução de <tipo>" só come do dano daquele tipo e
+  //  a RD comum vale contra o golpe, menos os tipos depois da barra (p. 229).
+  //  Perda de PV (e veneno) não é dano: RD nenhuma reduz; a imunidade a veneno
+  //  anula o veneno.
+  const ESPECIAIS = { perda: 'perda de PV', veneno: 'veneno' };
+  function danoPartes(partes, defs, op) {
+    op = op || {};
+    const ps = (partes || []).map(p => {
+      const td = String((p && p.td) || ''), esp = !!ESPECIAIS[td], tipos = esp ? [] : tiposDe(td);
+      return { v: Math.round(Number(p && p.t) || 0), tipo: esp ? td : (tipos[0] || ''), dois: tipos.length > 1 ? tipos : null };
+    });
+    const nomeP = x => ESPECIAIS[x.tipo] || (x.tipo ? nomeTipo(x.tipo) : 'sem tipo');
+    const passos = [ps.map(x => x.v + ' ' + nomeP(x)).join(' + ')];
+    //  (09/12/2026) a parte que saiu NEGATIVA (1d4−3 = −2) desconta das outras,
+    //  na ordem: a soma bate com o total do 🎲 em vez de o extra valer inteiro
+    let divida = ps.reduce((s, x) => s + (x.v < 0 ? -x.v : 0), 0);
+    if (divida) {
+      ps.forEach(x => { if (x.v < 0) x.v = 0; });
+      ps.forEach(x => { const t = Math.min(x.v, divida); x.v -= t; divida -= t; });
+      passos.push('a parte negativa desconta das outras: ' + ps.map(x => x.v + ' ' + nomeP(x)).join(' + '));
+    }
+    ps.forEach(x => { if (x.dois) passos.push('contei como ' + nomeTipo(x.tipo) + ' (a arma cita ' + x.dois.map(nomeTipo).join(' e ') + ')'); });
+    const soma = () => ps.reduce((s, x) => s + x.v, 0);
+    if (!defs) return { v: soma(), passos: passos, partes: ps, rd: 0 };
+    ps.forEach(x => {
+      if (!x.v) return;
+      if ((x.tipo && !ESPECIAIS[x.tipo] && defs.imune.indexOf(x.tipo) >= 0) || (x.tipo === 'veneno' && defs.imuneVeneno)) {
+        passos.push('imune a ' + nomeP(x) + ' (−' + x.v + ')'); x.v = 0; x.imune = true;
+      }
+    });
+    ps.forEach(x => {
+      if (x.v && x.tipo && !ESPECIAIS[x.tipo] && defs.vuln.indexOf(x.tipo) >= 0) {
+        const n = Math.floor(x.v * 1.5);
+        passos.push('vulnerável a ' + nomeTipo(x.tipo) + ': ' + x.v + ' → ' + n); x.v = n;
+      }
+    });
+    let rd = 0;
+    //  as de tipo primeiro (só valem contra ele), depois as comuns
+    defs.rd.filter(r => r.so).concat(defs.rd.filter(r => !r.so)).forEach(r => {
+      if (op.magico && r.exceto.indexOf('magico') >= 0) return;
+      const pool = ps.filter(x => x.v > 0 && !ESPECIAIS[x.tipo] && (!r.so || r.so.indexOf(x.tipo) >= 0) && r.exceto.indexOf(x.tipo) < 0);
+      let falta = r.v, tirou = 0;
+      pool.forEach(x => { const t = Math.min(x.v, falta); x.v -= t; falta -= t; tirou += t; });
+      if (tirou) { rd += tirou; passos.push('− ' + r.txt + (tirou < r.v ? ' (só ' + tirou + ')' : '')); }
+    });
+    const v = soma();
+    if (rd || ps.some(x => x.imune)) passos.push('= ' + v);
+    return { v: v, passos: passos, partes: ps, rd: rd, imune: ps.length > 0 && ps.every(x => x.imune) };
+  }
+  //  (09/12/2026) Um dano de um tipo só. Veneno e perda de PV não são dano comum
+  //  (nenhuma RD reduz; a imunidade a veneno zera): vão pela conta das partes,
+  //  com uma parte só. O resto, a conta de sempre.
+  function danoUm(valor, tipoTxt, defs, op) {
+    const t = sem(tipoTxt).trim(), esp = t === 'veneno' ? 'veneno' : /^perda( de pv)?$/.test(t) ? 'perda' : '';
+    if (!esp) return danoFinal(valor, tipoTxt, defs, op);
+    const r = danoPartes([{ t: valor, td: esp }], defs, op);
+    r.passos.shift();                    // "12 veneno": a linha do 🎲 já diz
+    if (!r.passos.length && defs) r.passos.push(ESPECIAIS[esp] + ': nenhuma RD reduz');
+    return r;
+  }
+  //  o nome dos tipos de um dano em partes, para o histórico ("corte + fogo")
+  function tiposDasPartes(p) {
+    const ns = [];
+    (p || []).forEach(x => { const td = String((x && x.td) || ''), n = ESPECIAIS[td] || (tiposDe(td)[0] ? nomeTipo(tiposDe(td)[0]) : td); if (n && ns.indexOf(n) < 0) ns.push(n); });
+    return ns.join(' + ');
+  }
   //  O 🎯 contra a Defesa: igual ou maior acerta; 20 natural sempre acerta, 1
   //  natural sempre erra (testes, p. 223); acertou com o d20 na margem de
   //  ameaça, é crítico.
-  function veredito(total, nat, margem, defesa) {
+  //  `nota` (ideia 21): de onde veio parte da Defesa (a cobertura leve do mapa)
+  function veredito(total, nat, margem, defesa, nota) {
     if (typeof total !== 'number') return null;
     const temDef = typeof defesa === 'number' && isFinite(defesa);
     if (nat === 1) return { k: 'erro', txt: '1 natural: erra sempre' };
     if (!temDef && nat !== 20) return { k: 'sem', txt: total + ' — a criatura não tem Defesa no card' };
+    const def = defesa + (nota ? ' (' + nota + ')' : '');
     const acerta = nat === 20 || total >= defesa;
-    if (!acerta) return { k: 'erro', txt: total + ' contra Defesa ' + defesa };
+    if (!acerta) return { k: 'erro', txt: total + ' contra Defesa ' + def };
     const crit = typeof nat === 'number' && nat >= (margem || 20);
-    const base = temDef ? (total >= defesa ? total + ' contra Defesa ' + defesa : '20 natural acerta sempre (' + total + ' contra Defesa ' + defesa + ')') : '20 natural';
+    const base = temDef ? (total >= defesa ? total + ' contra Defesa ' + def : '20 natural acerta sempre (' + total + ' contra Defesa ' + def + ')') : '20 natural';
     return { k: crit ? 'crit' : 'acerto', txt: base + (crit ? ' · d20 = ' + nat + (margem && margem < 20 ? ' (margem ' + margem + ')' : '') : '') };
   }
   //  Junta o 🎯 com o dano que veio depois: mesma pessoa, mesma ficha, mesmo
@@ -116,7 +187,7 @@
       .map(r => Object.assign({ _q: Number(r.roladaEm || r.quando) || 0 }, r))
       .sort((a, b) => a._q - b._q)
       .forEach(r => {
-        const a = r.atq, chave = [r.uid || '', a.f || '', a.i == null ? '' : a.i, r.alvo.l].join('|');
+        const a = r.atq, chave = [r.uid || '', a.f || '', a.q || '', a.i == null ? '' : a.i, r.alvo.l].join('|');   // q: o melhor amigo (ideia 22)
         if (a.k === 'atq') {
           const g = { id: r.id, chave: chave, alvo: r.alvo, atq: r, dano: null, em: r._q, autor: r.autor || '' };
           out.push(g); abertos[chave] = g; return;
@@ -127,7 +198,15 @@
       });
     return out;
   }
-  const PURO = { tiposDe: tiposDe, lerDefesas: lerDefesas, danoFinal: danoFinal, veredito: veredito, golpes: golpes };
+  //  🧱 (09/12/2026, ideia 21) a cobertura que o mapa mediu (p. 239): a leve
+  //  soma +5 na Defesa contra o 🎯; a total não muda o número (o aviso diz
+  //  que, pelo livro, o alvo nem podia ser atacado)
+  function defesaComCobertura(def, cob) {
+    if (typeof def !== 'number' || !isFinite(def)) return { def: def, nota: '' };
+    return cob === 'l' ? { def: def + 5, nota: def + ' + 5 de cobertura leve' } : { def: def, nota: '' };
+  }
+  const PURO = { tiposDe: tiposDe, lerDefesas: lerDefesas, danoFinal: danoFinal, danoUm: danoUm, danoPartes: danoPartes, tiposDasPartes: tiposDasPartes, veredito: veredito, golpes: golpes,
+    defesaComCobertura: defesaComCobertura };
   window.GA_AtaquesAlvo = { _puro: PURO, opcoes: () => [], alvoDe: () => null, escolher: () => {} };
   if (typeof document === 'undefined') return;
 
@@ -149,11 +228,17 @@
     const I = window.GA_Iniciativa;
     return I && I.combatentes ? I.combatentes().filter(l => l.tipo !== 'jogador' && !l.morto) : [];
   }
+  //  🧱 (09/12/2026, ideia 21) a cobertura que o mapa mediu para cada ficha:
+  //  { l: a linha do alvo de lá, cob: 'l' | 't' } — vale para a escolha de
+  //  agora se ela é a MESMA criatura (escolhida no mapa ou à mão)
+  const cobMapa = {};
   function alvoDe(fichaId) {
     const e = fichaId && escolhas[fichaId];
     if (!e) return null;
     const l = opcoes().find(x => x.id === e.l);
-    return l ? { l: l.id, c: l.criaturaId || '', n: l.nome, ow: !!e.ow } : null;
+    if (!l) return null;
+    const cm = cobMapa[fichaId], cob = cm && cm.l === l.id ? cm.cob : '';
+    return Object.assign({ l: l.id, c: l.criaturaId || '', n: l.nome, ow: !!e.ow }, cob ? { cob: cob } : {});
   }
   function avisarFicha() { try { document.dispatchEvent(new CustomEvent('ga-alvo')); } catch (e) {} }
   function escolher(fichaId, linhaId) {
@@ -167,9 +252,13 @@
   //  escolha feita à mão depois continua valendo até o próximo clique no mapa.
   function chegouDoMapa(v) {
     let mudou = false;
+    //  🧱 a cobertura muda sem trocar a escolha (alguém andou)
+    Object.keys(cobMapa).forEach(fid => { if (!v || !v[fid]) { delete cobMapa[fid]; mudou = true; } });
     Object.keys(v || {}).forEach(fid => {
       const a = v[fid];
       if (!a || typeof a.l !== 'string') return;
+      const cob = a.cob === 'l' || a.cob === 't' ? a.cob : '', ant = cobMapa[fid];
+      if (!ant || ant.l !== a.l || ant.cob !== cob) { cobMapa[fid] = { l: a.l, cob: cob }; mudou = true; }
       const k = a.l + '@' + (a.em || 0);
       if (vistosOw[fid] === k) return;
       vistosOw[fid] = k;
@@ -202,6 +291,16 @@
   let avisarMesa = false;
   try { avisarMesa = localStorage.getItem(CH_AVISAR) === '1'; } catch (e) {}
   const editados = {}, magicos = {};
+  //  🔮 (ideia 23) a resistência da criatura contra a magia, por golpe: { s: passou|falhou, t, nat }
+  const salvas = {};
+  const RES = { fort: ['fortitude', 'Fortitude'], ref: ['reflexos', 'Reflexos'], von: ['vontade', 'Vontade'] };
+  const EFEITO = { metade: 'reduz à metade', anula: 'anula', parcial: 'parcial' };
+  //  a resistência que a magia pede, o bônus da criatura (do Painel) e o que já se decidiu
+  function resDaMagia(g, d, cr) {
+    if (!d || d.k !== 'mag' || !RES[d.rs]) return null;
+    const mod = cr && cr.resist && typeof cr.resist[RES[d.rs][0]] === 'number' ? cr.resist[RES[d.rs][0]] : null;
+    return { rs: d.rs, nome: RES[d.rs][1], ef: d.ef || '', cd: typeof d.cd === 'number' ? d.cd : null, mod: mod, salva: salvas[g.id] || null };
+  }
   let botao = null, modal = null, adiado = false;
   const PRAZO = 3 * 3600 * 1000;      // golpe mais velho que isso não é mais da luta de agora
   const feitosDaSala = () => feitos[sala()] || (feitos[sala()] = {});
@@ -224,11 +323,23 @@
   function info(g, crs) {
     const cr = g.alvo.c ? (crs || criaturas()).find(x => x.id === g.alvo.c) || null : null;
     const a = g.atq && g.atq.atq, d = g.dano && g.dano.atq;
-    const def = cr ? (typeof cr.defesaAlvo === 'number' ? cr.defesaAlvo : (cr.ficha && typeof cr.ficha.defesa === 'number' ? cr.ficha.defesa : null)) : null;
-    const ver = a ? veredito(a.t, a.nat, a.m, def) : null;
+    const def0 = cr ? (typeof cr.defesaAlvo === 'number' ? cr.defesaAlvo : (cr.ficha && typeof cr.ficha.defesa === 'number' ? cr.ficha.defesa : null)) : null;
+    //  🧱 (ideia 21) a cobertura que o mapa mediu na hora do 🎯
+    const cob = g.alvo && (g.alvo.cob === 'l' || g.alvo.cob === 't') ? g.alvo.cob : '';
+    const dc = defesaComCobertura(def0, cob), def = dc.def;
+    const ver = a ? veredito(a.t, a.nat, a.m, def, dc.nota) : null;
     const defs = cr ? lerDefesas(cr.ficha && cr.ficha.defesas, cr.rdDist, cr.ficha && cr.ficha.tipo) : null;
-    const fim = d ? danoFinal(d.t, d.td || (a && a.td) || '', defs, { magico: !!magicos[g.id] }) : null;
-    return { cr: cr, def: def, ver: ver, defs: defs, fim: fim, a: a, d: d };
+    const op = { magico: !!magicos[g.id] };
+    //  🔮 a magia: quem passa na resistência sofre metade (para baixo) ou nada
+    const res = resDaMagia(g, d, cr);
+    let v0 = d ? d.t : 0, passoRes = '';
+    if (res && res.salva && res.salva.s === 'passou') {
+      if (res.ef === 'metade') { v0 = Math.floor(v0 / 2); passoRes = 'passou: metade = ' + v0; }
+      else if (res.ef === 'anula') { v0 = 0; passoRes = 'passou: anula'; }
+    }
+    const fim = !d ? null : Array.isArray(d.p) && d.p.length > 1 ? danoPartes(d.p, defs, op) : danoUm(v0, d.td || (a && a.td) || '', defs, op);
+    if (fim && passoRes) fim.passos.unshift(passoRes);
+    return { cr: cr, def: def, ver: ver, defs: defs, fim: fim, a: a, d: d, res: res, cob: cob };
   }
   const hora = q => { try { return new Date(q).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
   function htmlGolpe(g, crs) {
@@ -236,17 +347,24 @@
     const linhas = [];
     if (!g.alvo.c) linhas.push('<p class="aa-aviso">⚠ Esta linha da iniciativa não tem ficha de criatura: confira e aplique à mão no card.</p>');
     else if (!x.cr) linhas.push('<p class="aa-aviso">⚠ ' + esc(g.alvo.n) + ' não está na luta do Painel de combate deste aparelho — aplique à mão.</p>');
+    //  na magia de um alvo é a linha de efeito (p. 225); no golpe, a cobertura total (p. 239)
+    if (x.cob === 't') linhas.push('<p class="aa-aviso">🧱 ' + (d && d.k === 'mag' && !a
+      ? 'Parede no caminho pelo mapa: nenhuma linha livre até ' + esc(g.alvo.n) + ' — sem linha de efeito, a magia não chegava (p. 225).'
+      : 'Cobertura total pelo mapa: nenhuma linha livre de parede até ' + esc(g.alvo.n) + ' — pelo livro (p. 239), não podia ser atacado.') + ' Confira antes de aplicar.</p>');
     if (a) {
       const v = x.ver, rot = !v ? '' : v.k === 'erro' ? '<b class="aa-erro">✖ errou</b>' : v.k === 'crit' ? '<b class="aa-crit">💥 crítico</b>' : v.k === 'acerto' ? '<b class="aa-ok">✔ acertou</b>' : '<b>?</b>';
       linhas.push('<p class="aa-linha">🎯 ' + rot + ' <span class="aa-det">' + esc(v ? v.txt : String(a.t)) + '</span></p>');
     }
+    if (d && d.k === 'mag') linhas.push(htmlResistencia(g, x.res, d));
     if (d) {
       const avisos = [];
+      if (x.res && x.res.ef === 'parcial' && x.res.salva && x.res.salva.s === 'passou') avisos.push('resistência parcial: o texto da magia diz o que o sucesso muda — acerte o número');
       if (x.ver && x.ver.k === 'crit' && d.k === 'dano') avisos.push('o ataque foi crítico, mas o dano rolado foi o normal');
       if (d.k === 'crit' && x.ver && (x.ver.k === 'acerto' || x.ver.k === 'erro')) avisos.push('dano de crítico, mas o d20 não ficou na margem');
       if (d.k === 'crit' && x.defs && x.defs.criticos) avisos.push('imune a acertos críticos: valeria o dano normal');
-      if (d.ex) avisos.push('inclui dano extra (' + d.ex + '): se for de outro tipo, acerte o número');
-      linhas.push('<p class="aa-linha">🎲 ' + (d.k === 'crit' ? '💥 ' : '') + '<b>' + esc(String(d.t)) + '</b>' + (d.td ? ' de ' + esc(d.td) : '') +
+      //  sem as partes (ficha antiga ou rolada sem alvo), o extra vem misturado
+      if (d.ex && !(Array.isArray(d.p) && d.p.length > 1)) avisos.push('inclui dano extra (' + d.ex + '): se for de outro tipo, acerte o número');
+      linhas.push('<p class="aa-linha">' + (d.k === 'mag' ? '🔮' : '🎲') + ' ' + (d.k === 'crit' ? '💥 ' : '') + '<b>' + esc(String(d.t)) + '</b>' + (Array.isArray(d.p) && d.p.length > 1 ? '' : d.td ? ' de ' + esc(d.td) : '') +
         (x.fim && x.fim.passos.length ? ' <span class="aa-det">' + esc(x.fim.passos.join(' · ')) + '</span>' : '') + '</p>' +
         avisos.map(t => '<p class="aa-aviso">⚠ ' + esc(t) + '</p>').join(''));
     } else linhas.push('<p class="aa-espera">esperando o 🎲 dano…</p>');
@@ -260,12 +378,45 @@
       if (temMagico) acoes.push(`<label class="aa-mag" title="A RD com /mágico não vale contra arma ou habilidade mágica"><input type="checkbox" data-aa-magico="${esc(g.id)}"${magicos[g.id] ? ' checked' : ''}> ✨ arma mágica</label>`);
     }
     acoes.push(`<button type="button" class="ga-btn-sec" data-aa="${erro ? 'errou' : 'fora'}" data-id="${esc(g.id)}">${erro ? '✖ Errou' : 'Dispensar'}</button>`);
-    const cls = x.ver ? ' aa-golpe--' + x.ver.k : '';
+    const cls = x.ver ? ' aa-golpe--' + x.ver.k : d && d.k === 'mag' ? ' aa-golpe--mag' : '';
     return `<li class="aa-golpe${cls}">
         <p class="aa-cab"><strong>${esc(fn)}</strong> → <strong>${esc(g.alvo.n)}</strong> · ${esc(base.a || 'ataque')} <small>${esc(hora(g.em))}</small></p>
         ${linhas.join('')}
         <div class="aa-acoes">${acoes.join('')}</div>
       </li>`;
+  }
+  //  🔮 a linha da resistência: o 🎲 do bônus da criatura (escondido, só o
+  //  mestre vê), ou passou/falhou à mão (rolou na mesa, ou a criatura não tem o número)
+  function htmlResistencia(g, res, d) {
+    if (!res) return '<p class="aa-linha">🔮 <span class="aa-det">' + esc(d.rs ? 'resistência que a fila não lê' : 'sem teste de resistência: o dano é inteiro') + '</span></p>';
+    const sv = res.salva, id = esc(g.id);
+    const cab = '🔮 <b>' + esc(res.nome) + '</b>' + (res.cd != null ? ' CD ' + res.cd : '') + (res.ef ? ' · ' + esc(EFEITO[res.ef]) : '');
+    const rolou = sv && sv.t != null ? ' <span class="aa-det">' + sv.t + ' (d20 = ' + sv.nat + ')</span>' : '';
+    const veio = sv ? ' → ' + (sv.s === 'passou' ? '<b class="aa-ok">✔ passou</b>' : '<b class="aa-erro">✖ falhou</b>') + rolou : '';
+    const btns = (res.mod != null ? '<button type="button" class="ga-btn-sec aa-res" data-aa="res-rolar" data-id="' + id + '" title="Rola escondido (só você vê)">🎲 ' + esc(res.nome) + ' ' + (res.mod >= 0 ? '+' : '') + res.mod + '</button>' : '') +
+      '<button type="button" class="ga-btn-sec aa-res" data-aa="res-passou" data-id="' + id + '" aria-pressed="' + !!(sv && sv.s === 'passou') + '">passou</button>' +
+      '<button type="button" class="ga-btn-sec aa-res" data-aa="res-falhou" data-id="' + id + '" aria-pressed="' + !!(sv && sv.s === 'falhou') + '">falhou</button>';
+    return '<p class="aa-linha">' + cab + veio + '</p><div class="aa-acoes aa-acoes--res">' + btns + '</div>' +
+      (!sv && (res.ef === 'metade' || res.ef === 'anula') ? '<p class="aa-espera">sem a resistência decidida, o número abaixo é o dano inteiro</p>' : '');
+  }
+  function rolarResistencia(id) {
+    const g = todos().find(x => x.id === id);
+    if (!g || !g.dano) return;
+    const x = info(g), res = x.res;
+    if (!res || res.mod == null) return;
+    const R = window.GA_Rolagens, expr = '1d20' + (res.mod >= 0 ? '+' : '') + res.mod;
+    let total = null, nat = null;
+    const o = R && R.rolarOculta ? R.rolarOculta(expr, '🔮 ' + g.alvo.n + ' · ' + res.nome + ' contra ' + (x.d.a || 'a magia') + (res.cd != null ? ' (CD ' + res.cd + ')' : ''), res.nome) : null;
+    if (o) { total = o.total; nat = o.natural; }
+    else if (window.GA_Dados && window.GA_Dados.avaliar) {
+      const r = window.GA_Dados.avaliar(expr), d20 = (r.dados || []).find(dd => dd.lados === 20);
+      total = r.total; nat = d20 ? d20.rolls[0] : null;
+    } else return;
+    //  20 natural passa sempre, 1 natural falha sempre (o mesmo de todo teste)
+    const passou = nat === 20 || (nat !== 1 && res.cd != null && total >= res.cd);
+    salvas[id] = { s: passou ? 'passou' : 'falhou', t: total, nat: nat };
+    delete editados[id];
+    pintarModal();
   }
   function pintarModal() {
     if (!modal || !modal.isConnected) { modal = null; return; }
@@ -277,7 +428,7 @@
     const pend = lista.filter(g => !f[g.id]).reverse(), prontos = lista.filter(g => f[g.id]).reverse().slice(0, 6);
     c.innerHTML = `<label class="aa-avisar"><input type="checkbox" data-aa-avisar${avisarMesa ? ' checked' : ''}> 📣 contar à mesa se acertou ou errou <small>(só a palavra, sem números)</small></label>
       ${pend.length ? '<ul class="aa-lista">' + pend.map(g => htmlGolpe(g, crs)).join('') + '</ul>'
-        : '<p class="aa-vazio">Nenhum ataque esperando. Quando um jogador escolhe o <strong>🗡 Alvo</strong> no cartão de Ataques da ficha (ou seleciona o token da criatura no 🦉 Owlbear), o 🎯 e o dano chegam aqui.</p>'}
+        : '<p class="aa-vazio">Nenhum ataque esperando. Quando um jogador escolhe o <strong>🗡 Alvo</strong> na ficha (ou seleciona o token da criatura no 🦉 Owlbear), o 🎯 e o dano chegam aqui — os do melhor amigo e o 🎲 da magia de um alvo só também.</p>'}
       ${prontos.length ? '<p class="aa-feitos-tit">Resolvidos</p><ul class="aa-feitos">' + prontos.map(g => {
         const r = f[g.id], b = g.atq || g.dano;
         return `<li><span>${esc((b.atq.fn || g.autor || '') + ' → ' + g.alvo.n)}: ${esc(r.t || '')}</span>${r.s !== 'ap' ? ` <button type="button" class="ga-btn-sec aa-volta" data-aa="voltar" data-id="${esc(g.id)}" title="Voltar para a fila">↺</button>` : ''}</li>`;
@@ -288,10 +439,10 @@
     delete editados[id]; delete magicos[id];
     guardarFeitos(); pintar();
   }
-  function contar(g, palavra) {
+  function contar(g, palavra, depois) {
     const R = window.GA_Rolagens, b = g.atq || g.dano;
     if (!avisarMesa || !R || !R.publicar) return;
-    R.publicar({ criatura: '🗡 ' + (b.atq.fn || g.autor || 'alguém') + ' ' + palavra + ' ' + g.alvo.n, pericia: b.atq.a || '', formula: '', tipo: 'chat' });
+    R.publicar({ criatura: '🗡 ' + (b.atq.fn || g.autor || 'alguém') + ' ' + palavra + ' ' + g.alvo.n + (depois || ''), pericia: b.atq.a || '', formula: '', tipo: 'chat' });
   }
   function aplicar(id) {
     const g = todos().find(x => x.id === id), C = window.GA_Combates;
@@ -300,9 +451,14 @@
     if (!x.cr) return;
     const bruto = editados[id] != null && editados[id] !== '' ? editados[id] : x.fim.v;
     const v = Math.max(0, Math.min(9999, Math.round(Number(bruto) || 0))), d = x.d, fn = d.fn || g.autor || 'jogador';
-    const txt = v ? C.aplicar(g.alvo.c, { dano: v, tipoDano: d.td || '', porQue: (d.a || 'ataque') + ' de ' + fn, via: 'pelo ataque de ' + fn }) : '';
-    marcar(id, 'ap', v ? (txt || '−' + v + ' PV') : 'nenhum dano (' + (x.fim.imune ? 'imune' : 'a RD segurou') + ')');
-    contar(g, 'acertou');
+    const txt = v ? C.aplicar(g.alvo.c, { dano: v, tipoDano: (Array.isArray(d.p) && d.p.length > 1 ? tiposDasPartes(d.p) : d.td) || '', porQue: (d.a || 'ataque') + ' de ' + fn, via: 'pelo ataque de ' + fn }) : '';
+    marcar(id, 'ap', v ? (txt || '−' + v + ' PV') : 'nenhum dano (' + (x.fim.imune ? 'imune' : x.res && x.res.salva && x.res.salva.s === 'passou' && x.res.ef === 'anula' ? 'resistiu' : 'a RD segurou') + ')');
+    //  (09/12/2026) a magia que a criatura resistiu não "atingiu" sem mais
+    const salvou = d.k === 'mag' && x.res && x.res.salva && x.res.salva.s === 'passou';
+    if (d.k !== 'mag') contar(g, 'acertou');
+    else if (salvou && !v) contar(g, 'não afetou', ' (resistiu)');
+    else contar(g, 'atingiu', salvou ? ', que resistiu em parte' : '');
+    delete salvas[id];
   }
   function clicar(e) {
     const b = e.target.closest && e.target.closest('[data-aa]');
@@ -313,6 +469,14 @@
     if (!g) return;
     if (k === 'errou') { marcar(id, 'erro', 'errou'); return contar(g, 'errou'); }
     if (k === 'fora') return marcar(id, 'fora', 'dispensado');
+    if (k === 'res-rolar') return rolarResistencia(id);
+    if (k === 'res-passou' || k === 'res-falhou') {
+      const s2 = k === 'res-passou' ? 'passou' : 'falhou', era = salvas[id];
+      if (era && era.s === s2 && era.t == null) delete salvas[id];      // clicar de novo desmarca
+      else salvas[id] = { s: s2, t: null, nat: null };
+      delete editados[id];
+      return pintarModal();
+    }
     if (k === 'voltar') { delete feitosDaSala()[id]; guardarFeitos(); pintar(); }
   }
   function abrir() {

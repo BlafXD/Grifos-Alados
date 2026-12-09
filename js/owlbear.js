@@ -294,10 +294,22 @@
       if (alvo.t !== 'c' || !alvo.id || !/^[A-Za-z0-9_-]{1,80}$/.test(fi) || !I || !I.combatentes || !db()) return '';
       const l = I.combatentes().find(x => x.criaturaId === String(alvo.id) && !x.morto);
       if (!l) return '🗡 ' + String(alvo.n || 'a criatura').slice(0, 60) + ' não está na iniciativa (ou caiu): o alvo não mudou';
-      db().ref('mesas/' + sala() + '/alvos/' + fi).set({ l: String(l.id).slice(0, 60), c: String(alvo.id).slice(0, 80), n: String(l.nome || '').slice(0, 60), em: carimbo() })
-        .catch(e => console.warn('[owlbear] alvo:', e && e.message));
+      //  🧱 (09/12/2026, ideia 21) a cobertura do alvo pelo mapa (p. 239): 'l' leve, 't' total
+      const cob = p.cob === 'l' || p.cob === 't' ? p.cob : '';
+      const reg = { l: String(l.id).slice(0, 60), c: String(alvo.id).slice(0, 80), n: String(l.nome || '').slice(0, 60), em: carimbo() };
+      if (cob) reg.cob = cob;
+      const ref = db().ref('mesas/' + sala() + '/alvos/' + fi);
+      //  a MESMA criatura de novo é alguém que andou (só a cobertura mudou): o
+      //  `em` fica — a escolha que o jogador fez à mão depois continua valendo
+      ref.once('value').then(snap => {
+        const v = snap.val();
+        if (v && v.l === reg.l && typeof v.em === 'number') reg.em = v.em;
+        //  as regras do banco ainda sem o `cob`: grava sem ele
+        return ref.set(reg).catch(e => { if (!reg.cob) throw e; delete reg.cob; return ref.set(reg); });
+      }).catch(e => console.warn('[owlbear] alvo:', e && e.message));
       const F = window.GA_Ficha, fx = F && F.grupo ? F.grupo().find(x => x.id === fi) : null;
-      return '🗡 ' + String((fx && fx.nome) || 'a ficha do jogador').slice(0, 60) + ' mira ' + l.nome;
+      return '🗡 ' + String((fx && fx.nome) || 'a ficha do jogador').slice(0, 60) + ' mira ' + l.nome
+        + (cob === 'l' ? ' · 🧱 cobertura leve (+5 na Defesa)' : cob === 't' ? ' · 🧱 cobertura total' : '');
     }
     //  📜 (03/12/2026) o resultado da área aplicada no Owlbear vira uma linha no
     //  log de rolagens da mesa (com o 🙈 do mestre ligado, fica só com ele)
@@ -335,6 +347,11 @@
           else crAlvo = null;
         }
       }
+      //  🧱 (09/12/2026, ideia 21) a cobertura do alvo pelo mapa (p. 239): a
+      //  leve soma +5 na Defesa; a total vai como aviso (o mestre decide)
+      const cob = k === 'atq' && (p.cob === 'l' || p.cob === 't') ? p.cob : '';
+      if (contra && cob === 'l') contra = { nome: contra.nome, defesa: contra.defesa + 5, nota: '+5 de cobertura leve' };
+      else if (contra && cob === 't') contra = { nome: contra.nome, defesa: contra.defesa, nota: '🧱 cobertura total: pelo livro, não podia ser atacado' };
       //  💥 (08/12/2026) "atacar e aplicar": acertou, o dano vai ao alvo — na
       //  ficha do jogador como sugestão (ele confere a RD), no card da criatura direto
       const ap = p.ap === true && k === 'atq' && !!contra;
@@ -585,6 +602,7 @@
           <li><strong>✨ Áreas de magia</strong> (escudo dourado → Pôr uma área): o círculo, quadrado, cone ou linha sai em metros, com o nome escrito. Ligada a um 🔆 efeito em área, quem está dentro vira o alvo dele — e o ⚡ que o jogador puxou liga e desliga sozinho quando ele entra e sai.</li>
           <li><strong>🎯 Magia de área pela ficha</strong>: com o Owlbear ligado, o cartão de cada magia de área ganha um 🎯. O clique manda a área do livro (o raio, o alcance, o teste), o dano com os aprimoramentos ligados e a CD da ficha; no Owlbear de quem lançou a mira começa sozinha, saindo do token dele, e o círculo não passa do <strong>📏 alcance</strong> (curto 9 m, médio 30 m, longo 90 m). Cada jogador diz uma vez, no painel de lá, qual personagem é o dele (🙋).</li>
           <li>Ao aplicar uma área (⚡ resolver), o teste das criaturas já chega rolado, e quem pôs a área recebe o resultado: quem passou ou falhou, o dano e a condição — nunca o PV.</li>
+          <li><strong>🧱 Paredes da névoa</strong>: com o <em>Dynamic Fog</em> do Owlbear (ou outra névoa que use as paredes dele) ligado na sala, a área para na parede — quem está atrás fica de fora e o pedaço tapado aparece escurecido — e o ataque pelo mapa vê a <strong>cobertura</strong>: a leve soma +5 na Defesa do alvo; a total avisa que ele nem podia ser atacado. Desenhe as paredes uma vez, na névoa: as duas extensões usam.</li>
           <li>Deixe esta aba do Grifos aberta enquanto joga (pode ficar em segundo plano): é ela que manda os números.</li>
           <li>Antes de desligar a extensão numa sala, marque <em>⏸ Pausar os desenhos</em> nas opções do Owlbear: o que ela desenhou fica travado no mapa, e sem ela ninguém apaga.</li>
         </ul>

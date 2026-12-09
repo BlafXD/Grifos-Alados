@@ -91,6 +91,27 @@ export async function marcarVisto(st) {
 // ── AS MÃOS NO OWLBEAR ──
 export const ehToken = i => (i.layer === 'CHARACTER' || i.layer === 'MOUNT') && i.type === 'IMAGE';
 export function tokens() { return OBR.scene.items.getItems(ehToken); }
+//  🧱 (09/12/2026, ideia 21) as paredes que a névoa (Dynamic Fog, Smoke &
+//  Spectre) pôs NESTE aparelho — o SDK só deixa parede na cena local
+export async function lerParedes() {
+  try { return L.paredesDosItens(await OBR.scene.local.getItems(i => i.type === 'WALL')); } catch (e) { return []; }
+}
+//  🧱 a cobertura do alvo contra quem ataca (p. 239): '' | 'leve' | 'total'.
+//  Os outros tokens visíveis no caminho (criaturas) dão a leve; o que divide
+//  o espaço com um dos dois (a montaria) não conta.
+export async function coberturaEntre(idAt, idAlvo, paredes) {
+  if (!idAt || !idAlvo || idAt === idAlvo) return '';
+  const par = paredes || await lerParedes();
+  let todos = [], dpi = 150;
+  try { [todos, dpi] = await Promise.all([tokens(), OBR.scene.grid.getDpi()]); } catch (e) { return ''; }
+  const vale = todos.filter(t => t.id === idAt || t.id === idAlvo || t.visible !== false);
+  const espacos = await Promise.all(vale.map(async t => {
+    try { const b = await OBR.scene.items.getItemBounds([t.id]); return b && b.center ? { id: t.id, c: b.center, lado: L.ladoDoEspaco(b, dpi) } : null; } catch (e) { return null; }
+  }));
+  const at = espacos.find(x => x && x.id === idAt), alvo = espacos.find(x => x && x.id === idAlvo);
+  if (!at || !alvo) return '';
+  return L.cobertura(at, alvo, par, espacos.filter(x => x && x.id !== idAt && x.id !== idAlvo));
+}
 //  liga (ou desliga, com ent = null) — e a ficha/criatura só fica com UM
 //  token: se outro estava ligado a ela, ele perde a ligação
 export async function ligar(pares) {

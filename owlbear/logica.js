@@ -799,13 +799,22 @@ export function rumoInicial(origem, t, outros) {
 //  O ponto da cena está dentro da área? `area` = { x, y, rot (graus), escala:{x,y}, forma, r | pontos }
 export function dentroDaArea(pt, area) {
   if (!pt || !area) return false;
-  const rad = -((area.rot || 0) * Math.PI) / 180, sx = (area.escala && area.escala.x) || 1, sy = (area.escala && area.escala.y) || 1;
-  const dx = pt.x - area.x, dy = pt.y - area.y;
-  const lx = (dx * Math.cos(rad) - dy * Math.sin(rad)) / sx, ly = (dx * Math.sin(rad) + dy * Math.cos(rad)) / sy;
+  const [lx, ly] = localDaArea(pt, area);
   if (area.forma === 'circulo') return Math.hypot(lx, ly) <= (area.r || 0) + 1e-6;
   //  🧩 várias peças: dentro de QUALQUER uma (quem está em duas conta uma vez só)
   if (area.forma === 'multi') return (area.partes || []).some(p => dentroDoPoligono(lx, ly, p));
   return dentroDoPoligono(lx, ly, area.pontos || []);
+}
+//  o ponto da cena no desenho da área (sem o giro, o lugar e a escala dela) — e a volta
+function localDaArea(pt, area) {
+  const rad = -((area.rot || 0) * Math.PI) / 180, sx = (area.escala && area.escala.x) || 1, sy = (area.escala && area.escala.y) || 1;
+  const dx = pt.x - area.x, dy = pt.y - area.y;
+  return [(dx * Math.cos(rad) - dy * Math.sin(rad)) / sx, (dx * Math.sin(rad) + dy * Math.cos(rad)) / sy];
+}
+function mundoDaArea(lx, ly, area) {
+  const rad = ((area.rot || 0) * Math.PI) / 180, sx = (area.escala && area.escala.x) || 1, sy = (area.escala && area.escala.y) || 1;
+  const x = lx * sx, y = ly * sy;
+  return [area.x + x * Math.cos(rad) - y * Math.sin(rad), area.y + x * Math.sin(rad) + y * Math.cos(rad)];
 }
 function dentroDoPoligono(lx, ly, p) {
   let dentro = false;
@@ -843,7 +852,10 @@ export function partesDaArea(pontos, pecas, ref) {
 }
 //  Quem está dentro, já com o lado: 'pj' (padrão) = personagens aliados e
 //  criaturas inimigas; 'aliados' = todos aliados; 'inimigos' = todos inimigos.
-export function quemEstaDentro(area, tokens, mesa, lado) {
+//  🧱 (09/12/2026, ideia 21) `paredes` (as da névoa, paredesDosItens): quem
+//  está na forma mas atrás de uma parede, visto da origem, fica FORA — e vai
+//  para `atras` (se veio a lista), para o painel dizer por quê.
+export function quemEstaDentro(area, tokens, mesa, lado, paredes, atras) {
   const saida = [];
   for (const t of tokens || []) {
     //  o cone e a linha saem DO token de quem lança: ele não está "dentro"
@@ -854,9 +866,300 @@ export function quemEstaDentro(area, tokens, mesa, lado) {
     if (!dentroDaArea(c, area)) continue;
     const rel = lado === 'aliados' ? 'aliado' : lado === 'inimigos' ? 'inimigo'
       : lado === 'cr' ? (e.t === 'c' ? 'aliado' : 'inimigo') : e.t === 'f' ? 'aliado' : 'inimigo';
-    if (!saida.some(x => x.t === e.t && x.id === e.id)) saida.push({ t: e.t, id: e.id, n: e.n, rel, token: t.id });
+    const x = { t: e.t, id: e.id, n: e.n, rel, token: t.id };
+    if (!alcancaNaArea(area, c, paredes)) {
+      if (Array.isArray(atras) && !atras.some(y => y.t === e.t && y.id === e.id)) atras.push(x);
+      continue;
+    }
+    if (!saida.some(y => y.t === e.t && y.id === e.id)) saida.push(x);
+  }
+  //  o que está atrás da parede numa peça e livre em outra (cubos) conta dentro
+  if (Array.isArray(atras)) for (let i = atras.length - 1; i >= 0; i--) if (saida.some(y => y.t === atras[i].t && y.id === atras[i].id)) atras.splice(i, 1);
+  return saida;
+}
+
+// ═══ 🧱 AS PAREDES DA NÉVOA (09/12/2026, ideia 21) ══════════════════
+//  O Dynamic Fog (o do próprio Owlbear) e o Smoke & Spectre põem as paredes
+//  como itens WALL na cena LOCAL de cada aparelho (o SDK só deixa parede
+//  ali). O Grifos não desenha parede nenhuma: lê as que a névoa já pôs — o
+//  mestre desenha uma vez e as duas extensões usam. Porta aberta não tem
+//  parede; fechada, tem.
+//  A regra (Tormenta20, p. 225 e 239), com as nossas palavras:
+//   · a habilidade precisa de um caminho reto e livre (a "linha de efeito");
+//     barreira sólida corta esse caminho, e a área avança até o limite dela
+//     OU até bater numa barreira;
+//   · no ataque, cada um escolhe um canto do próprio espaço: a linha entre os
+//     cantos cortada por parede ou criatura dá COBERTURA LEVE (+5 na Defesa)
+//     — correr rente à parede ou só encostar na ponta dela não conta; sem
+//     linha nenhuma livre de parede, COBERTURA TOTAL (não pode ser atacado).
+//  Toda parede vale dos dois lados (a "de um lado só" também: ela é da
+//  visão; para a linha de efeito, parede é parede).
+//  Uma parede: { pts: [[x, y]…] (na cena), fechada, x0, y0, x1, y1 (a caixa) }.
+export function paredeDoItem(it) {
+  //  `blocking: false` é a parede que não tapa (porta aberta, janela): não corta nada
+  if (!it || it.type !== 'WALL' || it.blocking === false || !Array.isArray(it.points)) return null;
+  const p0 = it.position || {}, ox = Number(p0.x) || 0, oy = Number(p0.y) || 0;
+  const r = ((Number(it.rotation) || 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const esc = k => (it.scale && Number.isFinite(Number(it.scale[k])) ? Number(it.scale[k]) : 1);
+  const sx = esc('x'), sy = esc('y');
+  let pts = [];
+  for (const q of it.points) {
+    if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) continue;
+    const x = q.x * sx, y = q.y * sy, w = [ox + x * c - y * s, oy + x * s + y * c];
+    const u = pts[pts.length - 1];
+    if (u && Math.abs(u[0] - w[0]) < 1e-6 && Math.abs(u[1] - w[1]) < 1e-6) continue;   // ponto repetido
+    pts.push(w);
+  }
+  if (pts.length < 2) return null;
+  //  o último repetindo o primeiro: o contorno fecha (um quarto, um pilar)
+  const a = pts[0], z = pts[pts.length - 1];
+  const fechada = pts.length >= 4 && Math.abs(a[0] - z[0]) < 1e-6 && Math.abs(a[1] - z[1]) < 1e-6;
+  if (fechada) pts = pts.slice(0, -1);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { pts, fechada, x0, y0, x1, y1 };
+}
+export function paredesDosItens(itens) { return (itens || []).map(paredeDoItem).filter(Boolean); }
+//  um resumo curto de um texto (FNV-1a), para comparar sem guardar o texto todo
+export function assinatura(s) {
+  let h = 2166136261;
+  const t = String(s == null ? '' : s);
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return t.length.toString(36) + '.' + (h >>> 0).toString(36);
+}
+//  a assinatura das paredes (mudou → conta de novo)
+export function sigParedes(paredes) {
+  const s = (paredes || []).map(w => (w.fechada ? 'f' : 'a') + w.pts.map(([x, y]) => Math.round(x * 10) + ',' + Math.round(y * 10)).join(';')).join('|');
+  return (paredes || []).length + ':' + assinatura(s);
+}
+//  em unidades da cena (o quadrado tem uns 150): mais perto que isso da reta é "em cima dela"
+const EPS_LINHA = 1e-3;
+//  de que lado da reta a→b fica p: 1, −1 ou 0 (em cima)
+function ladoDaReta(a, b, p) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  if (!(L > 0)) return 0;
+  const v = (dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / L;
+  return v > EPS_LINHA ? 1 : v < -EPS_LINHA ? -1 : 0;
+}
+const ponto = p => (Array.isArray(p) ? p : [Number(p && p.x), Number(p && p.y)]);
+//  A linha P→Q CORTA a parede w? Atravessar um trecho conta; passar por um
+//  canto dela (ou correr rente a um pedaço) conta só se entra de um lado e
+//  sai do outro; encostar na ponta, ou começar/terminar em cima dela, não.
+function cortaParede(P, Q, w) {
+  if (Math.max(P[0], Q[0]) < w.x0 - 1 || Math.min(P[0], Q[0]) > w.x1 + 1 || Math.max(P[1], Q[1]) < w.y0 - 1 || Math.min(P[1], Q[1]) > w.y1 + 1) return false;
+  const pts = w.pts, n = pts.length, arestas = w.fechada ? n : n - 1;
+  const ld = pts.map(v => ladoDaReta(P, Q, v));
+  for (let i = 0; i < arestas; i++) {
+    const j = (i + 1) % n;
+    if (ld[i] * ld[j] < 0 && ladoDaReta(pts[i], pts[j], P) * ladoDaReta(pts[i], pts[j], Q) < 0) return true;
+  }
+  const dx = Q[0] - P[0], dy = Q[1] - P[1], len = Math.hypot(dx, dy);
+  if (!(len > 0)) return false;
+  //  o vértice em cima da linha e longe das duas pontas dela
+  const noMeio = v => { const t = ((v[0] - P[0]) * dx + (v[1] - P[1]) * dy) / len; return t > EPS_LINHA && t < len - EPS_LINHA; };
+  //  a ordem dos vértices; na fechada, começa num que está FORA da linha
+  const ordem = [];
+  if (w.fechada) { const s0 = ld.findIndex(v => v !== 0); if (s0 < 0) return false; for (let k = 0; k < n; k++) ordem.push((s0 + k) % n); }
+  else for (let k = 0; k < n; k++) ordem.push(k);
+  for (let k = 0; k < n; k++) {
+    if (ld[ordem[k]] !== 0) continue;
+    let fim = k;
+    while (fim + 1 < n && ld[ordem[fim + 1]] === 0) fim++;
+    const antes = k > 0 ? ordem[k - 1] : -1, depois = fim + 1 < n ? ordem[fim + 1] : (w.fechada ? ordem[0] : -1);
+    let todos = true;
+    for (let m = k; m <= fim; m++) if (!noMeio(pts[ordem[m]])) { todos = false; break; }
+    if (todos && antes >= 0 && depois >= 0 && ld[antes] * ld[depois] < 0) return true;
+    k = fim;
+  }
+  return false;
+}
+//  Alguma parede corta a linha de p a q? (p, q: { x, y } ou [x, y])
+export function cruzaParede(p, q, paredes) {
+  if (!paredes || !paredes.length) return false;
+  const P = ponto(p), Q = ponto(q);
+  if (!P.every(Number.isFinite) || !Q.every(Number.isFinite)) return false;
+  return paredes.some(w => w && cortaParede(P, Q, w));
+}
+//  🧱 a área chega ao ponto? A linha de efeito sai da ORIGEM dela: o meio da
+//  esfera e do quadrado, quem lança no cone e na linha (o ponto da área é o
+//  centro dele), o meio de cada cubo na área de várias peças.
+export function alcancaNaArea(area, pt, paredes) {
+  if (!paredes || !paredes.length || !area || !pt) return true;
+  const P = ponto(pt);
+  if (area.forma === 'multi' && !saiDeQuemLanca(area.feitio)) {
+    const [lx, ly] = localDaArea({ x: P[0], y: P[1] }, area);
+    return (area.partes || []).some(p => dentroDoPoligono(lx, ly, p) && !cruzaParede(mundoDaArea(...centroDe(p), area), P, paredes));
+  }
+  return !cruzaParede([area.x, area.y], P, paredes);
+}
+function centroDe(p) {
+  let x = 0, y = 0;
+  for (const v of p) { x += v[0]; y += v[1]; }
+  return p.length ? [x / p.length, y / p.length] : [0, 0];
+}
+
+// ── 🧱 COBERTURA (p. 239) ───────────────────────────────────────────
+//  O espaço de quem está no token, em casas inteiras: Minúsculo a Médio
+//  ocupam uma casa; o Grande, 2×2… (b = getItemBounds, dpi = a casa)
+export function ladoDoEspaco(b, dpi) {
+  const d = Number(dpi) > 0 ? Number(dpi) : 150;
+  const w = b ? Math.min(Number(b.width) || d, Number(b.height) || d) : d;
+  return Math.max(1, Math.round(w / d)) * d;
+}
+export function cantosDoEspaco(c, lado) {
+  const h = (Number(lado) || 0) / 2;
+  return [[c.x - h, c.y - h], [c.x + h, c.y - h], [c.x + h, c.y + h], [c.x - h, c.y + h]];
+}
+//  a linha P→Q passa POR DENTRO da caixa (correr pela borda ou tocar a
+//  quina não conta: a caixa já vem encolhida)
+function cortaCaixa(P, Q, x0, y0, x1, y1) {
+  let t0 = 0, t1 = 1;
+  const dx = Q[0] - P[0], dy = Q[1] - P[1];
+  const p = [-dx, dx, -dy, dy], q = [P[0] - x0, x1 - P[0], P[1] - y0, y1 - P[1]];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) { if (q[i] <= 0) return false; continue; }
+    const r = q[i] / p[i];
+    if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t1 - t0 > 1e-9;
+}
+//  at, alvo, outros: { c: { x, y }, lado } (o espaço de cada um). O atacante
+//  escolhe o canto que mais o ajuda; o alvo, o que mais o protege: há
+//  cobertura se, de TODO canto do atacante, alguma linha até um canto do
+//  alvo é cortada. Criatura no meio dá só a leve; a total é só de parede.
+//  → '' | 'leve' | 'total'
+export function cobertura(at, alvo, paredes, outros) {
+  if (!at || !alvo || !at.c || !alvo.c || !(at.lado > 0) || !(alvo.lado > 0)) return '';
+  if (Math.abs(at.c.x - alvo.c.x) < 1e-6 && Math.abs(at.c.y - alvo.c.y) < 1e-6) return '';
+  const temParede = !!(paredes && paredes.length);
+  //  quem divide o espaço com um dos dois (a montaria, o cavaleiro) não fica "no meio"
+  const noEspaco = (o, e) => Math.abs(o.c.x - e.c.x) < e.lado / 2 && Math.abs(o.c.y - e.c.y) < e.lado / 2;
+  const caixas = (outros || []).filter(o => o && o.c && o.lado > 0 && !noEspaco(o, at) && !noEspaco(o, alvo)).map(o => {
+    const h = o.lado / 2 - 1;
+    return h > 0 ? [o.c.x - h, o.c.y - h, o.c.x + h, o.c.y + h] : null;
+  }).filter(Boolean);
+  if (!temParede && !caixas.length) return '';
+  const A = cantosDoEspaco(at.c, at.lado), T = cantosDoEspaco(alvo.c, alvo.lado);
+  let livre = false, leve = true;
+  for (const a of A) {
+    let cortada = false;
+    for (const b of T) {
+      const par = temParede && cruzaParede(a, b, paredes);
+      if (!par) livre = true;
+      if (par || caixas.some(cx => cortaCaixa(a, b, cx[0], cx[1], cx[2], cx[3]))) cortada = true;
+    }
+    if (!cortada) leve = false;
+  }
+  if (!livre) return 'total';
+  return leve ? 'leve' : '';
+}
+export const COBERTURA_TXT = Object.freeze({ leve: '🧱 cobertura leve (+5 na Defesa)', total: '🧱 cobertura total (não pode ser atacado)' });
+//  o que vai no pedido: 'l' | 't' | ''
+export const letraDaCobertura = c => (c === 'leve' ? 'l' : c === 'total' ? 't' : '');
+
+// ── 🧱 A SOMBRA DA ÁREA ─────────────────────────────────────────────
+//  O pedaço da área que a parede tapa, visto da origem: cada trecho de
+//  parede projeta uma "sombra" (o trecho e os raios que saem da origem
+//  pelas pontas dele) e ela é recortada pela forma da área. O desenho junta
+//  todas com a regra "nonzero" — todas no mesmo sentido —, e o que se
+//  sobrepõe não escurece duas vezes. → [[[x, y]…]…] na cena.
+const LADOS_DO_CIRCULO = 64;
+//  as peças da área na cena, cada uma com a origem de onde ela se espalha
+export function pecasDaArea(area) {
+  if (!area || !Number.isFinite(area.x) || !Number.isFinite(area.y)) return [];
+  const mundo = p => p.map(([x, y]) => mundoDaArea(x, y, area));
+  const o = [area.x, area.y];
+  if (area.forma === 'circulo') {
+    const r = Number(area.r) || 0;
+    if (!(r > 0)) return [];
+    const pts = Array.from({ length: LADOS_DO_CIRCULO }, (_, i) => { const g = (i * 2 * Math.PI) / LADOS_DO_CIRCULO; return [r * Math.cos(g), r * Math.sin(g)]; });
+    return [{ pts: mundo(pts), o }];
+  }
+  if (area.forma === 'multi') {
+    const doCentro = saiDeQuemLanca(area.feitio);
+    return (area.partes || []).filter(p => p && p.length >= 3).map(p => ({ pts: mundo(p), o: doCentro ? o : mundoDaArea(...centroDe(p), area) }));
+  }
+  return area.pontos && area.pontos.length >= 3 ? [{ pts: mundo(area.pontos), o }] : [];
+}
+const areaAssinada = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+const noSentido = p => (areaAssinada(p) < 0 ? p.slice().reverse() : p);
+//  Sutherland–Hodgman: o polígono `suj` recortado pelo CONVEXO `rec` (sentido positivo)
+function recortar(suj, rec) {
+  let saida = suj;
+  for (let i = 0; i < rec.length && saida.length; i++) {
+    const A = rec[i], B = rec[(i + 1) % rec.length], ex = B[0] - A[0], ey = B[1] - A[1];
+    const dentro = p => ex * (p[1] - A[1]) - ey * (p[0] - A[0]) >= 0;
+    const corte = (P, Q) => {
+      const qx = Q[0] - P[0], qy = Q[1] - P[1], t = (ex * (A[1] - P[1]) - ey * (A[0] - P[0])) / (ex * qy - ey * qx);
+      return [P[0] + t * qx, P[1] + t * qy];
+    };
+    const ent = saida;
+    saida = [];
+    for (let j = 0; j < ent.length; j++) {
+      const P = ent[j], Q = ent[(j + 1) % ent.length], dP = dentro(P), dQ = dentro(Q);
+      if (dP) saida.push(P);
+      if (dP !== dQ) saida.push(corte(P, Q));
+    }
   }
   return saida;
+}
+//  a sombra de um trecho a→b vista de O: o trecho e os raios pelas pontas, até
+//  `longe` além dele. Mais de 60° de abertura, parte ao meio (o lado de longe
+//  continua além da área).
+function sombraDoTrecho(O, a, b, longe, saida, prof) {
+  const ax = a[0] - O[0], ay = a[1] - O[1], bx = b[0] - O[0], by = b[1] - O[1];
+  const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), lab = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (la < EPS_LINHA || lb < EPS_LINHA || !(lab > EPS_LINHA)) return;
+  //  a origem na reta do trecho: ele não tapa nada
+  if (Math.abs(ax * by - ay * bx) / lab < EPS_LINHA) return;
+  const ang = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb))));
+  if (ang > Math.PI / 3 && prof < 8) {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    sombraDoTrecho(O, a, m, longe, saida, prof + 1);
+    sombraDoTrecho(O, m, b, longe, saida, prof + 1);
+    return;
+  }
+  const fa = (la + longe) / la, fb = (lb + longe) / lb;
+  saida.push([a, b, [O[0] + bx * fb, O[1] + by * fb], [O[0] + ax * fa, O[1] + ay * fa]]);
+}
+export function sombrasDaArea(area, paredes) {
+  if (!paredes || !paredes.length) return [];
+  const out = [];
+  for (const pc of pecasDaArea(area)) {
+    const O = pc.o, poli = noSentido(pc.pts);
+    let x0 = O[0], y0 = O[1], x1 = O[0], y1 = O[1], R = 0;
+    for (const [x, y] of poli) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      R = Math.max(R, Math.hypot(x - O[0], y - O[1]));
+    }
+    if (!(R > 0)) continue;
+    const longe = 2 * R + 10, quads = [];
+    for (const w of paredes) {
+      if (!w || w.x1 < x0 || w.x0 > x1 || w.y1 < y0 || w.y0 > y1) continue;
+      const n = w.pts.length, arestas = w.fechada ? n : n - 1;
+      for (let i = 0; i < arestas; i++) {
+        const a = w.pts[i], b = w.pts[(i + 1) % n];
+        if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1) continue;
+        sombraDoTrecho(O, a, b, longe, quads, 0);
+      }
+    }
+    for (const q of quads) {
+      const c = recortar(noSentido(q), poli);
+      if (c.length >= 3 && Math.abs(areaAssinada(c)) > 1) out.push(noSentido(c).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]));
+    }
+  }
+  return out;
+}
+//  os comandos do desenho (Path do Owlbear: MOVE = 0, LINE = 1, CLOSE = 5),
+//  relativos a `ref` (a posição do item)
+export function comandosDaSombra(polis, ref) {
+  const rx = (ref && ref.x) || 0, ry = (ref && ref.y) || 0, cmds = [];
+  for (const p of polis || []) {
+    p.forEach(([x, y], i) => cmds.push([i ? 1 : 0, Math.round((x - rx) * 10) / 10, Math.round((y - ry) * 10) / 10]));
+    cmds.push([5]);
+  }
+  return cmds;
 }
 //  Os alvos de cada 🔆 efeito pela soma das áreas ligadas a ele: { efeitoId: { k: {t,id,n,rel} } }
 export function alvosPorEfeito(areas) {

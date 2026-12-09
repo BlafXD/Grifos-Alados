@@ -8515,7 +8515,8 @@
     let veredito = '', acerta = null;
     if (o.k === 'atq' && o.contra && typeof o.contra.defesa === 'number') {
       acerta = nat === 20 || (nat !== 1 && r.total >= o.contra.defesa);
-      veredito = 'contra ' + o.contra.nome + ' (Defesa ' + o.contra.defesa + '): '
+      //  🧱 (ideia 21) `nota`: a cobertura do alvo pelo mapa (o +5 já está na Defesa)
+      veredito = 'contra ' + o.contra.nome + ' (Defesa ' + o.contra.defesa + (o.contra.nota ? ', ' + String(o.contra.nota).slice(0, 80) : '') + '): '
         + (acerta ? (ameaca ? '✔ acerta — 💥 CRÍTICO (' + nat + ' natural, ×' + (a.mult || 2) + ')' : '✔ acerta') : '✖ erra')
         + (!acerta || !ameaca ? (nat === 20 ? ' — 20 natural' : nat === 1 ? ' — 1 natural' : '') : '');
     } else if (ameaca) veredito = nat + ' natural: crítico se acertar (×' + (a.mult || 2) + ')';

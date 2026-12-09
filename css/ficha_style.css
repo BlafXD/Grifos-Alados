@@ -894,6 +894,8 @@
 .fi-atq-extra-crit.fi-mini--on { opacity: 1; filter: none; color: var(--rust); }
 .fi-atq-extra-dado  { width: 4.5rem; flex: 0 0 auto; }
 .fi-atq-extra-fonte { width: 12rem; flex: 1 1 8rem; min-width: 6rem; }
+/* 🗡 (ideia 24) o tipo do dano extra: a fila do mestre tira RD/imunidade por parte */
+.fi-atq-extra-tipo  { width: auto; max-width: 9.5rem; flex: 0 1 auto; min-width: 5.5rem; }
 .fi-atq-extra-add { color: var(--ink-faded); }
 .fi-atq-cab {
   font-family: var(--ga-fonte-rotulo);
@@ -2299,6 +2301,42 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   transition: width 0.25s;
 }
 
+/* ── ⬆ Subir de nível (08/12/2026) ───────────────────────────────────
+   O botão fica ao lado da conta do XP; acende em verde quando o XP já dá
+   o próximo nível (verde-dark com parchment: os dois invertem juntos). */
+.fi-subir--pronto { color: var(--parchment); background: var(--verde-dark); border-color: var(--verde-dark); }
+.fi-subir--pronto:hover { color: var(--parchment); background: var(--verde-dark); border-color: var(--verde-dark); filter: brightness(1.1); }
+.ga-modal.fi-sn-modal { max-width: min(40rem, 96vw); }
+.fi-sn { font-family: var(--ga-fonte-corpo); font-size: 0.92rem; color: var(--text); }
+.fi-sn-topo { margin: 0 0 0.7rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
+.fi-sn-topo > b { font-size: 1.05rem; }
+.fi-sn-xp { font-size: 0.82rem; font-style: italic; color: var(--text-dim); }
+.fi-sn-xp--ok { font-style: normal; font-weight: 700; color: var(--verde); }
+.fi-sn-classes {
+  margin: 0 0 0.8rem; padding: 0.5rem 0.7rem 0.6rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem;
+  border: 1px solid var(--parchment3); border-radius: var(--raio);
+}
+.fi-sn-classes legend, .fi-sn-tit {
+  font-family: var(--ga-fonte-rotulo); font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-deep);
+}
+.fi-sn-classes legend { padding: 0 0.3rem; }
+.fi-sn-tit { margin: 0 0 0.35rem; }
+.fi-sn-op { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.fi-sn-previa ul, .fi-sn-falta { margin: 0 0 0.8rem; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+.fi-sn-previa small, .fi-sn-falta small, .fi-sn-somar small { color: var(--text-dim); }
+.fi-sn-aviso { display: block; padding: 0.35rem 0.55rem; background: var(--gold-pale); border-left: 3px solid var(--gold-deep); }
+.fi-sn-somar { display: flex; align-items: baseline; gap: 0.4rem; margin: 0 0 0.6rem; cursor: pointer; }
+.fi-sn-pronto { margin: 0 0 0.8rem; padding: 0.5rem 0.7rem; border-left: 3px solid var(--verde); background: var(--papel-zebra); }
+.fi-sn-falta li { line-height: 1.6; }
+.fi-sn-falta li > .fi-add { margin-left: 0.4rem; }
+.fi-sn-falta li.fi-sn-ok { color: var(--verde); }
+.fi-sn-falta li.fi-sn-ok b { color: var(--text); }
+.fi-sn-nota { margin: 0 0 0.8rem; font-style: italic; color: var(--text-mid); }
+.fi-mag-so-classe { margin: 0 0 0.4rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; font-size: 0.85rem; color: var(--text-mid); }
+.fi-mag-so-classe em { color: var(--text-dim); }
+
 /* ── O QUE APARA O DANO (resistência ≠ redução ≠ imunidade) ─────── */
 .fi-apara-grade {
   display: grid;
@@ -2515,6 +2553,19 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .fi-ger-seletores label { display: flex; flex-direction: column; gap: .35rem; min-width: 0; color: var(--ink); }
 .fi-ger-seletores select { width: 100%; min-width: 0; }
 .fi-ger-seletores label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
+/* 📚 o método de atributo e os livros do sorteio (08/12/2026) */
+.fi-ger-metodo { margin: 0.6rem 0 0.4rem; }
+.fi-ger-metodo label { display: flex; flex-direction: column; gap: .35rem; color: var(--ink); }
+.fi-ger-metodo select { width: 100%; min-width: 0; }
+.fi-ger-metodo .ga-modal-dica { margin: 0.35rem 0 0; }
+.fi-ger-livros {
+  display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin: 0.4rem 0 0.8rem; padding: 0.5rem 0.75rem 0.6rem;
+  border: 1px solid var(--parchment3); border-radius: var(--raio);
+}
+.fi-ger-livros legend { padding: 0 0.3rem; font-family: var(--ga-fonte-rotulo); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; color: var(--gold-deep); }
+.fi-ger-livros label { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--ink); cursor: pointer; }
+.fi-ger-livros label:has(input:disabled) { cursor: default; opacity: 0.85; }
+.fi-ger-livros .ga-modal-dica { flex: 1 1 100%; margin: 0.2rem 0 0; }
 
 /* ── A CARGA, DENTRO DO INVENTÁRIO ──────────────────────────────── */
 .fi-inv-carga {
@@ -3227,12 +3278,14 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   .fi-atq > .fi-txt, .fi-atq > .fi-sel, .fi-atq > .fi-num { min-width: 0; }
   .fi-atq-extra-item {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    /* ◉ | dado | tipo (ideia 24) | 💥 | ✕ — a fonte ocupa a linha de cima */
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
     width: 100%;
     min-width: 0;
   }
   .fi-atq-extra-fonte { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; }
   .fi-atq-extra-dado { width: 100%; min-width: 0; }
+  .fi-atq-extra-tipo { width: 100%; max-width: none; min-width: 0; }
 }
 
 /* A Tabela 3-2 inteira, recolhida no cartão dos Ataques: a linha da

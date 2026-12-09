@@ -20,13 +20,15 @@
 // ═══════════════════════════════════════════════════════════════════
 import { OBR, L, sessao, prefs, gravarPrefs, guardarCodigo, esquecerCodigo, codigoDaSala, pedir, tokens, ligar, porToken, irAte, aplicarTema, esc,
   porAreaNoMapa, tirarArea, marcarResolvida, mirarArea, mirarNovaArea, cancelarMira, podePorArea, modelos, guardarModelo, esquecerModelo, geometriaDaArea,
-  voce, guardarVoce, ultimoResultado, guardarResultado } from './sessao.js';
+  voce, guardarVoce, ultimoResultado, guardarResultado, lerParedes, coberturaEntre } from './sessao.js';
 
 const $ = id => document.getElementById(id);
 let papel = 'PLAYER', s = null, st = null, toks = [], sel = [], opc = L.opcoes(), vezJog = null, rolSala = null, meuId = '';
 //  a escala da grade (o "12 m de ponta a ponta"), os pedidos da ficha que já
 //  viraram área na cena, e o ✔ resultado da última área que este aparelho pôs
 let escalaGrade = null, rqFeitos = new Set(), resultado = null;
+//  🧱 (09/12/2026, ideia 21) as paredes da névoa neste aparelho e a cobertura do alvo do card
+let paredes = [], sigPar = L.sigParedes([]), cobCard = { k: '', v: '' };
 //  o que está aberto (opções, código) sobrevive ao redesenho do painel
 const abertos = { opcoes: false, codigo: false, novaArea: false, rol: true, modelos: false, fichaCr: true };
 //  ✨ as áreas no mapa (o fundo do mestre conta quem está dentro e manda), as
@@ -92,6 +94,10 @@ OBR.onReady(async () => {
     render();
   };
   OBR.scene.onReadyChange(pegar); OBR.scene.items.onChange(pegar); OBR.scene.grid.onChange(pegar); pegar();
+  //  🧱 (ideia 21) as paredes da névoa (cena local): a cobertura do alvo da criatura conta por elas
+  const novasParedes = p => { const sg = L.sigParedes(p); if (sg !== sigPar) { paredes = p; sigPar = sg; render(); } };
+  lerParedes().then(novasParedes);
+  OBR.scene.local.onChange(its => novasParedes(L.paredesDosItens((its || []).filter(i => i && i.type === 'WALL'))));
   //  ✔ o resultado da área que este aparelho pôs (o fundo guarda e avisa)
   resultado = ultimoResultado();
   OBR.broadcast.onMessage(L.ID + '/resultado-chegou', () => { resultado = ultimoResultado(); render(); });
@@ -106,6 +112,7 @@ OBR.onReady(async () => {
     const d = ev && ev.data;
     if (!d || !mirando || d.pedido !== mirando.pedido || !Array.isArray(d.n)) return;
     mirando.dentro = d.n.map(x => String(x).slice(0, 40)); mirando.mais = +d.mais || 0;
+    mirando.atras = Array.isArray(d.b) ? d.b.map(x => String(x).slice(0, 40)) : [];
     render();
   });
   OBR.broadcast.sendMessage(L.ID + '/pedir-areas', {}, { destination: 'LOCAL' }).catch(() => {});
@@ -302,11 +309,25 @@ function defesaDoAlvo(m, a) {
   const d = a.t === 'f' ? x.df : x.fx && x.fx.d;
   return { n: x.n || a.n || 'alvo', d: typeof d === 'number' ? d : null };
 }
+//  🧱 (09/12/2026, ideia 21) a cobertura do alvo contra a criatura (p. 239):
+//  conta de novo quando alguém anda ou a névoa muda; enquanto conta, nada
+function coberturaDoCard(idAt, idAlvo) {
+  const k = idAt + '>' + idAlvo + '|' + sigPar + '|' + toks.map(t => t.id + '@' + Math.round(t.position.x) + ',' + Math.round(t.position.y) + (t.visible === false ? '-' : '')).join(';');
+  if (cobCard.k !== k) {
+    cobCard = { k, v: '' };
+    coberturaEntre(idAt, idAlvo, paredes).then(v => { if (cobCard.k === k && v !== cobCard.v) { cobCard.v = v; render(); } }).catch(() => {});
+  }
+  return cobCard.v;
+}
 function htmlFichaCriatura(m) {
   const q = quemNaFicha(m);
   if (!q) return '';
   const cr = q.cr, fx = cr.fx, id = q.at.id, nome = cr.n || 'Criatura', tok = L.tokenDe({ t: 'c', id }, toks);
   const alvo = defesaDoAlvo(m, q.alvo);
+  const tokAlvo = q.alvo ? L.tokenDe(q.alvo, toks) : null;
+  const cob = tok && tokAlvo ? coberturaDoCard(tok.id, tokAlvo.id) : '';
+  //  a Defesa que o 🎯 enfrenta: +5 com a cobertura leve
+  const defAtq = alvo && alvo.d != null ? alvo.d + (cob === 'leve' ? 5 : 0) : null;
   const b = (attrs, txt, dica) => '<button type="button" class="chip-ef" data-a="cr-rolar" data-id="' + esc(id) + '" data-n="' + esc(nome) + '"' + attrs + ' title="' + esc(dica) + '">' + txt + '</button>';
   let h = '<details data-dt="fichaCr"' + (abertos.fichaCr ? ' open' : '') + ' class="ficha-cr"><summary>🐉 Ficha de ' + esc(nome)
     + (fx.nd ? ' <small>· ND ' + esc(fx.nd) + '</small>' : '') + (q.daVez ? '' : ' <small>· selecionada</small>') + '</summary><div class="cartao">';
@@ -314,9 +335,11 @@ function htmlFichaCriatura(m) {
   const pm = fx.pm && typeof fx.pm.m === 'number' ? '🔥 PM <b>' + (typeof fx.pm.a === 'number' ? fx.pm.a : fx.pm.m) + '</b>/' + fx.pm.m : '';
   h += '<p class="fcr-topo">' + (typeof fx.d === 'number' ? '🛡 Defesa <b>' + fx.d + '</b>' : '') + (pm ? ' · ' + pm : '')
     + (fx.tp ? ' <span class="apagado">· ' + esc(fx.tp) + '</span>' : '') + '</p>';
-  h += '<p class="fcr-alvo">' + (alvo ? '🎯 Alvo: <b>' + esc(alvo.n) + '</b>' + (alvo.d != null ? ' (Defesa ' + alvo.d + ') — o ataque já diz se acerta' : ' — sem Defesa no Grifos')
+  h += '<p class="fcr-alvo">' + (alvo ? '🎯 Alvo: <b>' + esc(alvo.n) + '</b>' + (alvo.d != null ? ' (Defesa ' + alvo.d + (cob === 'leve' ? ' + 5 de cobertura = <b>' + defAtq + '</b>' : '') + ') — o ataque já diz se acerta' : ' — sem Defesa no Grifos')
+    + (cob === 'leve' ? '<br><small>🧱 Cobertura leve: parede ou criatura no caminho entre os cantos (p. 239)</small>'
+      : cob === 'total' ? '<br><small class="fcr-nota">🧱 Cobertura total: nenhuma linha livre de parede até o alvo — pelo livro, não dá para atacá-lo (p. 239)</small>' : '')
     : '<span class="apagado">🎯 Sem alvo: ' + (q.daVez ? 'selecione o token de quem ela ataca' : 'selecione também o token de quem ela ataca (Shift+clique)') + ' e o ataque já diz se acerta.</span>') + '</p>';
-  const ct = alvo && alvo.d != null ? ' data-ct="' + esc(q.alvo.id) + '"' : '';
+  const ct = alvo && alvo.d != null ? ' data-ct="' + esc(q.alvo.id) + '"' + (L.letraDaCobertura(cob) ? ' data-cob="' + L.letraDaCobertura(cob) + '"' : '') : '';
   //  🎲 os testes
   const ts = fx.ts || {};
   const testes = TESTES_CR.filter(([k]) => typeof ts[k] === 'number');
@@ -326,7 +349,7 @@ function htmlFichaCriatura(m) {
   if (at.length) {
     h += '<div class="fcr-sec">⚔ Ataques</div>' + at.map((a, i) => '<div class="fcr-atq"><div><b>' + (a.c ? '🗡 ' : '🏹 ') + esc(a.n) + '</b> <span>' + esc(a.b) + '</span> <small class="apagado">(' + esc(a.x || a.d) + ')</small>'
       + (a.o ? '<small class="fcr-nota">já somado: ' + esc(a.o) + '</small>' : '') + '</div><div class="chips-ef">'
-      + b(' data-k="atq" data-i="' + i + '"' + ct, '🎯 ' + esc(a.b), 'Ataque: 1d20' + a.b + (alvo && alvo.d != null ? ' contra a Defesa ' + alvo.d + ' de ' + alvo.n : ''))
+      + b(' data-k="atq" data-i="' + i + '"' + ct, '🎯 ' + esc(a.b), 'Ataque: 1d20' + a.b + (defAtq != null ? ' contra a Defesa ' + defAtq + ' de ' + alvo.n + (cob === 'leve' ? ' (com a cobertura leve)' : '') : ''))
       + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d)
       //  ⚔ com alvo: rola o ataque e, se acertar, o dano (crítico incluso) vai ao alvo
       + (ct ? b(' data-k="atq" data-i="' + i + '"' + ct + ' data-ap="1"', '⚔ Atacar e aplicar', 'Ataca ' + alvo.n + ': se acertar, o Grifos rola o dano (no crítico, multiplica o dado da arma) e manda a ' + alvo.n
@@ -423,7 +446,8 @@ function rolarCriatura(a, r, k) {
   if (!x || x.t !== 'c' || !a.hora.teste) return;
   const mod = modDe(st && st.mesa, x, a.hora.teste), d = L.d20(), tot = d + (mod || 0);
   r.rol = r.rol || {};
-  r.rol[k] = { d20: d, mod: mod || 0, total: tot, passou: tot >= a.hora.cd };
+  //  20 natural sempre passa e 1 natural sempre falha (Tormenta20 p. 221)
+  r.rol[k] = { d20: d, mod: mod || 0, total: tot, passou: d === 20 || (d !== 1 && tot >= a.hora.cd) };
   if (mod == null) r.rol[k].semMod = true;   // o "?" no botão: rolou com +0
   //  o dano que o mestre ESCREVEU (a RD dele, por exemplo) fica; o automático
   //  (campo vazio) acompanha a rolagem sozinho
@@ -552,7 +576,10 @@ function htmlAreas(m) {
       const quem = !a.dentro.length ? 'ninguém dentro'
         : [al.length ? '🛡 ' + esc(al.join(', ')) : '', ini.length ? '⚔ ' + esc(ini.join(', ')) : ''].filter(Boolean).join(' · ');
       const titulo = 'Dentro: ' + (a.dentro.map(x => x.n + (x.rel === 'inimigo' ? ' (inimigo)' : ' (aliado)')).join(', ') || 'ninguém');
-      return linha('<b>✨ ' + esc(a.nome) + '</b> <small>' + textoDaArea(a) + elo + '</small><small title="' + esc(titulo) + '">' + quem + '</small>',
+      //  🧱 (ideia 21) na forma, mas atrás de uma parede da névoa: fica fora (p. 225)
+      const atras = (a.atras || []).map(x => x.n);
+      const barrados = atras.length ? '<small class="apagado" title="Estão dentro da forma, mas uma parede da névoa corta a linha de efeito a partir da origem da área (p. 225): não contam">🧱 atrás da parede: ' + esc(atras.join(', ')) + '</small>' : '';
+      return linha('<b>✨ ' + esc(a.nome) + '</b> <small>' + textoDaArea(a) + elo + '</small><small title="' + esc(titulo) + '">' + quem + '</small>' + barrados,
         '<button class="btn btn--mini" data-a="area-ir" data-id="' + esc(a.id) + '" title="Ir até a área">📍</button>'
         + '<button class="btn btn--mini" data-a="area-mirar" data-id="' + esc(a.id) + '" title="Mirar de novo com o mouse">🎯</button>'
         + '<button class="btn btn--mini" data-a="area-sel" data-id="' + esc(a.id) + '"' + (a.dentro.length ? '' : ' disabled') + ' title="Selecionar no mapa quem está dentro — depois, botão direito num deles → Grifos Alados: dano, cura ou condição em todos">👥</button>'
@@ -673,7 +700,8 @@ function htmlMirando() {
     //  ⇄ a outra forma do livro (a Katana Celestial: duas linhas de 30 m)
     + (mirando.alt ? ' <button type="button" class="btn btn--mini" data-a="mira-trocar" title="A outra forma que o livro dá (tecla V no mapa)">⇄ ' + esc(mirando.alt) + '</button>' : '')
     + pecas
-    + (d ? '<br><small>' + (d.length ? 'Na mira: <b>' + esc(d.join(', ')) + '</b>' + (mirando.mais ? ' +' + mirando.mais : '') : 'Ninguém na mira ainda') + '</small>' : '') + '</div>';
+    + (d ? '<br><small>' + (d.length ? 'Na mira: <b>' + esc(d.join(', ')) + '</b>' + (mirando.mais ? ' +' + mirando.mais : '') : 'Ninguém na mira ainda') + '</small>' : '')
+    + (mirando.atras && mirando.atras.length ? '<br><small>🧱 Atrás da parede (fora): ' + esc(mirando.atras.join(', ')) + '</small>' : '') + '</div>';
 }
 //  ⚡ ÁREAS RÁPIDAS: as últimas usadas neste navegador, num clique — preenche
 //  o formulário e já mira (ou põe direto, se o modelo é sem 🎯)
@@ -1006,7 +1034,10 @@ async function clicar(ev) {
       if (b.dataset.k === 'teste') p.rs = b.dataset.s; else p.ri = Number(b.dataset.i) || 0;
       if (b.dataset.ct) p.ct = b.dataset.ct;
       if (b.dataset.ct && b.dataset.ap === '1' && b.dataset.k === 'atq') p.ap = true;
-      await pedir(st, p);
+      //  🧱 (ideia 21) a cobertura do alvo: a leve soma +5 na Defesa lá no Grifos
+      if (b.dataset.ct && b.dataset.k === 'atq' && (b.dataset.cob === 'l' || b.dataset.cob === 't')) p.cob = b.dataset.cob;
+      //  (regras do banco sem o `cob` ainda: vai sem ele)
+      try { await pedir(st, p); } catch (e) { if (!p.cob) throw e; delete p.cob; await pedir(st, p); }
       abertos.rol = true;
       return dizer(p.ap ? '⚔ Pedido enviado: se acertar, o Grifos rola o dano e manda ao alvo — veja em 🎲 Rolagens'
         : '🎲 Pedido enviado: o Grifos rola e o resultado aparece em 🎲 Rolagens');

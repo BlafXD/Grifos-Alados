@@ -260,6 +260,7 @@ function bancoFalso(inicial) {
   const resolver = v => (Array.isArray(v) ? v.map(resolver) : v && typeof v === 'object' ? (v['.sv'] ? 999 : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolver(x)]))) : v);
   const ref = p => ({
     on(ev, cb) { const o = { p, cb, u: JSON.stringify(pegar(p) ?? null) }; ouv.push(o); cb({ val: () => json(pegar(p) ?? null) }); return cb; },
+    once() { return Promise.resolve({ val: () => json(pegar(p) ?? null) }); },
     off(ev, cb) { const i = ouv.findIndex(o => o.cb === cb); if (i >= 0) ouv.splice(i, 1); },
     set(v) { escritas.push(['set', p, json(resolver(v))]); por(p, resolver(v)); avisar(); return Promise.resolve(); },
     update(patch) { escritas.push(['update', p, json(patch)]); for (const [k, v] of Object.entries(patch)) por(p + '/' + k, resolver(v)); avisar(); return Promise.resolve(); },
@@ -1562,6 +1563,7 @@ test('ponte: 🗡 o alvo escolhido no mapa vai para alvos/<ficha>, com a linha d
   const p = ponte(); await espera();
   const x = v => p.O._executar(Object.assign({ tipo: 'alvo', em: 1, alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh' }, v));
   assert.match(x(), /Bhardo mira Ogro/);
+  await espera();
   assert.deepEqual(json(p.banco.pegar('mesas/s1/alvos/bh')), { l: 'l4', c: 'c3', n: 'Ogro', em: 999 });
   assert.match(x({ alvo: { t: 'c', id: 'c2', n: 'Goblin 2' }, fi: 'meu' }), /não está na iniciativa/, 'quem caiu não vira alvo');
   assert.equal(p.banco.pegar('mesas/s1/alvos/meu'), undefined);
@@ -1596,4 +1598,175 @@ test('GA_Combates: 🗡 a Defesa que a fila de ataques compara (o Atual manda) e
   assert.equal(c.rdDist[0].t, 'fogo e impacto');
   assert.equal(c.rdDist[0].de, 'Pele de Pedra');
   assert.ok(c.rdDist[0].v >= 5);
+});
+
+// ═══ 09/12/2026, IDEIA 21: AS PAREDES DA NÉVOA ═════════════════════
+//  O Dynamic Fog e o Smoke & Spectre põem itens WALL na cena local: a área
+//  para na parede (p. 225) e o ataque vê a cobertura (p. 239).
+const PAREDE = (pts, fechada, extra = {}) => ({ type: 'WALL', position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 }, doubleSided: true, blocking: true,
+  points: (fechada ? pts.concat([pts[0]]) : pts).map(([x, y]) => ({ x, y })), ...extra });
+const area2 = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2);
+test('lógica: 🧱 o item WALL vira a parede na cena (lugar, giro, escala) e fecha quando repete o primeiro ponto', async () => {
+  const L = await logica();
+  const w = L.paredeDoItem(PAREDE([[0, 0], [10, 0]], false, { position: { x: 100, y: 50 }, rotation: 90, scale: { x: 2, y: 1 } }));
+  assert.deepEqual(w.pts.map(p => p.map(v => Math.round(v))), [[100, 50], [100, 70]], 'escala, depois giro, depois o lugar');
+  assert.equal(w.fechada, false);
+  assert.deepEqual([w.x0, w.y0, w.x1, w.y1].map(Math.round), [100, 50, 100, 70]);
+  const sala = L.paredeDoItem(PAREDE([[0, 0], [10, 0], [10, 10], [0, 10]], true));
+  assert.equal(sala.fechada, true);
+  assert.equal(sala.pts.length, 4, 'o ponto repetido sai');
+  assert.equal(L.paredeDoItem(PAREDE([[0, 0], [5, 0], [0, 0]])).fechada, false, 'ida e volta não é um quarto');
+  assert.equal(L.paredeDoItem({ type: 'CURVE', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }), null, 'só WALL');
+  assert.equal(L.paredeDoItem(PAREDE([[3, 3]])), null, 'um ponto só não é parede');
+  assert.equal(L.paredeDoItem(PAREDE([[3, 3], [3, 3]])), null, 'dois pontos iguais também não');
+  assert.equal(L.paredeDoItem(PAREDE([[0, 0], [10, 0]], false, { blocking: false })), null, 'a que não tapa (porta aberta, janela) não corta nada');
+  assert.ok(L.paredeDoItem(PAREDE([[0, 0], [10, 0]], false, { blocking: undefined })), 'sem o campo: parede');
+  assert.equal(L.paredesDosItens([PAREDE([[0, 0], [1, 0]]), { type: 'IMAGE' }, null]).length, 1);
+  assert.notEqual(L.sigParedes([w]), L.sigParedes([sala]));
+  assert.equal(L.sigParedes([w]), L.sigParedes([L.paredeDoItem(PAREDE([[0, 0], [10, 0]], false, { position: { x: 100, y: 50 }, rotation: 90, scale: { x: 2, y: 1 } }))]));
+  assert.equal(L.sigParedes([]), L.sigParedes(null));
+});
+test('lógica: 🧱 a linha corta a parede — atravessar sim; encostar na ponta, correr rente ou começar nela, não', async () => {
+  const L = await logica();
+  const W = (pts, f) => [L.paredeDoItem(PAREDE(pts, f))];
+  const muro = W([[0, -300], [0, 300]]);
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 100, y: 0 }, muro), true);
+  assert.equal(L.cruzaParede([-100, 0], [100, 0], muro), true, 'aceita [x, y]');
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: -10, y: 0 }, muro), false, 'não chega');
+  assert.equal(L.cruzaParede({ x: -100, y: -400 }, { x: 100, y: -400 }, muro), false, 'passa além da ponta');
+  assert.equal(L.cruzaParede({ x: -100, y: -500 }, { x: 100, y: -100 }, muro), false, 'só encosta na ponta');
+  assert.equal(L.cruzaParede({ x: 0, y: -100 }, { x: 0, y: 100 }, muro), false, 'corre rente');
+  assert.equal(L.cruzaParede({ x: 0, y: 0 }, { x: 100, y: 0 }, muro), false, 'começa em cima da parede');
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 0, y: 0 }, muro), false, 'termina em cima da parede');
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 100, y: 0 }, []), false);
+  //  o canto entre dois trechos: atravessar por ele conta; o bico que encosta, não
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 100, y: 0 }, W([[0, -300], [0, 0], [0, 300]])), true, 'pelo canto entre dois trechos');
+  assert.equal(L.cruzaParede({ x: -200, y: 0 }, { x: 200, y: 0 }, W([[-100, -200], [0, 0], [100, -200]])), false, 'o bico do V encosta');
+  assert.equal(L.cruzaParede({ x: -200, y: 0 }, { x: 200, y: 0 }, W([[-100, -200], [0, 0], [100, 200]])), true, 'o zigue-zague atravessa pelo canto');
+  //  o quarto fechado
+  const quarto = W([[0, 0], [300, 0], [300, 300], [0, 300]], true);
+  assert.equal(L.cruzaParede({ x: 150, y: 150 }, { x: 450, y: 150 }, quarto), true, 'de dentro para fora');
+  assert.equal(L.cruzaParede({ x: 50, y: 50 }, { x: 250, y: 250 }, quarto), false, 'dentro do quarto');
+  assert.equal(L.cruzaParede({ x: -100, y: -100 }, { x: 150, y: 150 }, quarto), true, 'entra pelo canto do quarto');
+  assert.equal(L.cruzaParede({ x: -100, y: 100 }, { x: 100, y: -100 }, quarto), false, 'raspa o canto por fora');
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 400, y: 0 }, quarto), false, 'corre pela parede do quarto');
+  assert.equal(L.cruzaParede({ x: -100, y: 0 }, { x: 400, y: 0 }, W([[0, 0], [300, 0], [300, 300], [-50, -200]], true)), true, 'entra rente e sai do outro lado');
+});
+test('lógica: 🧱 cobertura (p. 239) — parede ou criatura no meio dá a leve; nenhuma linha livre de parede, a total', async () => {
+  const L = await logica();
+  const W = pts => [L.paredeDoItem(PAREDE(pts))];
+  const at = { c: { x: 75, y: 75 }, lado: 150 }, alvo = { c: { x: 675, y: 75 }, lado: 150 };
+  assert.equal(L.cobertura(at, alvo, [], []), '', 'campo aberto');
+  assert.equal(L.cobertura(at, alvo, W([[375, -300], [375, 300]]), []), 'total', 'a parede tapa tudo');
+  assert.equal(L.cobertura(at, alvo, W([[375, -300], [375, 100]]), []), 'leve', 'tapa um pedaço: de todo canto meu, alguma linha bate');
+  assert.equal(L.cobertura(at, alvo, W([[375, -300], [375, 40]]), []), '', 'pouca parede: o canto de baixo vê tudo');
+  assert.equal(L.cobertura(at, alvo, W([[375, -300], [375, 0]]), []), '', 'a parede termina na linha de cima: só encosta');
+  const meio = { c: { x: 375, y: 75 }, lado: 150 };
+  assert.equal(L.cobertura(at, alvo, [], [meio]), 'leve', 'criatura no meio');
+  assert.equal(L.cobertura(at, alvo, W([[375, -300], [375, 300]]), [meio]), 'total');
+  assert.equal(L.cobertura(at, alvo, [], [{ c: { x: 75, y: 75 }, lado: 300 }]), '', 'a montaria de quem ataca não está no meio');
+  assert.equal(L.cobertura(at, alvo, [], [{ c: { x: 675, y: 75 }, lado: 150 }]), '', 'quem divide o espaço do alvo também não');
+  assert.equal(L.cobertura(at, { c: { x: 225, y: 75 }, lado: 150 }, [], [meio]), '', 'corpo a corpo, lado a lado');
+  assert.equal(L.cobertura(at, { c: { x: 375, y: 375 }, lado: 150 }, [], [{ c: { x: 225, y: 225 }, lado: 150 }]), 'leve', 'na diagonal, com alguém no caminho');
+  assert.equal(L.cobertura(at, at, [], [meio]), '', 'o mesmo lugar');
+  assert.equal(L.cobertura(null, alvo, [], []), '');
+  assert.equal(L.ladoDoEspaco({ width: 150, height: 150 }, 150), 150);
+  assert.equal(L.ladoDoEspaco({ width: 300, height: 290 }, 150), 300, 'o Grande: 2×2');
+  assert.equal(L.ladoDoEspaco({ width: 70, height: 70 }, 150), 150, 'o Minúsculo ocupa uma casa');
+  assert.equal(L.letraDaCobertura('leve') + L.letraDaCobertura('total') + L.letraDaCobertura(''), 'lt');
+});
+test('lógica: 🧱 quem a área pega — atrás da parede fica fora (e vai para `atras`); o cubo se espalha do próprio meio', async () => {
+  const L = await logica();
+  const muro = [L.paredeDoItem(PAREDE([[150, -600], [150, 600]]))];
+  const toks = [Object.assign(ligado(tok('t1', 'G1', -300), { t: 'c', id: 'g1', n: 'Goblin 1' }), { b: B(-300, 0) }),
+    Object.assign(ligado(tok('t2', 'Ogro', 300), { t: 'c', id: 'og', n: 'Ogro' }), { b: B(300, 0) })];
+  const esfera = { forma: 'circulo', r: 450, x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 } };
+  assert.deepEqual(L.quemEstaDentro(esfera, toks, MESA, 'pj').map(x => x.id), ['g1', 'og'], 'sem parede: os dois');
+  const atras = [];
+  assert.deepEqual(L.quemEstaDentro(esfera, toks, MESA, 'pj', muro, atras).map(x => x.id), ['g1']);
+  assert.deepEqual(json(atras), [{ t: 'c', id: 'og', n: 'Ogro', rel: 'inimigo', token: 't2' }]);
+  assert.deepEqual(L.quemEstaDentro(esfera, toks, MESA, 'pj', muro).map(x => x.id), ['g1'], 'sem a lista de fora, só não conta');
+  //  o cone sai de quem lança (o ponto da área é o centro dele)
+  const cone = { forma: 'poligono', pontos: [[75, 0], [675, -300], [675, 300]], x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 }, origem: 'eu' };
+  const longe = [Object.assign(ligado(tok('t3', 'Ogro', 500), { t: 'c', id: 'og', n: 'Ogro' }), { b: B(500, 0) })];
+  assert.deepEqual(L.quemEstaDentro(cone, longe, MESA, 'pj').map(x => x.id), ['og']);
+  assert.deepEqual(L.quemEstaDentro(cone, longe, MESA, 'pj', [L.paredeDoItem(PAREDE([[300, -400], [300, 400]]))]).map(x => x.id), []);
+  //  🧩 cubos: cada um se espalha do próprio meio — o de lá da parede pega quem está nele
+  const cubo = (cx) => [[cx - 75, -75], [cx + 75, -75], [cx + 75, 75], [cx - 75, 75]];
+  const cubos = { forma: 'multi', feitio: 'cubos', x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 }, partes: [cubo(0), cubo(600)] };
+  const noCubo = [Object.assign(ligado(tok('t4', 'Ogro', 600), { t: 'c', id: 'og', n: 'Ogro' }), { b: B(600, 0) })];
+  const muro2 = [L.paredeDoItem(PAREDE([[300, -400], [300, 400]]))];
+  assert.deepEqual(L.quemEstaDentro(cubos, noCubo, MESA, 'pj', muro2).map(x => x.id), ['og'], 'o cubo do outro lado pega');
+  assert.deepEqual(L.quemEstaDentro(Object.assign({}, cubos, { feitio: 'linhas' }), noCubo, MESA, 'pj', muro2).map(x => x.id), [], 'a linha sai de quem lança: a parede tapa');
+  assert.equal(L.alcancaNaArea(esfera, { x: 300, y: 0 }, []), true, 'sem paredes, sempre');
+});
+test('lógica: 🧱 a sombra da área — o pedaço atrás da parede, dentro da forma, nos comandos do Path', async () => {
+  const L = await logica();
+  const esfera = { forma: 'circulo', r: 450, x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 } };
+  assert.deepEqual(L.sombrasDaArea(esfera, []), []);
+  assert.deepEqual(L.sombrasDaArea(esfera, [L.paredeDoItem(PAREDE([[600, -600], [600, 600]]))]), [], 'parede fora da área: nada');
+  const s = L.sombrasDaArea(esfera, [L.paredeDoItem(PAREDE([[150, -600], [150, 600]]))]);
+  assert.ok(s.length >= 1);
+  for (const p of s) for (const [x, y] of p) { assert.ok(x >= 149.8, 'atrás da parede: ' + x); assert.ok(Math.hypot(x, y) <= 450.5, 'dentro da esfera'); }
+  //  a área da sombra ≈ o segmento do círculo além da corda x = 150
+  const r = 450, d = 150, segmento = r * r * Math.acos(d / r) - d * Math.sqrt(r * r - d * d);
+  const soma = s.reduce((t, p) => t + area2(p), 0);
+  assert.ok(Math.abs(soma - segmento) / segmento < 0.03, 'sombra ' + Math.round(soma) + ' × segmento ' + Math.round(segmento));
+  //  o desenho: MOVE (0), LINE (1)…, CLOSE (5), relativo ao lugar do item
+  const c = L.comandosDaSombra(s, { x: 10, y: 20 });
+  assert.equal(c[0][0], 0); assert.equal(c[1][0], 1); assert.deepEqual(c.at(-1), [5]);
+  assert.equal(c.filter(x => x[0] === 0).length, s.length, 'um contorno por pedaço');
+  assert.equal(c[0][1], Math.round((s[0][0][0] - 10) * 10) / 10);
+  //  todos no mesmo sentido (a regra "nonzero" junta sem escurecer duas vezes)
+  const sentido = p => Math.sign(p.reduce((t, a, i) => { const b = p[(i + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0));
+  assert.equal(new Set(s.map(sentido)).size, 1);
+  //  a parede em cima da origem não tapa nada daquele trecho
+  assert.deepEqual(L.sombrasDaArea(esfera, [L.paredeDoItem(PAREDE([[0, -600], [0, 600]]))]), []);
+  //  🧩 o cubo do outro lado da parede não ganha sombra do muro (ele se espalha do próprio meio)
+  const cubo = (cx) => [[cx - 75, -75], [cx + 75, -75], [cx + 75, 75], [cx - 75, 75]];
+  const cubos = { forma: 'multi', feitio: 'cubos', x: 0, y: 0, rot: 0, escala: { x: 1, y: 1 }, partes: [cubo(0), cubo(600)] };
+  assert.deepEqual(L.sombrasDaArea(cubos, [L.paredeDoItem(PAREDE([[300, -400], [300, 400]]))]), []);
+  assert.equal(L.assinatura('abc'), L.assinatura('abc'));
+  assert.notEqual(L.assinatura('abc'), L.assinatura('abd'));
+});
+test('ponte: 🧱 a cobertura do mapa vai junto do alvo — e a mesma criatura de novo não troca a escolha (o `em` fica)', async () => {
+  const p = ponte(); await espera();
+  const x = v => p.O._executar(Object.assign({ tipo: 'alvo', em: 1, alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh' }, v));
+  await p.banco.ref('mesas/s1/alvos/bh').set({ l: 'l4', c: 'c3', n: 'Ogro', em: 5 });
+  assert.match(x({ cob: 'l' }), /Bhardo mira Ogro · 🧱 cobertura leve \(\+5 na Defesa\)/);
+  await espera(); await espera();
+  assert.deepEqual(json(p.banco.pegar('mesas/s1/alvos/bh')), { l: 'l4', c: 'c3', n: 'Ogro', em: 5, cob: 'l' }, 'só a cobertura mudou');
+  assert.match(x({ cob: 't' }), /cobertura total/);
+  await espera(); await espera();
+  assert.equal(p.banco.pegar('mesas/s1/alvos/bh').cob, 't');
+  x({});
+  await espera(); await espera();
+  assert.deepEqual(json(p.banco.pegar('mesas/s1/alvos/bh')), { l: 'l4', c: 'c3', n: 'Ogro', em: 5 }, 'sem cobertura: o campo sai');
+  x({ cob: 'zz' });
+  await espera(); await espera();
+  assert.equal(p.banco.pegar('mesas/s1/alvos/bh').cob, undefined, 'valor estranho não entra');
+});
+test('ponte: 🧱 o 🎯 da criatura com cobertura leve enfrenta a Defesa +5 (e a total vai como aviso)', async () => {
+  const p = ponte({
+    criaturas: [{ id: 'c1', nome: 'Dragão', pv: { atual: 7, max: 7 }, condicoes: [], desloc: 9, morto: false, ficha: { defesa: 22 } }],
+    fichas: [{ id: 'bh', dono: 'ana', minha: false, nome: 'Bhardo', pv: { atual: 18, max: 30 }, pm: { atual: 4, max: 9 }, desloc: 9, condicoes: [], livres: [], defesa: 19 }] });
+  await espera();
+  const x = v => p.O._executar(Object.assign({ tipo: 'rolar', em: 1, alvo: { t: 'c', id: 'c1', n: 'Dragão' }, rk: 'atq', ri: 0, ct: 'bh' }, v));
+  x({ cob: 'l' }); x({ cob: 't' }); x({ cob: 'l', rk: 'dano' }); x({});
+  assert.deepEqual(p.feitos.rolar.map(([, o]) => o.contra), [
+    { nome: 'Bhardo', defesa: 24, nota: '+5 de cobertura leve' },
+    { nome: 'Bhardo', defesa: 19, nota: '🧱 cobertura total: pelo livro, não podia ser atacado' },
+    null,
+    { nome: 'Bhardo', defesa: 19 }]);
+});
+test('regras: 🧱 a cobertura (`cob`) no alvo e no pedido da extensão — só l ou t', { skip: SEM }, () => {
+  const b = bancoR(), A = 'mesas/s1/alvos/bh', v = { l: 'l4', c: 'c3', n: 'Ogro', em: 5 };
+  assert.equal(escrever(A, Object.assign({}, v, { cob: 'l' }), 'm', b), true);
+  assert.equal(escrever(A, Object.assign({}, v, { cob: 't' }), 'aux', b), true);
+  assert.equal(escrever(A, Object.assign({}, v, { cob: 'x' }), 'm', b), false);
+  assert.equal(escrever(A, Object.assign({}, v, { cob: 5 }), 'm', b), false);
+  assert.equal(escrever(A, Object.assign({}, v, { cob: 'l' }), 'ana', b), false, 'o jogador continua sem gravar');
+  assert.equal(escrever(OW + '/pedidos/c1', { tipo: 'alvo', em: 5, alvo: { t: 'c', id: 'c3', n: 'Ogro' }, fi: 'bh', cob: 'l' }, null, b), true);
+  assert.equal(escrever(OW + '/pedidos/c2', { tipo: 'rolar', em: 5, alvo: { t: 'c', id: 'c1' }, rk: 'atq', ri: 0, ct: 'bh', cob: 't' }, null, b), true);
+  assert.equal(escrever(OW + '/pedidos/c3', { tipo: 'alvo', em: 5, alvo: { t: 'c', id: 'c3' }, fi: 'bh', cob: 'leve' }, null, b), false);
 });

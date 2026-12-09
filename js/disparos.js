@@ -111,13 +111,18 @@
   // ═══ O LADO DO JOGADOR: a caixa que chega ═════════════════════════
   const abertos = {};   // id → cartão na tela (para sumir se outra aba responder)
   function recente(d) { return !d.em || typeof d.em !== 'number' || (Date.now() - d.em) < VALIDADE_MS; }
+  //  ⭐ (08/12/2026, ideia 6) o XP do mestre é um "aplicar" com `acao.xp`.
+  //  Diferente do dano, NÃO vence: espera o jogador abrir o site, nem que seja
+  //  dias depois — e o 🧹 limpar tudo do controlador não o apaga antes disso.
+  const temXp = d => !!(d && d.tipo === 'aplicar' && d.acao && Number(d.acao.xp) > 0);
+  const xpPendente = d => temXp(d) && !d.aplicado;
   function tratarMinhaCaixa() {
     aplicarClima();
     Object.keys(caixa).forEach(id => {
       const d = caixa[id];
       if (!d || typeof d !== 'object' || tratados.has(id)) return;
       if (d.tipo === 'rolagem' && !d.resposta && recente(d)) { tratados.add(id); popupRolagem(id, d); }
-      else if (d.tipo === 'aplicar' && !d.aplicado && recente(d)) { tratados.add(id); aplicarDoMestre(id, d); }
+      else if (d.tipo === 'aplicar' && !d.aplicado && (recente(d) || temXp(d))) { tratados.add(id); aplicarDoMestre(id, d); }
       else if (d.tipo === 'efeito' && !d.resposta && recente(d)) { tratados.add(id); popupEfeito(id, d); }
     });
     //  🎯 O TESTE COM CONSEQUÊNCIA (o ⚡ resolver do 🦉 Owlbear, 02/12/2026): o
@@ -156,7 +161,10 @@
     });
   }
   //  O que o teste respondido manda fazer: passou → `sePassar`, falhou → `seFalhar`
-  function passouNoTeste(d) { return !!(d.resposta && typeof d.resposta.total === 'number' && typeof d.cd === 'number' && d.resposta.total >= d.cd); }
+  //  20 natural sempre passa e 1 natural sempre falha, em qualquer teste
+  //  (Tormenta20 p. 221) — `d20` é o dado que saiu, quando a resposta o traz
+  function passa(total, d20, cd) { return d20 === 20 ? true : d20 === 1 ? false : total >= cd; }
+  function passouNoTeste(d) { return !!(d.resposta && typeof d.resposta.total === 'number' && typeof d.cd === 'number' && passa(d.resposta.total, d.resposta.d20, d.cd)); }
   function acaoDoTeste(d) {
     const passou = passouNoTeste(d), c = (passou ? d.sePassar : d.seFalhar) || {};
     const n = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0)));
@@ -273,10 +281,10 @@
         try { await window.GA_DadoAnimado.rolar(palco, d20, 20); } catch (e) {}
       }
       let veredito = '';
-      if (typeof d.cd === 'number') veredito = total >= d.cd ? ' — ✔ passou!' : ' — ✖ não passou';
+      if (typeof d.cd === 'number') veredito = passa(total, d20, d.cd) ? ' — ✔ passou!' + (d20 === 20 && total < d.cd ? ' (20 natural)' : '') : ' — ✖ não passou' + (d20 === 1 && total >= d.cd ? ' (1 natural)' : '');
       //  🎯 com consequência (área do 🦉 mapa): diz já o que vem
       if (typeof d.cd === 'number' && (d.seFalhar || d.sePassar)) {
-        const cc = (total >= d.cd ? d.sePassar : d.seFalhar) || {};
+        const cc = (passa(total, d20, d.cd) ? d.sePassar : d.seFalhar) || {};
         const partes = [cc.dano ? cc.dano + ' de dano' + (cc.tipoDano ? ' de ' + cc.tipoDano : '') + ' (sugestão)' : '', cc.condicao ? cc.condicao : ''].filter(Boolean);
         veredito += partes.length ? ' → ' + partes.join(' e ') : ' → nada acontece';
       }
@@ -323,10 +331,13 @@
   }
   function mostrarAplicado(id, d, acao, msg) {
     const temDano = !!acao.dano;
+    //  ⭐ o XP que chegou já dá o próximo nível: o assistente abre daqui (ideia 7)
+    const F = window.GA_Ficha;
+    const sobe = acao.xp && F && F.podeSubir && F.subirDeNivel ? F.podeSubir(d.fichaId) : 0;
     const c = cartao(`
-      <p class="gd-pop-de">⚔ ${esc(d.deNome || 'O mestre')}${acao.porQue ? ' — ' + esc(acao.porQue) : ''}</p>
+      <p class="gd-pop-de">${acao.xp ? '⭐' : '⚔'} ${esc(d.deNome || 'O mestre')}${acao.porQue ? ' — ' + esc(acao.porQue) : ''}</p>
       <h3 class="gd-pop-tit">${esc(d.fichaNome || 'Seu personagem')}</h3>
-      ${msg ? '<p class="gd-pop-quem" data-gd-cond-msg>🌀 Entrou na ficha: ' + esc(msg) + '</p>' : ''}
+      ${msg ? '<p class="gd-pop-quem" data-gd-cond-msg>' + (acao.xp ? '⭐' : '🌀') + ' Entrou na ficha: ' + esc(msg) + '</p>' : ''}
       ${acao.condicao && !(d.aplicado && d.aplicado.condRecusada) ? `<div class="gd-pop-acoes gd-pop-cond">
           <button type="button" class="gd-btn" data-gd-sem-cond title="Passou na resistência, é imune, ou uma habilidade evita: a condição sai da ficha e o mestre é avisado">🛡 Não sofrer a condição</button>
         </div>` : ''}
@@ -341,7 +352,8 @@
         <div class="gd-pop-acoes">
           <button type="button" class="gd-btn gd-btn--forte" data-gd-aplicar-dano data-gd-foco>Aplicar na ficha</button>
           <button type="button" class="gd-btn" data-gd-ignorar>Não aplicar (já resolvi)</button>
-        </div>` : '<div class="gd-pop-acoes"><button type="button" class="gd-btn" data-gd-ok data-gd-foco>Entendi</button></div>'}`, 'gd-pop--aplicado', temDano ? 'sug:' + id : null);
+        </div>` : '<div class="gd-pop-acoes">' + (sobe ? '<button type="button" class="gd-btn gd-btn--forte" data-gd-subir data-gd-foco>⬆ Subir para o nível ' + sobe + '</button>' : '') +
+          '<button type="button" class="gd-btn" data-gd-ok' + (sobe ? '' : ' data-gd-foco') + '>Entendi</button></div>'}`, 'gd-pop--aplicado', temDano ? 'sug:' + id : null);
     //  🛡 não sofrer a condição: tira da ficha e avisa o mestre (no próprio registro)
     const semCond = c.querySelector('[data-gd-sem-cond]');
     if (semCond) semCond.addEventListener('click', () => {
@@ -352,6 +364,8 @@
     });
     if (!temDano) {
       c.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
+      const sb = c.querySelector('[data-gd-subir]');
+      if (sb) sb.addEventListener('click', () => { fecharCartao(c); F.subirDeNivel(d.fichaId); });
       //  🔥 (03/12/2026) só o PM da magia que o próprio jogador lançou no 🦉 mapa
       //  (e a ✋ da sustentada): é recibo, não pergunta — some sozinho
       const soGasto = (acao.gastaPm || acao.sustenta || acao.larga) && !acao.condicao && !acao.cura && !acao.efeito && !acao.pvTemp && !acao.tirarCondicao;
@@ -488,7 +502,7 @@
         }).join(' · ');
         let estado = '<span class="gd-esperando">⏳ esperando o jogador rolar</span>';
         if (r && typeof r.total === 'number') {
-          const passou = cd == null ? null : r.total >= cd;
+          const passou = cd == null ? null : passa(r.total, r.d20, cd);
           estado = '<strong>' + r.total + '</strong> <small>(' + r.d20 + ' ' + sinal(r.bonus || 0) + (r.extra ? ' ' + sinal(r.extra) : '') + ')</small> ' +
             (passou === null ? '' : passou ? '<span class="gd-ok">✔ passou</span>' : '<span class="gd-falhou">✖ falhou</span>');
         }
@@ -496,8 +510,8 @@
       }).join('');
       const resp = l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number').length;
       const rolou = l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number');
-      const passaram = cd == null ? [] : rolou.filter(d => d.resposta.total >= cd).map(d => d.fichaNome);
-      const falharam = cd == null ? [] : rolou.filter(d => d.resposta.total < cd).map(d => d.fichaNome);
+      const passaram = cd == null ? [] : rolou.filter(d => passa(d.resposta.total, d.resposta.d20, cd)).map(d => d.fichaNome);
+      const falharam = cd == null ? [] : rolou.filter(d => !passa(d.resposta.total, d.resposta.d20, cd)).map(d => d.fichaNome);
       const resumo = cd == null ? '' : '<p class="gd-resumo">' +
         (passaram.length ? '<span class="gd-ok">✔ passaram:</span> ' + esc(passaram.join(', ')) : '') +
         (passaram.length && falharam.length ? ' · ' : '') +
@@ -734,9 +748,11 @@
       const ap = e.target.closest('[data-gd-aplicar]');
       if (ap) return aplicarLote(ap.closest('.gd-lote'), ap.dataset.gdAplicar);
       if (e.target.closest('[data-gd-limpar]')) {
-        if (!window.confirm('Apagar todos os pedidos e respostas desta mesa? (As fichas não mudam; a intensidade volta ao normal.)')) return;
+        const lp = patchDeLimpar(todas);
+        if (!window.confirm('Apagar todos os pedidos e respostas desta mesa? (As fichas não mudam; a intensidade volta ao normal.)' +
+          (lp.xps ? '\n\nO ⭐ XP que ainda não chegou à ficha (' + lp.xps + ') fica: entra quando o jogador abrir o site.' : ''))) return;
         const b = db();
-        if (b) b.ref('mesas/' + sala()).update({ disparos: null, disparosCd: null })
+        if (b) b.ref('mesas/' + sala()).update(lp.patch)
           .catch(err => console.warn('[disparos] limpar:', err && err.message));
       }
     });
@@ -898,7 +914,7 @@
     l.itens.forEach(d => {
       const r = d.resposta;
       if (!r || typeof r.total !== 'number') return;            // quem não rolou fica de fora
-      const passou = cd != null && r.total >= cd;
+      const passou = cd != null && passa(r.total, r.d20, cd);
       const fator = passou ? fPassou : fFalhou;
       const acao = { porQue: motivo };
       if (dano && fator > 0) { acao.dano = Math.floor(dano * fator); if (tipo) acao.tipoDano = tipo; }
@@ -916,6 +932,51 @@
     b.ref(base()).update(patch)
       .then(() => { if (danoRot) { try { window.GA_Rolagens && window.GA_Rolagens.publicar({ criatura: '💥 ' + (motivo || 'Dano'), pericia: tipo || '', formula: esc(danoRot), tipo: 'disparo' }); } catch (e) {} } })
       .catch(err => console.warn('[disparos] aplicar:', err && err.message));
+  }
+
+  // ═══ ⭐ O XP DO MESTRE (08/12/2026, ideia 6) ══════════════════════
+  //  Quem dá é o 👥 Grupo (js/grupo.js); a conta (ND × 1.000, dividido…) é
+  //  dele. Aqui só o caminho: uma linha por ficha na caixa do dono, com o
+  //  XP já dividido; a ficha soma no caderno do XP quando abrir (aplicarDeFora).
+  function darXp(lista, porQue) {
+    const b = db();
+    if (!b || !mando()) return Promise.resolve(false);
+    const patch = {};
+    (lista || []).forEach(x => {
+      const xp = Math.min(200000, Math.round(Number(x && x.xp) || 0));
+      if (!x || !x.uid || !x.fichaId || xp < 1) return;
+      patch[x.uid + '/' + novoId()] = { tipo: 'aplicar', de: meuUid(), deNome: meuNome(), em: carimbo(),
+        fichaId: String(x.fichaId), fichaNome: String(x.fichaNome || '').slice(0, 80),
+        acao: { xp: xp, porQue: String(porQue || '').slice(0, 60) } };
+    });
+    if (!Object.keys(patch).length) return Promise.resolve(false);
+    return b.ref(base()).update(patch).then(() => true, e => { console.warn('[disparos] xp:', e && e.message); return false; });
+  }
+  //  o que o mestre já deu: entrou na ficha, ou espera o jogador abrir o site
+  function xpDados() {
+    const out = [];
+    Object.keys(todas).forEach(uid => Object.keys(todas[uid] || {}).forEach(id => {
+      const d = todas[uid][id];
+      if (temXp(d)) out.push({ id: id, uid: uid, fichaId: d.fichaId || '', fichaNome: d.fichaNome || '', xp: Number(d.acao.xp), porQue: d.acao.porQue || '',
+        em: typeof d.em === 'number' ? d.em : 0, aplicado: !!d.aplicado, msg: (d.aplicado && d.aplicado.msg) || '' });
+    }));
+    return out.sort((a, b) => b.em - a.em);
+  }
+  //  🧹 o que o "limpar tudo" do controlador apaga: tudo, menos o ⭐ XP que
+  //  ainda não entrou na ficha (o caminho de cada um, para não levar a caixa inteira)
+  function patchDeLimpar(t) {
+    const fica = [], patch = { disparosCd: null };
+    Object.keys(t || {}).forEach(u => Object.keys(t[u] || {}).forEach(i => { if (xpPendente(t[u][i])) fica.push(u + '/' + i); }));
+    if (!fica.length) patch.disparos = null;
+    else Object.keys(t).forEach(u => Object.keys(t[u] || {}).forEach(i => { if (fica.indexOf(u + '/' + i) < 0) patch['disparos/' + u + '/' + i] = null; }));
+    return { patch: patch, xps: fica.length };
+  }
+  //  ↩ desistir do XP que ainda não entrou (o que entrou, o jogador desfaz no caderno)
+  function cancelarXp(uid, id) {
+    const b = db();
+    if (!b || !mando()) return Promise.resolve(false);
+    return b.ref(base() + '/' + uid + '/' + id).transaction(d => (d && xpPendente(d) ? null : undefined))
+      .then(r => !!(r && r.committed), e => { console.warn('[disparos] cancelar xp:', e && e.message); return false; });
   }
 
   // ═══ ✨ AJUDAR UM ALIADO (o disparo do jogador) ═══════════════════
@@ -1007,6 +1068,9 @@
   // ═══ INÍCIO ═══════════════════════════════════════════════════════
   window.GA_Disparos = {
     abrirControlador: abrirControlador,
+    darXp: darXp, xpDados: xpDados, cancelarXp: cancelarXp,
+    _xp: { temXp: temXp, xpPendente: xpPendente, patchDeLimpar: patchDeLimpar },
+    _teste: { passa: passa, passouNoTeste: passouNoTeste },   // para os testes: o 20/1 natural (p. 221)
     _climaDaCaixa: () => Object.keys(caixa).filter(k => k.indexOf('clima-') === 0).map(k => caixa[k]),
     abrirAjuda: abrirAjuda,
     podeControlar: mando,
@@ -1026,9 +1090,23 @@
 
   //  O GA_Mesa vem antes deste arquivo nas duas páginas, mas a segunda
   //  chance no DOMContentLoaded fica (ver [[defer-readystate-interactive]]).
+  //  ⭐ a ficha chegou DEPOIS da caixa (a gaveta da conta baixou agora, outro
+  //  aparelho): o XP que esperava por ela entra assim que ela aparece
+  let fichaLigada = false, tXp = 0;
+  function ligarFicha() {
+    if (fichaLigada || !(window.GA_Ficha && window.GA_Ficha.aoMudar)) return;
+    fichaLigada = true;
+    window.GA_Ficha.aoMudar(() => {
+      if (tXp) return;
+      tXp = setTimeout(() => {
+        tXp = 0;
+        if (Object.keys(caixa).some(id => xpPendente(caixa[id]) && !tratados.has(id))) tratarMinhaCaixa();
+      }, 400);
+    });
+  }
   function init(segunda) {
     if (window.GA_Mesa && window.GA_Mesa.aoMudar) {
-      window.GA_Mesa.aoMudar(e => { mesa = e; ligar(); avisar(); pintarPainel(); });
+      window.GA_Mesa.aoMudar(e => { mesa = e; ligar(); avisar(); pintarPainel(); ligarFicha(); });
       return;
     }
     if (!segunda && document.readyState !== 'complete') {

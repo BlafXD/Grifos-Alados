@@ -138,9 +138,9 @@ test('rolagem: o 🎯 com alvo leva o alvo, o total e o d20; sem alvo, nada muda
 });
 
 // ── a fila do mestre (js/ataques-alvo.js, com a tela de mentira) ──
-function fila({ rolagens: rs = [], criaturas = [], combatentes = [], transmite = true, avisar = false, comCombates = true, alvos = null } = {}) {
+function fila({ rolagens: rs = [], criaturas = [], combatentes = [], transmite = true, avisar = false, comCombates = true, alvos = null, oculta = null } = {}) {
   let ouvAlvos = null, ouvStorage = null;
-  const ls = { 'grifosAlados.ataquesAvisar': avisar ? '1' : '0' }, aplicados = [], publicados = [], h = {};
+  const ls = { 'grifosAlados.ataquesAvisar': avisar ? '1' : '0' }, aplicados = [], publicados = [], ocultas = [], h = {};
   let pronto = null;
   const corpo = { innerHTML: '', contains: () => false };
   const col = { filhos: [], appendChild(c) { this.filhos.push(c); c.parentNode = this; return c; } };
@@ -150,7 +150,8 @@ function fila({ rolagens: rs = [], criaturas = [], combatentes = [], transmite =
     GA_esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     GA_ColunaMesa: () => col,
     GA_Mesa: { db: () => ({ ref: c => ({ on: (ev, cb) => { if (/alvos$/.test(c)) { ouvAlvos = cb; cb({ val: () => j(alvos) }); } return cb; }, off() {} }) }), aoMudar: fn => fn({ mesaId: 's1', souMembro: true, transmite, usuario: { uid: 'm' } }) },
-    GA_Rolagens: { lista: () => j(rs), aoMudar() {}, publicar: e => { publicados.push(j(e)); return 'ok'; } },
+    GA_Rolagens: { lista: () => j(rs), aoMudar() {}, publicar: e => { publicados.push(j(e)); return 'ok'; },
+      rolarOculta: (expr, c, per) => { ocultas.push([expr, c, per]); return oculta ? Object.assign({ id: 'o1' }, oculta) : null; } },
     GA_Iniciativa: { combatentes: () => j(combatentes), aoMudar() {} },
     GA_Combates: comCombates ? { emCombate: () => j(criaturas), aplicar: (id, a) => { aplicados.push([id, j(a)]); return '−' + a.dano + ' PV de ' + a.tipoDano; }, aoMudar() {} } : undefined,
     GA_abrirModal: () => ({ isConnected: true, querySelector: s => (s === '[data-aa-corpo]' ? corpo : { classList: { add() {} } }), addEventListener: (t, fn) => { h[t] = fn; } }),
@@ -165,7 +166,7 @@ function fila({ rolagens: rs = [], criaturas = [], combatentes = [], transmite =
     mapa: v => ouvAlvos({ val: () => j(v) }),
     storage: (key, newValue) => ouvStorage({ key, newValue }),
     digitar: (id, v) => h.input({ target: { dataset: { aaNum: id }, value: v } }),
-    mudar: (dataset, extra) => h.change(Object.assign({ target: Object.assign({ dataset, matches: () => false }, extra) })), aplicados, publicados, ls };
+    mudar: (dataset, extra) => h.change(Object.assign({ target: Object.assign({ dataset, matches: () => false }, extra) })), aplicados, publicados, ocultas, ls };
 }
 const agora = Date.now();
 const GOBLIN = { id: 'c1', nome: 'Goblin 1', pv: { atual: 9, max: 9 }, defesaAlvo: 16, rdDist: [], ficha: { defesa: 16, defesas: 'redução de dano 5', tipo: 'Humanoide Pequeno' } };
@@ -279,4 +280,229 @@ test('escolha: a outra aba do navegador escolheu — esta acompanha e não grava
   //  o armazenamento limpo (newValue null) limpa a escolha
   F.storage('grifosAlados.alvos', null);
   assert.equal(F.A.alvoDe('bh'), null);
+});
+
+// ── 🗡 ideia 24: o dano extra com o tipo dele ─────────────────────────
+test('contas (ideia 24): o dano em partes — imunidade, vulnerabilidade, redução do tipo e RD do golpe', () => {
+  const P = puro();
+  const d = txt => P.lerDefesas(txt, [], 'Humanoide');
+  const partes = [{ t: 10, td: 'corte' }, { t: 4, td: 'fogo' }];
+  //  RD comum: vale contra o golpe (as duas partes juntas)
+  let r = P.danoPartes(partes, d('redução de dano 5'));
+  assert.equal(r.v, 9);
+  assert.equal(r.passos[0], '10 corte + 4 fogo');
+  //  imune ao fogo do extra; a redução de corte só come o corte
+  r = P.danoPartes(partes, d('imunidade a fogo; redução de corte 5'));
+  assert.equal(r.v, 5);
+  assert.ok(r.passos.some(p => /imune a fogo/.test(p)));
+  //  vulnerável a fogo: +50% só na parte de fogo, para baixo
+  r = P.danoPartes(partes, d('vulnerabilidade a fogo'));
+  assert.equal(r.v, 16);
+  //  RD com barra: não vale contra o tipo da barra (o fogo passa inteiro)
+  r = P.danoPartes([{ t: 3, td: 'corte' }, { t: 6, td: 'fogo' }], d('RD 5/fogo'));
+  assert.equal(r.v, 6, 'a RD só tem os 3 de corte para comer');
+  assert.ok(r.passos.some(p => /só 3/.test(p)));
+  //  /mágico com a caixinha ✨: a RD inteira não vale
+  assert.equal(P.danoPartes(partes, d('RD 10/mágico'), { magico: true }).v, 14);
+  assert.equal(P.danoPartes(partes, d('RD 10/mágico')).v, 4);
+  //  veneno é perda de PV: RD não reduz; imunidade a veneno anula
+  r = P.danoPartes([{ t: 8, td: 'corte' }, { t: 2, td: 'veneno' }], d('redução de dano 5'));
+  assert.equal(r.v, 5);
+  r = P.danoPartes([{ t: 8, td: 'corte' }, { t: 2, td: 'veneno' }], d('redução de dano 5; imunidade a veneno'));
+  assert.equal(r.v, 3);
+  //  tudo imune: o recado é "imune"
+  assert.equal(P.danoPartes([{ t: 6, td: 'fogo' }, { t: 2, td: 'fogo' }], d('imunidade a fogo')).imune, true);
+  assert.equal(P.tiposDasPartes([{ t: 1, td: 'Corte' }, { t: 2, td: 'fogo' }, { t: 3, td: 'fogo' }, { t: 1, td: 'veneno' }]), 'corte + fogo + veneno');
+});
+
+test('rolagem (ideia 24): o dano em partes rola pedaço a pedaço; o total é a soma e cada parte leva o tipo', () => {
+  const { R, pushed } = rolagens();
+  const alvo = { l: 'l4', c: 'c3', n: 'Ogro' };
+  const atq = { k: 'dano', a: 'Espada longa', i: 0, f: 'bh', fn: 'Bhardo', m: 19, x: 2, td: 'corte' };
+  //  Math.random 0,5: d8 = 5, d6 = 4
+  const r = R.rolarEPublicar('1d8+3+1d6+2', 'dano', { alvo, atq, partes: [{ e: '1d8+3', td: 'corte' }, { e: '+1d6', td: 'fogo' }, { e: '+2', td: 'veneno' }] });
+  assert.equal(r.total, 14);
+  assert.equal(pushed[0].atq.t, 14);
+  assert.deepEqual(j(pushed[0].atq.p), [{ t: 8, td: 'corte' }, { t: 4, td: 'fogo' }, { t: 2, td: 'veneno' }]);
+  assert.match(pushed[0].formula, /^1d8 \(5\) \+ 3 \+ 1d6 \(4\) \+ 2 = <strong>14<\/strong>$/);
+  //  sem alvo, as partes não mudam nada: rola a expressão de sempre
+  R.rolarEPublicar('1d8+3+1d6', 'dano', { partes: [{ e: '1d8+3', td: 'corte' }, { e: '+1d6', td: 'fogo' }] });
+  assert.equal(pushed[1].atq, undefined);
+  //  uma parte só não é "partes"
+  R.rolarEPublicar('1d8+3', 'dano', { alvo, atq, partes: [{ e: '1d8+3', td: 'corte' }] });
+  assert.equal(pushed[2].atq.p, undefined);
+});
+
+test('fila (ideia 24): o golpe com partes mostra cada tipo e aplica o que sobra', () => {
+  const IMUNE = Object.assign({}, GOBLIN, { ficha: Object.assign({}, GOBLIN.ficha, { defesas: 'imunidade a fogo; redução de dano 5' }) });
+  const F = fila({ rolagens: [rol('r1', 'atq', 20), rol('r2', 'dano', 14, { atq: { k: 'dano', a: 'Espada longa', i: 0, f: 'bh', fn: 'Bhardo', t: 14, td: 'corte', ex: '1d6 Flamejante',
+    p: [{ t: 10, td: 'corte' }, { t: 4, td: 'fogo' }] } })], criaturas: [IMUNE] });
+  F.A.abrir();
+  const t = F.tela();
+  assert.match(t, /10 corte \+ 4 fogo/);
+  assert.match(t, /imune a fogo/);
+  assert.doesNotMatch(t, /acerte o número/, 'com as partes, o extra não vem misturado');
+  F.clicar('aplicar', 'r1');
+  assert.equal(F.aplicados[0][1].dano, 5, '10 de corte − RD 5; o fogo não passa');
+  assert.equal(F.aplicados[0][1].tipoDano, 'corte + fogo');
+});
+
+test('contas (ideia 22): o golpe do melhor amigo não se mistura com o do dono', () => {
+  const P = puro();
+  const base = (id, k, q, quando) => ({ id, uid: 'ana', quando, alvo: { l: 'l2', c: 'c1', n: 'Goblin 1' },
+    atq: Object.assign({ k, a: k === 'atq' ? 'Mordida' : 'Mordida', i: 0, f: 'bh', fn: q ? 'Rex (Bhardo)' : 'Bhardo', t: 12 }, q ? { q } : {}) });
+  const g = j(P.golpes([base('r1', 'atq', '', 1), base('r2', 'atq', 'am0', 2), base('r3', 'dano', 'am0', 3), base('r4', 'dano', '', 4)]));
+  assert.equal(g.length, 2, 'dois golpes: o do dono e o do amigo');
+  const dono = g.find(x => x.id === 'r1'), amigo = g.find(x => x.id === 'r2');
+  assert.equal(dono.dano.id, 'r4');
+  assert.equal(amigo.dano.id, 'r3');
+});
+
+// ── 🔮 ideia 23: a magia de um alvo só ───────────────────────────────
+const MAGIA = (id, extra) => ({ id, uid: 'ana', autor: 'Ana', quando: agora - 500, alvo: ALVO,
+  atq: Object.assign({ k: 'mag', a: 'Toque Chocante', i: 2, q: 'mag', f: 'bh', fn: 'Bhardo', t: 12, td: 'eletricidade', rs: 'fort', ef: 'metade', cd: 15 }, extra) });
+const GOB_RES = Object.assign({}, GOBLIN, { resist: { fortitude: 6, reflexos: 3, vontade: 1 } });
+
+test('fila (ideia 23): a magia pede a Fortitude da criatura; passou = metade, para baixo, antes da RD', () => {
+  const F = fila({ rolagens: [MAGIA('m1')], criaturas: [GOB_RES], oculta: { total: 21, natural: 15 } });
+  F.A.abrir();
+  let t = F.tela();
+  assert.match(t, /Fortitude<\/b> CD 15 · reduz à metade/);
+  assert.match(t, /🎲 Fortitude \+6/, 'o bônus da criatura, do Painel');
+  assert.match(t, /aa-golpe--mag/);
+  assert.match(t, /value="7"/, 'sem decidir: o dano inteiro (12 − RD 5)');
+  F.clicar('res-passou', 'm1');
+  assert.match(F.tela(), /value="1"/, 'passou: 12 → 6, − RD 5 = 1');
+  assert.match(F.tela(), /passou: metade = 6/);
+  F.clicar('res-falhou', 'm1');
+  assert.match(F.tela(), /value="7"/);
+  //  o 🎲 rola escondido (só o mestre vê) e decide sozinho
+  F.clicar('res-rolar', 'm1');
+  assert.deepEqual(F.ocultas[0].slice(0, 1), ['1d20+6']);
+  assert.match(F.ocultas[0][1], /Goblin 1 · Fortitude contra Toque Chocante \(CD 15\)/);
+  t = F.tela();
+  assert.match(t, /✔ passou<\/b> <span class="aa-det">21 \(d20 = 15\)/);
+  F.clicar('aplicar', 'm1');
+  assert.equal(F.aplicados[0][1].dano, 1);
+  assert.equal(F.aplicados[0][1].tipoDano, 'eletricidade');
+});
+
+test('fila (ideia 23): 1 natural falha sempre; "anula" que passou não tira nada; sem bônus, só passou/falhou', () => {
+  const F = fila({ rolagens: [MAGIA('m1', { ef: 'anula', rs: 'von', cd: 2 })], criaturas: [GOB_RES], oculta: { total: 2, natural: 1 } });
+  F.A.abrir();
+  F.clicar('res-rolar', 'm1');
+  assert.match(F.tela(), /✖ falhou/, 'o 1 natural falha mesmo batendo a CD');
+  F.clicar('res-passou', 'm1');
+  assert.match(F.tela(), /value="0"/);
+  F.clicar('aplicar', 'm1');
+  assert.equal(F.aplicados.length, 0, 'nada a aplicar');
+  assert.match(F.tela(), /nenhum dano \(resistiu\)/);
+  //  a criatura sem o número de Vontade: sem o 🎲, os botões à mão continuam
+  const G = fila({ rolagens: [MAGIA('m2', { rs: 'von' })], criaturas: [GOBLIN] });
+  G.A.abrir();
+  assert.doesNotMatch(G.tela(), /🎲 Vontade/);
+  assert.match(G.tela(), /data-aa="res-passou"/);
+  //  magia sem resistência: o dano é inteiro, sem botões
+  const H = fila({ rolagens: [MAGIA('m3', { rs: undefined, ef: undefined })], criaturas: [GOB_RES] });
+  H.A.abrir();
+  assert.match(H.tela(), /sem teste de resistência/);
+  assert.doesNotMatch(H.tela(), /res-passou/);
+});
+
+// ═══ 09/12/2026, IDEIA 21: A COBERTURA QUE O MAPA MEDIU ═════════════
+test('contas (ideia 21): a cobertura leve soma +5 na Defesa e o veredito diz de onde veio', () => {
+  const P = puro();
+  assert.deepEqual(j(P.defesaComCobertura(16, 'l')), { def: 21, nota: '16 + 5 de cobertura leve' });
+  assert.deepEqual(j(P.defesaComCobertura(16, 't')), { def: 16, nota: '' }, 'a total não muda o número (vira aviso)');
+  assert.deepEqual(j(P.defesaComCobertura(16, '')), { def: 16, nota: '' });
+  assert.deepEqual(j(P.defesaComCobertura(null, 'l')), { def: null, nota: '' }, 'sem Defesa no card, nada a somar');
+  assert.equal(P.veredito(20, 13, 20, 21, '16 + 5 de cobertura leve').txt, '20 contra Defesa 21 (16 + 5 de cobertura leve)');
+  assert.equal(P.veredito(19, 12, 20, 21, '16 + 5 de cobertura leve').k, 'erro', '19 acertaria sem a cobertura');
+  assert.equal(P.veredito(18, 11, 20, 16).txt, '18 contra Defesa 16', 'sem nota, como antes');
+});
+test('rolagem (ideia 21): a cobertura vai junto do alvo (só l ou t)', () => {
+  const { R, pushed } = rolagens();
+  const atq = { k: 'atq', a: 'Arco curto', i: 0, f: 'bh', fn: 'Bhardo', m: 20, x: 3, td: 'perfuração', ex: '' };
+  R.rolarEPublicar('1d20+5', 'x', { alvo: { l: 'l4', c: 'c3', n: 'Ogro', cob: 'l' }, atq });
+  R.rolarEPublicar('1d20+5', 'x', { alvo: { l: 'l4', c: 'c3', n: 'Ogro', cob: 'muita' }, atq });
+  assert.equal(pushed[0].alvo.cob, 'l');
+  assert.equal(pushed[1].alvo.cob, undefined, 'valor estranho não vai');
+});
+test('fila (ideia 21): o 🎯 com cobertura leve enfrenta a Defesa +5; a total vira aviso', () => {
+  const comCob = cob => Object.assign({}, ALVO, { cob });
+  let F = fila({ rolagens: [rol('a1', 'atq', 22, { alvo: comCob('l') }), rol('d1', 'dano', 12, { alvo: comCob('l') })], criaturas: [GOBLIN] });
+  F.A.abrir();
+  assert.match(F.tela(), /✔ acertou/);
+  assert.match(F.tela(), /22 contra Defesa 21 \(16 \+ 5 de cobertura leve\)/);
+  F = fila({ rolagens: [rol('a1', 'atq', 18, { alvo: comCob('l') })], criaturas: [GOBLIN] });
+  F.A.abrir();
+  assert.match(F.tela(), /✖ errou/, '18 acertaria a Defesa 16; com a cobertura, não');
+  F = fila({ rolagens: [rol('a1', 'atq', 18, { alvo: comCob('t') })], criaturas: [GOBLIN] });
+  F.A.abrir();
+  assert.match(F.tela(), /Cobertura total pelo mapa/);
+  assert.match(F.tela(), /18 contra Defesa 16/, 'a total não mexe no número');
+});
+test('escolha (ideia 21): a cobertura do mapa acompanha a MESMA criatura — e some quando o mapa tira', () => {
+  const comb = [{ id: 'l2', nome: 'Goblin 1', tipo: 'criatura', criaturaId: 'c1' }, { id: 'l3', nome: 'Ogro', tipo: 'criatura', criaturaId: 'c3' }];
+  const M = fila({ combatentes: comb, transmite: false, alvos: { bh: { l: 'l3', c: 'c3', n: 'Ogro', em: 5, cob: 'l' } } });
+  assert.deepEqual(j(M.A.alvoDe('bh')), { l: 'l3', c: 'c3', n: 'Ogro', ow: true, cob: 'l' });
+  M.A.escolher('bh', 'l2');
+  assert.equal(M.A.alvoDe('bh').cob, undefined, 'outra criatura à mão: a cobertura medida era contra o Ogro');
+  M.A.escolher('bh', 'l3');
+  assert.equal(M.A.alvoDe('bh').cob, 'l', 'o Ogro de novo, à mão: a medida vale');
+  M.mapa({ bh: { l: 'l3', c: 'c3', n: 'Ogro', em: 5, cob: 't' } });
+  assert.equal(M.A.alvoDe('bh').cob, 't', 'alguém andou: só a cobertura mudou');
+  assert.equal(M.A.alvoDe('bh').ow, false, 'e a escolha à mão continua sendo à mão (o mesmo `em`)');
+  M.mapa({ bh: { l: 'l3', c: 'c3', n: 'Ogro', em: 5 } });
+  assert.equal(M.A.alvoDe('bh').cob, undefined);
+  M.mapa({});
+  assert.equal(M.A.alvoDe('bh').cob, undefined);
+});
+test('fila (ideia 21): na magia de um alvo, a parede do mapa é linha de efeito (p. 225), não cobertura', () => {
+  const r = MAGIA('m1'); r.alvo = Object.assign({}, ALVO, { cob: 't' });
+  const F = fila({ rolagens: [r], criaturas: [GOB_RES], oculta: { total: 21, natural: 15 } });
+  F.A.abrir();
+  assert.match(F.tela(), /sem linha de efeito, a magia não chegava \(p\. 225\)/);
+  assert.doesNotMatch(F.tela(), /não podia ser atacado/);
+  const r2 = MAGIA('m2'); r2.alvo = Object.assign({}, ALVO, { cob: 'l' });
+  const G = fila({ rolagens: [r2], criaturas: [GOB_RES], oculta: { total: 21, natural: 15 } });
+  G.A.abrir();
+  assert.doesNotMatch(G.tela(), /🧱/, 'a leve não muda a magia (não há Defesa)');
+});
+
+// ── 09/12/2026: consertos da revisão ─────────────────────────────────
+test('contas: veneno ou perda de PV num dano de um tipo só não leva RD; a imunidade a veneno zera', () => {
+  const P = puro();
+  const d = P.lerDefesas('redução de dano 5');
+  assert.equal(P.danoUm(12, 'veneno', d).v, 12, 'veneno: nenhuma RD reduz');
+  assert.equal(P.danoUm(12, 'perda de PV', d).v, 12);
+  assert.equal(P.danoUm(12, 'fogo', d).v, 7, 'o resto: a conta de sempre');
+  const imune = P.lerDefesas('imunidade a venenos, redução de dano 5');
+  const r = P.danoUm(12, 'veneno', imune);
+  assert.equal(r.v, 0);
+  assert.equal(r.imune, true);
+  assert.equal(P.danoUm(9, 'veneno', null).v, 9, 'sem a ficha da criatura: o número cru');
+});
+test('contas: a parte NEGATIVA do dano desconta das outras (a soma bate com o 🎲)', () => {
+  const P = puro();
+  const r = P.danoPartes([{ t: -2, td: 'corte' }, { t: 4, td: 'fogo' }], P.lerDefesas(''));
+  assert.equal(r.v, 2, '−2 de corte + 4 de fogo = 2, não 4');
+  assert.match(r.passos.join(' · '), /a parte negativa desconta das outras: 0 corte \+ 2 fogo/);
+  assert.equal(P.danoPartes([{ t: -5, td: 'corte' }, { t: 3, td: 'fogo' }], null).v, 0, 'nunca abaixo de zero');
+});
+test('fila (revisão 09/12): o 📣 da magia resistida não diz só "atingiu"; magia de veneno não leva RD', () => {
+  const F = fila({ rolagens: [MAGIA('m1', { ef: 'anula', rs: 'von' }), MAGIA('m2', { quando: agora - 400, ef: 'metade' })], criaturas: [GOB_RES], avisar: true });
+  F.A.abrir();
+  F.clicar('res-passou', 'm1'); F.clicar('aplicar', 'm1');
+  F.clicar('res-passou', 'm2'); F.clicar('aplicar', 'm2');
+  assert.deepEqual(F.publicados.map(p => p.criatura), ['🗡 Bhardo não afetou Goblin 1 (resistiu)', '🗡 Bhardo atingiu Goblin 1, que resistiu em parte']);
+  //  veneno numa magia de um alvo só: 12 inteiros, a RD 5 do Goblin não reduz
+  const V = fila({ rolagens: [MAGIA('m3', { td: 'veneno', rs: undefined, ef: undefined })], criaturas: [GOB_RES] });
+  V.A.abrir();
+  assert.match(V.tela(), /data-aa-num="m3" value="12"/);
+  assert.match(V.tela(), /veneno: nenhuma RD reduz/);
+  const imune = Object.assign({}, GOB_RES, { ficha: Object.assign({}, GOB_RES.ficha, { defesas: 'imunidade a venenos; redução de dano 5' }) });
+  const W = fila({ rolagens: [MAGIA('m4', { td: 'veneno', rs: undefined, ef: undefined })], criaturas: [imune] });
+  W.A.abrir();
+  assert.match(W.tela(), /data-aa-num="m4" value="0"/, 'imune a veneno: nada');
 });
