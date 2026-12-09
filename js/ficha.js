@@ -10810,7 +10810,203 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS];
+  //  ── 🎒 Inventário e dinheiro ──
+  const ACOES_INVENTARIO = tabelaDeAcoes({
+    // ── INVENTÁRIO ─────────────────────────────────────────────────
+    'add-item'(e, btn, acao, f) {
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      f.inventario.push({ id: novoId(), nome: '', qtd: 1, espacos: 1, cada: true, obs: '' });
+      registrarHistoricoFicha(f, 'Adicionou item ao inventário', antes);
+      sujar(f.id, 'inventario');
+      salvar(); return render();
+    },
+    'catalogo-item'(e, btn, acao, f) { return abrirCatalogoItens(f); },
+    // Tirar pergunta antes — "às vezes sem querer eu posso remover um item
+    // que eu não queria" (11/09/2026). A linha em branco sai sem pergunta:
+    // é quase sempre o ＋ apertado a mais.
+    'tira-item'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (!it) return;
+      if (temConteudo(it.nome, it.obs, it.notas) &&
+          !confirm('Tirar "' + (it.nome || 'este item') + '" do inventário?' +
+                   (it.notas ? '\n\nO texto escrito nele vai junto.' : ''))) return;
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      f.inventario.splice(+btn.dataset.i, 1);
+      registrarHistoricoFicha(f, 'Removeu ' + (it.nome || 'item') + ' do inventário', antes);
+      sujar(f.id, 'inventario'); salvar(); return render();
+    },
+    // A ordem: ↑ e ↓ um passo, e ⇈ direto para o topo ("adicionei um
+    // item mas eu quero que ele esteja no topo!").
+    'inv-sobe inv-desce inv-topo'(e, btn, acao, f) {
+      const de = +btn.dataset.i;
+      const para = acao === 'inv-topo' ? 0 : de + (acao === 'inv-sobe' ? -1 : 1);
+      if (!f.inventario[de] || para < 0 || para >= f.inventario.length || para === de) return;
+      const antes = btn.getBoundingClientRect().top;
+      const [it] = f.inventario.splice(de, 1);
+      f.inventario.splice(para, 0, it);
+      sujar(f.id, 'inventario'); salvar(); render();
+      seguirItem(acao, para, antes);
+      return;
+    },
+    'inv-menos inv-mais'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (!it) return;
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      it.qtd = Math.max(0, (it.qtd || 0) + (acao === 'inv-mais' ? 1 : -1));
+      espacosDoPacote(it);
+      pintarMunicao(f, it);
+      registrarHistoricoFicha(f, 'Alterou quantidade de ' + (it.nome || 'item'), antes);
+      sujar(f.id, 'inventario');
+      const campo = secao.querySelector('[data-campo="inventario.' + btn.dataset.i + '.qtd"]');
+      if (campo) campo.value = it.qtd;
+      atualizarDerivados(); return salvar();
+    },
+    'moedas-pesam'(e, btn, acao, f) {
+      f.moedasPesam = !f.moedasPesam;
+      sujar(f.id, 'moedasPesam');
+      salvar(); return render();
+    },
+    'inv-modo'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (it) { it.cada = !it.cada; sujar(f.id, 'inventario'); salvar(); render(); }
+      return;
+    },
+    //  👕 vestir/despir: só a conta dos itens vestidos (p. 141) muda
+    'inv-vestido'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (it) { it.vestido = !it.vestido; sujar(f.id, 'inventario'); salvar(); render(); }
+      return;
+    },
+    // a caixa grande do item: abre e fecha, e o estado fica guardado —
+    // quem escreveu sobre a espada quer achar aquilo aberto amanhã
+    'item-texto'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (it) { it.aberto = !it.aberto; sujar(f.id, 'inventario'); salvar(); render(); }
+      return;
+    },
+  });
+
+  //  ── 🛡 Defesa, aparar e deslocamento ──
+  const ACOES_DEFESA = tabelaDeAcoes({
+    // ── O QUE APARA O DANO ─────────────────────────────────────────
+    'add-apara'(e, btn, acao, f) {
+      const c = btn.dataset.campo;
+      if (!Array.isArray(f[c])) return;
+      f[c].push({ id: novoId(), valor: '', do_: '', obs: '' });
+      sujar(f.id, c); salvar(); return render();
+    },
+    'tira-apara'(e, btn, acao, f) {
+      const c = btn.dataset.campo;
+      if (!Array.isArray(f[c])) return;
+      f[c].splice(+btn.dataset.i, 1);
+      sujar(f.id, c); salvar(); return render();
+    },
+    // ⇈ ↑ ↓ (17/09/2026): "quero que o novo item esteja lá em cima em
+    // vez de eu ficar escrevendo tudo para baixo"
+    'apara-sobe apara-desce apara-topo'(e, btn, acao, f) {
+      const c = btn.dataset.campo;
+      if (!Array.isArray(f[c])) return;
+      const de = +btn.dataset.i;
+      const para = acao === 'apara-topo' ? 0 : de + (acao === 'apara-sobe' ? -1 : 1);
+      if (!f[c][de] || para < 0 || para >= f[c].length || para === de) return;
+      const antes = btn.getBoundingClientRect().top;
+      const [x] = f[c].splice(de, 1);
+      f[c].splice(para, 0, x);
+      sujar(f.id, c); salvar(); render();
+      seguirItem(acao, para, antes, ' [data-campo="' + c + '"]');
+      return;
+    },
+
+    // ── O QUE MEXE NO DESLOCAMENTO ─────────────────────────────────
+    'add-desloc'(e, btn, acao, f) {
+      f.deslocMods.push({ id: novoId(), valor: -3, de: '' });
+      sujar(f.id, 'deslocMods'); salvar(); return render();
+    },
+    'tira-desloc'(e, btn, acao, f) {
+      f.deslocMods.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'deslocMods'); salvar(); return render();
+    },
+
+    // ── 🛡 A ARMADURA E O ESCUDO ───────────────────────────────────
+    'peca-ativa'(e, btn, acao, f) {
+      const k = btn.dataset.peca;
+      const p = f.equipDefesa && f.equipDefesa[k];
+      if (!p) return;
+      p.ativo = !p.ativo;
+      sujar(f.id, 'equipDefesa');
+      //  🧬 a Armadura do Devorador (Ameaças de Arton p. 62): ativar dói —
+      //  "o hospedeiro perde 1d4 pontos de vida devido à dor da transformação"
+      if (k === 'armadura' && p.ativo && /^armadura do devorador/.test(semAcento(p.nome || '').trim())) {
+        let n = 1 + Math.floor(Math.random() * 4);
+        try { if (window.GA_Rolagens) n = window.GA_Rolagens.rolarEPublicar('1d4', quem(f) + ' · Armadura do Devorador (dor da transformação)').total || n; } catch (e) {}
+        aplicarDano(f, 'pv', n, 'dor da Armadura do Devorador');
+      }
+      salvar(); return render();
+    },
+    'peca-texto'(e, btn, acao, f) {
+      const k = btn.dataset.peca;
+      const p = f.equipDefesa && f.equipDefesa[k];
+      if (!p) return;
+      p.aberto = !p.aberto;
+      sujar(f.id, 'equipDefesa'); salvar(); return render();
+    },
+
+    'add-defesa-fonte'(e, btn, acao, f) {
+      f.defesa.fontes.push({ id: novoId(), valor: 0, de: '' });   // começa em 0 (pedido dele, 27/11/2026)
+      sujar(f.id, 'defesa'); salvar(); return render();
+    },
+    'tira-defesa-fonte'(e, btn, acao, f) {
+      f.defesa.fontes.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'defesa'); salvar(); return render();
+    },
+    //  ◉ liga/desliga, e os ajustes da fonte que soma atributo (08/12/2026)
+    'defesa-fonte-liga defesa-fonte-lim defesa-fonte-temp defesa-fonte-armtudo'(e, btn, acao, f) {
+      const x = f.defesa.fontes[+btn.dataset.i];
+      if (!x) return;
+      if (acao === 'defesa-fonte-liga') x.ativo = !x.ativo;
+      else if (!x.auto) return;
+      else if (acao === 'defesa-fonte-lim') x.auto.lim = x.auto.lim ? '' : 'nivel';
+      else if (acao === 'defesa-fonte-temp') x.auto.temp = !x.auto.temp;
+      else x.auto.armTudo = !x.auto.armTudo;
+      sujar(f.id, 'defesa'); salvar(); return render();
+    },
+    'simbionte-peca'(e, btn, acao, f) {
+      const s = SIMB_PECA[btn.dataset.pid];
+      if (!s) return;
+      //  (a peça de antes sai do cartão; o botão avisa no title. Na mochila, nada muda)
+      f.equipDefesa[s.k] = { nome: s.nome, defesa: s.defesa, penalidade: s.penalidade, ativo: s.ativo,
+        notas: s.notas, aberto: false };
+      if (s.pesada) f.equipDefesa[s.k].pesada = true;
+      sujar(f.id, 'equipDefesa'); salvar(); return render();
+    },
+    'peca-pesada'(e, btn, acao, f) {
+      const p = f.equipDefesa && f.equipDefesa.armadura;
+      if (!p) return;
+      const agora = armaduraPesada(f);
+      //  voltou a bater com o nome? some a marca à mão (o nome volta a mandar)
+      if (pesadaPeloNome(p.nome) === !agora) delete p.pesada; else p.pesada = !agora;
+      sujar(f.id, 'equipDefesa'); salvar(); return render();
+    },
+    'add-defesa-hab'(e, btn, acao, f) {
+      const h = DEF_HABS.find(z => z.k === btn.dataset.k);
+      if (!h) return;
+      f.defesa.fontes.push(novaFonteDeHab(h));
+      sujar(f.id, 'defesa'); salvar(); return render();
+    },
+
+    // ── ⚙ REGRAS OPCIONAIS DE COMBATE (Heróis de Arton) ────────────
+    //  Ligam por ficha e nascem desligadas. Defesa Épica é liga/desliga;
+    //  Lesões é um contador (cada lesão, −2 em todo teste de perícia).
+    //  Um render() redesenha tudo que elas tocam — Defesa, a conta por
+    //  extenso, e cada perícia/ataque (o −2 passa por calcPericia).
+    'regra-defesa-epica'(e, btn, acao, f) {
+      if (!f.regras) f.regras = {};
+      f.regras.defesaEpica = !f.regras.defesaEpica;
+      sujar(f.id, 'regras'); salvar(); return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -10922,20 +11118,6 @@
       sujar(f.id, 'pericias');
       salvar(); return render();
     }
-
-    // ── O QUE APARA O DANO ─────────────────────────────────────────
-    if (acao === 'add-apara') {
-      const c = btn.dataset.campo;
-      if (!Array.isArray(f[c])) return;
-      f[c].push({ id: novoId(), valor: '', do_: '', obs: '' });
-      sujar(f.id, c); salvar(); return render();
-    }
-    if (acao === 'tira-apara') {
-      const c = btn.dataset.campo;
-      if (!Array.isArray(f[c])) return;
-      f[c].splice(+btn.dataset.i, 1);
-      sujar(f.id, c); salvar(); return render();
-    }
     // ⚡ O que está me afetando agora: efeitos em jogo
     if (acao === 'add-efeito') {
       if (!f || !Array.isArray(f.efeitosEmJogo)) return;
@@ -10978,31 +11160,6 @@
     }
     //  ⓘ O breakdown de um total (Defesa, PV, PM, perícia, ataque).
     if (acao === 'breakdown') { abrirBreakdown(btn); return; }
-    // ⇈ ↑ ↓ (17/09/2026): "quero que o novo item esteja lá em cima em
-    // vez de eu ficar escrevendo tudo para baixo"
-    if (acao === 'apara-sobe' || acao === 'apara-desce' || acao === 'apara-topo') {
-      const c = btn.dataset.campo;
-      if (!Array.isArray(f[c])) return;
-      const de = +btn.dataset.i;
-      const para = acao === 'apara-topo' ? 0 : de + (acao === 'apara-sobe' ? -1 : 1);
-      if (!f[c][de] || para < 0 || para >= f[c].length || para === de) return;
-      const antes = btn.getBoundingClientRect().top;
-      const [x] = f[c].splice(de, 1);
-      f[c].splice(para, 0, x);
-      sujar(f.id, c); salvar(); render();
-      seguirItem(acao, para, antes, ' [data-campo="' + c + '"]');
-      return;
-    }
-
-    // ── O QUE MEXE NO DESLOCAMENTO ─────────────────────────────────
-    if (acao === 'add-desloc') {
-      f.deslocMods.push({ id: novoId(), valor: -3, de: '' });
-      sujar(f.id, 'deslocMods'); salvar(); return render();
-    }
-    if (acao === 'tira-desloc') {
-      f.deslocMods.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'deslocMods'); salvar(); return render();
-    }
     // ── 🤝 PARCEIROS ───────────────────────────────────────────────
     if (acao === 'add-parceiro') {
       f.parceiros.push({ id: novoId(), tipo: '', nivel: 'iniciante', nome: '',
@@ -11020,50 +11177,6 @@
       p[k] = !p[k];
       sujar(f.id, 'parceiros'); salvar(); return render();
     }
-
-    // ── 🛡 A ARMADURA E O ESCUDO ───────────────────────────────────
-    if (acao === 'peca-ativa') {
-      const k = btn.dataset.peca;
-      const p = f.equipDefesa && f.equipDefesa[k];
-      if (!p) return;
-      p.ativo = !p.ativo;
-      sujar(f.id, 'equipDefesa');
-      //  🧬 a Armadura do Devorador (Ameaças de Arton p. 62): ativar dói —
-      //  "o hospedeiro perde 1d4 pontos de vida devido à dor da transformação"
-      if (k === 'armadura' && p.ativo && /^armadura do devorador/.test(semAcento(p.nome || '').trim())) {
-        let n = 1 + Math.floor(Math.random() * 4);
-        try { if (window.GA_Rolagens) n = window.GA_Rolagens.rolarEPublicar('1d4', quem(f) + ' · Armadura do Devorador (dor da transformação)').total || n; } catch (e) {}
-        aplicarDano(f, 'pv', n, 'dor da Armadura do Devorador');
-      }
-      salvar(); return render();
-    }
-    if (acao === 'peca-texto') {
-      const k = btn.dataset.peca;
-      const p = f.equipDefesa && f.equipDefesa[k];
-      if (!p) return;
-      p.aberto = !p.aberto;
-      sujar(f.id, 'equipDefesa'); salvar(); return render();
-    }
-
-    if (acao === 'add-defesa-fonte') {
-      f.defesa.fontes.push({ id: novoId(), valor: 0, de: '' });   // começa em 0 (pedido dele, 27/11/2026)
-      sujar(f.id, 'defesa'); salvar(); return render();
-    }
-    if (acao === 'tira-defesa-fonte') {
-      f.defesa.fontes.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'defesa'); salvar(); return render();
-    }
-    //  ◉ liga/desliga, e os ajustes da fonte que soma atributo (08/12/2026)
-    if (acao === 'defesa-fonte-liga' || acao === 'defesa-fonte-lim' || acao === 'defesa-fonte-temp' || acao === 'defesa-fonte-armtudo') {
-      const x = f.defesa.fontes[+btn.dataset.i];
-      if (!x) return;
-      if (acao === 'defesa-fonte-liga') x.ativo = !x.ativo;
-      else if (!x.auto) return;
-      else if (acao === 'defesa-fonte-lim') x.auto.lim = x.auto.lim ? '' : 'nivel';
-      else if (acao === 'defesa-fonte-temp') x.auto.temp = !x.auto.temp;
-      else x.auto.armTudo = !x.auto.armTudo;
-      sujar(f.id, 'defesa'); salvar(); return render();
-    }
     //  🧬 a implantação do simbionte: marcar à mão, ou rolar o teste de Con
     if (acao === 'simb-implante' || acao === 'simb-rolar') {
       const p = f.poderes[+btn.dataset.i];
@@ -11080,29 +11193,6 @@
       const espera = window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
       if (espera) setTimeout(render, espera); else render();
       return;
-    }
-    if (acao === 'simbionte-peca') {
-      const s = SIMB_PECA[btn.dataset.pid];
-      if (!s) return;
-      //  (a peça de antes sai do cartão; o botão avisa no title. Na mochila, nada muda)
-      f.equipDefesa[s.k] = { nome: s.nome, defesa: s.defesa, penalidade: s.penalidade, ativo: s.ativo,
-        notas: s.notas, aberto: false };
-      if (s.pesada) f.equipDefesa[s.k].pesada = true;
-      sujar(f.id, 'equipDefesa'); salvar(); return render();
-    }
-    if (acao === 'peca-pesada') {
-      const p = f.equipDefesa && f.equipDefesa.armadura;
-      if (!p) return;
-      const agora = armaduraPesada(f);
-      //  voltou a bater com o nome? some a marca à mão (o nome volta a mandar)
-      if (pesadaPeloNome(p.nome) === !agora) delete p.pesada; else p.pesada = !agora;
-      sujar(f.id, 'equipDefesa'); salvar(); return render();
-    }
-    if (acao === 'add-defesa-hab') {
-      const h = DEF_HABS.find(z => z.k === btn.dataset.k);
-      if (!h) return;
-      f.defesa.fontes.push(novaFonteDeHab(h));
-      sujar(f.id, 'defesa'); salvar(); return render();
     }
 
     //  As fontes do LIMITE DE PM por magia (Magia Ilimitada, item, acordo):
@@ -11140,17 +11230,6 @@
     if (acao === 'tira-pm-red-fonte') {
       if (f.pmReducao && Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes.splice(+btn.dataset.i, 1);
       sujar(f.id, 'pmReducao'); salvar(); return render();
-    }
-
-    // ── ⚙ REGRAS OPCIONAIS DE COMBATE (Heróis de Arton) ────────────
-    //  Ligam por ficha e nascem desligadas. Defesa Épica é liga/desliga;
-    //  Lesões é um contador (cada lesão, −2 em todo teste de perícia).
-    //  Um render() redesenha tudo que elas tocam — Defesa, a conta por
-    //  extenso, e cada perícia/ataque (o −2 passa por calcPericia).
-    if (acao === 'regra-defesa-epica') {
-      if (!f.regras) f.regras = {};
-      f.regras.defesaEpica = !f.regras.defesaEpica;
-      sujar(f.id, 'regras'); salvar(); return render();
     }
     if (/^ro-/.test(acao)) return acaoRegra(acao, btn, f);
     if (acao === 'cond-auto') {
@@ -11428,79 +11507,6 @@
       const i = +btn.dataset.i, o = f.oficios[i];
       if (o) rolar(d20(valorOficio(f, i)),
                    quem(f) + ' · ' + nomeRolado(D.pericia('oficio'), o, nomeOficio(o)), 'of:' + i);
-      return;
-    }
-
-    // ── INVENTÁRIO ─────────────────────────────────────────────────
-    if (acao === 'add-item') {
-      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
-      f.inventario.push({ id: novoId(), nome: '', qtd: 1, espacos: 1, cada: true, obs: '' });
-      registrarHistoricoFicha(f, 'Adicionou item ao inventário', antes);
-      sujar(f.id, 'inventario');
-      salvar(); return render();
-    }
-    if (acao === 'catalogo-item') return abrirCatalogoItens(f);
-    // Tirar pergunta antes — "às vezes sem querer eu posso remover um item
-    // que eu não queria" (11/09/2026). A linha em branco sai sem pergunta:
-    // é quase sempre o ＋ apertado a mais.
-    if (acao === 'tira-item') {
-      const it = f.inventario[+btn.dataset.i];
-      if (!it) return;
-      if (temConteudo(it.nome, it.obs, it.notas) &&
-          !confirm('Tirar "' + (it.nome || 'este item') + '" do inventário?' +
-                   (it.notas ? '\n\nO texto escrito nele vai junto.' : ''))) return;
-      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
-      f.inventario.splice(+btn.dataset.i, 1);
-      registrarHistoricoFicha(f, 'Removeu ' + (it.nome || 'item') + ' do inventário', antes);
-      sujar(f.id, 'inventario'); salvar(); return render();
-    }
-    // A ordem: ↑ e ↓ um passo, e ⇈ direto para o topo ("adicionei um
-    // item mas eu quero que ele esteja no topo!").
-    if (acao === 'inv-sobe' || acao === 'inv-desce' || acao === 'inv-topo') {
-      const de = +btn.dataset.i;
-      const para = acao === 'inv-topo' ? 0 : de + (acao === 'inv-sobe' ? -1 : 1);
-      if (!f.inventario[de] || para < 0 || para >= f.inventario.length || para === de) return;
-      const antes = btn.getBoundingClientRect().top;
-      const [it] = f.inventario.splice(de, 1);
-      f.inventario.splice(para, 0, it);
-      sujar(f.id, 'inventario'); salvar(); render();
-      seguirItem(acao, para, antes);
-      return;
-    }
-    if (acao === 'inv-menos' || acao === 'inv-mais') {
-      const it = f.inventario[+btn.dataset.i];
-      if (!it) return;
-      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
-      it.qtd = Math.max(0, (it.qtd || 0) + (acao === 'inv-mais' ? 1 : -1));
-      espacosDoPacote(it);
-      pintarMunicao(f, it);
-      registrarHistoricoFicha(f, 'Alterou quantidade de ' + (it.nome || 'item'), antes);
-      sujar(f.id, 'inventario');
-      const campo = secao.querySelector('[data-campo="inventario.' + btn.dataset.i + '.qtd"]');
-      if (campo) campo.value = it.qtd;
-      atualizarDerivados(); return salvar();
-    }
-    if (acao === 'moedas-pesam') {
-      f.moedasPesam = !f.moedasPesam;
-      sujar(f.id, 'moedasPesam');
-      salvar(); return render();
-    }
-    if (acao === 'inv-modo') {
-      const it = f.inventario[+btn.dataset.i];
-      if (it) { it.cada = !it.cada; sujar(f.id, 'inventario'); salvar(); render(); }
-      return;
-    }
-    //  👕 vestir/despir: só a conta dos itens vestidos (p. 141) muda
-    if (acao === 'inv-vestido') {
-      const it = f.inventario[+btn.dataset.i];
-      if (it) { it.vestido = !it.vestido; sujar(f.id, 'inventario'); salvar(); render(); }
-      return;
-    }
-    // a caixa grande do item: abre e fecha, e o estado fica guardado —
-    // quem escreveu sobre a espada quer achar aquilo aberto amanhã
-    if (acao === 'item-texto') {
-      const it = f.inventario[+btn.dataset.i];
-      if (it) { it.aberto = !it.aberto; sujar(f.id, 'inventario'); salvar(); render(); }
       return;
     }
 
