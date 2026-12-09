@@ -67,6 +67,16 @@ button.bg-botao { background: none; border-width: 0 0 3px; border-style: solid; 
 .bg-corpo .ga-texto { white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
 .bg-acoes { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 .bg-vazio, .bg-dica { color: var(--ink-faded); font-size: 0.88rem; margin: 0.5rem 0 0; }
+/* ⭐ favoritos (09/12/2026, ideia 17): a estrela fica no canto do resultado,
+   fora do botão dele; o botão ganha a sobra à direita para o nome não passar
+   por baixo. Alvo de 44px no celular, como o resto. */
+.bg-item { position: relative; }
+.bg-cab { padding-right: 2.6rem; }
+.bg-fav { position: absolute; top: 0.2rem; right: 0.25rem; min-width: 2.2rem; min-height: 2.2rem; padding: 0; background: none; border: 0; color: var(--ink-faded); font-size: 1.05rem; line-height: 1; cursor: pointer; transition: transform 0.15s; }
+.bg-fav:hover { transform: scale(1.15); }
+.bg-fav[aria-pressed="true"] { color: var(--gold-deep); }
+.bg-fav-tit { margin: 0.75rem 0 0.25rem; font-family: var(--ga-fonte-rotulo); font-size: var(--fs-sm); letter-spacing: 0.08em; color: var(--ink-faded); }
+@media (max-width: 820px) { .bg-fav { min-width: 2.75rem; min-height: 2.75rem; top: 0; right: 0; } .bg-cab { padding-right: 3rem; } }
 @media (max-width: 560px) {
   .bau-item { grid-template-columns: 1.6rem minmax(0, 1fr); }
   .bau-acoes { grid-column: 2; }

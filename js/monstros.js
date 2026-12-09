@@ -7144,7 +7144,17 @@
 //                               window.GA_Compendio lá embaixo)
   let _magAlvo = null;
   let _magEstado = {};         // id -> { pm, execucao, extras: {i:true}, res }
-  const _magFiltro = { circulo: '', tipo: '' };
+  const _magFiltro = { circulo: '', tipo: '', fav: '' };
+  //  ⭐ (09/12/2026, ideia 17) a estrela da magia no compêndio: a lista mora em
+  //  js/favoritos.js e é a MESMA da 🔎 busca (tipo 'Magia' + o nome)
+  function _magEstrela(m) {
+    const F = window.GA_Favoritos;
+    if (!F) return '';
+    const on = F.tem('Magia', m.nome);
+    return `<button type="button" class="mz-mag-fav" data-mag-fav aria-pressed="${on}"
+                title="${on ? 'Favorita. Clique para tirar' : 'Marcar como favorita (aparece também na 🔎 busca)'}"
+                aria-label="${on ? 'Tirar dos favoritos' : 'Marcar como favorita'}: ${esc(m.nome)}">${on ? '⭐' : '☆'}</button>`;
+  }
 
   function _magCriatura() {
     if (!_magAlvo || _magAlvo.inserir) return null;    // alvo de fora: não há criatura de cena
@@ -7309,7 +7319,8 @@
     overlay.querySelectorAll('.mz-mag-item').forEach(it => {
       const ok = (!termo || it.dataset.nome.indexOf(termo) >= 0)
               && (!_magFiltro.circulo || it.dataset.circulo === _magFiltro.circulo)
-              && (!_magFiltro.tipo    || it.dataset.tipo    === _magFiltro.tipo);
+              && (!_magFiltro.tipo    || it.dataset.tipo    === _magFiltro.tipo)
+              && (!_magFiltro.fav     || it.dataset.fav     === '1');
       it.style.display = ok ? '' : 'none';
     });
     overlay.querySelectorAll('[data-mag-grupo]').forEach(g => {
@@ -7328,7 +7339,7 @@
     }
     _magAlvo = alvo;
     _magEstado = {};
-    _magFiltro.circulo = ''; _magFiltro.tipo = '';
+    _magFiltro.circulo = ''; _magFiltro.tipo = ''; _magFiltro.fav = '';
     const cr = _magCriatura();
     const quem = (alvo && alvo.nome) || (cr && cr.nome) || 'criatura';
 
@@ -7342,7 +7353,9 @@
         const busca = _semAcento([m.nome, m.tipo, m.escola, m.resumo].join(' '));
         linhas += `
             <div class="mz-mag-item" data-mag-id="${esc(m.id)}" data-nome="${esc(busca)}"
-                 data-circulo="${m.circulo}" data-tipo="${esc(m.tipo)}">
+                 data-circulo="${m.circulo}" data-tipo="${esc(m.tipo)}"
+                 data-fav="${window.GA_Favoritos && window.GA_Favoritos.tem('Magia', m.nome) ? 1 : 0}">
+              ${_magEstrela(m)}
               <button type="button" class="mz-cond-opcao mz-mag-cab" style="--cor:${MAG_CORES[m.tipo] || '#4a3f6b'}">
                 <span class="mz-cond-opcao-cab">
                   <span class="mz-cond-opcao-check">＋</span>
@@ -7379,6 +7392,7 @@
         <div class="mz-mag-filtros">
           <span class="mz-ferr-lbl">Círculo</span>${chipsCirc}
           <span class="mz-ferr-lbl">Tipo</span>${chipsTipo}
+          ${window.GA_Favoritos ? '<button type="button" class="mz-mas-chip" data-mag-filtro="fav" data-valor="1">⭐ Favoritas</button>' : ''}
         </div>
         <div class="mz-cond-modal-corpo">${grupos}</div>
         <div class="mz-cond-modal-pe">Clique numa magia para montar a linha. Aprimoramentos que <em>aumentam</em> um valor podem ser comprados várias vezes com − e ＋ — o custo e o efeito sobem junto (+2d6 duas vezes = 4 PM e +4d6).</div>
@@ -7399,6 +7413,20 @@
         return;
       }
       if (e.target.closest('.mz-mag-inserir')) { _magInserir(e.target.closest('.mz-mag-item')); return; }
+
+      const estrela = e.target.closest('[data-mag-fav]');
+      if (estrela && window.GA_Favoritos) {
+        const item = estrela.closest('.mz-mag-item');
+        const m = magiaPorId(item.dataset.magId);
+        if (!m) return;
+        const on = window.GA_Favoritos.alternar('Magia', m.nome);
+        item.dataset.fav = on ? '1' : '0';
+        estrela.outerHTML = _magEstrela(m);
+        const nova = item.querySelector('[data-mag-fav]');
+        if (nova) nova.focus({ preventScroll: true });
+        if (_magFiltro.fav) _magFiltrar(overlay);
+        return;
+      }
 
       const fonte = e.target.closest('[data-mag-fonte]');
       if (fonte) {

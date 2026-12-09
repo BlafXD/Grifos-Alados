@@ -96,7 +96,7 @@
           '<h3>Será apagado</h3>' +
           '<ul>' +
             '<li><strong>Tudo o que a sua conta guarda na nuvem</strong>: as fichas guardadas na conta, a gaveta ' +
-              '(as preferências do ⚙, as anotações, o mapa, o bestiário, as bases e as viagens), as cartas ' +
+              '(as preferências do ⚙, as anotações, os favoritos, o mapa, o bestiário, as bases e as viagens), as cartas ' +
               'guardadas e a lista das suas campanhas.</li>' +
             '<li><strong>Em cada campanha da sua lista</strong>' + (n ? ' (' + n + ')' : '') + ': as suas fichas ' +
               'publicadas na mesa, o nome delas no elenco e um pedido de entrada que ainda espere resposta.</li>' +

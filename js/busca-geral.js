@@ -114,7 +114,9 @@
       const n = r.n || (r.n = sem(r.nome)), limpo = n.replace(/^[^a-z0-9]+/, '');
       const p = limpo === t ? 100 : limpo.indexOf(t) === 0 ? 80 : n.split(/[^a-z0-9]+/).some(w => w.indexOf(t) === 0) ? 65
         : n.indexOf(t) >= 0 ? 55 : termos.every(x => n.indexOf(x) >= 0) ? 45 : termos.some(x => n.indexOf(x) >= 0) ? 20 : 10;
-      saida.push({ r, p: p + (r.ir ? 4 : 0) - Math.min(8, n.length / 20) });
+      //  ⭐ (09/12/2026, ideia 17) o favorito passa na frente de um igual a ele
+      const fav = window.GA_Favoritos && window.GA_Favoritos.tem(r.tipo, r.nome) ? 12 : 0;
+      saida.push({ r, p: p + fav + (r.ir ? 4 : 0) - Math.min(8, n.length / 20) });
     });
     return saida.sort((a, b) => b.p - a.p);
   }
@@ -141,6 +143,26 @@
     return (ini ? '…' : '') + c.slice(ini, ini + 130);
   }
 
+  //  ⭐ OS FAVORITOS (09/12/2026, ideia 17; a lista mora em js/favoritos.js).
+  //  A estrela fica fora do botão do resultado (botão dentro de botão não
+  //  vale) e, com a busca vazia, a lista aparece no lugar do "comece a digitar".
+  function estrela(r) {
+    const F = window.GA_Favoritos;
+    if (!F) return '';
+    const on = F.tem(r.tipo, r.nome);
+    return `<button type="button" class="bg-fav" data-bg-fav aria-pressed="${on}" title="${on ? 'Favorito. Clique para tirar' : 'Marcar como favorito'}"
+      aria-label="${on ? 'Tirar dos favoritos' : 'Marcar como favorito'}: ${esc(r.nome)}">${on ? '⭐' : '☆'}</button>`;
+  }
+  function favoritos(deCasa) {
+    const F = window.GA_Favoritos, B = window.GA_BuscaRegras;
+    if (!F) return [];
+    const mapa = new Map();
+    deCasa.concat(B ? B.indice() : []).forEach(r => { const k = r.tipo + '|' + r.nome; if (!mapa.has(k)) mapa.set(k, r); });
+    //  o que sumiu (uma ficha apagada, uma base vendida) continua na lista, para a ⭐ poder tirar
+    return F.lista().map(f => mapa.get(f.t + '|' + f.n) ||
+      { tipo: f.t, nome: f.n, fonte: 'não está mais aqui', conteudo: '', n: sem(f.n), busca: '' });
+  }
+
   let modal = null;
   function abrir() {
     if (modal && modal.isConnected) { modal.querySelector('[data-bg-q]').focus(); return; }
@@ -155,24 +177,27 @@
     modal.classList.add('bg-overlay');
     const eu = modal, q = eu.querySelector('[data-bg-q]'), l = eu.querySelector('[data-bg-l]'), ch = eu.querySelector('[data-bg-chips]');
     function desenhar() {
+      const vazia = !q.value.trim();
       const todos = procurar(q.value, tipo, deCasa), conta = {};
       todos.forEach(x => { conta[x.r.tipo] = (conta[x.r.tipo] || 0) + 1; });
       if (tipo && !conta[tipo]) { tipo = ''; return desenhar(); }
       const certos = tipo ? todos.filter(x => x.r.tipo === tipo) : todos;
-      lista = certos.slice(0, MAX).map(x => x.r);
+      lista = vazia ? favoritos(deCasa) : certos.slice(0, MAX).map(x => x.r);
       sel = Math.max(0, Math.min(sel, lista.length - 1));
       ch.innerHTML = Object.keys(conta).length > 1 ? [['', 'Tudo', todos.length]].concat(Object.keys(conta).sort((a, b) => conta[b] - conta[a]).map(k => [k, k, conta[k]]))
         .map(([k, rot, n]) => `<button type="button" class="bg-chip${k === tipo ? ' bg-chip--on' : ''}" data-bg-tipo="${esc(k)}" aria-pressed="${k === tipo}">${esc(rot)} ${n}</button>`).join('') : '';
-      l.innerHTML = !q.value.trim() ? '<p class="bg-vazio">Comece a digitar. Não precisa de acento.</p>'
-        : !lista.length ? '<p class="bg-vazio">Nada encontrado.</p>'
-        : lista.map((r, i) => `<div class="bg-item${i === sel ? ' bg-item--sel' : ''}" data-bg-i="${i}">
+      l.innerHTML = (vazia ? '<p class="bg-vazio">Comece a digitar. Não precisa de acento.</p>' +
+          (lista.length ? '<p class="bg-fav-tit">⭐ Seus favoritos</p>'
+            : (window.GA_Favoritos ? '<p class="bg-vazio">Marque a ☆ de um resultado e ele passa a aparecer aqui.</p>' : '')) : '') +
+        (!vazia && !lista.length ? '<p class="bg-vazio">Nada encontrado.</p>'
+        : lista.map((r, i) => `<div class="bg-item${i === sel ? ' bg-item--sel' : ''}" data-bg-i="${i}">${estrela(r)}
             <button type="button" class="bg-cab" aria-expanded="${aberto === r}"><span aria-hidden="true">${(ONDE[r.tipo] || ['•'])[0]}</span>
               <span class="bg-nome">${marcar(r.nome, q.value)}<small>${esc(r.tipo)}${r.fonte ? ' · ' + esc(String(r.fonte).slice(0, 80)) : ''}</small>
               ${aberto === r || r.tipo === 'Aba' ? '' : '<em>' + marcar(trecho(r, q.value), q.value) + '</em>'}</span></button>
             ${aberto === r ? `<div class="bg-corpo"><div class="ga-texto">${marcar(r.conteudo, q.value)}</div>
               <div class="bg-acoes">${temLugar(r) ? '<button type="button" class="ga-btn-principal" data-bg-ir>➜ Ir até lá</button>' : ''}
               ${r.conteudo ? '<button type="button" class="ga-btn-sec" data-bg-copiar>⧉ Copiar</button>' : ''}</div></div>` : ''}</div>`).join('') +
-          (certos.length > MAX ? `<p class="bg-vazio">+${certos.length - MAX} resultados. Escreva mais uma palavra ou escolha um tipo.</p>` : '');
+          (!vazia && certos.length > MAX ? `<p class="bg-vazio">+${certos.length - MAX} resultados. Escreva mais uma palavra ou escolha um tipo.</p>` : ''));
     }
     function aVista() { const el = l.querySelector('.bg-item--sel'); if (el) el.scrollIntoView({ block: 'nearest' }); }
     function usar(r) {
@@ -199,6 +224,15 @@
       if (c) { tipo = c.dataset.bgTipo; sel = 0; desenhar(); q.focus(); return; }
       const it = e.target.closest('[data-bg-i]'); if (!it) return;
       const r = lista[+it.dataset.bgI];
+      if (e.target.closest('[data-bg-fav]')) {
+        window.GA_Favoritos.alternar(r.tipo, r.nome);
+        const i = it.dataset.bgI;
+        desenhar();
+        //  o foco volta para a mesma estrela (quem chegou pelo Tab não se perde)
+        const de = l.querySelector('[data-bg-i="' + i + '"] [data-bg-fav]');
+        if (de) de.focus({ preventScroll: true });
+        return;
+      }
       if (e.target.closest('[data-bg-ir]')) { eu._fechar(); return abrirNoLugar(r); }
       const cp = e.target.closest('[data-bg-copiar]');
       if (cp) { if (navigator.clipboard) navigator.clipboard.writeText(r.nome + '\n' + r.fonte + '\n\n' + r.conteudo).then(() => { cp.textContent = '✓ Copiado'; }, () => {}); return; }
