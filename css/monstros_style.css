@@ -1967,17 +1967,6 @@ color: var(--ink-faded); margin-right: 0.2rem;
 
 .mz-criatura--painel { margin-bottom: 0; }
 
-/* no painel o triângulo é decorativo (a ficha não recolhe) */
-.mz-toggle--fixo {
-  flex: 0 0 auto;
-  width: 1.8rem; height: 1.8rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  opacity: 0.5;
-}
-
 /* ═══ PERIGOS COMPLEXOS ═══════════════════════════════════════════ */
 /* botão "⚠ Perigos complexos" na linha de ações da cena */
 .mz-add--perigo {
@@ -2129,20 +2118,6 @@ color: var(--ink-faded); margin-right: 0.2rem;
   transition: opacity 0.15s, background 0.15s;
 }
 .mz-amb-x:hover { opacity: 1; background: rgba(92, 26, 4, 0.18); }
-
-/* chip read-only (Painel de Combate) — botão único, mesmo visual */
-.mz-amb-chip--ro {
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 0.08rem;
-  padding: 0.28rem 0.65rem;
-  cursor: pointer;
-  text-align: left;
-  color: var(--ink);
-  transition: background 0.12s;
-}
-.mz-amb-chip--ro:hover { background: var(--parchment3); }
 
 .mz-amb-add {
   align-self: stretch;

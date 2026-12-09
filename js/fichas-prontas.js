@@ -491,7 +491,7 @@ window.GA_FichasProntas = (function () {
         <span class="fp-selo">🔒 aba só do mestre — não existe na edição dos jogadores</span></p>
       </div>
       ${barraLivros()}
-      <input class="cr-busca fp-busca" type="text" value="${esc(termo)}"
+      <input class="cr-busca fp-busca" type="text" value="${esc(termo)}" aria-label="Buscar ficha pronta"
              placeholder="Buscar ficha (orc, dragão, ND 5, morto-vivo, veneno…)" autocomplete="off">
       <p class="fp-busca-nota" data-fp-nota hidden></p>
       <p class="fp-busca-nota fp-selecao" data-fp-selecao hidden></p>

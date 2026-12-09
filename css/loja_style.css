@@ -97,33 +97,7 @@
 .loja-busca::placeholder { color: var(--ink-faded); font-style: italic; }
 .loja-busca:focus { outline: 2px solid var(--foco); outline-offset: 1px; border-color: var(--rust); }
 
-/* ── LOADING / ERRO ─────────────────────────────────────────────── */
-.loja-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 40vh;
-  gap: 1rem;
-}
-
-.loja-loading-icon {
-  font-size: 3rem;
-  animation: pulsar 1.6s ease-in-out infinite;
-}
-
-@keyframes pulsar {
-  0%, 100% { opacity: 0.25; transform: scale(1); }
-  50%       { opacity: 0.7; transform: scale(1.07); }
-}
-
-.loja-loading-text {
-  font-family: var(--ga-fonte-nota);
-  font-style: italic;
-  color: var(--ink-faded);
-  font-size: 1rem;
-}
-
+/* ── ERRO ─────────────────────────────────────────────── */
 .loja-error {
   display: flex;
   flex-direction: column;
@@ -899,8 +873,11 @@
   color: var(--parchment);
   white-space: nowrap;
 }
-.mag-tipo-badge.mag-tipo-arcana { background: #3a2a6b; }
-.mag-tipo-badge.mag-tipo-divina { background: var(--gold); color: var(--ink); }
+/* o fundo não inverte à noite (roxo fixo, ouro de metal): o texto também não
+   (09/12/2026; antes, à noite, o --parchment e o --ink davam 1,5:1). De dia é
+   a mesma cor de antes: --faixa-tinta = --parchment e --faixa = --ink. */
+.mag-tipo-badge.mag-tipo-arcana { background: #3a2a6b; color: var(--faixa-tinta); }
+.mag-tipo-badge.mag-tipo-divina { background: var(--gold); color: var(--faixa); }
 
 .mag-escola {
   font-family: var(--ga-fonte-rotulo);

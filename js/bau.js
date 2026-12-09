@@ -79,9 +79,10 @@
     if (v === null || v === undefined) delete pai[ult]; else pai[ult] = v;
     if (!window.GA_guardar(window.GA_Inbox.CHAVE(), JSON.stringify(m))) throw new Error('O navegador não conseguiu guardar o baú.');
   }
+  //  🔒 (09/12/2026, LGPD) sem nome na conta Google, vai só o que vem antes do @: o e-mail inteiro não sai deste aparelho
   function quem() {
     const u = window.GA_Mesa && window.GA_Mesa.estado().usuario;
-    return (u && (u.displayName || u.email)) || '';
+    return (u && (u.displayName || String(u.email || '').split('@')[0])) || '';
   }
   function anotar(baseId, texto) {
     const velhos = Object.entries((mapa()[PRE + baseId] || {}).h || {})

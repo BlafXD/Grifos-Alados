@@ -16,6 +16,15 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Grifos Alados — mesa de Tormenta 20 ao vivo">
   <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://grifos-alados.vercel.app/">
+  <meta name="theme-color" content="#1a1008">
+  <!-- 🔎 (09/12/2026) quem é o site para os buscadores (Schema.org) -->
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "WebApplication", "name": "Grifos Alados", "url": "https://grifos-alados.vercel.app/",
+   "inLanguage": "pt-BR", "applicationCategory": "GameApplication", "operatingSystem": "Navegador",
+   "description": "Mesa de Tormenta 20 ao vivo: fichas de personagem, combates e iniciativa, bases do grupo, loja e consulta de regras.",
+   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BRL"}}
+  </script>
   <link rel="icon" type="image/png" href="favicon.png"><!-- 64px, 9,5 KB: a arte cheia (Grifos_Alados.png, 1024px) fica para o README -->
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
@@ -55,26 +64,14 @@
        piscaria no tamanho errado a cada F5. São as mesmas chaves que o
        painel ⚙ grava — inclusive a letra antiga, que no css/fonts.css
        devolve o Cinzel aos rótulos e a IM Fell English às dicas. -->
-  <script>
-    try {
-      var p = JSON.parse(localStorage.getItem('grifosAlados.acessibilidade') || '{}') || {};
-      var r = document.documentElement;
-      if (p.texto) r.setAttribute('data-ga-texto', p.texto);
-      if (p.modoNoturno)  r.classList.add('ga-noturno');
-      if (p.peleNova)     r.classList.add('ga-pele-nova');
-      if (p.contraste)    r.classList.add('ga-contraste');
-      if (p.semMovimento) r.classList.add('ga-sem-movimento');
-      if (p.focoForte)    r.classList.add('ga-foco-forte');
-      if (p.letraAntiga)  r.setAttribute('data-ga-letra', 'antiga');
-    } catch (e) {}
-  </script>
+  <script src="js/preferencias-cedo.js"></script>
 </head>
 <body>
 
 <!-- MASTHEAD — nameplate / coroa da gazeta (rola junto com a página) -->
 <header>
   <div class="masthead-ornament">✦ Fundada no Ano de <span id="mh-fundacao">????</span> · Licença da Coroa de Deheon ✦</div>
-  <div class="masthead-title">Grifos Alados</div>
+  <h1 class="masthead-title">Grifos Alados</h1>
   <div class="masthead-sub">O Veículo Oficial de Registros, Notícias e Proclamações de Arton</div>
   <div class="masthead-rule">
     <span></span>
@@ -351,7 +348,7 @@
       </div>
 
       <!-- Botão de rolagem -->
-      <button id="rollBtn" onclick="rolarRecompensas()">
+      <button type="button" id="rollBtn">
         🎲  Rolar Recompensas
       </button>
 
@@ -582,6 +579,7 @@
 <footer>
   <div class="ga-rodape-selo">✦ GRIFOS ALADOS · ARTON · ANO DE <span id="mh-ano-rodape">1424</span> · TODOS OS DIREITOS RESERVADOS À COROA ✦</div>
   <button type="button" class="ga-rodape-doar" data-ga-doar>♦ Apoiar a gazeta · Pix ♦</button>
+  <a class="ga-rodape-priv" href="privacidade.html">Privacidade e seus dados</a>
 </footer>
 
 <!-- script.js primeiro: define utilitários globais (GA_esc, GA_abrirModal…) usados pelos demais -->

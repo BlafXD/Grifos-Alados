@@ -30,13 +30,6 @@
   line-height: 1;
   margin: 0;
 }
-.me-sub {
-  font-family: var(--ga-fonte-nota);
-  font-style: italic;
-  font-size: 1rem;
-  color: var(--rust-dark);
-  margin: 0.35rem 0 0;
-}
 
 /* ── CARTÕES ───────────────────────────────────────────────────── */
 .me-grade {
@@ -151,7 +144,6 @@
   color: var(--text-dim);
 }
 .me-linha-acoes { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.me-linha--camp { align-items: flex-start; }
 
 /* ── BOTÕES ────────────────────────────────────────────────────── */
 .me-btn {
@@ -198,7 +190,6 @@
   letter-spacing: 0.08em;
   color: var(--text-dim);
 }
-.me-campo--sel { flex: 0 1 10rem; }
 .me-campo input,
 .me-campo select {
   font-family: var(--ga-fonte-corpo);

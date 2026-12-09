@@ -592,7 +592,7 @@
             ${e.escolha ? `<select data-ie-campo="encanto.${i}" aria-label="Contra quem">${D.TIPOS_CRIATURA.map(t => op(t, t, e.escolha)).join('')}</select>` : ''}
             <button type="button" data-ie="tira-encanto" data-v="${i}" aria-label="Tirar ${esc(e.nome)}">✕</button></span>`).join('')}
             ${cabem.length ? `<select class="ie-mais" data-ie-campo="mais-encanto" aria-label="Acrescentar encanto">${op('', '＋ encanto', '')}${cabem.map(r => op(r.item, r.item + (r.doisEncantos ? ' (2 vagas)' : ''), '')).join('')}</select>` : ''}
-            <button type="button" class="ie-bt" data-ie="rolar" data-v="encantos">🎲</button></div></div>`;
+            <button type="button" class="ie-bt" data-ie="rolar" data-v="encantos" title="Sortear os encantos">🎲</button></div></div>`;
       }
       const nomesM = b.melhorias.map(m => m.nome);
       const cabemM = tabelaDeMelhorias(b.tipo).filter(r => melhoriaPode(b, nomesM, r.item));
@@ -613,7 +613,7 @@
     const qtd = x => x.menores + ' menor' + (x.menores > 1 ? 'es' : '') + (x.maiores ? ' e ' + x.maiores + ' maior' + (x.maiores > 1 ? 'es' : '') : '');
     const nomePoder = p => p.magia ? 'Lança ' + p.magia + (p.nota ? ' (' + p.nota + ')' : '') : p.pericias ? 'Treinado em ' + p.pericias.join(' e ') : '+1 em um atributo do portador';
     const poder = (lista, tab, i) => `<div class="ie-poder"><span class="ie-poder-rot">${lista === 'menores' ? 'menor' : 'maior'}</span>
-      <select data-ie-campo="poder.${lista}.${i}">${tab.map((p, k) => m[lista].indexOf(k) >= 0 && m[lista][i] !== k ? '' : op(k, nomePoder(p), m[lista][i])).join('')}</select>
+      <select data-ie-campo="poder.${lista}.${i}" aria-label="Poder ${lista === 'menores' ? 'menor' : 'maior'} ${i + 1}">${tab.map((p, k) => m[lista].indexOf(k) >= 0 && m[lista][i] !== k ? '' : op(k, nomePoder(p), m[lista][i])).join('')}</select>
       ${lista === 'maiores' && tab[m[lista][i]].atributo ? `<select data-ie-campo="mente.atrUsuario" aria-label="Qual atributo">${ATRS_USUARIO.map(a => op(a, a, m.atrUsuario)).join('')}</select>` : ''}
       <button type="button" class="ie-bt" data-ie="rolar-poder" data-v="${lista}.${i}" title="Sortear outro">🎲</button></div>`;
     return `<div class="ie-medidores">

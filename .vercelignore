@@ -1,0 +1,8 @@
+# O que não sobe para a Vercel (09/12/2026): testes, o servidor Python
+# didático, as automações do GitHub e as instruções do Claude Code não são
+# parte do site — sem isto, viravam arquivos públicos em
+# grifos-alados.vercel.app/tests/..., /backend/server.py, /CLAUDE.md.
+tests/
+backend/
+.github/
+CLAUDE.md

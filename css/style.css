@@ -99,6 +99,17 @@
   --raio:       2px;                  /* canto padrão de caixas, selos e chips */
   --foco:       var(--rust);          /* anel de foco do teclado */
 
+  /* ── ESCALA DE LETRA (09/12/2026) ─────────────────────────────────
+     O CSS antigo tem 68 tamanhos soltos; código NOVO usa só estes (em
+     rem: o painel ⚙ escala tudo junto). Ver o CLAUDE.md, "Letra". */
+  --fs-xs:   0.62rem;   /* selo, legenda miúda em caixa-alta */
+  --fs-sm:   0.75rem;   /* rótulo, nota, chip */
+  --fs-md:   0.85rem;   /* texto de painel e de lista */
+  --fs-base: 1rem;      /* corpo */
+  --fs-lg:   1.2rem;    /* subtítulo, número em destaque */
+  --fs-xl:   1.5rem;    /* título de bloco */
+  --fs-2xl:  2rem;      /* título de aba */
+
   /* aliases herdados do gerador-recompensas.html original */
   --text:      #1a1008;
   --text-mid:  #3d2b1f;
@@ -571,20 +582,6 @@ section.active { display: flow-root; }
 .news-card.news-lead .news-body::first-letter { font-size: 3.9em; color: var(--ink); }
 
 /* ── PROGRAMAÇÃO ── */
-.prog-section {
-  padding: 2.5rem 0;
-}
-
-.prog-title {
-  font-family: var(--ga-fonte-gazeta);
-  font-size: 3rem;
-  color: var(--ink);
-  text-align: center;
-  border-bottom: 3px double var(--ink);
-  padding-bottom: 0.8rem;
-  margin-bottom: 2rem;
-}
-
 .prog-table-wrap {
   overflow-x: auto;
   margin: 1rem 0 0.4rem;
@@ -663,76 +660,6 @@ section.active { display: flow-root; }
   padding-left: 0.2rem;
 }
 
-.session-badge {
-  display: inline-block;
-  font-family: var(--ga-fonte-rotulo);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid;
-  border-radius: var(--raio);
-}
-.badge-realizada { border-color: var(--rust); color: var(--rust); }
-.badge-pendente  { border-color: var(--gold); color: var(--gold-light); background: rgba(184,151,46,0.08); }
-.badge-cancelada { border-color: var(--neutra); color: var(--neutra); }
-
-/* ── LOJA GENERATOR ── */
-.loja-section {
-  padding: 2.5rem 0;
-  min-height: 60vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.loja-title {
-  font-family: var(--ga-fonte-gazeta);
-  font-size: 3rem;
-  color: var(--ink);
-  margin-bottom: 0.6rem;
-}
-
-.loja-subtitle {
-  font-family: var(--ga-fonte-nota);
-  font-style: italic;
-  color: var(--rust-dark);
-  font-size: 1rem;
-  margin-bottom: 2.5rem;
-}
-
-.loja-placeholder {
-  border: 2px dashed var(--parchment3);
-  border-radius: var(--raio);
-  padding: 4rem 3rem;
-  max-width: 600px;
-  width: 100%;
-}
-
-.loja-placeholder .icon {
-  font-size: 3.5rem;
-  margin-bottom: 1rem;
-  display: block;
-  opacity: 0.35;
-}
-
-.loja-placeholder p {
-  font-family: var(--ga-fonte-corpo);
-  font-size: 1.05rem;
-  color: var(--ink-faded);
-  line-height: 1.7;
-}
-
-.loja-placeholder code {
-  font-family: var(--ga-fonte-mono);
-  background: var(--parchment2);
-  padding: 0.1em 0.4em;
-  border-radius: var(--raio);
-  font-size: 0.88em;
-}
-
 /* ── ORNAMENTAL DIVIDERS ── */
 .ornament {
   text-align: center;
@@ -800,24 +727,6 @@ footer {
   font-size: 1rem;
   margin-top: 0.4rem;
   letter-spacing: 0.06em;
-}
-
-#recompensas .header-rule {
-  display: flex;
-  align-items: center;
-  gap: 0.875em;
-  margin-top: 0.9rem;
-}
-#recompensas .header-rule::before,
-#recompensas .header-rule::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--faixa);
-}
-#recompensas .header-rule .icon {
-  color: var(--rust);
-  font-size: 1rem;
 }
 
 /* ── PAINEL ─────────────────────────────────────────────────────── */
@@ -1716,12 +1625,6 @@ footer {
 }
 
 /* ── ANIMAÇÕES ───────────────────────────────────────────────────── */
-@keyframes recomp-fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-#recompensas .anim-in { animation: recomp-fadeIn 0.3s ease both; }
-
 @keyframes recomp-diceShake {
   0%,100% { transform: rotate(0deg); }
   20%      { transform: rotate(-8deg) scale(1.1); }

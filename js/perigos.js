@@ -112,7 +112,7 @@
         <p class="pa-subtitulo">Consulta rápida — perigos, clima, terrenos, armadilhas, doenças, maldições, Tormenta e ermos</p>
       </div>
       <div class="pa-barra">
-        <input class="pa-busca" type="text" autocomplete="off"
+        <input class="pa-busca" type="text" autocomplete="off" aria-label="Buscar perigo"
                placeholder="🔍 Buscar (ex.: fosso, montanha, varíola, tempestade…)">
         <div class="pa-cats">${botoes}</div>
       </div>

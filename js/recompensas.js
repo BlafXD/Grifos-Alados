@@ -4190,6 +4190,9 @@ function _initRecompensas() {
 document.addEventListener('DOMContentLoaded', () => {
   const secao = document.getElementById('recompensas');
   if (!secao) return;
+  //  🔒 (09/12/2026) o clique do Rolar mora aqui, não num onclick do HTML (CSP)
+  const rolar = document.getElementById('rollBtn');
+  if (rolar) rolar.addEventListener('click', () => rolarRecompensas());
 
   carregarModoRecomp();
   carregarLogRecompensas();

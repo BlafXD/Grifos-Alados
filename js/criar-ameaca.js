@@ -2047,7 +2047,7 @@
       '<div class="ca-hab-acoes">' +
         '<button type="button" class="ca-btn ca-btn--nova" data-acao="add-hab">＋ Habilidade em branco</button>' +
         '<span class="ca-nota ca-nota--inline">Sentidos:</span>' +
-        '<input type="text" class="ca-input ca-input--sentidos" data-campo="sentidos" value="' + esc(c.sentidos) +
+        '<input type="text" class="ca-input ca-input--sentidos" data-campo="sentidos" aria-label="Sentidos" value="' + esc(c.sentidos) +
           '" placeholder="visão no escuro, percepção às cegas (médio)…">' +
       '</div>' +
       '<details class="ca-bib" id="ca-bib"><summary>📚 Biblioteca de habilidades gerais <em>(Capítulo 1, p. 15–17)</em></summary>' +

@@ -75,9 +75,10 @@
   function naMesa() { const e = est(); return !!(e && e.souMembro && e.mesaId); }
   function podeEscrever() { const e = est(); return !!(e && e.escreve); }
   function meuUid() { const e = est(); return (e && e.usuario) ? e.usuario.uid : ''; }
+  //  🔒 (09/12/2026, LGPD) sem nome na conta Google, vai só o que vem antes do @: o e-mail inteiro não sai deste aparelho
   function meuNome() {
     const e = est();
-    return (e && e.usuario && (e.usuario.displayName || e.usuario.email)) || '';
+    return (e && e.usuario && (e.usuario.displayName || String(e.usuario.email || '').split('@')[0])) || '';
   }
   function novoId() { return 'ea' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 

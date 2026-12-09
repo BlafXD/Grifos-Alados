@@ -48,9 +48,10 @@
   function configurado() { return !!(mesa && mesa.configurado); }
   function meuUid() { return (mesa && mesa.usuario) ? mesa.usuario.uid : ''; }
   function souDono() { return meuUid() === ADMIN_UID; }
+  //  🔒 (09/12/2026, LGPD) sem nome na conta Google, vai só o que vem antes do @: o e-mail inteiro não sai deste aparelho (a gazeta é pública)
   function meuNome() {
     const u = mesa && mesa.usuario;
-    return (u && (u.displayName || u.email)) || '';
+    return (u && (u.displayName || String(u.email || '').split('@')[0])) || '';
   }
   function agora() { return firebase.database.ServerValue.TIMESTAMP; }
 

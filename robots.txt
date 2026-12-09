@@ -1,0 +1,10 @@
+# Grifos Alados: a gazeta e a edição dos jogadores podem ser indexadas;
+# as ferramentas (backup, mudança), a extensão do Owlbear e a API não.
+User-agent: *
+Allow: /
+Disallow: /owlbear/
+Disallow: /api/
+Disallow: /backup.html
+Disallow: /mudanca.html
+
+Sitemap: https://grifos-alados.vercel.app/sitemap.xml

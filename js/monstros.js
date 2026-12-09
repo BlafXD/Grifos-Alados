@@ -4807,16 +4807,25 @@
   }
 
   //  O RETRATO. `referrerpolicy` para o site de onde a imagem vem não
-  //  receber o endereço da campanha, e o `onerror` porque endereço
-  //  quebrado é o caso comum (a imagem saiu do ar, o link era de uma
-  //  página e não de um arquivo): aí a moldura desaparece em vez de
-  //  virar um ícone de foto partida no meio da ficha.
+  //  receber o endereço da campanha. Endereço quebrado é o caso comum (a
+  //  imagem saiu do ar, o link era de uma página e não de um arquivo): aí a
+  //  moldura desaparece em vez de virar um ícone de foto partida no meio da
+  //  ficha — quem cuida disso é o `ouvirRetratoQuebrado` (09/12/2026: era um
+  //  `onerror=` no HTML, que a CSP do site barra). Só http(s) e data:image.
+  const RETRATO_OK = /^(https?:\/\/|data:image\/)/i;
   function retratoHtml(cr, classe) {
     const url = String(cr.retrato || '').trim();
-    if (!url) return '';
+    if (!url || !RETRATO_OK.test(url)) return '';
     return '<img class="' + classe + '" src="' + esc(url) + '" alt=""' +
-           ' loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
-           ' onerror="this.classList.add(\'mz-retrato--ruim\')">';
+           ' loading="lazy" decoding="async" referrerpolicy="no-referrer">';
+  }
+  //  o 'error' da imagem não sobe pela árvore, mas passa pelo document na
+  //  fase de captura: um ouvinte só, para todos os retratos
+  function ouvirRetratoQuebrado() {
+    document.addEventListener('error', e => {
+      const t = e.target;
+      if (t && t.tagName === 'IMG' && t.classList && (t.classList.contains('mz-retrato') || t.classList.contains('mz-lerf-retrato'))) t.classList.add('mz-retrato--ruim');
+    }, true);
   }
 
   //  Trocar o endereço atualiza a miniatura NA HORA, sem redesenhar: um
@@ -4828,7 +4837,7 @@
     if (!cab) return;
     const atual = cab.querySelector('.mz-retrato');
     const url = String(cr.retrato || '').trim();
-    if (!url) { if (atual) atual.remove(); return; }
+    if (!url || !RETRATO_OK.test(url)) { if (atual) atual.remove(); return; }
     if (atual) {
       atual.classList.remove('mz-retrato--ruim');
       if (atual.getAttribute('src') !== url) atual.setAttribute('src', url);
@@ -5459,7 +5468,7 @@
       </div>
       <div class="mz-chat">
         <div class="mz-chat-cabecalho">💬 Rolador</div>
-        <input class="mz-chat-input" type="text" autocomplete="off"
+        <input class="mz-chat-input" type="text" autocomplete="off" aria-label="Rolador: expressão de dados"
                placeholder="ex: 2d6 + 3 * 2">
         <p class="mz-chat-status">Digite uma expressão e tecle Enter</p>
       </div>`;
@@ -8833,6 +8842,7 @@
     const secao = document.getElementById('monstros');
     if (!secao) return;
 
+    ouvirRetratoQuebrado();
     carregar();
     render();
     montarLateral();

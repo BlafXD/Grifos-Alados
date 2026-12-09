@@ -491,6 +491,15 @@
   //    grupo: 'itens' | 'encantos'  ·  tipo: chave do tipo/categoria
   //    total: quantos itens daquele tipo existem no catálogo
   //    cfg:   { modo, qtd, prob, repetir, [descMin, descMax] }
+  //  ♿ (09/12/2026) o controle que o modo escolhido não usa já fica esmaecido
+  //  e sem clique (CSS, `.aj-linha[data-modo]`); faltava o teclado e o leitor
+  //  de tela: o `disabled` tira o controle do Tab e o anuncia como indisponível.
+  const AJ_FORA = { quantidade: ['prob'], porcentagem: ['qtd', 'repetir'] };
+  const ajFora = (modo, bloco) => ((AJ_FORA[modo] || []).indexOf(bloco) >= 0 ? ' disabled' : '');
+  function marcarForaDoModo(linha) {
+    ['qtd', 'prob', 'repetir'].forEach(b => linha.querySelectorAll('.aj-c-' + b + ' input').forEach(i => { i.disabled = !!ajFora(linha.dataset.modo, b); }));
+  }
+
   function construirControladorLinha(grupo, tipo, lb, total, cfg, comDesconto) {
     const modo = cfg.modo || 'quantidade';
     const opt  = (v, txt) => `<option value="${v}" ${modo === v ? 'selected' : ''}>${txt}</option>`;
@@ -529,14 +538,14 @@
             <label class="aj-label">Quantidade (0–${total})</label>
             <input type="number" class="aj-num aj-num--qtd" min="0" max="999" value="${cfg.qtd}"
                    data-grupo="${grupo}" data-tipo="${tipo}" data-campo="qtd"
-                   aria-label="Quantidade de ${lb.nome} na loja">
+                   aria-label="Quantidade de ${lb.nome} na loja"${ajFora(modo, 'qtd')}>
           </div>
           <div class="aj-controle aj-c-prob">
             <label class="aj-label">Chance de cada item</label>
             <div class="aj-slider-wrap">
               <input type="range" class="aj-slider" min="0" max="100" value="${cfg.prob}"
                      data-grupo="${grupo}" data-tipo="${tipo}" data-campo="prob"
-                     aria-label="Chance de cada item de ${lb.nome} aparecer (%)">
+                     aria-label="Chance de cada item de ${lb.nome} aparecer (%)"${ajFora(modo, 'prob')}>
               <span class="aj-valor">${cfg.prob}%</span>
             </div>
           </div>
@@ -544,7 +553,7 @@
             <label class="aj-label">Permitir repetidos</label>
             <label class="mag-switch">
               <input type="checkbox" data-grupo="${grupo}" data-tipo="${tipo}" data-campo="repetir"
-                     ${cfg.repetir ? 'checked' : ''}>
+                     ${cfg.repetir ? 'checked' : ''}${ajFora(modo, 'repetir')}>
               <span>Sim, pode repetir</span>
             </label>
           </div>
@@ -707,7 +716,7 @@
       // troca de modo → atualiza o dim dos controles da linha
       if (el.dataset.campo === 'modo') {
         const linha = el.closest('.aj-linha');
-        if (linha) linha.dataset.modo = el.value;
+        if (linha) { linha.dataset.modo = el.value; marcarForaDoModo(linha); }
       }
       LojaCompleta_aplicarMagias();
       return;
@@ -718,7 +727,7 @@
     // troca de modo → atualiza o atributo que controla o dim via CSS
     if (el.dataset.campo === 'modo') {
       const linha = el.closest('.aj-linha');
-      if (linha) linha.dataset.modo = el.value;
+      if (linha) { linha.dataset.modo = el.value; marcarForaDoModo(linha); }
     }
 
     // atualiza o número exibido ao lado do slider
@@ -778,7 +787,7 @@
     return String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   }
   function buscaHTML(alvo, ph) {
-    return `<input type="text" class="loja-busca" data-busca-alvo="${alvo}" placeholder="${ph}" autocomplete="off">`;
+    return `<input type="text" class="loja-busca" data-busca-alvo="${alvo}" placeholder="${ph}" aria-label="${String(ph).replace('🔍 ', '')}" autocomplete="off">`;
   }
   function aoBuscar(e) {
     const inp = e.target;
@@ -869,7 +878,7 @@
       </div>
 
       <div class="loja-gerar-wrapper">
-        <button class="loja-btn-gerar" id="btnGerarLoja" onclick="gerarNovaLoja()">
+        <button type="button" class="loja-btn-gerar" id="btnGerarLoja">
           🎲 Gerar Nova Loja
         </button>
         <button class="loja-btn-exportar" id="btnExportarLoja" title="Exportar a loja em .txt para enviar aos jogadores">
@@ -914,6 +923,9 @@
     // Exportar a loja exibida em .txt (Discord)
     const btnExp = document.getElementById('btnExportarLoja');
     if (btnExp) btnExp.onclick = abrirModalExportarLoja;
+    //  🔒 (09/12/2026) o clique do 🎲 Gerar mora aqui, não num onclick do HTML (CSP)
+    const btnGer = document.getElementById('btnGerarLoja');
+    if (btnGer) btnGer.onclick = () => window.gerarNovaLoja();
   }
 
   // ── PAINEL DO HISTÓRICO (últimas 5 lojas) ────────────────────────
@@ -1448,13 +1460,13 @@
             <div class="aj-controle aj-c-qtd">
               <label class="aj-label" for="mag-qtd">Quantos devem aparecer</label>
               <input type="number" id="mag-qtd" class="aj-num aj-num--qtd mag-ctrl" min="0" max="999"
-                     value="${cfg.quantidade}">
+                     value="${cfg.quantidade}"${ajFora(modo, 'qtd')}>
             </div>
             <div class="aj-controle aj-c-prob">
               <label class="aj-label">Chance de cada magia</label>
               <div class="aj-slider-wrap">
                 <input type="range" id="mag-prob" class="aj-slider mag-ctrl" min="0" max="100"
-                       aria-label="Chance de cada magia aparecer (%)" value="${cfg.prob}">
+                       aria-label="Chance de cada magia aparecer (%)" value="${cfg.prob}"${ajFora(modo, 'prob')}>
                 <span class="aj-valor" id="mag-prob-val">${cfg.prob}%</span>
               </div>
             </div>
@@ -1462,7 +1474,7 @@
               <label class="aj-label">Permitir magias repetidas</label>
               <label class="mag-switch">
                 <input type="checkbox" id="mag-repeticao" class="mag-ctrl"
-                       ${cfg.permitirRepeticao ? 'checked' : ''}>
+                       ${cfg.permitirRepeticao ? 'checked' : ''}${ajFora(modo, 'repetir')}>
                 <span>Sim, pode repetir</span>
               </label>
             </div>

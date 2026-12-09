@@ -217,6 +217,10 @@ html[data-ga-texto="5"] { font-size: 140%;   }   /* 22px */
 
   .ga-menu-btn {
     flex: 1 1 auto;
+    /* sem isto o botão não encolhe abaixo do texto (o mínimo de um item flex
+       é o conteúdo) e o nome da seção longo ("Itens Especiais…") empurrava o
+       ⚙ para fora da tela em 360 px; com ele, o nome ganha as reticências */
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -224,7 +228,7 @@ html[data-ga-texto="5"] { font-size: 140%;   }   /* 22px */
     padding: 0.5rem 0.9rem;
     text-align: left;
     font-family: var(--ga-fonte-rotulo);
-    color: var(--parchment);
+    color: var(--faixa-tinta);    /* a barra é --faixa: não inverte (09/12/2026) */
     background: none;
     border: none;
     cursor: pointer;
@@ -252,8 +256,12 @@ html[data-ga-texto="5"] { font-size: 140%;   }   /* 22px */
     flex: none;
     font-size: 0.6rem;
     letter-spacing: 0.16em;
-    color: var(--parchment3);
-    opacity: 0.75;
+    /* a barra é --faixa (não inverte à noite), então a letra também não pode
+       inverter: com --parchment3 o "trocar" sumia à noite (1,25:1). Com
+       --faixa-tinta a .65 o dia fica igual (6,9:1) e a noite vai a 6,3:1
+       (09/12/2026) */
+    color: var(--faixa-tinta);
+    opacity: 0.65;
   }
 
   /* o ⚙ mora aqui no celular, não no masthead: a barra é fixa (está
@@ -328,7 +336,9 @@ html[data-ga-texto="5"] { font-size: 140%;   }   /* 22px */
     min-height: 2.75rem;
     font-size: 1.1rem;
     line-height: 1;
-    color: var(--parchment);
+    /* a gaveta é --faixa (não inverte): com --parchment o ✕ sumia à noite
+       (1,06:1); de dia as duas cores são a mesma (09/12/2026) */
+    color: var(--faixa-tinta);
     background: none;
     border: 1px solid rgba(184, 151, 46, 0.35);
     border-radius: var(--raio);
@@ -535,11 +545,7 @@ html[data-ga-texto="5"] { font-size: 140%;   }   /* 22px */
   .me-btn,
   .ga-btn-principal,
   .ga-btn-sec,
-  .lj-btn,
-  .vg-btn,
   .tp-btn,
-  .fp-btn,
-  .fi-btn,
   /* os dois da 🏪 Loja que põem o item na ficha: no dedo é onde eles
      mais são usados, e o "sem pagar" existe justamente porque no
      celular não há Shift para segurar */
@@ -1150,3 +1156,22 @@ html.ga-noturno.ga-contraste {
     --gold-dim: #ecd27a;
   }
 }
+
+/* ═══ 🔎 O <h1> DA PÁGINA (09/12/2026) ════════════════════════════════
+   O nome da gazeta no masthead passou de <div> a <h1> — o título que o
+   leitor de tela e os buscadores procuram. Sem isto o navegador poria o
+   negrito e a margem padrão do h1; a aparência fica a mesma de antes. */
+h1.masthead-title { margin: 0; font-weight: inherit; }
+
+/* ═══ 🔒 O LINK DA PRIVACIDADE NO RODAPÉ (09/12/2026) ══════════════════
+   A terceira linha do rodapé (faixa escura): a tinta da faixa, sublinhada —
+   o azul padrão de link sumiria ali. */
+.ga-rodape-priv {
+  color: var(--faixa-tinta);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.12em;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  opacity: 0.85;
+}
+.ga-rodape-priv:hover { opacity: 1; }

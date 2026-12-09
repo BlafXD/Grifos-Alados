@@ -225,6 +225,8 @@
     timer = setTimeout(enviar, 700);                          // junta a digitação
   }
 
+  //  🔒 (09/12/2026, LGPD) sem nome na conta Google, vai só o que vem antes do @: o e-mail inteiro não sai deste aparelho
+  function autorPublico() { const u = mesa.usuario || {}; return u.displayName || String(u.email || '').split('@')[0] || ''; }
   function enviar() {
     const b = db();
     if (!b || !logado()) return;
@@ -233,7 +235,7 @@
       const p = fila[chave], id = p.ficha.id;
       const carimbo = {
         dono: p.dono,
-        autor: (mesa.usuario.displayName || mesa.usuario.email || ''),
+        autor: autorPublico(),
         atualizadoEm: firebase.database.ServerValue.TIMESTAMP,
       };
       // a hora da última mudança feita num navegador (a conferência mostra)
@@ -275,7 +277,7 @@
     const promessa = b.ref(caminho)
       .set(Object.assign(limpar(ficha), {
         dono: meuUid(),
-        autor: (mesa.usuario.displayName || mesa.usuario.email || ''),
+        autor: autorPublico(),
         atualizadoEm: firebase.database.ServerValue.TIMESTAMP,
       }));
     acompanharEscrita(promessa, caminho, destinoDaEscrita(caminho, ficha));

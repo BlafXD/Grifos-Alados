@@ -1191,7 +1191,6 @@
   border-left: 3px solid var(--azul);
   border-radius: var(--raio);
 }
-.fi-mag-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
 .fi-mag-circ {
   flex: 0 0 auto;
   min-width: 1.6rem;
@@ -1205,28 +1204,6 @@
   border-radius: var(--raio);
 }
 .fi-mag-nome { font-family: var(--ga-fonte-titulo); font-size: 0.95rem; }
-.fi-mag-pm {
-  font-family: var(--ga-fonte-rotulo);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--rust-dark);
-}
-.fi-mag-btn {
-  font-family: var(--ga-fonte-rotulo);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 0.25rem 0.45rem;
-  cursor: pointer;
-  color: var(--ink);
-  background: var(--parchment2);
-  border: 1px solid var(--parchment3);
-  border-radius: var(--raio);
-}
-.fi-mag-btn:hover { background: var(--gold-pale); border-color: var(--ink-faded); }
-.fi-mag-btn[hidden] { display: none; }
-.fi-mag-cab .fi-mini--x { margin-left: auto; }
 
 .fi-mag-linha {
   display: flex;
@@ -1488,8 +1465,6 @@
      segundo ofício justamente no aparelho em que ele mais joga */
   .fi-per--oficio .fi-per-marcas { display: flex; gap: 0.2rem; }
   .fi-temp-selo { margin-left: 0; }
-  .fi-dano { gap: 0.25rem; }
-  .fi-dano-rot { flex: 1 0 100%; }
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -4837,14 +4812,6 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 }
 .ea-campo input:focus { outline: 2px solid var(--foco); outline-offset: -1px; }
 .ea-campo--curto input { max-width: 14rem; }
-/* O cardápio "📋 Efeito pronto": espelha o input, com um fundo de destaque
-   por ser o atalho que preenche o resto num clique. */
-.ea-campo select.ea-sel {
-  font-family: var(--ga-fonte-corpo); font-size: 0.98rem; color: var(--ink);
-  background: var(--parchment2); border: 1px solid var(--gold-dim); border-radius: var(--raio);
-  padding: 0.4rem 0.5rem; width: 100%;
-}
-.ea-campo select.ea-sel:focus { outline: 2px solid var(--foco); outline-offset: -1px; }
 /* "✨ Magia?": a linha do livro sob o campo (consulta, não preenche nada) */
 .ea-magia-dica { font-family: var(--ga-fonte-nota); font-size: 0.82rem; color: var(--text-mid); font-style: italic; }
 .ea-de { margin: 0; font-size: 0.9rem; color: var(--text-mid); }
