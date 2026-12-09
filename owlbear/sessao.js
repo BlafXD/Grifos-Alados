@@ -4,7 +4,7 @@
 //  preferências de cada um, a escuta do resumo, os pedidos ao Grifos, e as
 //  mãos no Owlbear (ligar token, ir até ele, o tema).
 // ═══════════════════════════════════════════════════════════════════
-import OBR, { buildImage, buildShape, buildCurve, buildLabel } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
+import OBR, { buildImage, buildShape, buildCurve, buildLabel } from './vendor/obr-sdk-3.1.0.js'; // cópia guardada, ver vendor/LEIA-ME.md (09/12/2026)
 import * as L from './logica.js';
 import { baseDoBanco, caminhoDa, acompanhar, mandar, AGORA } from './banco.js';
 export { OBR, L };

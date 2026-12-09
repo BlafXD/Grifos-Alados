@@ -74,7 +74,8 @@
 .loja-aba-count {
   font-size: 0.62rem;
   font-weight: 400;
-  opacity: 0.65;
+  /* .65 dava 3,9:1 de dia e 3,7:1 à noite; .8 dá 5,7 e 5,0 (09/12/2026) */
+  opacity: 0.8;
   letter-spacing: 0.05em;
 }
 

@@ -1,0 +1,46 @@
+# Vigia do site (ligado em 09/12/2026). De hora em hora confere se a gazeta
+# e o /api/versao respondem e se os cabeçalhos de segurança continuam lá. Se
+# algum passo falhar, o GitHub manda e-mail para quem por último mexeu no
+# agendamento deste arquivo (quem commitou).
+#
+# Desligar: apagar o arquivo, ou Actions → "Vigia do site" → Disable workflow.
+# Custo:    o repositório é público, então não gasta minuto pago. O GitHub
+#           desliga agendamento de repositório parado há 60 dias; para
+#           religar, Actions → "Vigia do site" → Enable workflow.
+# O teste da CSP aceita as duas formas (Content-Security-Policy e
+# Content-Security-Policy-Report-Only), então não quebra quando ela valer.
+name: Vigia do site
+
+on:
+  schedule:
+    - cron: '17 * * * *'      # minuto 17 de cada hora (fora da hora cheia, que é congestionada)
+  workflow_dispatch:           # botão "Run workflow" para testar na mão
+
+permissions:
+  contents: read
+
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: A gazeta responde
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 https://grifos-alados.vercel.app/)
+          echo "página inicial: $code"
+          test "$code" = "200"
+
+      - name: A API de versão responde
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 https://grifos-alados.vercel.app/api/versao)
+          echo "api/versao: $code"
+          test "$code" = "200"
+
+      - name: Os cabeçalhos de segurança estão lá
+        run: |
+          h=$(curl -sI --max-time 30 https://grifos-alados.vercel.app/)
+          falta=0
+          for c in 'strict-transport-security' 'x-content-type-options: nosniff' 'x-frame-options: sameorigin' 'referrer-policy' 'permissions-policy' 'content-security-policy'; do
+            if printf '%s' "$h" | grep -qi "^$c"; then echo "ok: $c"; else echo "FALTA: $c"; falta=1; fi
+          done
+          test "$falta" = "0"

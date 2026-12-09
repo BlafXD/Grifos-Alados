@@ -1,0 +1,4 @@
+# Bibliotecas guardadas da extensão do Owlbear (09/12/2026): o git não troca
+# o fim de linha, senão o sha256 conferido em tests/owlbear-sdk-local.test.cjs
+# muda no checkout do Windows (core.autocrlf).
+owlbear/vendor/*.js -text

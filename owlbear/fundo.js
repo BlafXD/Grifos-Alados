@@ -21,7 +21,7 @@
 //  tracejado e a área não passa dele; e quem pôs a área recebe o ✔ resultado
 //  quando o mestre aplica.
 // ═══════════════════════════════════════════════════════════════════
-import { buildLabel, buildShape, buildCurve, buildPath } from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
+import { buildLabel, buildShape, buildCurve, buildPath } from './vendor/obr-sdk-3.1.0.js'; // cópia guardada, ver vendor/LEIA-ME.md (09/12/2026)
 import { OBR, L, sessao, prefs, tokens, irAte, marcarVisto, codigoDaSala, pedir, geometriaDaArea, previaDaArea, porAreaNoMapa, PREVIA,
   guardarModelo, voce, guardarResultado, podePorArea, lerParedes, coberturaEntre } from './sessao.js';
 

@@ -1920,6 +1920,9 @@ footer {
 #recompensas .recomp-log-limpar {
   color: var(--rust-dark);
   border: 1px solid var(--rust-dark);
+  /* o .75 do bloco de cima (dividido com o Exportar, que passa) dava 3,7:1 à
+     noite; .9 só aqui dá 7,5 de dia e 4,8 à noite (09/12/2026) */
+  opacity: 0.9;
 }
 #recompensas .recomp-log-limpar:hover {
   opacity: 1;
