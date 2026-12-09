@@ -505,10 +505,13 @@
           (largada && largada.cena ? ' «' + largada.cena + '»' : '') +
           ' que está marcada como "narrando" é de OUTRA campanha' +
           (largada && largada.mesa ? ' («' + rotuloDaCampanha(largada.mesa) + '»)' : '') +
+          (largada && !largada.mesa && largada.encerrada ? ' («' + largada.encerrada + '», encerrada)' : '') +
           (largada && largada.criaturas
             ? ' — as ' + largada.criaturas + ' criaturas dela estão lá, inteiras, e não se perderam.'
             : '.') +
-          ' Abra aquela campanha, ou escolha uma cena desta no Painel de combate.'
+          (largada && !largada.mesa && largada.encerrada
+            ? ' Traga a sessão para cá, ou escolha uma cena desta no Painel de combate.'
+            : ' Abra aquela campanha, ou escolha uma cena desta no Painel de combate.')
         : (cena && cena.nome)
         ? 'Nenhuma criatura entrou: a cena «' + cena.nome + '» está sem criaturas. ' +
           'Adicione-as no Painel de combate, ou escreva os nomes aqui embaixo.'
@@ -993,7 +996,7 @@
       if (!aqui) return;
       const quantas = l.cenas === 1 ? 'a cena dela' : 'as ' + l.cenas + ' cenas dela';
       if (!confirm('Trazer a sessão «' + l.sessao + '» para esta campanha?\n\n' +
-                   'Ela sai de «' + (rotuloDaCampanha(l.mesa) || 'sem campanha') + '» e vem com ' +
+                   'Ela sai de «' + (rotuloDaCampanha(l.mesa) || (l.encerrada ? l.encerrada + ', encerrada' : 'sem campanha')) + '» e vem com ' +
                    quantas + '. Nada é apagado, e dá para desfazer no ' +
                    'seletor da sessão, no ⚔ Combates.')) return;
       const r = C.trazerSessaoPara(l.sessaoId, aqui);

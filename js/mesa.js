@@ -693,7 +693,8 @@
                 ' e <strong>' + prep.criaturas + '</strong> criatura' + (prep.criaturas === 1 ? '' : 's')
               : 'as sessões, cenas e criaturas') +
               ', com a narração e as anotações. Fica tudo na sua conta e volta para ' +
-              '<strong>Sem campanha</strong> na aba ⚔ Combates.</li>' +
+              '<strong>Sem campanha</strong> na aba ⚔ Combates, com o nome desta campanha: as criaturas ' +
+              'não entram na iniciativa de outra mesa até você escolher uma campanha para a sessão.</li>' +
             '<li><strong>As suas Anotações</strong> (aba ▤) e o seu bestiário inteiro.</li>' +
             '<li><strong>O id da sala</strong> continua carimbado com o seu nome: ninguém abre outra ' +
               'campanha neste mesmo endereço.</li>' +
@@ -736,7 +737,7 @@
           estado.innerHTML = '✓ campanha encerrada' +
             (r.gazeta ? ', com a gazeta' : ', e a gazeta ficou') +
             (r.soltas ? ' · ' + r.soltas + ' sessão' + (r.soltas > 1 ? 'ões voltaram' : ' voltou') +
-              ' para "Sem campanha"' : '') + '.' +
+              ' para "Sem campanha", sem entrar na iniciativa de outra mesa' : '') + '.' +
             //  Um pedaço que o banco recusou não some em silêncio: o
             //  mestre tem de saber o que FICOU para trás, para poder
             //  apagar à mão no console se quiser.
@@ -780,6 +781,9 @@
   //  o mestre vê o que saiu e o que não saiu.
   function encerrarCampanha(id, comGazeta) {
     const b = db(), u = est.usuario;
+    //  o nome vai para as sessões do ⚔ Combates (soltarDaCampanha): lido
+    //  AGORA, porque a sala some no meio do caminho
+    const nome = nomeDaCampanha();
     if (!b || !u || !id) return Promise.reject(new Error('sem banco ou sem conta'));
     const base = 'mesas/' + id + '/';
     const falhas = [];
@@ -831,7 +835,7 @@
     });
     return p.then(() => {
       const C = window.GA_Combates;
-      const soltas = (C && C.soltarDaCampanha) ? C.soltarDaCampanha(id) : 0;
+      const soltas = (C && C.soltarDaCampanha) ? C.soltarDaCampanha(id, nome) : 0;
       return {
         gazeta: !!comGazeta && falhas.every(x => x.indexOf('gazeta') < 0),
         soltas: soltas,

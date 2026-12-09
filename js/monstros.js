@@ -347,6 +347,9 @@
       // a campanha da sessão (id da sala). As de antes disto ficam sem
       // dona e aparecem em "Sem campanha" — nada se perde.
       if (typeof s.mesa !== 'string') s.mesa = '';
+      //  `encerrada`: o nome da campanha encerrada de onde a sessão veio
+      //  (09/12/2026, ver soltarDaCampanha). Só existe em sessão sem campanha.
+      if (typeof s.encerrada !== 'string' || !s.encerrada || s.mesa) delete s.encerrada;
       if (typeof s.notas !== 'string') s.notas = '';
       // notasHtml = versão RICA (com grifo) das anotações; notas continua
       // sendo o espelho em texto puro (usado no export .txt). Migração
@@ -1319,7 +1322,14 @@
     const idsCamp = Object.keys(camps);
     const conectadaAgora = (window.GA_Mesa && window.GA_Mesa.mesaId()) || '';
     let estadoCamp = '', diga = 'A campanha desta sessão';
-    if (!s.mesa) {
+    //    • de campanha ENCERRADA (09/12/2026) → âmbar também, mas ela NÃO
+    //      vale em mesa nenhuma até o mestre escolher (ver soltarDaCampanha).
+    const daEncerrada = !s.mesa && !!s.encerrada;
+    if (daEncerrada) {
+      estadoCamp = ' mz-camp-sel--sem';
+      diga = 'Era da campanha «' + s.encerrada + '», que foi encerrada. Fica aqui para consulta, e as ' +
+             'criaturas dela não entram na iniciativa de mesa nenhuma até você escolher uma campanha aqui.';
+    } else if (!s.mesa) {
       estadoCamp = ' mz-camp-sel--sem';
       diga = 'Sem campanha: esta sessão aparece em TODAS as mesas, e as criaturas dela ' +
              'entram na iniciativa de qualquer uma.';
@@ -1332,7 +1342,10 @@
     const selCampanha = idsCamp.length ? `
           <select class="mz-camp-sel${estadoCamp}" data-campo="mesa-sessao" data-s="${si}"
                   title="${esc(diga)}">
-            <option value="">— sem campanha (vale em todas) —</option>
+            ${daEncerrada
+              ? `<option value="" selected>— encerrada: «${esc(s.encerrada)}» —</option>
+            <option value="*">— sem campanha (vale em todas) —</option>`
+              : '<option value="">— sem campanha (vale em todas) —</option>'}
             ${idsCamp.map(id => `<option value="${esc(id)}"${s.mesa === id ? ' selected' : ''}>${esc(camps[id])}</option>`).join('')}
           </select>` : '';
 
@@ -8193,7 +8206,10 @@
     if (!sel) return;
     const s = dados.sessoes[parseInt(sel.dataset.s, 10)];
     if (!s) return;
-    s.mesa = sel.value || '';
+    //  '*' é o "sem campanha (vale em todas)" de uma sessão que veio de
+    //  campanha encerrada; qualquer escolha aqui é do mestre e tira a marca
+    s.mesa = sel.value === '*' ? '' : (sel.value || '');
+    if (sel.value) delete s.encerrada;
     salvar(); render();
   }
 
@@ -8220,7 +8236,10 @@
   //  campanha cruzada voltar por uma porta diferente.
   function refCenaCompativel() {
     const conectada = (window.GA_Mesa && window.GA_Mesa.mesaId()) || '';
-    function compativel(s) { return !conectada || !s.mesa || s.mesa === conectada; }
+    //  Sessão de campanha ENCERRADA (09/12/2026) não serve a mesa nenhuma:
+    //  ela volta para "Sem campanha", e sem a marca `encerrada` as criaturas
+    //  da campanha que acabou entravam na iniciativa da seguinte.
+    function compativel(s) { return !conectada || s.mesa === conectada || (!s.mesa && !s.encerrada); }
 
     let ref = cenaNarradaRef();
     let foraDaCampanha = false;
@@ -8232,7 +8251,7 @@
       foraDaCampanha = true;   // a cena "narrada" é de outra campanha — ignora
       const s = dados.sessoes[ref.si];
       const c = s && s.cenas[ref.ci];
-      largada = { mesa: (s && s.mesa) || '', cena: (c && c.nome) || 'Cena',
+      largada = { mesa: (s && s.mesa) || '', encerrada: (s && !s.mesa && s.encerrada) || '', cena: (c && c.nome) || 'Cena',
                   criaturas: ((c && c.criaturas) || []).length,
                   // a campanha é da SESSÃO, não da cena — então trazer a
                   // cena é trazer a sessão inteira, e o aviso tem de
@@ -8292,7 +8311,7 @@
     (dados.painel || []).forEach(id => {
       if (!id) return;
       dados.sessoes.forEach(s => {
-        if (conectada && s.mesa && s.mesa !== conectada) return;
+        if (conectada && (s.mesa ? s.mesa !== conectada : s.encerrada)) return;
         (s.cenas || []).forEach(cn => {
           const cr = (cn.criaturas || []).find(x => x.id === id);
           if (cr && fixadas.indexOf(cr) < 0) fixadas.push(cr);
@@ -8716,13 +8735,19 @@
   //  existe mais deixaria essas sessões numa sub-aba fantasma — presentes
   //  no dado e invisíveis na tela. Então elas soltam a etiqueta e voltam
   //  para "Sem campanha", que é onde o mestre as reencontra.
+  //  MAS "Sem campanha" vale em TODAS as mesas (09/12/2026): solta, a cena
+  //  narrada, as fixadas do Painel e a primeira cena da lista entravam na
+  //  iniciativa da campanha SEGUINTE. Por isso a sessão leva `encerrada` (o
+  //  nome da campanha) e a trava da iniciativa (refCenaCompativel e
+  //  criaturasFixadas) a deixa de fora até o mestre escolher uma campanha no
+  //  seletor dela, ou trazê-la pelo aviso da iniciativa. Nada é apagado.
   //  Devolve quantas sessões mudaram de dona, para o aviso poder dizer.
-  function soltarDaCampanha(mesaId) {
+  function soltarDaCampanha(mesaId, nome) {
     const alvo = String(mesaId || '');
     if (!alvo) return 0;
     let n = 0;
     (dados.sessoes || []).forEach(s => {
-      if (s.mesa === alvo) { s.mesa = ''; n++; }
+      if (s.mesa === alvo) { s.mesa = ''; s.encerrada = String(nome || alvo); n++; }
     });
     if (!n) return 0;
     if (dados.campanhaAberta === alvo) dados.campanhaAberta = '';
@@ -8754,6 +8779,7 @@
     if (!s || !alvo) return null;
     const de = s.mesa || '';
     s.mesa = alvo;
+    delete s.encerrada;
     //  A sub-aba aberta segue a sessão: deixá-la na campanha de onde a
     //  sessão saiu faria ela desaparecer da tela no mesmo clique.
     if (dados.campanhaAberta && dados.campanhaAberta !== alvo) dados.campanhaAberta = alvo;
