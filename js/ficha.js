@@ -11414,7 +11414,194 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES, ACOES_CONDICOES];
+  //  ── ❤ PV, PM, manchas e XP ──
+  const ACOES_VIDA = tabelaDeAcoes({
+    //  "Usar [atr] na CD" do bloco 🔑: põe no campo «Atributo das duas
+    //  CDs» o atributo-chave (trocado ou automático) daquela classe — a CD
+    //  das magias E das habilidades passa a usá-lo. É o jeito de a troca
+    //  levar a CD junto quando a ficha tem duas classes conjuradoras e não
+    //  pode mover sozinha (a CD é uma só). Ver sincronizarCdComPm.
+    'cd-do-pmatr'(e, btn, acao, f) {
+      if (!f) return;
+      const c = f.classes[+btn.dataset.i];
+      const k = atrChaveDaClasse(f, c);
+      if (!k) return;
+      f.cdAtributo = k;
+      sujar(f.id, 'cdAtributo');
+      salvar(); return render();
+    },
+
+    //  As fontes do LIMITE DE PM por magia (Magia Ilimitada, item, acordo):
+    //  o mesmo padrão das Fontes de Defesa. Nasce com +2, que é o aumento
+    //  mais comum, e o jogador acerta o número e escreve de onde vem.
+    'add-pm-fonte add-pm-ilimitada'(e, btn, acao, f) {
+      if (!f.pmLimite || typeof f.pmLimite !== 'object') f.pmLimite = { fontes: [] };
+      if (!Array.isArray(f.pmLimite.fontes)) f.pmLimite.fontes = [];
+      //  ＋ Magia Ilimitada: já vem somando o atributo-chave de cada magia (p. 131)
+      f.pmLimite.fontes.push(acao === 'add-pm-ilimitada'
+        ? { id: novoId(), valor: 0, escopo: 'todas', de: 'Magia Ilimitada (p. 131)', atrChave: true }
+        : { id: novoId(), valor: 2, escopo: 'todas', de: '' });
+      sujar(f.id, 'pmLimite'); salvar(); return render();
+    },
+    //  🔑 a fonte passa a somar o atributo-chave de cada magia (ou volta ao número fixo)
+    'pm-fonte-atr'(e, btn, acao, f) {
+      const x = f.pmLimite && Array.isArray(f.pmLimite.fontes) ? f.pmLimite.fontes[+btn.dataset.i] : null;
+      if (x) { x.atrChave = !x.atrChave; sujar(f.id, 'pmLimite'); salvar(); }
+      return render();
+    },
+    'tira-pm-fonte'(e, btn, acao, f) {
+      if (f.pmLimite && Array.isArray(f.pmLimite.fontes)) f.pmLimite.fontes.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'pmLimite'); salvar(); return render();
+    },
+
+    //  As fontes de REDUÇÃO de custo de PM, por escola. Nasce com −1 em
+    //  «todas» — o caso mais simples; o jogador acerta o número, a escola
+    //  e de onde vem.
+    'add-pm-red-fonte'(e, btn, acao, f) {
+      if (!f.pmReducao || typeof f.pmReducao !== 'object') f.pmReducao = { fontes: [] };
+      if (!Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes = [];
+      f.pmReducao.fontes.push({ id: novoId(), valor: 1, escola: 'todas', de: '' });
+      sujar(f.id, 'pmReducao'); salvar(); return render();
+    },
+    'tira-pm-red-fonte'(e, btn, acao, f) {
+      if (f.pmReducao && Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'pmReducao'); salvar(); return render();
+    },
+    'pv-menos pm-menos'(e, btn, acao, f) {
+      aplicarDano(f, acao.slice(0, 2), 1); return;
+    },
+    'dano-real'(e, btn, acao, f) {
+      const input = btn.closest('.ga-dano-real').querySelector('[data-dano-real]');
+      const n = Number(input.value);
+      if (!Number.isSafeInteger(n) || n <= 0) { input.setCustomValidity('Informe um dano inteiro positivo.'); input.reportValidity(); input.setCustomValidity(''); return; }
+      aplicarDano(f, 'pv', n, 'dano final recebido'); input.value = ''; return;
+    },
+    'pv-mais pm-mais'(e, btn, acao, f) {
+      aplicarCura(f, acao.slice(0, 2), 1); return;
+    },
+    // ── 🩶 PV MANCHADOS ────────────────────────────────────────────
+    'add-mancha'(e, btn, acao, f) {
+      f.pv.manchas.push({ id: novoId(), pontos: 0, motivo: '' });
+      sujar(f.id, 'pv'); salvar(); return render();
+    },
+    'tira-mancha'(e, btn, acao, f) {
+      f.pv.manchas.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'pv'); salvar(); return render();
+    },
+    // o ✓: cumpriu a condição (dormiu a noite, achou a magia). A mancha
+    // sai E os pontos voltam — que é o que se quer com um clique só.
+    'cura-mancha'(e, btn, acao, f) {
+      const i = +btn.dataset.i, m = f.pv.manchas[i];
+      if (!m) return;
+      const pontos = Math.max(0, m.pontos || 0);
+      f.pv.manchas.splice(i, 1);
+      sujar(f.id, 'pv');
+      if (pontos) aplicarCura(f, 'pv', pontos);    // já salva e escreve o eco
+      else salvar();
+      return render();
+    },
+    // marcou a mancha e ainda não tinha tirado o dano: o botão do aviso
+    'mancha-dano'(e, btn, acao, f) {
+      const sobra = pvAtual(f) - tetoPv(f);
+      if (sobra <= 0) return;
+      aplicarDano(f, 'pv', sobra, 'PV manchados');
+      return;
+    },
+
+    // ── XP: SOMAR, E O CADERNO ─────────────────────────────────────
+    //  "eu coloco 400 e o sistema já calcula com a soma" — e a linha
+    //  fica anotada, para no fim da sessão seguinte dar para saber se o
+    //  XP daquela noite já entrou.
+    // ── ⚡ O CUSTO EM PM E O MINI-LOG (29/10/2026) ──────────────────
+    //  Nenhum destes redesenha a ficha inteira: o gasto de PM acontece
+    //  no meio do combate, e a tela pulando no meio de um turno é pior
+    //  do que o número desatualizado. O que muda é repintado no lugar
+    //  (atualizarDerivados cuida do PV/PM e das barras).
+    'pm-log'(e, btn, acao, f) { pmLogAberto = !(btn.closest('details') || {}).open; return; },
+    'troca-pm'(e, btn, acao, f) { trocaPmAberto = !(btn.closest('details') || {}).open; return; },
+    //  O 🌀 da ficha: abre o painel do turno na mão. Fora de combate
+    //  também — ele é útil como "mesa de trabalho" do personagem, e o
+    //  jogador que desligou o abrir-sozinho precisa de uma porta.
+    'abrir-turno'(e, btn, acao, f) {
+      const I = window.GA_Iniciativa;
+      avisoDeTurno(f, (I && I.rodadaAtual) ? I.rodadaAtual() : 0, true);
+      return;
+    },
+    'gastar-pm'(e, btn, acao, f) {
+      const chave = btn.dataset.pmchave || '';
+      const livro = parseInt(btn.dataset.pmlivro, 10) || 0;
+      const c = custoPm(f, chave, livro);
+      if (!c.total) return;
+      aplicarDano(f, 'pm', c.total, btn.dataset.pmnome || 'habilidade',
+                  btn.dataset.pmtipo || 'outro');
+      pintarPmLog();
+      return;
+    },
+    'pm-mao'(e, btn, acao, f) {
+      const campo = secao.querySelector('#fiPmMao');
+      const nota  = secao.querySelector('#fiPmMaoNota');
+      const quanto = Math.max(0, parseInt((campo && campo.value) || '', 10) || 0);
+      if (!quanto) { if (campo) campo.focus(); return; }
+      aplicarDano(f, 'pm', quanto, ((nota && nota.value) || '').trim(), 'outro');
+      pmLogAberto = true;
+      pintarPmLog();
+      const n2 = secao.querySelector('#fiPmMaoNota');
+      if (n2) n2.value = '';
+      return;
+    },
+    //  O ↩ devolve os PM pela porta da CURA — e por isso respeita o
+    //  máximo, como qualquer recuperação. Devolver "no braço" faria um
+    //  desfazer repetido inflar o PM acima do teto.
+    'pm-desfaz'(e, btn, acao, f) {
+      const i = +btn.dataset.i, x = (f.pmLog || [])[i];
+      if (!x) return;
+      curarPontos(f, 'pm', x.quanto);
+      f.pmLog.splice(i, 1);
+      sujar(f.id, 'pm'); sujar(f.id, 'pmLog');
+      salvar(); pintarPmLog();
+      return;
+    },
+    'pm-limpa'(e, btn, acao, f) {
+      if (!confirm('Esvaziar o mini-log de PM?\n\nSó apaga as linhas — os PM gastos continuam gastos.')) return;
+      f.pmLog = [];
+      sujar(f.id, 'pmLog');
+      salvar(); pintarPmLog();
+      return;
+    },
+
+    'xp-log'(e, btn, acao, f) { xpLogAberto = !(btn.closest('details') || {}).open; return; },
+    'subir-nivel'(e, btn, acao, f) { abrirSubirNivel(f); return; },
+    'xp-somar'(e, btn, acao, f) {
+      const campo = secao.querySelector('#fiXpQuanto');
+      const nota  = secao.querySelector('#fiXpNota');
+      const quanto = parseInt((campo && campo.value) || '', 10);
+      if (!quanto) { if (campo) campo.focus(); return; }
+      f.xp = Math.max(0, (f.xp || 0) + quanto);
+      f.xpLog.unshift({
+        quando: Date.now(), quanto: quanto,
+        nota: ((nota && nota.value) || '').trim(), total: f.xp,
+      });
+      f.xpLog = f.xpLog.slice(0, XPLOG_MAX);
+      xpLogAberto = true;                          // somou: o caderno abre na linha nova
+      sujar(f.id, 'xp'); sujar(f.id, 'xpLog');
+      salvar(); return render();
+    },
+    'xp-desfaz'(e, btn, acao, f) {
+      const i = +btn.dataset.i, x = f.xpLog[i];
+      if (!x) return;
+      const volta = Math.max(0, (f.xp || 0) - x.quanto);
+      if (!confirm('Desfazer ' + sinalXp(x.quanto) + ' XP' + (x.nota ? ' (' + x.nota + ')' : '') + '?\n\n' +
+                   'O total volta para ' + num(volta) + ', e a linha sai do caderno.')) return;
+      f.xp = volta;
+      f.xpLog.splice(i, 1);
+      // as linhas MAIS NOVAS que ela diziam um total que já não existe
+      for (let k = 0; k < i; k++) f.xpLog[k].total = Math.max(0, f.xpLog[k].total - x.quanto);
+      sujar(f.id, 'xp'); sujar(f.id, 'xpLog');
+      salvar(); return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES, ACOES_CONDICOES, ACOES_VIDA];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -11502,20 +11689,6 @@
       sujar(f.id, 'cdAtributo');
       salvar(); return render();
     }
-    //  "Usar [atr] na CD" do bloco 🔑: põe no campo «Atributo das duas
-    //  CDs» o atributo-chave (trocado ou automático) daquela classe — a CD
-    //  das magias E das habilidades passa a usá-lo. É o jeito de a troca
-    //  levar a CD junto quando a ficha tem duas classes conjuradoras e não
-    //  pode mover sozinha (a CD é uma só). Ver sincronizarCdComPm.
-    if (acao === 'cd-do-pmatr') {
-      if (!f) return;
-      const c = f.classes[+btn.dataset.i];
-      const k = atrChaveDaClasse(f, c);
-      if (!k) return;
-      f.cdAtributo = k;
-      sujar(f.id, 'cdAtributo');
-      salvar(); return render();
-    }
     //  O bônus de tamanho que estava contado à mão: agora a ficha soma
     //  sozinha, e o "outros" da Furtividade duplicava o número.
     if (acao === 'zera-furt-tamanho') {
@@ -11546,43 +11719,6 @@
       sujar(f.id, 'parceiros'); salvar(); return render();
     }
 
-    //  As fontes do LIMITE DE PM por magia (Magia Ilimitada, item, acordo):
-    //  o mesmo padrão das Fontes de Defesa. Nasce com +2, que é o aumento
-    //  mais comum, e o jogador acerta o número e escreve de onde vem.
-    if (acao === 'add-pm-fonte' || acao === 'add-pm-ilimitada') {
-      if (!f.pmLimite || typeof f.pmLimite !== 'object') f.pmLimite = { fontes: [] };
-      if (!Array.isArray(f.pmLimite.fontes)) f.pmLimite.fontes = [];
-      //  ＋ Magia Ilimitada: já vem somando o atributo-chave de cada magia (p. 131)
-      f.pmLimite.fontes.push(acao === 'add-pm-ilimitada'
-        ? { id: novoId(), valor: 0, escopo: 'todas', de: 'Magia Ilimitada (p. 131)', atrChave: true }
-        : { id: novoId(), valor: 2, escopo: 'todas', de: '' });
-      sujar(f.id, 'pmLimite'); salvar(); return render();
-    }
-    //  🔑 a fonte passa a somar o atributo-chave de cada magia (ou volta ao número fixo)
-    if (acao === 'pm-fonte-atr') {
-      const x = f.pmLimite && Array.isArray(f.pmLimite.fontes) ? f.pmLimite.fontes[+btn.dataset.i] : null;
-      if (x) { x.atrChave = !x.atrChave; sujar(f.id, 'pmLimite'); salvar(); }
-      return render();
-    }
-    if (acao === 'tira-pm-fonte') {
-      if (f.pmLimite && Array.isArray(f.pmLimite.fontes)) f.pmLimite.fontes.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'pmLimite'); salvar(); return render();
-    }
-
-    //  As fontes de REDUÇÃO de custo de PM, por escola. Nasce com −1 em
-    //  «todas» — o caso mais simples; o jogador acerta o número, a escola
-    //  e de onde vem.
-    if (acao === 'add-pm-red-fonte') {
-      if (!f.pmReducao || typeof f.pmReducao !== 'object') f.pmReducao = { fontes: [] };
-      if (!Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes = [];
-      f.pmReducao.fontes.push({ id: novoId(), valor: 1, escola: 'todas', de: '' });
-      sujar(f.id, 'pmReducao'); salvar(); return render();
-    }
-    if (acao === 'tira-pm-red-fonte') {
-      if (f.pmReducao && Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'pmReducao'); salvar(); return render();
-    }
-
     // ── O MELHOR AMIGO ─────────────────────────────────────────────
     if (acao.slice(0, 3) === 'am-') return aoClicarAmigo(f, btn, acao);
 
@@ -11607,15 +11743,6 @@
       if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    if (acao === 'pv-menos' || acao === 'pm-menos') {
-      aplicarDano(f, acao.slice(0, 2), 1); return;
-    }
-      if (acao === 'dano-real') {
-      const input = btn.closest('.ga-dano-real').querySelector('[data-dano-real]');
-      const n = Number(input.value);
-      if (!Number.isSafeInteger(n) || n <= 0) { input.setCustomValidity('Informe um dano inteiro positivo.'); input.reportValidity(); input.setCustomValidity(''); return; }
-      aplicarDano(f, 'pv', n, 'dano final recebido'); input.value = ''; return;
-    }
     if (acao === 'historico-jogo') {
       const id = f.id;
         const identidade = meuUid, campanhaHistorico = window.GA_Sala?.id, proprietario = donoDe(id);
@@ -11624,37 +11751,6 @@
             if (meuUid !== identidade || window.GA_Sala?.id !== campanhaHistorico || (proprietario && !window.GA_Mesa?.transmite())) return null;
             return fichaConhecida(id)?.f || remotas[proprietario]?.[id];
           }, campos => { campos.forEach(c=>sujar(id,c)); salvarAgora(); render(); });
-      return;
-    }
-    if (acao === 'pv-mais' || acao === 'pm-mais') {
-      aplicarCura(f, acao.slice(0, 2), 1); return;
-    }
-    // ── 🩶 PV MANCHADOS ────────────────────────────────────────────
-    if (acao === 'add-mancha') {
-      f.pv.manchas.push({ id: novoId(), pontos: 0, motivo: '' });
-      sujar(f.id, 'pv'); salvar(); return render();
-    }
-    if (acao === 'tira-mancha') {
-      f.pv.manchas.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'pv'); salvar(); return render();
-    }
-    // o ✓: cumpriu a condição (dormiu a noite, achou a magia). A mancha
-    // sai E os pontos voltam — que é o que se quer com um clique só.
-    if (acao === 'cura-mancha') {
-      const i = +btn.dataset.i, m = f.pv.manchas[i];
-      if (!m) return;
-      const pontos = Math.max(0, m.pontos || 0);
-      f.pv.manchas.splice(i, 1);
-      sujar(f.id, 'pv');
-      if (pontos) aplicarCura(f, 'pv', pontos);    // já salva e escreve o eco
-      else salvar();
-      return render();
-    }
-    // marcou a mancha e ainda não tinha tirado o dano: o botão do aviso
-    if (acao === 'mancha-dano') {
-      const sobra = pvAtual(f) - tetoPv(f);
-      if (sobra <= 0) return;
-      aplicarDano(f, 'pv', sobra, 'PV manchados');
       return;
     }
     //  O ✕ do eco de PV/PM: o aviso ("🩸 −7 PM…") que nasce embaixo do
@@ -11670,98 +11766,6 @@
         if (txt) txt.innerHTML = '';
       }
       return;
-    }
-
-    // ── XP: SOMAR, E O CADERNO ─────────────────────────────────────
-    //  "eu coloco 400 e o sistema já calcula com a soma" — e a linha
-    //  fica anotada, para no fim da sessão seguinte dar para saber se o
-    //  XP daquela noite já entrou.
-    // ── ⚡ O CUSTO EM PM E O MINI-LOG (29/10/2026) ──────────────────
-    //  Nenhum destes redesenha a ficha inteira: o gasto de PM acontece
-    //  no meio do combate, e a tela pulando no meio de um turno é pior
-    //  do que o número desatualizado. O que muda é repintado no lugar
-    //  (atualizarDerivados cuida do PV/PM e das barras).
-    if (acao === 'pm-log') { pmLogAberto = !(btn.closest('details') || {}).open; return; }
-    if (acao === 'troca-pm') { trocaPmAberto = !(btn.closest('details') || {}).open; return; }
-    //  O 🌀 da ficha: abre o painel do turno na mão. Fora de combate
-    //  também — ele é útil como "mesa de trabalho" do personagem, e o
-    //  jogador que desligou o abrir-sozinho precisa de uma porta.
-    if (acao === 'abrir-turno') {
-      const I = window.GA_Iniciativa;
-      avisoDeTurno(f, (I && I.rodadaAtual) ? I.rodadaAtual() : 0, true);
-      return;
-    }
-    if (acao === 'gastar-pm') {
-      const chave = btn.dataset.pmchave || '';
-      const livro = parseInt(btn.dataset.pmlivro, 10) || 0;
-      const c = custoPm(f, chave, livro);
-      if (!c.total) return;
-      aplicarDano(f, 'pm', c.total, btn.dataset.pmnome || 'habilidade',
-                  btn.dataset.pmtipo || 'outro');
-      pintarPmLog();
-      return;
-    }
-    if (acao === 'pm-mao') {
-      const campo = secao.querySelector('#fiPmMao');
-      const nota  = secao.querySelector('#fiPmMaoNota');
-      const quanto = Math.max(0, parseInt((campo && campo.value) || '', 10) || 0);
-      if (!quanto) { if (campo) campo.focus(); return; }
-      aplicarDano(f, 'pm', quanto, ((nota && nota.value) || '').trim(), 'outro');
-      pmLogAberto = true;
-      pintarPmLog();
-      const n2 = secao.querySelector('#fiPmMaoNota');
-      if (n2) n2.value = '';
-      return;
-    }
-    //  O ↩ devolve os PM pela porta da CURA — e por isso respeita o
-    //  máximo, como qualquer recuperação. Devolver "no braço" faria um
-    //  desfazer repetido inflar o PM acima do teto.
-    if (acao === 'pm-desfaz') {
-      const i = +btn.dataset.i, x = (f.pmLog || [])[i];
-      if (!x) return;
-      curarPontos(f, 'pm', x.quanto);
-      f.pmLog.splice(i, 1);
-      sujar(f.id, 'pm'); sujar(f.id, 'pmLog');
-      salvar(); pintarPmLog();
-      return;
-    }
-    if (acao === 'pm-limpa') {
-      if (!confirm('Esvaziar o mini-log de PM?\n\nSó apaga as linhas — os PM gastos continuam gastos.')) return;
-      f.pmLog = [];
-      sujar(f.id, 'pmLog');
-      salvar(); pintarPmLog();
-      return;
-    }
-
-    if (acao === 'xp-log') { xpLogAberto = !(btn.closest('details') || {}).open; return; }
-    if (acao === 'subir-nivel') { abrirSubirNivel(f); return; }
-    if (acao === 'xp-somar') {
-      const campo = secao.querySelector('#fiXpQuanto');
-      const nota  = secao.querySelector('#fiXpNota');
-      const quanto = parseInt((campo && campo.value) || '', 10);
-      if (!quanto) { if (campo) campo.focus(); return; }
-      f.xp = Math.max(0, (f.xp || 0) + quanto);
-      f.xpLog.unshift({
-        quando: Date.now(), quanto: quanto,
-        nota: ((nota && nota.value) || '').trim(), total: f.xp,
-      });
-      f.xpLog = f.xpLog.slice(0, XPLOG_MAX);
-      xpLogAberto = true;                          // somou: o caderno abre na linha nova
-      sujar(f.id, 'xp'); sujar(f.id, 'xpLog');
-      salvar(); return render();
-    }
-    if (acao === 'xp-desfaz') {
-      const i = +btn.dataset.i, x = f.xpLog[i];
-      if (!x) return;
-      const volta = Math.max(0, (f.xp || 0) - x.quanto);
-      if (!confirm('Desfazer ' + sinalXp(x.quanto) + ' XP' + (x.nota ? ' (' + x.nota + ')' : '') + '?\n\n' +
-                   'O total volta para ' + num(volta) + ', e a linha sai do caderno.')) return;
-      f.xp = volta;
-      f.xpLog.splice(i, 1);
-      // as linhas MAIS NOVAS que ela diziam um total que já não existe
-      for (let k = 0; k < i; k++) f.xpLog[k].total = Math.max(0, f.xpLog[k].total - x.quanto);
-      sujar(f.id, 'xp'); sujar(f.id, 'xpLog');
-      salvar(); return render();
     }
 
     // ── OFÍCIOS ────────────────────────────────────────────────────
