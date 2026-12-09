@@ -459,9 +459,12 @@
   //  (chip 🎯 Origem). As especiais do Heróis e as regionais do Atlas têm
   //  um benefício ÚNICO — que é uma habilidade e também deve poder ser
   //  adicionada. Em vez de duplicar o texto, DERIVAMOS uma entrada de busca
-  //  de cada uma aqui (GA_ORIGENS é a fonte única). Roda depois de
-  //  poderes-raca-origem-data.js e antes de ficha.js.
-  if (Array.isArray(window.GA_PODERES)) {
+  //  de cada uma aqui (GA_ORIGENS é a fonte única).
+  //  Desde 09/12/2026 (ideia 26) a lista de poderes chega DEPOIS da página,
+  //  no pacote "regras" (js/script.js): a ponte roda agora, se a lista já
+  //  estiver aí, e de novo quando o pacote chega. Ela não repete ninguém.
+  function juntarOrigens() {
+    if (!Array.isArray(window.GA_PODERES)) return;
     const jaNaBusca = {};
     window.GA_PODERES.forEach(p => { if (p.grupo === 'origem') jaNaBusca[p.id] = true; });
     window.GA_ORIGENS.forEach(o => {
@@ -477,5 +480,11 @@
     //  Atualiza o contador do chip 🎯 Origem (o recount anterior via só as 35).
     const n = window.GA_PODERES.filter(p => p.grupo === 'origem').length;
     (window.GA_PODERES_GRUPOS || []).forEach(g => { if (g.chave === 'origem') g.quantos = n; });
+  }
+  juntarOrigens();
+  //  Este arquivo carrega antes de todo módulo que escuta o pacote, então a
+  //  lista já está completa quando a ficha e a busca se redesenham.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') juntarOrigens(); });
   }
 })();

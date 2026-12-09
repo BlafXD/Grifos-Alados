@@ -301,8 +301,13 @@
 
   //  `f` = ficha de quem lança (opcional). `efeitoId` REABRE um efeito já
   //  ativo para editar — inclusive remarcar quem entrou/saiu da área (#2).
-  function abrirCriar(f, efeitoId) {
+  function abrirCriar(f, efeitoId, jaEsperou) {
     if (!window.GA_abrirModal) return;
+    //  📦 o "✨ Magia?" lista a base de magias, que chega depois da página
+    //  (pacote "regras", 09/12/2026): espera UMA vez e abre
+    if (!jaEsperou && window.GA_Pacotes && !window.GA_Pacotes.pronto('regras')) {
+      return window.GA_Pacotes.depois('regras', () => abrirCriar(f, efeitoId, true));
+    }
     const orig = (efeitoId && efeitos[efeitoId]) ? efeitos[efeitoId] : null;
     const editando = !!orig;
     const lista = combatentes();

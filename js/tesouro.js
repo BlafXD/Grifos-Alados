@@ -542,6 +542,11 @@
   //  o que o catálogo da Loja não tem: os 232 nomeados (com a categoria),
   //  as poções da tabela e os artefatos que o site conhece
   let _extras = null;
+  //  A lista de extras (os simbiontes) sai da base de poderes e magias, que chega DEPOIS da página (pacote
+  //  "regras", 09/12/2026): o que se montar antes dele fica sem eles para sempre.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') _extras = null; });
+  }
   //  🏺 OS ARTEFATOS (08/12/2026): não têm preço nem tabela de sorteio — só
   //  entram na campanha quando o mestre decide (Tormenta20 p. 346). O texto
   //  abaixo é um resumo das regras com palavras nossas; a história e o texto

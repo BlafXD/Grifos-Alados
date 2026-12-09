@@ -107,6 +107,11 @@ window.GA_Tip = (function () {
 
   // ── Índice de busca (montado na 1ª abertura; toda fonte é opcional) ─
   let _indice = null;
+  //  O índice sai da base de poderes e magias, que chega DEPOIS da página (pacote
+  //  "regras", 09/12/2026): o que se montar antes dele fica sem eles para sempre.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') _indice = null; });
+  }
   function indice() {
     if (_indice) return _indice;
     const lista = [];

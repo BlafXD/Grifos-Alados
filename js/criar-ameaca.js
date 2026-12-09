@@ -402,6 +402,11 @@
   //  As 59 distinções agrupadas (uma entrada por distinção, com a marca
   //  separada dos poderes) a partir de window.GA_PODERES.
   let _distCache = null;
+  //  A lista de distinções sai da base de poderes e magias, que chega DEPOIS da página (pacote
+  //  "regras", 09/12/2026): o que se montar antes dele fica sem eles para sempre.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') _distCache = null; });
+  }
   function distincoesDaBase() {
     if (_distCache) return _distCache;
     const todas = Array.isArray(window.GA_PODERES) ? window.GA_PODERES : [];
@@ -2072,7 +2077,11 @@
     //  no index.html, e a oficina se desenha antes dele existir — o
     //  botão nascia desligado e nunca mais acendia. Quem confere o
     //  window.GA_Compendio é o clique, que acontece bem depois.
-    const temCompendio = !!(Array.isArray(window.GA_MAGIAS) && window.GA_MAGIAS.length);
+    //  Desde 09/12/2026 (ideia 26) a base de magias chega DEPOIS da página
+    //  (pacote "regras"): enquanto ela vem vindo, o botão fica aceso — o
+    //  modal espera por ela sozinho.
+    const temCompendio = !!(Array.isArray(window.GA_MAGIAS) && window.GA_MAGIAS.length) ||
+      !!(window.GA_Pacotes && !window.GA_Pacotes.pronto('regras'));
     const linhas = (c.magias || []).map(function (m, i) {
       return '<div class="ca-mag" data-magia="' + m.id + '">' +
         '<span class="ca-mag-marca" aria-hidden="true">•</span>' +
@@ -3511,6 +3520,13 @@
     window.addEventListener('beforeunload', function () { if (_sujo) salvarAgora(); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden' && _sujo) salvarAgora();
+    });
+    //  📦 a base de poderes chega depois da página (pacote "regras", 09/12/2026):
+    //  o ＋ Distinção só aparece com ela. Redesenha quando ela chega, sem tirar
+    //  o cursor de quem está escrevendo na oficina.
+    document.addEventListener('ga-pacote', function (e) {
+      if (!(e.detail && e.detail.nome === 'regras') || secao.contains(document.activeElement)) return;
+      render();
     });
     if (window.GA_SyncAbas) window.GA_SyncAbas({
       chave: CHAVE,

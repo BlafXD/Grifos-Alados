@@ -104,6 +104,15 @@
     if (!cont) return;
 
     const lista = Array.isArray(window.GA_MAGIAS) ? window.GA_MAGIAS : [];
+    //  📦 a base chega depois da página (pacote "regras" do GA_Pacotes,
+    //  09/12/2026, ideia 26): enquanto vem vindo, avisa e pede; o ouvinte do
+    //  init redesenha quando ela chega.
+    esperando = !lista.length && !!(window.GA_Pacotes && !window.GA_Pacotes.pronto('regras'));
+    if (esperando) {
+      cont.innerHTML = '<p class="mag-contagem" role="status">Carregando as magias…</p>';
+      window.GA_Pacotes.carregar('regras').catch(() => {});
+      return;
+    }
     if (!lista.length) {
       cont.innerHTML = `<div class="cr-erro"><strong>Os dados não carregaram.</strong><br>
         Verifique se <code>js/magias-data.js</code> está incluído antes de <code>js/magias-aba.js</code>.</div>`;
@@ -170,6 +179,7 @@
   // toda página dobraria o peso do documento por uma aba que começa
   // escondida — então só montamos quando a sub-aba é aberta.
   let montado = false;
+  let esperando = false;     // desenhou o "Carregando…" e espera o pacote "regras"
 
   function montar() {
     if (montado) return;
@@ -188,6 +198,9 @@
     const botao = document.querySelector('[data-cr-tab="magias"]');
     if (botao) botao.addEventListener('click', montar);
     if (!cont.hidden) montar();          // painel já visível: monta agora
+    document.addEventListener('ga-pacote', e => {
+      if (e.detail && e.detail.nome === 'regras' && esperando) render();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -516,8 +516,16 @@ const Magias = (function () {
   //    Traz estatísticas, descrição completa, truque e aprimoramentos.
   //    Se o arquivo não estiver carregado, tudo continua funcionando
   //    apenas com a descrição curta.
+  //    Desde 09/12/2026 (ideia 26) o magias-data.js chega DEPOIS da página,
+  //    no pacote "regras" (js/script.js): o índice enche agora, se a base já
+  //    estiver aí, e de novo quando o pacote chega. O objeto é o MESMO (quem
+  //    guardou Magias.TEXTO vê as magias chegarem).
   const TEXTO = {};
-  for (const m of (window.GA_MAGIAS || [])) TEXTO[m.nome] = m;
+  function encherTexto() { for (const m of (window.GA_MAGIAS || [])) TEXTO[m.nome] = m; }
+  encherTexto();
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') encherTexto(); });
+  }
 
   // ── Lista achatada de registros [{ nome, circulo, escola, tipo, descricao }] ──
   //    Para o texto integral use Magias.textoDe(nome).

@@ -187,8 +187,18 @@ window.GA_guardar = (function () {
 // deuses-servos completa o deuses-arton — e cada um roda uma vez só.
 // Quando um pacote termina, o documento recebe o evento `ga-pacote`
 // ({detail:{nome}}), e quem desenhou sem ele se redesenha.
+// O pacote `regras` (09/12/2026, ideia 26): os poderes e as magias (~1,2 MB
+// cru, ~290 kB pela rede) saíram do HTML pelo mesmo caminho. Chegam no
+// primeiro respiro das DUAS páginas, ou na hora para quem abre antes uma
+// tela que precise deles. A ordem importa: o poderes-raca-origem-data só
+// ACRESCENTA à lista do poderes-data, e o origens-data (que continua no
+// HTML) junta as origens especiais quando o pacote chega.
 window.GA_Pacotes = (function () {
   const PACOTES = {
+    regras: [
+      'js/poderes-data.js', 'js/poderes-classe-data.js',
+      'js/poderes-raca-origem-data.js', 'js/magias-data.js',
+    ],
     bestiario: [
       'js/fichas-t20-data.js', 'js/fichas-ameacas-arton-data.js',
       'js/deuses-arton-data.js', 'js/deuses-servos-data.js',
@@ -224,12 +234,16 @@ window.GA_Pacotes = (function () {
     });
     return promessas[nome];
   }
-  // Só a página do mestre usa o bestiário (a dos jogadores nem tem a aba):
-  // lá ele é buscado sozinho, no primeiro respiro depois do carregamento.
+  // As regras vêm em toda página que tem a ficha; o bestiário, só na do
+  // mestre (a dos jogadores nem tem a aba). Os dois são buscados sozinhos,
+  // no primeiro respiro depois do carregamento.
   function buscarNoRespiro() {
-    if (!document.getElementById('fichas-prontas')) return;
+    const quais = [];
+    if (document.getElementById('ficha-content')) quais.push('regras');
+    if (document.getElementById('fichas-prontas')) quais.push('bestiario');
+    if (!quais.length) return;
     const vai = function () {
-      Object.keys(PACOTES).forEach(function (n) {
+      quais.forEach(function (n) {
         carregar(n).catch(function (e) { console.warn('[pacotes]', e && e.message); });
       });
     };

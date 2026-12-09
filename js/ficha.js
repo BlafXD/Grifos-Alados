@@ -2425,6 +2425,10 @@
     maxAoFocarNivel = null;
     fecharBreakdown();   // o popover aponta para um ⓘ que o render vai recriar
     const f = fichaAberta();
+    //  📦 a ficha aberta pede a base de poderes e magias (ver esperarRegras):
+    //  desenha já, com a cópia que cada poder guardou, e se redesenha quando
+    //  ela chega (o ouvinte do 'ga-pacote' no init)
+    if (f && window.GA_Pacotes && !window.GA_Pacotes.pronto('regras')) window.GA_Pacotes.carregar('regras').catch(() => {});
 
     let html = `
       <div class="fi-cabecalho">
@@ -10395,6 +10399,8 @@
     //  inteira ao acaso e a entrega por criarEabrir (abaixo). O módulo é
     //  quem tem a camada de regras (mods raciais, perfis de atributo).
     if (acao === 'sortear') {
+      //  o gerador sorteia poderes e magias: espera a base (ver esperarRegras)
+      if (esperarRegras(() => { if (window.GA_FichaGerador && window.GA_FichaGerador.abrir) window.GA_FichaGerador.abrir(); })) return;
       if (window.GA_FichaGerador && window.GA_FichaGerador.abrir) window.GA_FichaGerador.abrir();
       return;
     }
@@ -12751,7 +12757,23 @@
   //  circMax, rotulo, classe } — a busca começa só com o que a classe aprende
   //  neste nível; o "ver todas" tira o filtro (magia de poder, de item…). A
   //  `classe` vai para a magia: em multiclasse ela decide o teto de PM (p. 224).
+  //  📦 A BASE DE PODERES E MAGIAS CHEGA DEPOIS DA PÁGINA (pacote "regras"
+  //  do GA_Pacotes, 09/12/2026, ideia 26). Quem precisa dela para abrir
+  //  (os seletores de magia e de poder, o gerador) pede o pacote e refaz o
+  //  pedido quando ele chega. Se ele não vier (rede caída), refaz UMA vez
+  //  sem esperar e cai no "sem base" de sempre, em vez de tentar sem fim.
+  let _semEsperarRegras = false;
+  function esperarRegras(refazer) {
+    const P = window.GA_Pacotes;
+    if (_semEsperarRegras || !P || P.pronto('regras')) return false;
+    P.carregar('regras').then(refazer, () => {
+      _semEsperarRegras = true;
+      try { refazer(); } finally { _semEsperarRegras = false; }
+    });
+    return true;
+  }
   function abrirBuscaMagia(f, filtro) {
+    if (esperarRegras(() => abrirBuscaMagia(f, filtro))) return null;
     const todas = window.GA_MAGIAS || [];
     if (!todas.length || !window.GA_abrirModal) return null;
     let filtrar = !!filtro;
@@ -12913,6 +12935,7 @@
   //  `inicio` (⬆ subir de nível, 08/12/2026): { grupo: 'classe', classe:
   //  '<básica>' } abre já nos poderes da classe que subiu.
   function abrirBuscaPoder(f, campo, inicio) {
+    if (esperarRegras(() => abrirBuscaPoder(f, campo, inicio))) return null;
     //  A busca é ESCOPADA ao cartão que a abriu (23/09/2026): o de raça e
     //  origem só acha habilidade de raça e poder de origem; o de classe e
     //  poderes acha o resto, com o poder de raça, os DE classe (GA_PODERES_
@@ -13642,6 +13665,17 @@
       sujar(f.id, 'ataques'); salvar(); render();
     });
     escutar(pintarFolhaCel);
+    //  📦 a base de poderes e magias chegou (pacote "regras"): a ficha aberta
+    //  se redesenha com o texto do livro e as contas que dependem dela (o peso
+    //  da Tormenta). Com o cursor num campo da ficha, espera ele sair — o
+    //  modelo já tem o que foi digitado, mas o redesenho tiraria o foco.
+    document.addEventListener('ga-pacote', e => {
+      if (!(e.detail && e.detail.nome === 'regras') || !fichaAberta()) return;
+      const a = document.activeElement;
+      if (a && secao.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) {
+        a.addEventListener('focusout', () => setTimeout(render, 0), { once: true });
+      } else render();
+    });
     secao.addEventListener('focusin', aoFocarCampo);
     //  Fechar o popover do breakdown: clique fora dele (que não seja num
     //  ⓘ, pois esse é o próprio gatilho), Esc, ou a janela mudando de

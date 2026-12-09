@@ -1022,6 +1022,14 @@
           <div class="ga-modal-acoes"><button type="button" class="ga-btn-principal" id="gdMandar">✨ Mandar</button></div>
         </div>`}
       </div>`);
+    //  📦 as sugestões de magia vêm da base, que chega depois da página (pacote
+    //  "regras", 09/12/2026): aberto antes, a lista se enche quando ela chega
+    const dl = overlay.querySelector('#gdMagiasLista');
+    if (dl && !dl.children.length && window.GA_Pacotes && !window.GA_Pacotes.pronto('regras')) {
+      window.GA_Pacotes.depois('regras', () => {
+        if (dl.isConnected) dl.innerHTML = (window.GA_MAGIAS || []).map(m => `<option value="${esc(m.nome)}">`).join('');
+      });
+    }
     overlay.addEventListener('change', e => {
       if (e.target.name !== 'gdQue') return;
       overlay.querySelectorAll('[data-gd-se]').forEach(x => { x.hidden = x.dataset.gdSe !== e.target.value; });

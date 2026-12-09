@@ -3244,6 +3244,11 @@
   const MAG_CORES = { Arcana: '#2f4f8e', Divina: '#8a6a10', Universal: '#4a3f6b' };
 
   let _magPorId = null;
+  //  A tabela de magias por id sai da base de poderes e magias, que chega DEPOIS da página (pacote
+  //  "regras", 09/12/2026): o que se montar antes dele fica sem eles para sempre.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('ga-pacote', e => { if (e.detail && e.detail.nome === 'regras') _magPorId = null; });
+  }
   function magiaPorId(id) {
     if (!_magPorId) {
       _magPorId = {};
@@ -7331,7 +7336,13 @@
 
   //  `alvo` é { s, c, cr } (criatura de cena) ou { nome, inserir } — ver
   //  o comentário em _magAlvo.
-  function abrirModalMagias(alvo) {
+  function abrirModalMagias(alvo, jaEsperou) {
+    //  A base de magias chega depois da página (pacote "regras" do GA_Pacotes,
+    //  09/12/2026, ideia 26): espera UMA vez e abre, como o modal de NPCs
+    //  espera o bestiário.
+    if (!jaEsperou && window.GA_Pacotes && !window.GA_Pacotes.pronto('regras')) {
+      return window.GA_Pacotes.depois('regras', () => abrirModalMagias(alvo, true));
+    }
     fecharModalMagias();
     const lista = window.GA_MAGIAS;
     if (!Array.isArray(lista) || !lista.length) {
@@ -8885,6 +8896,14 @@
         render();
       });
     }
+    //  📦 a base de poderes chega depois da página (pacote "regras" do
+    //  GA_Pacotes, 09/12/2026, ideia 26), e as distinções das criaturas (o
+    //  bloco 🎖, os bônus nos botões, as imunidades) saem dela: redesenha
+    //  quando ela chega, com o mesmo guarda do foco.
+    document.addEventListener('ga-pacote', e => {
+      if (!(e.detail && e.detail.nome === 'regras') || secao.contains(document.activeElement)) return;
+      render();
+    });
 
     // ouvintes na seção inteira — cobrem o conteúdo, o log E o chat
     secao.addEventListener('click',     aoClicar);
