@@ -10688,7 +10688,129 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES];
+  //  ── ✦ Magias e aprimoramentos ──
+  const ACOES_MAGIAS = tabelaDeAcoes({
+    // ── MAGIAS ─────────────────────────────────────────────────────
+    'add-magia'(e, btn, acao, f) { return abrirBuscaMagia(f); },
+    'limpa-filtro-magias'(e, btn, acao, f) {
+      filtroMagias = '';
+      const campo = secao.querySelector('[data-filtro="magias"]');
+      if (campo) { campo.value = ''; campo.focus(); }
+      return aplicarFiltroMagias();
+    },
+    'so-fav-magias'(e, btn, acao, f) {
+      soFavMagias = !soFavMagias;
+      btn.classList.toggle('fi-busca-fav--on', soFavMagias);
+      btn.setAttribute('aria-pressed', String(soFavMagias));
+      btn.innerHTML = (soFavMagias ? '⭐' : '☆') + ' só favoritos';
+      btn.title = soFavMagias ? 'Mostrando só as ⭐ favoritas — clique para ver todas'
+        : 'Mostrar só as ⭐ favoritas (para o combate)';
+      return aplicarFiltroMagias();
+    },
+    'fav-magia'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i];
+      if (!m) return;
+      m.fav = !m.fav;
+      sujar(f.id, 'magias'); salvar(); return render();
+    },
+    // o ✕ da magia mora colado no 🔥 de lançar — pergunta antes
+    'tira-magia'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i];
+      if (!m) return;
+      if (!confirm('Tirar ' + (m.nome || 'esta magia') + ' da ficha?' +
+                   ((m.apr && m.apr.length) || m.obs ? '\n\nOs aprimoramentos ligados e a sua anotação vão junto.' : ''))) return;
+      if (magiasFechadas[m.id]) { delete magiasFechadas[m.id]; guardarFechadas(); }
+      f.magias.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'magias'); salvar(); return render();
+    },
+    // recolher e abrir não mexem na ficha: é deste navegador (ver blocoMagias)
+    'dobra-magia'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn);
+      if (!m) return;
+      alternarFechada(m); return render();
+    },
+    'dobra-magias'(e, btn, acao, f) {
+      // tudo fechado agora → o clique abre tudo; senão, recolhe tudo. Só
+      // mexe no que está no estado contrário ao alvo (abrir === estaFechada).
+      // E só no que a 🔍 barra deixou à vista: procurar "cura" e clicar em
+      // "Abrir todas" abre as de cura, não as oitenta da ficha.
+      const lista = magiasVisiveis(f);
+      const abrir = lista.every(estaFechada);
+      lista.forEach(m => { if (estaFechada(m) === abrir) alternarFechada(m); });
+      return render();
+    },
+    //  🪄 armar / desarmar o poder que amplia a próxima magia (nada é gasto)
+    'armar desarmar'(e, btn, acao, f) {
+      f.armado = acao === 'armar' ? { nome: String(btn.dataset.n || '').slice(0, 60), modo: btn.dataset.modo === 'area' ? 'area' : 'alcance',
+        pm: Math.max(0, Math.min(20, parseInt(btn.dataset.pm, 10) || 0)) } : null;
+      sujar(f.id, 'armado'); salvar(); render();
+      return;
+    },
+    'gastar-magia'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn);
+      if (!m) return;
+      const p = pmDaMagia(f, m);
+      //  🪄 o armado que serve nesta magia sai junto (e desarma)
+      const b = daBase(m.mid), amp = b && f.armado ? ampliarOw(f, owDaMagia(m, b)) : null, extraAmp = amp ? f.armado.pm : 0;
+      const nomeAmp = amp ? f.armado.nome : '';
+      if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
+      // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
+      if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
+      if (amp) render();
+      pintarPmLog();
+      return;
+    },
+    'rolar-magia'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn);
+      if (!m) return;
+      const dd = dadosDaMagia(m);
+      const d = dd.bases[+btn.dataset.b || 0];
+      if (!d) return;
+      const xa = extraAlvoMagia(f, m, d);       // 🔮 (ideia 23) a magia de um alvo só
+      rolar(d.expr + dd.bonus,
+            quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa),
+            'magia:' + m.id, '🎲 ' + m.nome, xa);
+      return;
+    },
+    'owlbear-magia'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn);
+      if (m) mirarNoOwlbear(f, m);
+      return;
+    },
+    // ── APRIMORAMENTOS ─────────────────────────────────────────────
+    //  O que começa com "aumenta" ACUMULA (p. 171): o ＋ soma mais uma
+    //  vez, e a lista `apr` guarda o índice repetido. O resto é
+    //  liga/desliga, como sempre foi.
+    'apr'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i], k = +btn.dataset.k;
+      if (!m) return;
+      const a = aprimoramentosDe(m)[k];
+      const j = (m.apr || []).indexOf(k);
+      if (a && cumulativo(a)) m.apr.push(k);          // mais uma vez
+      else if (j >= 0) m.apr.splice(j, 1);
+      else m.apr.push(k);
+      m.apr.sort((x, y) => x - y);
+      sujar(f.id, 'magias');
+      salvar(); return render();
+    },
+    'apr-menos'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i], k = +btn.dataset.k;
+      if (!m) return;
+      const j = (m.apr || []).indexOf(k);
+      if (j >= 0) m.apr.splice(j, 1);
+      sujar(f.id, 'magias');
+      salvar(); return render();
+    },
+    'apr-limpa'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i];
+      if (!m || !m.apr.length) return;
+      m.apr = [];
+      sujar(f.id, 'magias');
+      salvar(); return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -11569,15 +11691,6 @@
       guardarPodFechados(); return render();
     }
 
-    // ── MAGIAS ─────────────────────────────────────────────────────
-    if (acao === 'add-magia')  return abrirBuscaMagia(f);
-    if (acao === 'limpa-filtro-magias') {
-      filtroMagias = '';
-      const campo = secao.querySelector('[data-filtro="magias"]');
-      if (campo) { campo.value = ''; campo.focus(); }
-      return aplicarFiltroMagias();
-    }
-
     // ── BUSCA E ⭐ FAVORITOS (12/11/2026) ───────────────────────────
     //  Limpar a busca não mexe na ficha nem redesenha (tiraria o foco): só
     //  zera o termo que vive fora do <input> e reaplica o filtro.
@@ -11586,21 +11699,6 @@
       const campo = secao.querySelector('[data-filtro="pericias"]');
       if (campo) { campo.value = ''; campo.focus(); }
       return aplicarFiltroPericias();
-    }
-    if (acao === 'so-fav-magias') {
-      soFavMagias = !soFavMagias;
-      btn.classList.toggle('fi-busca-fav--on', soFavMagias);
-      btn.setAttribute('aria-pressed', String(soFavMagias));
-      btn.innerHTML = (soFavMagias ? '⭐' : '☆') + ' só favoritos';
-      btn.title = soFavMagias ? 'Mostrando só as ⭐ favoritas — clique para ver todas'
-        : 'Mostrar só as ⭐ favoritas (para o combate)';
-      return aplicarFiltroMagias();
-    }
-    if (acao === 'fav-magia') {
-      const m = f.magias[+btn.dataset.i];
-      if (!m) return;
-      m.fav = !m.fav;
-      sujar(f.id, 'magias'); salvar(); return render();
     }
     //  Poderes: cada cartão (racaOrigem/classePoderes) tem busca e ⭐ só
     //  favoritos próprios — o campo vem no fim da ação.
@@ -11627,101 +11725,6 @@
       if (!p) return;
       p.fav = !p.fav;
       sujar(f.id, 'poderes'); salvar(); return render();
-    }
-    // o ✕ da magia mora colado no 🔥 de lançar — pergunta antes
-    if (acao === 'tira-magia') {
-      const m = f.magias[+btn.dataset.i];
-      if (!m) return;
-      if (!confirm('Tirar ' + (m.nome || 'esta magia') + ' da ficha?' +
-                   ((m.apr && m.apr.length) || m.obs ? '\n\nOs aprimoramentos ligados e a sua anotação vão junto.' : ''))) return;
-      if (magiasFechadas[m.id]) { delete magiasFechadas[m.id]; guardarFechadas(); }
-      f.magias.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'magias'); salvar(); return render();
-    }
-    // recolher e abrir não mexem na ficha: é deste navegador (ver blocoMagias)
-    if (acao === 'dobra-magia') {
-      const m = magiaDoBotao(f, btn);
-      if (!m) return;
-      alternarFechada(m); return render();
-    }
-    if (acao === 'dobra-magias') {
-      // tudo fechado agora → o clique abre tudo; senão, recolhe tudo. Só
-      // mexe no que está no estado contrário ao alvo (abrir === estaFechada).
-      // E só no que a 🔍 barra deixou à vista: procurar "cura" e clicar em
-      // "Abrir todas" abre as de cura, não as oitenta da ficha.
-      const lista = magiasVisiveis(f);
-      const abrir = lista.every(estaFechada);
-      lista.forEach(m => { if (estaFechada(m) === abrir) alternarFechada(m); });
-      return render();
-    }
-    //  🪄 armar / desarmar o poder que amplia a próxima magia (nada é gasto)
-    if (acao === 'armar' || acao === 'desarmar') {
-      f.armado = acao === 'armar' ? { nome: String(btn.dataset.n || '').slice(0, 60), modo: btn.dataset.modo === 'area' ? 'area' : 'alcance',
-        pm: Math.max(0, Math.min(20, parseInt(btn.dataset.pm, 10) || 0)) } : null;
-      sujar(f.id, 'armado'); salvar(); render();
-      return;
-    }
-    if (acao === 'gastar-magia') {
-      const m = magiaDoBotao(f, btn);
-      if (!m) return;
-      const p = pmDaMagia(f, m);
-      //  🪄 o armado que serve nesta magia sai junto (e desarma)
-      const b = daBase(m.mid), amp = b && f.armado ? ampliarOw(f, owDaMagia(m, b)) : null, extraAmp = amp ? f.armado.pm : 0;
-      const nomeAmp = amp ? f.armado.nome : '';
-      if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
-      // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
-      if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
-      if (amp) render();
-      pintarPmLog();
-      return;
-    }
-    if (acao === 'rolar-magia') {
-      const m = magiaDoBotao(f, btn);
-      if (!m) return;
-      const dd = dadosDaMagia(m);
-      const d = dd.bases[+btn.dataset.b || 0];
-      if (!d) return;
-      const xa = extraAlvoMagia(f, m, d);       // 🔮 (ideia 23) a magia de um alvo só
-      rolar(d.expr + dd.bonus,
-            quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa),
-            'magia:' + m.id, '🎲 ' + m.nome, xa);
-      return;
-    }
-    if (acao === 'owlbear-magia') {
-      const m = magiaDoBotao(f, btn);
-      if (m) mirarNoOwlbear(f, m);
-      return;
-    }
-    // ── APRIMORAMENTOS ─────────────────────────────────────────────
-    //  O que começa com "aumenta" ACUMULA (p. 171): o ＋ soma mais uma
-    //  vez, e a lista `apr` guarda o índice repetido. O resto é
-    //  liga/desliga, como sempre foi.
-    if (acao === 'apr') {
-      const m = f.magias[+btn.dataset.i], k = +btn.dataset.k;
-      if (!m) return;
-      const a = aprimoramentosDe(m)[k];
-      const j = (m.apr || []).indexOf(k);
-      if (a && cumulativo(a)) m.apr.push(k);          // mais uma vez
-      else if (j >= 0) m.apr.splice(j, 1);
-      else m.apr.push(k);
-      m.apr.sort((x, y) => x - y);
-      sujar(f.id, 'magias');
-      salvar(); return render();
-    }
-    if (acao === 'apr-menos') {
-      const m = f.magias[+btn.dataset.i], k = +btn.dataset.k;
-      if (!m) return;
-      const j = (m.apr || []).indexOf(k);
-      if (j >= 0) m.apr.splice(j, 1);
-      sujar(f.id, 'magias');
-      salvar(); return render();
-    }
-    if (acao === 'apr-limpa') {
-      const m = f.magias[+btn.dataset.i];
-      if (!m || !m.apr.length) return;
-      m.apr = [];
-      sujar(f.id, 'magias');
-      salvar(); return render();
     }
 
     // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
