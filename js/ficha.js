@@ -11006,7 +11006,230 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA];
+  //  ── ✨ Poderes, habilidades fixas, origem e Tormenta ──
+  const ACOES_PODERES = tabelaDeAcoes({
+    //  🧬 a implantação do simbionte: marcar à mão, ou rolar o teste de Con
+    'simb-implante simb-rolar'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p || !baseSimbionte(p)) return;
+      if (acao === 'simb-implante') { marcarImplante(f, p, btn.dataset.v); salvar(); return render(); }
+      const cd = cdImplante(f, p);
+      const r = rolar(d20(atr(f, 'con')), quem(f) + ' · implantar ' + p.nome + ' (Constituição, CD ' + cd + ')', 'simb:' + p.id, 'Con');
+      if (!r) return;
+      //  20 natural sempre passa e 1 natural sempre falha (p. 221)
+      const nat = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
+      marcarImplante(f, p, nat === 20 || (nat !== 1 && r.total >= cd) ? 'ok' : 'falhou');
+      salvar();
+      //  o número aparece no pill quando o 🎲 animado para; o cartão muda junto
+      const espera = window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
+      if (espera) setTimeout(render, espera); else render();
+      return;
+    },
+
+    // ── PODERES ────────────────────────────────────────────────────
+    'add-poder'(e, btn, acao, f) { return abrirBuscaPoder(f, btn.dataset.bloco); },
+    'escrever-poder'(e, btn, acao, f) { return escreverPoder(f, undefined, btn.dataset.bloco); },
+    'editar-poder'(e, btn, acao, f) { return escreverPoder(f, +btn.dataset.i); },
+    'tira-poder'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p) return;
+      if (!confirm('Tirar ' + (p.nome || 'este poder') + ' da ficha?' +
+                   (p.obs ? '\n\nA sua anotação vai junto.' : ''))) return;
+      if (poderesFechados[p.id]) { delete poderesFechados[p.id]; guardarPodFechados(); }
+      f.poderes.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'poderes'); salvar(); return render();
+    },
+    //  ⇈ ↑ ↓ do poder: andam DENTRO da gaveta em que o cartão está —
+    //  o grupo, e nos de classe a classe. A lista guardada é uma só e
+    //  intercalada, então o vizinho da tela quase nunca é o vizinho de
+    //  índice: quem manda é a ordem desenhada.
+    'pod-sobe pod-desce pod-topo'(e, btn, acao, f) {
+      const de = +btn.dataset.i;
+      const p = f.poderes[de];
+      if (!p) return;
+      const irmaos = [];
+      f.poderes.forEach((x, k) => {
+        if (x.grupo !== p.grupo) return;
+        if (p.grupo === 'classe' && (x.classe || '') !== (p.classe || '')) return;
+        if (p.grupo === 'distincao' && (x.distincao || '') !== (p.distincao || '')) return;
+        irmaos.push(k);
+      });
+      const pos = irmaos.indexOf(de);
+      const alvo = acao === 'pod-topo' ? 0 : pos + (acao === 'pod-sobe' ? -1 : 1);
+      if (alvo < 0 || alvo >= irmaos.length || alvo === pos) return;
+      const antes = btn.getBoundingClientRect().top;
+      const [x] = f.poderes.splice(de, 1);
+      f.poderes.splice(irmaos[alvo], 0, x);
+      sujar(f.id, 'poderes'); salvar(); render();
+      seguirItem(acao, irmaos[alvo], antes);
+      return;
+    },
+    //  ⇈ ↑ ↓ da GAVETA (22/09/2026, escopada por cartão em 23/09): a
+    //  gaveta sobe ou desce DENTRO do cartão dela. Reordena as gavetas
+    //  daquele cartão e reescreve a ordem global preservando as do outro
+    //  cartão no lugar — onde havia uma gaveta deste cartão, entra a
+    //  próxima da nova ordem.
+    'podgrp-sobe podgrp-desce podgrp-topo'(e, btn, acao, f) {
+      const campo = btn.dataset.bloco;
+      const doBloco = gavetasDoBloco(f, campo).map(g => g.chave);
+      const de = doBloco.indexOf(btn.dataset.k || '');
+      if (de < 0) return;
+      const para = acao === 'podgrp-topo' ? 0 : de + (acao === 'podgrp-sobe' ? -1 : 1);
+      if (para < 0 || para >= doBloco.length || para === de) return;
+      const antes = btn.getBoundingClientRect().top;
+      const [k] = doBloco.splice(de, 1);
+      doBloco.splice(para, 0, k);
+      const todas = gavetasDePoder(f).map(g => g.chave);
+      let j = 0;
+      f.poderesOrdem = todas.map(ch => blocoDaGaveta(ch) === campo ? doBloco[j++] : ch);
+      sujar(f.id, 'poderesOrdem'); salvar(); render();
+      seguirItem(acao, para, antes, '[data-k="' + k + '"]');
+      return;
+    },
+    'pod-ordem-livro'(e, btn, acao, f) {
+      const campo = btn.dataset.bloco;
+      const antes = f.poderesOrdem || [];
+      const nova = antes.filter(k => blocoDaGaveta(k) !== campo);
+      if (nova.length === antes.length) return;
+      f.poderesOrdem = nova;
+      sujar(f.id, 'poderesOrdem'); salvar(); return render();
+    },
+    // o 🩸: este poder conta como um poder da Tormenta sem ser um
+    'poder-conta'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p) return;
+      p.contaTormenta = !p.contaTormenta;
+      sujar(f.id, 'poderes'); salvar(); return render();
+    },
+    // o que conta como poder da Tormenta e não é poder nenhum
+    'tormenta-conta'(e, btn, acao, f) {
+      const d = parseInt(btn.dataset.delta, 10) || 0;
+      f.tormentaConta = Math.max(0, (f.tormentaConta || 0) + d);
+      sujar(f.id, 'tormentaConta'); salvar(); return render();
+    },
+    // recolher e abrir não mexem na ficha: é deste navegador
+    'dobra-poder'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p) return;
+      if (poderesFechados[p.id]) delete poderesFechados[p.id]; else poderesFechados[p.id] = 1;
+      guardarPodFechados(); return render();
+    },
+    'dobra-poderes'(e, btn, acao, f) {
+      const meus = poderesDoBloco(f, btn.dataset.bloco);
+      const abrir = meus.every(p => poderesFechados[p.id]);
+      meus.forEach(p => { if (abrir) delete poderesFechados[p.id]; else poderesFechados[p.id] = 1; });
+      guardarPodFechados(); return render();
+    },
+    'dobra-fixa'(e, btn, acao, f) {
+      const k = btn.dataset.k;
+      if (!k) return;
+      if (poderesFechados[k]) delete poderesFechados[k]; else poderesFechados[k] = 1;
+      guardarPodFechados(); return render();
+    },
+    //  Tirar uma habilidade de classe: se foi acrescentada à mão, some da
+    //  lista de extras; se vem automática, entra na lista de removidas
+    //  (some da ficha, mas fica um ↺ para devolver). Poderes que TIRAM
+    //  habilidade de classe (Cavaleiro Bandido) usam este ✕.
+    'tira-fixa'(e, btn, acao, f) {
+      const k = btn.dataset.k;
+      if (!k) return;
+      const pf = partesFixa(k);
+      if (fixaNasExtras(f, pf.classe, pf.nome)) {
+        f.fixasExtras = f.fixasExtras.filter(x => !(x.classe === pf.classe && x.nome === pf.nome));
+        sujar(f.id, 'fixasExtras');
+      } else {
+        if (!Array.isArray(f.fixasRemovidas)) f.fixasRemovidas = [];
+        if (f.fixasRemovidas.indexOf(k) < 0) f.fixasRemovidas.push(k);
+        sujar(f.id, 'fixasRemovidas');
+      }
+      salvar(); return render();
+    },
+    //  Devolver uma automática que fora removida.
+    'devolve-fixa'(e, btn, acao, f) {
+      const k = btn.dataset.k;
+      if (!k) return;
+      f.fixasRemovidas = (f.fixasRemovidas || []).filter(x => x !== k);
+      sujar(f.id, 'fixasRemovidas'); salvar(); return render();
+    },
+
+    // ── ORIGEM: marcar/desmarcar um benefício (trava no limite) ─────
+    'origem-benef'(e, btn, acao, f) {
+      const o = origemAtual(f);
+      if (!o) return;
+      const nome = btn.dataset.nome, tipo = btn.dataset.tipo;
+      if (!nome) return;
+      const itens = f.origemEscolha.itens || (f.origemEscolha.itens = []);
+      const i = itens.findIndex(x => x.nome === nome);
+      if (i >= 0) itens.splice(i, 1);
+      else {
+        if (itens.length >= (o.escolher || 2)) return;   // cheio: desmarque um antes
+        itens.push({ nome: nome, tipo: tipo });
+      }
+      sujar(f.id, 'origemEscolha'); salvar(); return render();
+    },
+    //  "aplicar": escreve o benefício escolhido na ficha de verdade —
+    //  marca o treino da perícia (ou cria a linha de Ofício) e empurra o
+    //  cartão do poder. Daí para a frente é treino e poder como qualquer
+    //  outro: desmarca na lista, tira no ✕ do cartão.
+    'origem-aplicar'(e, btn, acao, f) {
+      const nome = btn.dataset.nome, tipo = btn.dataset.tipo;
+      if (!nome) return;
+      const fez = aplicarBenefOrigem(f, nome, tipo);
+      if (!fez) return;
+      salvar();
+      //  O leitor de tela precisa ouvir o que mudou: o botão some (vira
+      //  "✓ treinada") e a mudança acontece longe daqui, na lista de
+      //  perícias ou no bloco de poderes.
+      if (window.GA_anunciar) window.GA_anunciar(fez);
+      return render();
+    },
+    //  Abre/fecha o card de uma distinção inteira (padrão: fechado).
+    'dobra-distgrp'(e, btn, acao, f) {
+      const k = btn.dataset.k;
+      if (!k) return;
+      if (poderesFechados[k]) delete poderesFechados[k]; else poderesFechados[k] = 1;
+      guardarPodFechados(); return render();
+    },
+    //  Poderes: cada cartão (racaOrigem/classePoderes) tem busca e ⭐ só
+    //  favoritos próprios — o campo vem no fim da ação.
+    'limpa-filtro-pod-*'(e, btn, acao, f) {
+      const campo = acao.slice('limpa-filtro-pod-'.length);
+      filtroPoderes[campo] = '';
+      const campoEl = secao.querySelector('[data-filtro="pod-' + campo + '"]');
+      if (campoEl) { campoEl.value = ''; campoEl.focus(); }
+      return aplicarFiltroPoderes(campo);
+    },
+    'so-fav-pod-*'(e, btn, acao, f) {
+      const campo = acao.slice('so-fav-pod-'.length);
+      soFavPoderes[campo] = !soFavPoderes[campo];
+      const on = soFavPoderes[campo];
+      btn.classList.toggle('fi-busca-fav--on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.innerHTML = (on ? '⭐' : '☆') + ' só favoritos';
+      btn.title = on ? 'Mostrando só os ⭐ favoritos — clique para ver todos'
+        : 'Mostrar só os ⭐ favoritos (para o combate)';
+      return aplicarFiltroPoderes(campo);
+    },
+    'fav-poder'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p) return;
+      p.fav = !p.fav;
+      sujar(f.id, 'poderes'); salvar(); return render();
+    },
+    'poder-magica'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p) return;
+      if (p.magicaMao) p.magicaMao = '';
+      else {
+        const b = daBasePoder(p.pid);
+        const livro = b ? !!b.magica : !!p.magica;
+        p.magicaMao = livro ? 'nao' : 'sim';
+      }
+      sujar(f.id, 'poderes'); salvar(); return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -11176,23 +11399,6 @@
       const k = acao === 'parc-fora' ? 'fora' : acao === 'parc-ferido' ? 'ferido' : 'aberto';
       p[k] = !p[k];
       sujar(f.id, 'parceiros'); salvar(); return render();
-    }
-    //  🧬 a implantação do simbionte: marcar à mão, ou rolar o teste de Con
-    if (acao === 'simb-implante' || acao === 'simb-rolar') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p || !baseSimbionte(p)) return;
-      if (acao === 'simb-implante') { marcarImplante(f, p, btn.dataset.v); salvar(); return render(); }
-      const cd = cdImplante(f, p);
-      const r = rolar(d20(atr(f, 'con')), quem(f) + ' · implantar ' + p.nome + ' (Constituição, CD ' + cd + ')', 'simb:' + p.id, 'Con');
-      if (!r) return;
-      //  20 natural sempre passa e 1 natural sempre falha (p. 221)
-      const nat = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
-      marcarImplante(f, p, nat === 20 || (nat !== 1 && r.total >= cd) ? 'ok' : 'falhou');
-      salvar();
-      //  o número aparece no pill quando o 🎲 animado para; o cartão muda junto
-      const espera = window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
-      if (espera) setTimeout(render, espera); else render();
-      return;
     }
 
     //  As fontes do LIMITE DE PM por magia (Magia Ilimitada, item, acordo):
@@ -11510,164 +11716,6 @@
       return;
     }
 
-    // ── PODERES ────────────────────────────────────────────────────
-    if (acao === 'add-poder')      return abrirBuscaPoder(f, btn.dataset.bloco);
-    if (acao === 'escrever-poder') return escreverPoder(f, undefined, btn.dataset.bloco);
-    if (acao === 'editar-poder')   return escreverPoder(f, +btn.dataset.i);
-    if (acao === 'tira-poder') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p) return;
-      if (!confirm('Tirar ' + (p.nome || 'este poder') + ' da ficha?' +
-                   (p.obs ? '\n\nA sua anotação vai junto.' : ''))) return;
-      if (poderesFechados[p.id]) { delete poderesFechados[p.id]; guardarPodFechados(); }
-      f.poderes.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'poderes'); salvar(); return render();
-    }
-    //  ⇈ ↑ ↓ do poder: andam DENTRO da gaveta em que o cartão está —
-    //  o grupo, e nos de classe a classe. A lista guardada é uma só e
-    //  intercalada, então o vizinho da tela quase nunca é o vizinho de
-    //  índice: quem manda é a ordem desenhada.
-    if (acao === 'pod-sobe' || acao === 'pod-desce' || acao === 'pod-topo') {
-      const de = +btn.dataset.i;
-      const p = f.poderes[de];
-      if (!p) return;
-      const irmaos = [];
-      f.poderes.forEach((x, k) => {
-        if (x.grupo !== p.grupo) return;
-        if (p.grupo === 'classe' && (x.classe || '') !== (p.classe || '')) return;
-        if (p.grupo === 'distincao' && (x.distincao || '') !== (p.distincao || '')) return;
-        irmaos.push(k);
-      });
-      const pos = irmaos.indexOf(de);
-      const alvo = acao === 'pod-topo' ? 0 : pos + (acao === 'pod-sobe' ? -1 : 1);
-      if (alvo < 0 || alvo >= irmaos.length || alvo === pos) return;
-      const antes = btn.getBoundingClientRect().top;
-      const [x] = f.poderes.splice(de, 1);
-      f.poderes.splice(irmaos[alvo], 0, x);
-      sujar(f.id, 'poderes'); salvar(); render();
-      seguirItem(acao, irmaos[alvo], antes);
-      return;
-    }
-    //  ⇈ ↑ ↓ da GAVETA (22/09/2026, escopada por cartão em 23/09): a
-    //  gaveta sobe ou desce DENTRO do cartão dela. Reordena as gavetas
-    //  daquele cartão e reescreve a ordem global preservando as do outro
-    //  cartão no lugar — onde havia uma gaveta deste cartão, entra a
-    //  próxima da nova ordem.
-    if (acao === 'podgrp-sobe' || acao === 'podgrp-desce' || acao === 'podgrp-topo') {
-      const campo = btn.dataset.bloco;
-      const doBloco = gavetasDoBloco(f, campo).map(g => g.chave);
-      const de = doBloco.indexOf(btn.dataset.k || '');
-      if (de < 0) return;
-      const para = acao === 'podgrp-topo' ? 0 : de + (acao === 'podgrp-sobe' ? -1 : 1);
-      if (para < 0 || para >= doBloco.length || para === de) return;
-      const antes = btn.getBoundingClientRect().top;
-      const [k] = doBloco.splice(de, 1);
-      doBloco.splice(para, 0, k);
-      const todas = gavetasDePoder(f).map(g => g.chave);
-      let j = 0;
-      f.poderesOrdem = todas.map(ch => blocoDaGaveta(ch) === campo ? doBloco[j++] : ch);
-      sujar(f.id, 'poderesOrdem'); salvar(); render();
-      seguirItem(acao, para, antes, '[data-k="' + k + '"]');
-      return;
-    }
-    if (acao === 'pod-ordem-livro') {
-      const campo = btn.dataset.bloco;
-      const antes = f.poderesOrdem || [];
-      const nova = antes.filter(k => blocoDaGaveta(k) !== campo);
-      if (nova.length === antes.length) return;
-      f.poderesOrdem = nova;
-      sujar(f.id, 'poderesOrdem'); salvar(); return render();
-    }
-    // o 🩸: este poder conta como um poder da Tormenta sem ser um
-    if (acao === 'poder-conta') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p) return;
-      p.contaTormenta = !p.contaTormenta;
-      sujar(f.id, 'poderes'); salvar(); return render();
-    }
-    // o que conta como poder da Tormenta e não é poder nenhum
-    if (acao === 'tormenta-conta') {
-      const d = parseInt(btn.dataset.delta, 10) || 0;
-      f.tormentaConta = Math.max(0, (f.tormentaConta || 0) + d);
-      sujar(f.id, 'tormentaConta'); salvar(); return render();
-    }
-    // recolher e abrir não mexem na ficha: é deste navegador
-    if (acao === 'dobra-poder') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p) return;
-      if (poderesFechados[p.id]) delete poderesFechados[p.id]; else poderesFechados[p.id] = 1;
-      guardarPodFechados(); return render();
-    }
-    if (acao === 'dobra-poderes') {
-      const meus = poderesDoBloco(f, btn.dataset.bloco);
-      const abrir = meus.every(p => poderesFechados[p.id]);
-      meus.forEach(p => { if (abrir) delete poderesFechados[p.id]; else poderesFechados[p.id] = 1; });
-      guardarPodFechados(); return render();
-    }
-    if (acao === 'dobra-fixa') {
-      const k = btn.dataset.k;
-      if (!k) return;
-      if (poderesFechados[k]) delete poderesFechados[k]; else poderesFechados[k] = 1;
-      guardarPodFechados(); return render();
-    }
-    //  Tirar uma habilidade de classe: se foi acrescentada à mão, some da
-    //  lista de extras; se vem automática, entra na lista de removidas
-    //  (some da ficha, mas fica um ↺ para devolver). Poderes que TIRAM
-    //  habilidade de classe (Cavaleiro Bandido) usam este ✕.
-    if (acao === 'tira-fixa') {
-      const k = btn.dataset.k;
-      if (!k) return;
-      const pf = partesFixa(k);
-      if (fixaNasExtras(f, pf.classe, pf.nome)) {
-        f.fixasExtras = f.fixasExtras.filter(x => !(x.classe === pf.classe && x.nome === pf.nome));
-        sujar(f.id, 'fixasExtras');
-      } else {
-        if (!Array.isArray(f.fixasRemovidas)) f.fixasRemovidas = [];
-        if (f.fixasRemovidas.indexOf(k) < 0) f.fixasRemovidas.push(k);
-        sujar(f.id, 'fixasRemovidas');
-      }
-      salvar(); return render();
-    }
-    //  Devolver uma automática que fora removida.
-    if (acao === 'devolve-fixa') {
-      const k = btn.dataset.k;
-      if (!k) return;
-      f.fixasRemovidas = (f.fixasRemovidas || []).filter(x => x !== k);
-      sujar(f.id, 'fixasRemovidas'); salvar(); return render();
-    }
-
-    // ── ORIGEM: marcar/desmarcar um benefício (trava no limite) ─────
-    if (acao === 'origem-benef') {
-      const o = origemAtual(f);
-      if (!o) return;
-      const nome = btn.dataset.nome, tipo = btn.dataset.tipo;
-      if (!nome) return;
-      const itens = f.origemEscolha.itens || (f.origemEscolha.itens = []);
-      const i = itens.findIndex(x => x.nome === nome);
-      if (i >= 0) itens.splice(i, 1);
-      else {
-        if (itens.length >= (o.escolher || 2)) return;   // cheio: desmarque um antes
-        itens.push({ nome: nome, tipo: tipo });
-      }
-      sujar(f.id, 'origemEscolha'); salvar(); return render();
-    }
-    //  "aplicar": escreve o benefício escolhido na ficha de verdade —
-    //  marca o treino da perícia (ou cria a linha de Ofício) e empurra o
-    //  cartão do poder. Daí para a frente é treino e poder como qualquer
-    //  outro: desmarca na lista, tira no ✕ do cartão.
-    if (acao === 'origem-aplicar') {
-      const nome = btn.dataset.nome, tipo = btn.dataset.tipo;
-      if (!nome) return;
-      const fez = aplicarBenefOrigem(f, nome, tipo);
-      if (!fez) return;
-      salvar();
-      //  O leitor de tela precisa ouvir o que mudou: o botão some (vira
-      //  "✓ treinada") e a mudança acontece longe daqui, na lista de
-      //  perícias ou no bloco de poderes.
-      if (window.GA_anunciar) window.GA_anunciar(fez);
-      return render();
-    }
-
     // ── ESTADO DE COMBATE ──────────────────────────────────────────
     if (acao === 'combate-entrar') {
       f.combate = { ativo: true, snap: snapshotCombate(f) };
@@ -11689,13 +11737,6 @@
       f.morto = !f.morto;
       sujar(f.id, 'morto'); salvar(); return render();
     }
-    //  Abre/fecha o card de uma distinção inteira (padrão: fechado).
-    if (acao === 'dobra-distgrp') {
-      const k = btn.dataset.k;
-      if (!k) return;
-      if (poderesFechados[k]) delete poderesFechados[k]; else poderesFechados[k] = 1;
-      guardarPodFechados(); return render();
-    }
 
     // ── BUSCA E ⭐ FAVORITOS (12/11/2026) ───────────────────────────
     //  Limpar a busca não mexe na ficha nem redesenha (tiraria o foco): só
@@ -11706,46 +11747,9 @@
       if (campo) { campo.value = ''; campo.focus(); }
       return aplicarFiltroPericias();
     }
-    //  Poderes: cada cartão (racaOrigem/classePoderes) tem busca e ⭐ só
-    //  favoritos próprios — o campo vem no fim da ação.
-    if (acao.indexOf('limpa-filtro-pod-') === 0) {
-      const campo = acao.slice('limpa-filtro-pod-'.length);
-      filtroPoderes[campo] = '';
-      const campoEl = secao.querySelector('[data-filtro="pod-' + campo + '"]');
-      if (campoEl) { campoEl.value = ''; campoEl.focus(); }
-      return aplicarFiltroPoderes(campo);
-    }
-    if (acao.indexOf('so-fav-pod-') === 0) {
-      const campo = acao.slice('so-fav-pod-'.length);
-      soFavPoderes[campo] = !soFavPoderes[campo];
-      const on = soFavPoderes[campo];
-      btn.classList.toggle('fi-busca-fav--on', on);
-      btn.setAttribute('aria-pressed', String(on));
-      btn.innerHTML = (on ? '⭐' : '☆') + ' só favoritos';
-      btn.title = on ? 'Mostrando só os ⭐ favoritos — clique para ver todos'
-        : 'Mostrar só os ⭐ favoritos (para o combate)';
-      return aplicarFiltroPoderes(campo);
-    }
-    if (acao === 'fav-poder') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p) return;
-      p.fav = !p.fav;
-      sujar(f.id, 'poderes'); salvar(); return render();
-    }
 
     // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
     if (acao === 'rolar-pericia') { rolarPericiaFicha(f, btn.dataset.p, 'per:' + btn.dataset.p); return; }
-    if (acao === 'poder-magica') {
-      const p = f.poderes[+btn.dataset.i];
-      if (!p) return;
-      if (p.magicaMao) p.magicaMao = '';
-      else {
-        const b = daBasePoder(p.pid);
-        const livro = b ? !!b.magica : !!p.magica;
-        p.magicaMao = livro ? 'nao' : 'sim';
-      }
-      sujar(f.id, 'poderes'); salvar(); return render();
-    }
     if (acao === 'limpar-hist') {
       historico = [];
       salvarHistorico(f.id);
