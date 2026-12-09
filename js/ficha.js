@@ -2538,6 +2538,8 @@
     const donoAberta = donoDe(f.id);
     html += `
       <div class="fi-rodape">
+        <button type="button" class="ga-btn-sec fi-imprimir" data-acao="imprimir"
+                title="Uma folha limpa da ficha, sem botões, para imprimir ou para «Salvar como PDF» na janela de impressão. O Ctrl+P com a ficha aberta faz o mesmo.">🖨 Imprimir ou salvar em PDF</button>
         <button type="button" class="fi-remover" data-acao="remover" data-id="${esc(f.id)}"
                 title="${donoAberta
                   ? 'Tirar da mesa a ficha de ' + esc(nomeDoDono(donoAberta, f)) + ' — some para ela também'
@@ -2565,6 +2567,164 @@
       if (inp) { try { inp.scrollIntoView({ block: 'center' }); inp.focus(); } catch (e) {} }
     }
   }
+
+  // ═══ 🖨 A FOLHA DE PAPEL (09/12/2026, ideia 14) ══════════════════════
+  //  "Imprimir ou salvar em PDF". A tela não serve para o papel: as abas
+  //  escondem cinco dos seis assuntos, os campos saem com borda e seta, e as
+  //  duas colunas quebram no meio de uma perícia. Então a ficha aberta vira
+  //  uma FOLHA à parte, só de leitura, montada pelas MESMAS contas da tela
+  //  (nada é calculado duas vezes). Ela só existe enquanto a janela de
+  //  impressão está aberta: o beforeprint a monta e liga o .fi-imprimindo no
+  //  <html>, o CSS de impressão (ficha_style.css) esconde o resto do site e o
+  //  afterprint desmonta. Vale para o 🖨 do rodapé e para o Ctrl+P com a
+  //  ficha aberta na tela; "Salvar como PDF" é o destino da própria janela.
+  //  Os números saem SEM o que é da cena (atributo temporário, efeito em jogo
+  //  com ✓ somar, condição): a folha vale para a próxima sessão, e o pé dela
+  //  diz o que ficou de fora.
+  function semOQueEDaCena(f) {
+    const g = JSON.parse(JSON.stringify(f));
+    const fora = [];
+    if (temTemp(f)) fora.push('atributo temporário');
+    const efs = (f.efeitosEmJogo || []).filter(x => x.ativo && x.somar && x.valor);
+    if (efs.length) fora.push(efs.length === 1 ? 'um efeito em jogo' : efs.length + ' efeitos em jogo');
+    const conds = Array.isArray(f.condicoes) ? f.condicoes.length : 0;
+    if (conds) fora.push(conds === 1 ? 'uma condição' : conds + ' condições');
+    D.ATRIBUTOS.forEach(a => { g.atributosTemp[a.chave] = 0; });
+    g.efeitosEmJogo = [];
+    g.condicoes = [];
+    return { f: g, fora: fora };
+  }
+
+  function folhaImpressa(f0) {
+    const { f, fora } = semOQueEDaCena(f0);
+    const n = nivel(f);
+    const num = v => String(v).replace('.', ',');
+    const classes = f.classes.filter(c => c.classe).map(c => {
+      const C = D.classe(c.classe), cam = c.caminho && D.caminho(c.caminho);
+      return (C ? C.nome : c.classe) + ' ' + c.nivel +
+        (cam && cam.nome ? ' (' + cam.nome + ')' : '') + (c.linhagem ? ' (' + c.linhagem + ')' : '');
+    }).join(' / ');
+    const desl = deslocamentoAgora(f).m;
+    const quem = [f.jogador && 'Jogador: ' + f.jogador, f.raca, f.origem, classes, f.divindade && 'Divindade: ' + f.divindade]
+      .filter(Boolean).map(esc).join(' · ');
+    const linha2 = ['Nível ' + n, f.tamanho, 'Deslocamento ' + num(desl) + ' m (' + num(quadrados(desl)) + ' q)',
+      f.xp ? f.xp + ' XP' : ''].filter(Boolean).map(esc).join(' · ');
+
+    const atrs = D.ATRIBUTOS.map(a =>
+      `<div class="fi-papel-caixa"><span>${esc(a.nome)}</span><strong>${sinal(atr(f, a.chave))}</strong></div>`).join('');
+
+    const cdM = cdMagias(f), cdH = cdHabilidades(f);
+    const caixas = [
+      ['PV', pvAtual(f) + ' / ' + pvMax(f)],
+      ['PM', pmAtual(f) + ' / ' + pmMax(f)],
+      ['Defesa', defesa(f)],
+      cdM === cdH ? ['CD', cdM] : ['CD magias', cdM],
+      cdM === cdH ? null : ['CD habilidades', cdH],
+      ['Carga', num(cargaUsada(f)) + ' / ' + num(cargaMax(f))],
+      ['T$', num(f.tibares || 0)],
+    ].filter(Boolean).map(([r, v]) => `<div class="fi-papel-caixa"><span>${esc(r)}</span><strong>${esc(String(v))}</strong></div>`).join('');
+
+    //  As perícias, na ordem do livro; Ofício vira uma linha por especialidade
+    const pericias = D.PERICIAS.map(P => {
+      const linha = (nome, e, v) => `<li class="${e.treinada ? 'fi-papel-trein' : ''}${P.resist ? ' fi-papel-resist' : ''}">
+          <span aria-hidden="true">${e.treinada ? '●' : '○'}</span><span>${esc(nome)} <small>${esc(atrCurto(atrPericia(P, e)))}</small></span><strong>${sinal(v)}</strong></li>`;
+      if (P.multipla) {
+        return f.oficios.map((o, i) => (o.esp || o.treinada) ? linha(nomeOficio(o), o, valorOficio(f, i)) : '').join('');
+      }
+      return linha(P.nome, f.pericias[P.chave] || {}, valorPericia(f, P.chave));
+    }).join('');
+
+    const ataques = f.ataques.filter(a => a.nome || a.dano).map(a => `
+        <tr><td><strong>${esc(a.nome || '—')}</strong>${a.notas ? '<div class="fi-papel-nota">' + rico(a.notas) + '</div>' : ''}</td>
+          <td>${sinal(valorAtaque(f, a))}</td><td>${esc(danoComExtras(a, f).expr || a.dano || '—')}</td>
+          <td>${esc(a.critico || '—')}</td><td>${esc(a.tipo || '')}</td><td>${esc(a.alcance || '')}</td></tr>`).join('');
+
+    //  As habilidades fixas de classe (as que a ficha alcança e não tirou)
+    const MAPA = window.GA_HABILIDADES_CLASSE || {};
+    const fixas = [];
+    const pegaFixa = (classe, nome) => {
+      const a = fixaData(classe, nome);
+      if (a && fixaNaFicha(f, classe, nome) && !fixas.some(x => x.classe === classe && x.nome === nome)) fixas.push({ classe: classe, a: a });
+    };
+    f.classes.forEach(c => (MAPA[c.classe] || []).forEach(a => pegaFixa(c.classe, a.nome)));
+    (f.fixasExtras || []).forEach(x => pegaFixa(x.classe, x.nome));
+    const umaHab = (nome, marca, corpo, extra) => `<div class="fi-papel-hab"><h4>${esc(nome)}${marca ? ' <span title="habilidade mágica">✦</span>' : ''}${extra ? ' <small>' + esc(extra) + '</small>' : ''}</h4>${corpo}</div>`;
+    const habsFixas = fixas.map(x => {
+      const C = D.classe(x.classe);
+      return umaHab(x.a.nome, x.a.magica, '<p>' + esc(x.a.texto || '') + '</p>', (C ? C.nome : x.classe) + ' ' + x.a.nivel + 'º');
+    }).join('');
+    const poderesDe = bloco => f.poderes.filter(p => blocoDoGrupo(p.grupo) === bloco).map(p =>
+      umaHab(p.nome || '(sem nome)', p.magicaMao ? p.magicaMao === 'sim' : p.magica, textoDoPoder(p) + (p.obs ? '<p><em>' + esc(p.obs) + '</em></p>' : ''),
+        p.custo || '')).join('');
+
+    const magias = f.magias.slice().sort((a, b) => (a.circulo - b.circulo) || a.nome.localeCompare(b.nome, 'pt-BR')).map(m => {
+      const dados = [m.execucao && 'Execução: ' + m.execucao, m.alcance && 'Alcance: ' + m.alcance, m.alvo && 'Alvo/área: ' + m.alvo,
+        m.duracao && 'Duração: ' + m.duracao, m.resistencia && 'Resistência: ' + m.resistencia].filter(Boolean).join(' · ');
+      const cab = [m.tipo && m.circulo ? m.tipo + ' ' + m.circulo + 'º' : '', m.escola, m.pm ? m.pm + ' PM' : '', 'CD ' + cdDaMagia(f, m)].filter(Boolean).join(' · ');
+      return umaHab(m.nome || '(sem nome)', false, (dados ? '<p class="fi-papel-dados">' + esc(dados) + '</p>' : '') +
+        (m.resumo ? '<p>' + esc(m.resumo) + '</p>' : ''), cab);
+    }).join('');
+
+    const itens = f.inventario.filter(it => it.nome).map(it => `<li><span>${esc(it.nome)}${it.qtd !== 1 ? ' ×' + it.qtd : ''}${it.vestido ? ' 👕' : ''}${it.obs ? ' <small>' + esc(it.obs) + '</small>' : ''}</span><span>${num(arredonda((it.espacos || 0) * (it.cada ? it.qtd : 1)))} esp.</span></li>`).join('');
+
+    const parceiros = f.parceiros.map(p => esc([p.nome, p.tipo, p.nivel].filter(Boolean).join(', ')))
+      .concat(f.amigos.map(a => esc((a.nome || 'Amigo') + (a.especie ? ', ' + a.especie : '')) + ' — PV ' + pvAmigoMax(f, a)));
+
+    const textoLivre = (campo, titulo) => {
+      const t = (f.blocos && f.blocos[campo]) || '';
+      return t.replace(/<[^>]*>/g, '').trim() ? `<div class="fi-papel-livre">${titulo ? '<h4>' + esc(titulo) + '</h4>' : ''}${rico(t)}</div>` : '';
+    };
+    //  <div>, não <section>: o style.css esconde toda <section> que não é a
+    //  página ativa (as páginas do site são <section>)
+    const secao = (titulo, corpo, classe) => corpo ? `<div class="fi-papel-secao${classe ? ' ' + classe : ''}"><h3>${titulo}</h3>${corpo}</div>` : '';
+    const hoje = new Date().toLocaleDateString('pt-BR');
+
+    return `
+      <article class="fi-papel" lang="pt-BR">
+        <header class="fi-papel-cab">
+          <h2>${esc(f.nome || 'Personagem sem nome')}</h2>
+          ${quem ? '<p>' + quem + '</p>' : ''}
+          <p>${linha2}</p>
+        </header>
+        <div class="fi-papel-linha">${atrs}</div>
+        <div class="fi-papel-linha fi-papel-linha--num">${caixas}</div>
+        ${secao('Perícias', '<ul class="fi-papel-per">' + pericias + '</ul><p class="fi-papel-leg">● treinada · as três de resistência em negrito</p>')}
+        ${secao('Ataques', ataques ? '<table class="fi-papel-atq"><thead><tr><th>Ataque</th><th>Teste</th><th>Dano</th><th>Crítico</th><th>Tipo</th><th>Alcance</th></tr></thead><tbody>' + ataques + '</tbody></table>' : '')}
+        ${secao('Proficiências', f.proficiencias ? '<p>' + esc(f.proficiencias) + '</p>' : '')}
+        ${secao('Complicações', textoLivre('complicacoes') + textoLivre('complicacoesIdade', 'Idade'))}
+        ${secao('Raça e origem', poderesDe('racaOrigem') + textoLivre('racaOrigem'), 'fi-papel-colunas')}
+        ${secao('Classe e poderes', habsFixas + poderesDe('classePoderes') + textoLivre('classePoderes'), 'fi-papel-colunas')}
+        ${secao('Magias', magias + textoLivre('magias'), 'fi-papel-colunas')}
+        ${secao('Equipamento', (itens ? '<ul class="fi-papel-itens">' + itens + '</ul>' : '') + textoLivre('inventario'))}
+        ${secao('Parceiros', parceiros.length ? '<ul class="fi-papel-lista">' + parceiros.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '')}
+        ${secao('Anotações', textoLivre('anotacoes'))}
+        <footer class="fi-papel-pe">Grifos Alados · ficha impressa em ${esc(hoje)}${fora.length ? ' · fora da conta, por serem da cena: ' + esc(fora.join(', ')) : ''}</footer>
+      </article>`;
+  }
+
+  function prepararImpressao() {
+    const f = fichaAberta();
+    //  Só com a ficha na tela: o Ctrl+P de outra aba do site imprime a aba.
+    const cont = document.getElementById('ficha-content');
+    if (!f || !cont || !cont.getClientRects().length) return false;
+    let el = document.getElementById('fiImpressa');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fiImpressa';
+      el.className = 'fi-impressa';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = folhaImpressa(f);
+    document.documentElement.classList.add('fi-imprimindo');
+    return true;
+  }
+  function desfazerImpressao() {
+    document.documentElement.classList.remove('fi-imprimindo');
+    const el = document.getElementById('fiImpressa');
+    if (el) el.remove();
+  }
+  window.addEventListener('beforeprint', prepararImpressao);
+  window.addEventListener('afterprint', desfazerImpressao);
 
   // ── A BARRA DA MESA ──────────────────────────────────────────────
   //  Para o MESTRE: as fichas de todo mundo, ao vivo, com o nome de
@@ -10238,6 +10398,8 @@
       if (window.GA_FichaGerador && window.GA_FichaGerador.abrir) window.GA_FichaGerador.abrir();
       return;
     }
+    //  🖨 a folha de papel (09/12/2026, ideia 14): ver folhaImpressa
+    if (acao === 'imprimir') { if (prepararImpressao()) window.print(); return; }
     //  Os botões «Vincular» / «Só na conta» / «destravar» do cartão viraram
     //  um seletor só (o selo de registro) — ver selectCampanha e o handler
     //  'campanha-sel' no aoMudar. Vincular = escolher a campanha; "só na
