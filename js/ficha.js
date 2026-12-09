@@ -11229,7 +11229,192 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES];
+  //  ── ⚡ Condições, efeitos em jogo, combate e regras opcionais ──
+  const ACOES_CONDICOES = tabelaDeAcoes({
+    // ⚡ O que está me afetando agora: efeitos em jogo
+    'add-efeito'(e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      f.efeitosEmJogo.push({ id: novoId(), fonte: '', valor: 0, alcance: 'tudo', pericia: '', duracao: 'cena', somar: false, ativo: true });
+      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
+    },
+    'tira-efeito'(e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      f.efeitosEmJogo.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
+    },
+    'efeito-ativo efeito-somar'(e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      const ef = f.efeitosEmJogo[+btn.dataset.i];
+      if (!ef) return;
+      if (acao === 'efeito-ativo') ef.ativo = !ef.ativo; else ef.somar = !ef.somar;
+      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
+    },
+    //  O ＋ de uma perícia: cria, no painel ⚡, um efeito já mirado nela
+    //  (alcance «uma perícia», ∑ ligado) e abre o cursor na fonte. É o
+    //  atalho de «bônus temporário por perícia» — mora no painel central,
+    //  onde a conta pode somar e o breakdown mostra a origem.
+    'efeito-pericia'(e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      f.efeitosEmJogo.push({ id: novoId(), fonte: '', valor: 0, alcance: 'pericia',
+        pericia: btn.dataset.p || '', duracao: 'cena', somar: true, ativo: true });
+      sujar(f.id, 'efeitosEmJogo'); salvar();
+      focarEfeitoNovo = true;          // o render foca a fonte do novo efeito
+      return render();
+    },
+    //  🧹 O fim da luta: tira de uma vez os efeitos de duração «Cena».
+    'limpar-cena'(e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      const n = f.efeitosEmJogo.filter(ef => ef.duracao === 'cena').length;
+      if (!n) return;
+      if (!confirm('Tirar ' + (n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»') +
+        '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.')) return;
+      f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena');
+      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
+    },
+    'ro-*'(e, btn, acao, f) { return acaoRegra(acao, btn, f); },
+    'cond-auto'(e, btn, acao, f) {
+      if (!f.regras) f.regras = {};
+      f.regras.condAuto = !f.regras.condAuto;
+      sujar(f.id, 'regras'); salvar(); return render();
+    },
+    'lesao-mais lesao-menos'(e, btn, acao, f) {
+      if (!f.regras) f.regras = {};
+      const d = acao === 'lesao-mais' ? 1 : -1;
+      f.regras.lesoes = Math.max(0, (f.regras.lesoes || 0) + d);
+      sujar(f.id, 'regras'); salvar(); return render();
+    },
+
+    // ── CONDIÇÕES ──────────────────────────────────────────────────
+    'add-condicao'(e, btn, acao, f) { return abrirBuscaCondicao(f); },
+    'tira-condicao'(e, btn, acao, f) {
+      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoes']);
+      f.condicoes.splice(+btn.dataset.i, 1);
+      registrarHistoricoFicha(f, 'Removeu uma condição', antes);
+      sujar(f.id, 'condicoes'); salvar(); return render();
+    },
+    // "a menos que especificado o contrário, condições terminam no fim
+    // da cena" (p. 394) — o botão é esse fim de cena, de uma vez. As
+    // escritas saem junto: a sustentada acaba quando ninguém mais paga
+    // o PM, e é no fim da cena que isso acontece.
+    'limpa-condicoes'(e, btn, acao, f) {
+      const quantas = f.condicoes.length + condLivres(f).length;
+      if (!quantas) return;
+      if (!confirm('Tirar as ' + quantas + ' condições desta ficha?\n\n' +
+                   'É o que acontece no fim da cena — mas as que duram mais que ela saem junto, ' +
+                   'e o que você escreveu nas linhas ✋ e ✎ vai junto também.')) return;
+      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoes', 'condicoesLivres']);
+      largarNoMapa(f, f.condicoesLivres);   // ✋ as sustentadas do Owlbear saem do mapa junto
+      f.condicoes = [];
+      f.condicoesLivres = [];
+      registrarHistoricoFicha(f, 'Encerrou as condições', antes);
+      sujar(f.id, 'condicoes'); sujar(f.id, 'condicoesLivres'); salvar(); return render();
+    },
+    // ── AS DUAS CAIXAS ESCRITAS: ✋ Sustentada e ✎ Outros ──────────
+    'add-livre'(e, btn, acao, f) {
+      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
+      f.condicoesLivres.push({
+        id: novoId(),
+        tipo: btn.dataset.tipo === 'sustentada' ? 'sustentada' : 'outros',
+        texto: '', magia: false,
+      });
+      registrarHistoricoFicha(f, 'Adicionou uma condição livre', antes);
+      sujar(f.id, 'condicoesLivres'); salvar(); return render();
+    },
+    'tira-livre'(e, btn, acao, f) {
+      const c = f.condicoesLivres[+btn.dataset.i];
+      if (!c) return;
+      if (temConteudo(c.texto) &&
+          !confirm('Tirar esta linha' + (c.tipo === 'sustentada' ? ' de sustentada' : '') + '?\n\n' +
+                   '"' + c.texto + '"')) return;
+      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
+      f.condicoesLivres.splice(+btn.dataset.i, 1);
+      largarNoMapa(f, [c]);   // ✋ a sustentada lançada pelo 🎯: a área sai do mapa
+      registrarHistoricoFicha(f, 'Removeu uma condição livre', antes);
+      sujar(f.id, 'condicoesLivres'); salvar(); return render();
+    },
+    // o ✦: esta sustentada é uma MAGIA — "apenas uma magia sustentada
+    // por vez" (p. 227), e a conta avisa quando passa de uma
+    'livre-magia'(e, btn, acao, f) {
+      const c = f.condicoesLivres[+btn.dataset.i];
+      if (!c) return;
+      c.magia = !c.magia;
+      sujar(f.id, 'condicoesLivres'); salvar(); return render();
+    },
+    'livre-tipoturno'(e, btn, acao, f) {
+      const c = f.condicoesLivres[+btn.dataset.i];
+      if (!c) return;
+      c.porTurnoTipo = c.porTurnoTipo === 'cura' ? 'dano' : 'cura';
+      sujar(f.id, 'condicoesLivres'); salvar(); return render();
+    },
+
+    // ── ESTADO DE COMBATE ──────────────────────────────────────────
+    'combate-entrar'(e, btn, acao, f) {
+      f.combate = { ativo: true, snap: snapshotCombate(f) };
+      sujar(f.id, 'combate'); salvar(); return render();
+    },
+    'combate-sair'(e, btn, acao, f) {
+      if (!confirm('Sair do combate devolve atributos, perícias, ofícios, defesa e deslocamento ao ' +
+                   'que eram antes da luta. O PV e o PM gastos continuam gastos. Sair?')) return;
+      restaurarCombate(f);
+      f.combate = { ativo: false, snap: null };
+      // vários grupos podem ter voltado — sobe todos os que o snap mexe
+      ['atributos', 'defesa', 'pericias', 'oficios', 'deslocamento', 'deslocMods',
+       'cdMagiaOutros', 'cdHabOutros', 'combate'].forEach(g => sujar(f.id, g));
+      salvar(); return render();
+    },
+    //  Fora de combate (morto/inconsciente): só liga/desliga o `morto`; o
+    //  iniciativa.js é quem o deixa de fora das novas montagens.
+    'morto-toggle'(e, btn, acao, f) {
+      f.morto = !f.morto;
+      sujar(f.id, 'morto'); salvar(); return render();
+    },
+    //  Zerar os atributos temporários de uma vez (fim do efeito/combate).
+    'limpar-temp-atr'(e, btn, acao, f) {
+      if (!temTemp(f)) return;
+      D.ATRIBUTOS.forEach(a => { f.atributosTemp[a.chave] = 0; });
+      sujar(f.id, 'atributosTemp');
+      salvar(); return render();
+    },
+    //  🔆 EFEITOS EM ÁREA — a autoria e a sincronização moram no
+    //  js/efeitos-area.js; aqui só se abre a oficina e se encerra um efeito.
+    'efeito-criar'(e, btn, acao, f) {
+      if (window.GA_EfeitosArea) window.GA_EfeitosArea.abrirCriar(f);
+      return;
+    },
+    'efeito-remover'(e, btn, acao, f) {
+      if (window.GA_EfeitosArea) window.GA_EfeitosArea.remover(btn.dataset.id);
+      return;   // o aoMudar do módulo redesenha quando o banco confirmar
+    },
+    //  ⚡ PUXAR um efeito de área (🔆, do mestre) para o painel «O que está
+    //  me afetando agora». Nasce como LEMBRETE (somar:false) — a ficha
+    //  mostra, não aplica; o jogador escreve de quanto é e liga o ∑. Guarda
+    //  o `deArea` para o card do mestre virar "⚡ no painel" e não duplicar.
+    'efeito-puxar'(_e, btn, acao, f) {
+      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
+      const e = efeitosDaFicha(f).find(x => x.id === btn.dataset.id);
+      if (!e) return;
+      if (f.efeitosEmJogo.some(x => x.deArea === e.id)) return;   // já puxado
+      //  a área do 🦉 mapa traz o NÚMERO e o alcance (02/12/2026): nasce certo e
+      //  já somando; a marcada à mão continua palpite do texto e só lembrete
+      const m = e.mod && Number(e.mod.v) ? e.mod : null;
+      f.efeitosEmJogo.push({
+        id: novoId(),
+        fonte: e.nome + (e.de ? ' (' + e.de + ')' : ''),
+        valor: m ? Math.round(Number(m.v)) : valorDoTextoDeArea(e.texto),
+        alcance: m && EFEITO_ALCANCES.some(a => a.v === m.alc) ? m.alc : 'tudo',
+        pericia: '',
+        duracao: duracaoDeArea(e.duracao),
+        somar: !!m,              // sem o número: opt-in, só lembrete até o jogador ligar o ∑
+        ativo: true,
+        deArea: e.id,
+      });
+      sujar(f.id, 'efeitosEmJogo'); salvar();
+      focarEfeitoNovo = true;    // leva o olho ao novo efeito e abre o cursor na fonte
+      return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES, ACOES_CONDICOES];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -11341,46 +11526,6 @@
       sujar(f.id, 'pericias');
       salvar(); return render();
     }
-    // ⚡ O que está me afetando agora: efeitos em jogo
-    if (acao === 'add-efeito') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      f.efeitosEmJogo.push({ id: novoId(), fonte: '', valor: 0, alcance: 'tudo', pericia: '', duracao: 'cena', somar: false, ativo: true });
-      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
-    }
-    if (acao === 'tira-efeito') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      f.efeitosEmJogo.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
-    }
-    if (acao === 'efeito-ativo' || acao === 'efeito-somar') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      const ef = f.efeitosEmJogo[+btn.dataset.i];
-      if (!ef) return;
-      if (acao === 'efeito-ativo') ef.ativo = !ef.ativo; else ef.somar = !ef.somar;
-      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
-    }
-    //  O ＋ de uma perícia: cria, no painel ⚡, um efeito já mirado nela
-    //  (alcance «uma perícia», ∑ ligado) e abre o cursor na fonte. É o
-    //  atalho de «bônus temporário por perícia» — mora no painel central,
-    //  onde a conta pode somar e o breakdown mostra a origem.
-    if (acao === 'efeito-pericia') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      f.efeitosEmJogo.push({ id: novoId(), fonte: '', valor: 0, alcance: 'pericia',
-        pericia: btn.dataset.p || '', duracao: 'cena', somar: true, ativo: true });
-      sujar(f.id, 'efeitosEmJogo'); salvar();
-      focarEfeitoNovo = true;          // o render foca a fonte do novo efeito
-      return render();
-    }
-    //  🧹 O fim da luta: tira de uma vez os efeitos de duração «Cena».
-    if (acao === 'limpar-cena') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      const n = f.efeitosEmJogo.filter(ef => ef.duracao === 'cena').length;
-      if (!n) return;
-      if (!confirm('Tirar ' + (n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»') +
-        '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.')) return;
-      f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena');
-      sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
-    }
     //  ⓘ O breakdown de um total (Defesa, PV, PM, perícia, ataque).
     if (acao === 'breakdown') { abrirBreakdown(btn); return; }
     // ── 🤝 PARCEIROS ───────────────────────────────────────────────
@@ -11436,81 +11581,6 @@
     if (acao === 'tira-pm-red-fonte') {
       if (f.pmReducao && Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes.splice(+btn.dataset.i, 1);
       sujar(f.id, 'pmReducao'); salvar(); return render();
-    }
-    if (/^ro-/.test(acao)) return acaoRegra(acao, btn, f);
-    if (acao === 'cond-auto') {
-      if (!f.regras) f.regras = {};
-      f.regras.condAuto = !f.regras.condAuto;
-      sujar(f.id, 'regras'); salvar(); return render();
-    }
-    if (acao === 'lesao-mais' || acao === 'lesao-menos') {
-      if (!f.regras) f.regras = {};
-      const d = acao === 'lesao-mais' ? 1 : -1;
-      f.regras.lesoes = Math.max(0, (f.regras.lesoes || 0) + d);
-      sujar(f.id, 'regras'); salvar(); return render();
-    }
-
-    // ── CONDIÇÕES ──────────────────────────────────────────────────
-    if (acao === 'add-condicao')  return abrirBuscaCondicao(f);
-    if (acao === 'tira-condicao') {
-      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoes']);
-      f.condicoes.splice(+btn.dataset.i, 1);
-      registrarHistoricoFicha(f, 'Removeu uma condição', antes);
-      sujar(f.id, 'condicoes'); salvar(); return render();
-    }
-    // "a menos que especificado o contrário, condições terminam no fim
-    // da cena" (p. 394) — o botão é esse fim de cena, de uma vez. As
-    // escritas saem junto: a sustentada acaba quando ninguém mais paga
-    // o PM, e é no fim da cena que isso acontece.
-    if (acao === 'limpa-condicoes') {
-      const quantas = f.condicoes.length + condLivres(f).length;
-      if (!quantas) return;
-      if (!confirm('Tirar as ' + quantas + ' condições desta ficha?\n\n' +
-                   'É o que acontece no fim da cena — mas as que duram mais que ela saem junto, ' +
-                   'e o que você escreveu nas linhas ✋ e ✎ vai junto também.')) return;
-      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoes', 'condicoesLivres']);
-      largarNoMapa(f, f.condicoesLivres);   // ✋ as sustentadas do Owlbear saem do mapa junto
-      f.condicoes = [];
-      f.condicoesLivres = [];
-      registrarHistoricoFicha(f, 'Encerrou as condições', antes);
-      sujar(f.id, 'condicoes'); sujar(f.id, 'condicoesLivres'); salvar(); return render();
-    }
-    // ── AS DUAS CAIXAS ESCRITAS: ✋ Sustentada e ✎ Outros ──────────
-    if (acao === 'add-livre') {
-      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
-      f.condicoesLivres.push({
-        id: novoId(),
-        tipo: btn.dataset.tipo === 'sustentada' ? 'sustentada' : 'outros',
-        texto: '', magia: false,
-      });
-      registrarHistoricoFicha(f, 'Adicionou uma condição livre', antes);
-      sujar(f.id, 'condicoesLivres'); salvar(); return render();
-    }
-    if (acao === 'tira-livre') {
-      const c = f.condicoesLivres[+btn.dataset.i];
-      if (!c) return;
-      if (temConteudo(c.texto) &&
-          !confirm('Tirar esta linha' + (c.tipo === 'sustentada' ? ' de sustentada' : '') + '?\n\n' +
-                   '"' + c.texto + '"')) return;
-      const antes = window.GA_HistoricoJogo?.foto(f, ['condicoesLivres']);
-      f.condicoesLivres.splice(+btn.dataset.i, 1);
-      largarNoMapa(f, [c]);   // ✋ a sustentada lançada pelo 🎯: a área sai do mapa
-      registrarHistoricoFicha(f, 'Removeu uma condição livre', antes);
-      sujar(f.id, 'condicoesLivres'); salvar(); return render();
-    }
-    // o ✦: esta sustentada é uma MAGIA — "apenas uma magia sustentada
-    // por vez" (p. 227), e a conta avisa quando passa de uma
-    if (acao === 'livre-magia') {
-      const c = f.condicoesLivres[+btn.dataset.i];
-      if (!c) return;
-      c.magia = !c.magia;
-      sujar(f.id, 'condicoesLivres'); salvar(); return render();
-    }
-    if (acao === 'livre-tipoturno') {
-      const c = f.condicoesLivres[+btn.dataset.i];
-      if (!c) return;
-      c.porTurnoTipo = c.porTurnoTipo === 'cura' ? 'dano' : 'cura';
-      sujar(f.id, 'condicoesLivres'); salvar(); return render();
     }
 
     // ── O MELHOR AMIGO ─────────────────────────────────────────────
@@ -11716,28 +11786,6 @@
       return;
     }
 
-    // ── ESTADO DE COMBATE ──────────────────────────────────────────
-    if (acao === 'combate-entrar') {
-      f.combate = { ativo: true, snap: snapshotCombate(f) };
-      sujar(f.id, 'combate'); salvar(); return render();
-    }
-    if (acao === 'combate-sair') {
-      if (!confirm('Sair do combate devolve atributos, perícias, ofícios, defesa e deslocamento ao ' +
-                   'que eram antes da luta. O PV e o PM gastos continuam gastos. Sair?')) return;
-      restaurarCombate(f);
-      f.combate = { ativo: false, snap: null };
-      // vários grupos podem ter voltado — sobe todos os que o snap mexe
-      ['atributos', 'defesa', 'pericias', 'oficios', 'deslocamento', 'deslocMods',
-       'cdMagiaOutros', 'cdHabOutros', 'combate'].forEach(g => sujar(f.id, g));
-      salvar(); return render();
-    }
-    //  Fora de combate (morto/inconsciente): só liga/desliga o `morto`; o
-    //  iniciativa.js é quem o deixa de fora das novas montagens.
-    if (acao === 'morto-toggle') {
-      f.morto = !f.morto;
-      sujar(f.id, 'morto'); salvar(); return render();
-    }
-
     // ── BUSCA E ⭐ FAVORITOS (12/11/2026) ───────────────────────────
     //  Limpar a busca não mexe na ficha nem redesenha (tiraria o foco): só
     //  zera o termo que vive fora do <input> e reaplica o filtro.
@@ -11761,50 +11809,6 @@
       f.compras = [];
       sujar(f.id, 'compras');
       salvar(); return render();
-    }
-    //  Zerar os atributos temporários de uma vez (fim do efeito/combate).
-    if (acao === 'limpar-temp-atr') {
-      if (!temTemp(f)) return;
-      D.ATRIBUTOS.forEach(a => { f.atributosTemp[a.chave] = 0; });
-      sujar(f.id, 'atributosTemp');
-      salvar(); return render();
-    }
-    //  🔆 EFEITOS EM ÁREA — a autoria e a sincronização moram no
-    //  js/efeitos-area.js; aqui só se abre a oficina e se encerra um efeito.
-    if (acao === 'efeito-criar') {
-      if (window.GA_EfeitosArea) window.GA_EfeitosArea.abrirCriar(f);
-      return;
-    }
-    if (acao === 'efeito-remover') {
-      if (window.GA_EfeitosArea) window.GA_EfeitosArea.remover(btn.dataset.id);
-      return;   // o aoMudar do módulo redesenha quando o banco confirmar
-    }
-    //  ⚡ PUXAR um efeito de área (🔆, do mestre) para o painel «O que está
-    //  me afetando agora». Nasce como LEMBRETE (somar:false) — a ficha
-    //  mostra, não aplica; o jogador escreve de quanto é e liga o ∑. Guarda
-    //  o `deArea` para o card do mestre virar "⚡ no painel" e não duplicar.
-    if (acao === 'efeito-puxar') {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      const e = efeitosDaFicha(f).find(x => x.id === btn.dataset.id);
-      if (!e) return;
-      if (f.efeitosEmJogo.some(x => x.deArea === e.id)) return;   // já puxado
-      //  a área do 🦉 mapa traz o NÚMERO e o alcance (02/12/2026): nasce certo e
-      //  já somando; a marcada à mão continua palpite do texto e só lembrete
-      const m = e.mod && Number(e.mod.v) ? e.mod : null;
-      f.efeitosEmJogo.push({
-        id: novoId(),
-        fonte: e.nome + (e.de ? ' (' + e.de + ')' : ''),
-        valor: m ? Math.round(Number(m.v)) : valorDoTextoDeArea(e.texto),
-        alcance: m && EFEITO_ALCANCES.some(a => a.v === m.alc) ? m.alc : 'tudo',
-        pericia: '',
-        duracao: duracaoDeArea(e.duracao),
-        somar: !!m,              // sem o número: opt-in, só lembrete até o jogador ligar o ∑
-        ativo: true,
-        deArea: e.id,
-      });
-      sujar(f.id, 'efeitosEmJogo'); salvar();
-      focarEfeitoNovo = true;    // leva o olho ao novo efeito e abre o cursor na fonte
-      return render();
     }
   }
 
