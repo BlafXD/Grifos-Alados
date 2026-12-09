@@ -66,11 +66,13 @@
     return Object.keys(pega.l || {}).map(iid => {
       const it = p.itens[iid]; if (!it) return null;
       const n = pega.l[iid];
-      let pecas = {};
+      let pecas = {}, obj = null;
       if (n >= it.qtd) try { pecas = JSON.parse(it.pecas || '{}') || {}; } catch (e) {}
-      return { nome: it.nome, qtd: n, cada: it.cada !== false, obs: it.obs || '', pecas: pecas,
+      try { obj = it.obj ? JSON.parse(it.obj) : null; } catch (e) {}
+      return Object.assign({ nome: it.nome, qtd: n, cada: it.cada !== false, obs: it.obs || '', pecas: pecas,
         espacos: it.cada === false ? arred((it.espacos || 0) * n / (it.qtd || 1)) : (it.espacos || 0),
-        notas: window.GA_limparHtml ? window.GA_limparHtml(String(it.notas || '')) : String(it.notas || '') };
+        notas: window.GA_limparHtml ? window.GA_limparHtml(String(it.notas || '')) : String(it.notas || '') },
+        obj && typeof obj === 'object' ? { obj: obj } : {});
     }).filter(Boolean);
   }
   function descreverPega(p, pega) {
@@ -282,8 +284,11 @@
   function montar(tipo, itens, t, alvos, extra) {
     const m = {};
     itens.forEach(i => {
-      m[novoId('i')] = { nome: String(i.nome).slice(0, 160), qtd: i.qtd, q: i.qtd, espacos: i.espacos == null ? 1 : i.espacos, cada: i.cada !== false,
-        obs: String(i.obs || '').slice(0, 300), notas: String(i.notas || '').slice(0, 20000), pecas: JSON.stringify(i.pecas || {}) };
+      m[novoId('i')] = Object.assign({ nome: String(i.nome).slice(0, 160), qtd: i.qtd, q: i.qtd, espacos: i.espacos == null ? 1 : i.espacos, cada: i.cada !== false,
+        obs: String(i.obs || '').slice(0, 300), notas: String(i.notas || '').slice(0, 20000), pecas: JSON.stringify(i.pecas || {}) },
+        //  🛡 o estado do item como objeto (dano, avaria, tipo — 09/12/2026)
+        //  viaja em texto, como as peças; a regra do banco não mede o campo
+        i.obj ? { obj: JSON.stringify(i.obj).slice(0, 2000) } : {});
     });
     return Object.assign({ tipo: tipo, de: uid(), deNome: meuNome().slice(0, 80), em: agora(), estado: 'aberto', alvos: alvos, itens: m, t0: t, t: t, aba: TAB }, extra);
   }

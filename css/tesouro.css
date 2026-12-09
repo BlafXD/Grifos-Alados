@@ -89,6 +89,9 @@
 .rm-auto { margin: 0.1rem 0; font-size: 0.86rem; color: var(--ink-faded); }
 .rm-item summary { cursor: pointer; color: var(--rust-dark); font-size: 0.86rem; }
 .rm-item details p { margin: 0.3rem 0; line-height: 1.45; font-size: 0.95rem; }
+/* 🏠 as regras da casa (09/12/2026): à parte das do livro, com o aviso */
+.rm-casa-tit { margin: 1rem 0 0.25rem; font-size: var(--fs-md); color: var(--ink); }
+.rm-casa-tit small { margin-left: 0.25rem; font-family: var(--ga-fonte-nota); font-weight: 400; font-style: italic; color: var(--ink-faded); }
 .ro-bloco { border-left: 3px solid var(--gold-deep); padding: 0.4rem 0.7rem; margin: 0.5rem 0; color: var(--ink); }
 .ro-linha { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; padding: 0.2rem 0; }
 .ro-res { width: 100%; margin: 0.2rem 0; font-weight: 600; }

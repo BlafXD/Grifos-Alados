@@ -547,6 +547,20 @@
     }
   }
 
+  //  A categoria (e a CD de fabricar) de um item do catálogo pelo NOME, para
+  //  o 🔧 conserto da ficha (Tormenta20 p. 121: consertar tem a CD de
+  //  fabricar — 09/12/2026, ideia 29). Nome fora do catálogo: null.
+  function categoriaDoNome(nome) {
+    const LC = (typeof LojaCompleta !== 'undefined') ? LojaCompleta : window.LojaCompleta;
+    if (!LC || !LC.catalogoNomes) return null;
+    const n = semAcento(String(nome || '').trim());
+    const it = n && LC.catalogoNomes().find(x => semAcento(x.nome) === n);
+    if (!it) return null;
+    const id = categoriaAutoDetectada(it);
+    return CATEGORIA_OPCOES.find(c => c.id === id) || null;
+  }
+  window.GA_CriacaoItens = { categoriaDoNome: categoriaDoNome };
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

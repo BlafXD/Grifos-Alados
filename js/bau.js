@@ -6,7 +6,7 @@
 //
 //  ONDE MORA: mesas/<sala>/jogadores/inventario/bau_<idDaBase> — o único
 //  caminho em que todo membro já escreve, então nenhuma regra mudou:
-//    i/<id>  { nome, qtd, espacos, cada, obs, notas, pecas(JSON), por, em }
+//    i/<id>  { nome, qtd, espacos, cada, obs, notas, pecas(JSON), obj(JSON, 🛡), por, em }
 //    t       os T$ do baú
 //    h/<id>  { q, por, em } — o caderno de quem mexeu
 //  Fora de campanha, o baú vive só no espelho local (GA_Inbox).
@@ -34,12 +34,15 @@
   // ── LER ──────────────────────────────────────────────────────────
   const mapa = () => vivo || (window.GA_Inbox ? window.GA_Inbox.mapa() : {});
   function lerPecas(p) { try { return (typeof p === 'string' && JSON.parse(p)) || {}; } catch (e) { return {}; } }
+  //  🛡 o estado do item como objeto (dano, avaria, tipo — 09/12/2026)
+  function lerObj(p) { try { const o = typeof p === 'string' && p ? JSON.parse(p) : null; return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
   function ler(baseId) {
     const b = mapa()[PRE + baseId] || {};
     const itens = Object.keys(b.i || {}).map(id => Object.assign({}, b.i[id], { id: id }))
       .filter(x => typeof x.nome === 'string' && inteiro(x.qtd) > 0)
       .map(x => ({ id: x.id, nome: x.nome, qtd: inteiro(x.qtd), espacos: Math.max(0, num(x.espacos, 1)), cada: x.cada !== false,
-        obs: String(x.obs || ''), notas: String(x.notas || ''), pecas: lerPecas(x.pecas), por: String(x.por || '') }))
+        obs: String(x.obs || ''), notas: String(x.notas || ''), pecas: lerPecas(x.pecas), por: String(x.por || ''),
+        ...(lerObj(x.obj) ? { obj: lerObj(x.obj) } : {}) }))
       .sort((a, c) => a.nome.localeCompare(c.nome, 'pt-BR'));
     const log = Object.values(b.h || {}).filter(x => x && x.q).sort((a, c) => num(c.em, 0) - num(a.em, 0));
     return { itens: itens, t: Math.max(0, num(b.t, 0)), log: log };
@@ -94,10 +97,12 @@
   }
   //  Põe no baú: soma num monte igual, ou abre linha nova.
   async function depositar(baseId, it) {
-    const limpo = { nome: String(it.nome).slice(0, 160), qtd: it.qtd, espacos: it.espacos, cada: it.cada !== false, obs: it.obs || '',
-      notas: it.notas || '', pecas: JSON.stringify(it.pecas || {}), por: quem(), em: Date.now() };
-    const igual = limpo.cada && limpo.pecas === '{}' && ler(baseId).itens.find(x => x.cada && x.nome === limpo.nome &&
-      x.espacos === limpo.espacos && x.obs === limpo.obs && x.notas === limpo.notas && !Object.keys(x.pecas).length);
+    const limpo = Object.assign({ nome: String(it.nome).slice(0, 160), qtd: it.qtd, espacos: it.espacos, cada: it.cada !== false, obs: it.obs || '',
+      notas: it.notas || '', pecas: JSON.stringify(it.pecas || {}), por: quem(), em: Date.now() },
+      it.obj ? { obj: JSON.stringify(it.obj).slice(0, 2000) } : {});
+    //  item com estado de objeto (🛡) não se junta a nenhum: a avaria é dele
+    const igual = limpo.cada && limpo.pecas === '{}' && !limpo.obj && ler(baseId).itens.find(x => x.cada && x.nome === limpo.nome &&
+      x.espacos === limpo.espacos && x.obs === limpo.obs && x.notas === limpo.notas && !Object.keys(x.pecas).length && !x.obj);
     if (igual) await mexer(baseId, ['i', igual.id], cur => (cur ? Object.assign({}, cur, { qtd: inteiro(cur.qtd) + limpo.qtd }) : limpo));
     else await mexer(baseId, ['i', novoId()], () => limpo);
   }
@@ -111,6 +116,7 @@
       const espacos = Math.max(0, num(cur.espacos, 1)), parte = cur.cada === false ? arred(espacos * n / (tem || 1)) : espacos;
       saiu = { nome: String(cur.nome || ''), qtd: n, espacos: parte, cada: cur.cada !== false, obs: String(cur.obs || ''),
         notas: window.GA_limparHtml(String(cur.notas || '')), pecas: n === tem ? lerPecas(cur.pecas) : {} };
+      if (lerObj(cur.obj)) saiu.obj = lerObj(cur.obj);
       if (n >= tem) return null;
       return Object.assign({}, cur, { qtd: tem - n }, cur.cada === false ? { espacos: arred(espacos - parte) } : {});
     });

@@ -5741,3 +5741,130 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 
   .fi-papel-pe { margin-top: 10pt; border-top: 0.75pt solid #000; padding-top: 3pt; font-size: 7pt; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   🛡 O ITEM COMO OBJETO: PV, RD E AVARIA (09/12/2026, ideia 29)
+   A tira embaixo do item da mochila, o aviso na peça e no ataque e a
+   janela 🛡. O neutro é a tinta apagada; a avaria é ferrugem (aviso); o
+   destruído é carmim (perda). Tudo em linha própria (grid-column 1/-1),
+   para não apertar as colunas da mochila nem as do ataque.
+   ══════════════════════════════════════════════════════════════════ */
+.fi-inv-obj {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  font-family: var(--ga-fonte-nota);
+  font-size: var(--fs-sm);
+  text-align: left;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px dashed var(--parchment3);
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.fi-inv-obj:hover,
+.fi-inv-obj:focus-visible { background: var(--parchment2); border-color: var(--gold-dim); }
+.fi-inv-obj-num { font-family: var(--ga-fonte-rotulo); font-weight: 700; letter-spacing: 0.03em; }
+.fi-inv-obj-estado { font-weight: 700; }
+.fi-inv-obj-mag { color: var(--roxo); }
+.fi-inv-obj--avariado { color: var(--rust-dark); border-style: solid; border-color: var(--rust); }
+.fi-inv-obj--destruido { color: var(--carmim); border-style: solid; border-color: var(--carmim); }
+.fi-inv-obj-dar { font-style: italic; }
+
+.fi-obj-chip {
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  font-family: var(--ga-fonte-nota);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-align: left;
+  background: var(--parchment);
+  border: 1px solid currentColor;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.fi-obj-chip--avariado { color: var(--rust-dark); }
+.fi-obj-chip--destruido { color: var(--carmim); }
+.fi-obj-chip:hover,
+.fi-obj-chip:focus-visible { background: var(--gold-pale); }
+
+.fi-obj-liga {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.fi-obj-liga select { min-width: 0; max-width: 100%; }
+
+/* o ataque com a arma destruída: o 🎲 apagado e riscado */
+.fi-atq--destruido .fi-atq-val,
+.fi-atq--destruido .fi-atq-dano,
+.fi-atq--destruido .fi-atq-crit { opacity: 0.5; text-decoration: line-through; }
+
+/* ── a janela 🛡 ── */
+.ob-corpo { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.ob-estado {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--parchment2);
+  border: 1px solid var(--parchment3);
+  border-left: 4px solid var(--gold-dim);
+  border-radius: var(--raio);
+}
+.ob-estado--avariado  { border-left-color: var(--rust); }
+.ob-estado--destruido { border-left-color: var(--carmim); }
+.ob-num { font-family: var(--ga-fonte-rotulo); font-size: var(--fs-lg); color: var(--ink); }
+.ob-rot { font-weight: 700; }
+.ob-estado--avariado .ob-rot  { color: var(--rust-dark); }
+.ob-estado--destruido .ob-rot { color: var(--carmim); }
+.ob-de, .ob-nota { font-size: var(--fs-sm); color: var(--text-dim); }
+.ob-nota { margin: 0; }
+.ob-recado {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: var(--gold-pale);
+  border-radius: var(--raio);
+}
+.ob-sec {
+  margin: 0.5rem 0 0;
+  padding-bottom: 0.25rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-md);
+  color: var(--rust-dark);
+  border-bottom: 1px solid var(--parchment3);
+}
+.ob-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; }
+.ob-linha > * { min-width: 0; }
+/* os três do conserto: largura de verdade, e quebram linha no celular (com
+   o flex: 1 do style.css a 560px, espremiam o texto: "Conser…") */
+.ob-linha--botoes > .ga-btn-principal,
+.ob-linha--botoes > .ga-btn-sec { flex: 1 1 14rem; }
+.ob-campo { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.ob-campo .fi-sel { max-width: 100%; }
+.ob-campo--num .fi-num { width: 5rem; }
+.ob-campo--txt { flex: 1 1 12rem; }
+.ob-chk { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--fs-sm); }
+.ob-mao summary,
+.ob-regras summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-dim); }
+.ob-regras p { margin: 0.25rem 0 0; font-size: var(--fs-sm); }
+
+@media (pointer: coarse) {
+  .fi-inv-obj, .fi-obj-chip { min-height: 44px; }
+}

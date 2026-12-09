@@ -5,6 +5,8 @@
 //  campanha obedece. Cada navegador guarda a última lista de cada campanha:
 //  a ficha aberta fora da mesa continua com a mesma Defesa.
 //  Fora de campanha o painel vale para este navegador (chave 'hub').
+//  🏠 Regras da casa (09/12/2026): o que a mesa usa e o livro não tem. Mesmo
+//  lugar no banco, seção à parte no painel; os estilos do livro não mexem.
 // ═══════════════════════════════════════════════════════════════════
 (function () {
   'use strict';
@@ -33,6 +35,15 @@
   ];
   //  Escolhas do mestre que o livro não decide. Só aparecem com a regra-mãe.
   const EXTRAS = [{ k: 'defesaEpicaCr', de: 'defesaEpica', n: 'Também nas criaturas, +½ ND', t: 'O livro fala em nível, e criatura tem ND: é escolha da mesa.' }];
+  //  🏠 REGRAS DA CASA (09/12/2026, aprovadas por ele): o que NÃO é do livro
+  //  e a mesa quer usar. Moram à parte das opcionais do Heróis, com o aviso,
+  //  e os botões de estilo do livro não mexem nelas.
+  const CASA = [
+    { k: 'metadePvAvaria', n: 'Item com metade dos PV fica avariado',
+      t: 'Arma, armadura ou escudo com metade dos PV ou menos fica avariado sozinho: −5 nos testes com a arma, −5 na Defesa com a armadura ou o escudo. Avariar de novo destrói. No livro, só um efeito avaria (Ameaças de Arton, p. 375).',
+      auto: 'a ficha marca ⚠ avariado quando o item chega à metade dos PV' },
+  ];
+  const nomeDaRegra = k => (REGRAS.find(r => r.k === k) || CASA.find(r => r.k === k) || {}).n || k;
   const ESTILOS = { tatica: ['Tática', ['acoesRapidas', 'oportunidade', 'mirados', 'coberturaLeve', 'efeitosCriticos', 'escalando', 'falhas', 'morteAlternativa', 'lancinante', 'intercalado', 'posicionamento', 'rdCombinada', 'saqueLimitado']],
     epica: ['Épica', ['defesaEpica', 'desafiando', 'escalando', 'rdCombinada']], velha: ['Velha Guarda', ['efeitosCriticos', 'falhas', 'lesoes', 'ferimentos']] };
   const CH = s => 'grifosAlados.regrasMesa.' + (s || 'hub');
@@ -55,7 +66,7 @@
     erro = '';
     const s = sala();
     if (!s) return guardar('', m);
-    const limpo = {}; REGRAS.forEach(r => { if (m[r.k]) limpo[r.k] = true; });
+    const limpo = {}; REGRAS.concat(CASA).forEach(r => { if (m[r.k]) limpo[r.k] = true; });
     EXTRAS.forEach(x => { if (m[x.k] && m[x.de]) limpo[x.k] = true; });
     db().ref('mesas/' + s + '/regrasMesa').set(Object.keys(limpo).length ? limpo : null).then(() => {
       guardar(s, limpo); if (window.GA_Registro) window.GA_Registro.anotar('⚖ ' + oQue, 'regra');
@@ -68,7 +79,10 @@
       ${erro ? '<p class="ts-erro">' + esc(erro) + '</p>' : ''}
       ${p ? '<div class="rm-estilos">Estilos do livro: ' + Object.keys(ESTILOS).map(k => `<button type="button" class="ga-btn-sec" data-rm-estilo="${k}">${ESTILOS[k][0]}</button>`).join('') + '<button type="button" class="ga-btn-sec" data-rm-estilo="">Desligar todas</button></div>' : ''}
       <div class="rm-lista">${REGRAS.map(r => `<div class="rm-item${m[r.k] ? ' rm-item--on' : ''}"><label><input type="checkbox" data-rm="${r.k}"${m[r.k] ? ' checked' : ''}${p ? '' : ' disabled'}> <b>${esc(r.n)}</b> <small>p. ${r.p}</small></label>
-        ${r.auto || r.cr ? '' : '<p class="rm-auto rm-auto--so">📖 só consulta</p>'}${r.auto ? '<p class="rm-auto">⚙ ' + esc(r.auto) + '</p>' : ''}${r.cr ? '<p class="rm-auto">👹 ' + esc(r.cr) + '</p>' : ''}${EXTRAS.filter(x => x.de === r.k && m[r.k]).map(x => `<label class="rm-extra" title="${esc(x.t)}"><input type="checkbox" data-rm="${x.k}"${m[x.k] ? ' checked' : ''}${p ? '' : ' disabled'}> 👹 ${esc(x.n)}</label>`).join('')}<details><summary>A regra</summary><p>${esc(r.t).replace(/\n/g, '<br>')}</p></details></div>`).join('')}</div>`;
+        ${r.auto || r.cr ? '' : '<p class="rm-auto rm-auto--so">📖 só consulta</p>'}${r.auto ? '<p class="rm-auto">⚙ ' + esc(r.auto) + '</p>' : ''}${r.cr ? '<p class="rm-auto">👹 ' + esc(r.cr) + '</p>' : ''}${EXTRAS.filter(x => x.de === r.k && m[r.k]).map(x => `<label class="rm-extra" title="${esc(x.t)}"><input type="checkbox" data-rm="${x.k}"${m[x.k] ? ' checked' : ''}${p ? '' : ' disabled'}> 👹 ${esc(x.n)}</label>`).join('')}<details><summary>A regra</summary><p>${esc(r.t).replace(/\n/g, '<br>')}</p></details></div>`).join('')}</div>
+      <h3 class="rm-casa-tit">🏠 Regras da casa <small>não são do livro</small></h3>
+      <div class="rm-lista rm-lista--casa">${CASA.map(r => `<div class="rm-item rm-item--casa${m[r.k] ? ' rm-item--on' : ''}"><label><input type="checkbox" data-rm="${r.k}"${m[r.k] ? ' checked' : ''}${p ? '' : ' disabled'}> <b>${esc(r.n)}</b></label>
+        <p class="rm-auto">⚙ ${esc(r.auto)}</p><details><summary>A regra</summary><p>${esc(r.t)}</p></details></div>`).join('')}</div>`;
   }
   function pintar() {
     document.querySelectorAll('[data-rm-painel]').forEach(el => {
@@ -87,14 +101,16 @@
     const m = Object.assign({}, ler(sala())); if (e.target.checked) m[k] = true; else delete m[k];
     document.querySelectorAll('[data-rm-painel]').forEach(el => { el._h = ''; });
     const x = EXTRAS.find(y => y.k === k), mae = x && REGRAS.find(r => r.k === x.de);
-    mudar(m, (e.target.checked ? 'Ligou a regra ' : 'Desligou a regra ') + (x ? mae.n + ' nas criaturas' : REGRAS.find(r => r.k === k).n));
+    mudar(m, (e.target.checked ? 'Ligou a regra ' : 'Desligou a regra ') + (x ? mae.n + ' nas criaturas' : nomeDaRegra(k)));
   });
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-rm-estilo]');
     if (b && pode()) {
       const s = ESTILOS[b.dataset.rmEstilo];
-      if (!window.confirm(s ? 'Trocar as regras ligadas pelas do estilo ' + s[0] + '?' : 'Desligar todas as regras opcionais?')) return;
-      const m = {}; (s ? s[1] : []).forEach(k => { m[k] = true; });
+      if (!window.confirm(s ? 'Trocar as regras ligadas pelas do estilo ' + s[0] + '? (As regras da casa ficam como estão.)' : 'Desligar todas as regras opcionais do livro? (As regras da casa ficam como estão.)')) return;
+      //  as regras da casa ficam como estão: o estilo é só do livro
+      const m = {}, atual = ler(sala()); (s ? s[1] : []).forEach(k => { m[k] = true; });
+      CASA.forEach(r => { if (atual[r.k]) m[r.k] = true; });
       return mudar(m, s ? 'Adotou o estilo ' + s[0] : 'Desligou todas as regras opcionais');
     }
     if (e.target.closest && e.target.closest('[data-rm-abrir]')) abrir();
@@ -111,5 +127,5 @@
   }
   function init() { if (window.GA_Mesa && window.GA_Mesa.aoMudar) window.GA_Mesa.aoMudar(m => { mesa = m; ligar(); }); pintar(); }
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
-  window.GA_RegrasMesa = { vale: vale, lista: REGRAS, abrir: abrir, aoMudar: fn => ouvintes.push(fn) };
+  window.GA_RegrasMesa = { vale: vale, lista: REGRAS, casa: CASA, abrir: abrir, aoMudar: fn => ouvintes.push(fn) };
 })();

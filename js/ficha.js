@@ -402,6 +402,9 @@
       //  ⚖ armadura PESADA (08/12/2026): sim/não à mão; sem a chave, vale o
       //  nome (o catálogo do livro sabe quais são) — ver armaduraPesada()
       if (k === 'armadura' && (p.pesada === true || p.pesada === false)) f.equipDefesa[k].pesada = p.pesada;
+      //  🎒 o item da mochila que É esta peça (09/12/2026, ideia 29): o id
+      //  escolhido à mão, "-" para nenhum; sem a chave, vale o nome
+      if (p.itemId) f.equipDefesa[k].itemId = String(p.itemId).slice(0, 60);
     });
     //  Migração: os três números antigos viram a peça. A penalidade
     //  inteira vai para a armadura (é de lá que ela quase sempre vem);
@@ -739,6 +742,10 @@
       //  🏹 pacote de munição já aberto: quantas unidades vinham em cada um e
       //  quanto espaço ele ocupava (os espaços descem conforme se gasta)
       ...(it && it.pacote && it.pacote.n > 1 ? { pacote: { n: Math.round(+it.pacote.n), esp: Math.max(0, +it.pacote.esp || 0) } } : {}),
+      //  🛡 o item como OBJETO (09/12/2026, ideia 29): tipo da Tabela 5-4,
+      //  dano, avaria. Só existe depois que alguém mexeu — sem a chave, a
+      //  ficha adivinha o tipo pelo catálogo e o item está inteiro.
+      ...(it && it.obj ? (o => o ? { obj: o } : {})(normObjeto(it.obj)) : {}),
     }));
     if (typeof f.tibares !== 'number') f.tibares = 0;
 
@@ -959,6 +966,9 @@
       fav: !!(a && a.fav),
       //  🤸 (08/12/2026) Armas Ágeis: true/false = à mão; sem a chave, vale o nome
       ...((a && typeof a.agil === 'boolean') ? { agil: a.agil } : {}),
+      //  🎒 (09/12/2026, ideia 29) o item da mochila que É esta arma: o id
+      //  escolhido à mão, "-" para nenhum; sem a chave, vale o nome
+      ...((a && a.itemId) ? { itemId: String(a.itemId).slice(0, 60) } : {}),
       //  🏹 (01/12/2026) o item da mochila que este ataque gasta, e o
       //  alternador gastar / não gastar. Sem item, nada é gasto.
       municao: { item: String((a && a.municao && a.municao.item) || ''), gasta: !(a && a.municao && a.municao.gasta === false) },
@@ -1492,10 +1502,12 @@
     return (f.equipDefesa && f.equipDefesa[k]) ||
       { nome: '', defesa: 0, penalidade: 0, ativo: true, notas: '', aberto: false };
   }
-  //  Só conta o que está vestido / na mão: é esse o pedido do escudo.
+  //  Só conta o que está vestido / na mão: é esse o pedido do escudo. A
+  //  peça DESTRUÍDA não dá benefício nenhum (Ameaças de Arton p. 375).
   function defesaDasPecas(f) {
     const a = pecaDefesa(f, 'armadura'), e = pecaDefesa(f, 'escudo');
-    return (a.ativo ? a.defesa : 0) + (e.ativo ? e.defesa : 0);
+    return (a.ativo && !pecaDestruida(f, 'armadura') ? a.defesa : 0) +
+           (e.ativo && !pecaDestruida(f, 'escudo') ? e.defesa : 0);
   }
   //  A penalidade de armadura que vale AGORA: a da armadura vestida,
   //  a do escudo empunhado, e o que o jogador tenha somado à mão.
@@ -1505,6 +1517,213 @@
     const a = pecaDefesa(f, 'armadura'), e = pecaDefesa(f, 'escudo');
     return (a.ativo ? a.penalidade : 0) + (e.ativo ? e.penalidade : 0) +
            Math.abs((f.defesa && f.defesa.penalidade) || 0);
+  }
+
+  // ══ 🛡 O ITEM COMO OBJETO: PV, RD E AVARIA (09/12/2026, ideia 29) ═══════
+  //  Pedido dele: o jogador precisa saber quantos PV e quanta RD têm a
+  //  espada, o escudo e a armadura, porque criatura e magia quebram item.
+  //  · Tabela 5-4 (Tormenta20 p. 239): RD e PV pelo tipo do item. O livro
+  //    dá um exemplo por linha (a machadinha é o de arma leve de madeira);
+  //    o resto a ficha adivinha pelo catálogo da Loja, e o 🛡 troca.
+  //  · Item mágico PERMANENTE (p. 334): +10/+20/+40 em PV e RD para menor/
+  //    médio/maior (1/2/3 encantos), e testes de resistência próprios de
+  //    +5/+10/+20.
+  //  · Acerto no item: o dano menos a RD; com 0 PV, destruído (p. 239).
+  //  · Avariado e destruído (Ameaças de Arton p. 375): avariado dá −5 nos
+  //    testes com a arma ou ferramenta e −5 na Defesa com a armadura ou o
+  //    escudo; avariar de novo destrói; destruído não dá benefício nenhum.
+  //  · 🏠 regra da casa "metade dos PV" (⚖ Regras da mesa; aprovada por ele
+  //    em 09/12, nasce desligada): metade dos PV ou menos = avariado.
+  //  Melhoria e material NÃO mexem no PV/RD do item (a RD do adamante é de
+  //  quem veste); o que o livro não cobre vai no ± ajuste, com a fonte.
+  const OBJETOS = {
+    'arma-leve-madeira':  { rot: 'Arma leve de madeira',         ex: 'machadinha',   rd: 5,  pv: 2,  cat: 'arma' },
+    'arma-1mao-madeira':  { rot: 'Arma de uma mão de madeira',   ex: 'clava',        rd: 5,  pv: 5,  cat: 'arma' },
+    'arma-2maos-madeira': { rot: 'Arma de duas mãos de madeira', ex: 'bordão',       rd: 5,  pv: 10, cat: 'arma' },
+    'arma-leve-metal':    { rot: 'Arma leve de metal',           ex: 'adaga',        rd: 10, pv: 2,  cat: 'arma' },
+    'arma-1mao-metal':    { rot: 'Arma de uma mão de metal',     ex: 'espada longa', rd: 10, pv: 5,  cat: 'arma' },
+    'arma-2maos-metal':   { rot: 'Arma de duas mãos de metal',   ex: 'montante',     rd: 10, pv: 10, cat: 'arma' },
+    'escudo-leve':        { rot: 'Escudo leve',                  ex: '',             rd: 5,  pv: 10, cat: 'escudo' },
+    'escudo-pesado':      { rot: 'Escudo pesado',                ex: '',             rd: 10, pv: 20, cat: 'escudo' },
+    'armadura-leve':      { rot: 'Armadura leve',                ex: '',             rd: 5,  pv: 20, cat: 'armadura' },
+    'armadura-pesada':    { rot: 'Armadura pesada',              ex: '',             rd: 10, pv: 40, cat: 'armadura' },
+  };
+  const OBJ_MAGICO = {
+    menor: { rot: 'menor', n: 1, pv: 10, rd: 10, res: 5 },
+    medio: { rot: 'médio', n: 2, pv: 20, rd: 20, res: 10 },
+    maior: { rot: 'maior', n: 3, pv: 40, rd: 40, res: 20 },
+  };
+  //  As armas do catálogo cujo corpo é de madeira; o resto é metal. A
+  //  machadinha está aqui porque é o exemplo do próprio livro.
+  const ARMAS_DE_MADEIRA = ['machadinha', 'clava', 'bordao', 'porrete', 'tacape', 'bastao ludico', 'azagaia', 'lanca',
+    'lanca montada', 'lanca de justa', 'pique', 'zarabatana', 'arco curto', 'arco longo', 'arco montado', 'arco de guerra'];
+  //  O que se grava é só o que alguém mexeu; o resto a ficha calcula.
+  function normObjeto(o) {
+    if (!o || typeof o !== 'object') return null;
+    const n = v => { const x = Math.round(+v || 0); return isFinite(x) ? x : 0; };
+    const lim = (v, a, b) => Math.max(a, Math.min(b, n(v)));
+    const r = {};
+    if (OBJETOS[o.tipo] || o.tipo === 'outro' || o.tipo === 'nao') r.tipo = o.tipo;
+    if (o.tipo === 'outro') { r.pv = lim(o.pv, 0, 9999); r.rd = lim(o.rd, 0, 999); }
+    if (OBJ_MAGICO[o.mag]) r.mag = o.mag;
+    if (lim(o.dano, 0, 99999)) r.dano = lim(o.dano, 0, 99999);
+    if (o.estado === 'avariado' || o.estado === 'destruido') r.estado = o.estado;
+    if (n(o.ajPv)) r.ajPv = lim(o.ajPv, -9999, 9999);
+    if (n(o.ajRd)) r.ajRd = lim(o.ajRd, -999, 999);
+    if (String(o.ajDe || '').trim()) r.ajDe = String(o.ajDe).trim().slice(0, 80);
+    if (o.indestrutivel === true) r.indestrutivel = true;
+    if (typeof o.preco === 'number' && isFinite(o.preco) && o.preco >= 0) r.preco = Math.round(o.preco * 100) / 100;
+    return Object.keys(r).length ? r : null;
+  }
+  //  O tipo da Tabela 5-4 que o NOME diz, pelo catálogo da Loja: o nome do
+  //  catálogo mais comprido com que o do item começa ("Escudo pesado de
+  //  adamante" é escudo pesado). Munição em pacote ("Flechas (20)") fica de
+  //  fora: a tabela não tem linha para ela. → { tipo, base, preco } ou null.
+  const _tipoPorNome = new Map();
+  function tipoObjetoPeloNome(nome) {
+    const n = semAcento(String(nome || '')).replace(/\s+/g, ' ').trim();
+    if (!n) return null;
+    if (_tipoPorNome.has(n)) return _tipoPorNome.get(n);
+    const cat = catalogoDaLoja();
+    if (!cat.length) return null;         // o catálogo ainda não chegou: não guarda o "nada"
+    let melhor = null;
+    cat.forEach(c => {
+      if (c.kind !== 'weapon' && c.kind !== 'armor') return;
+      const cn = semAcento(c.nome).replace(/\s+/g, ' ').trim();
+      if (/\(\s*\d+\s*\)/.test(cn)) return;
+      if ((n === cn || n.indexOf(cn + ' ') === 0) && (!melhor || cn.length > melhor.cn.length)) melhor = { c, cn };
+    });
+    let r = null;
+    if (melhor) {
+      const c = melhor.c, k = c.categoria || '', s = c.s || {};
+      const tipo = c.kind === 'armor'
+        ? (/escudo/i.test(k) ? ((parseInt(s.bonus, 10) || 0) >= 2 ? 'escudo-pesado' : 'escudo-leve')
+                             : /pesad/i.test(k) ? 'armadura-pesada' : 'armadura-leve')
+        : 'arma-' + (/leve/i.test(k) ? 'leve' : /duas/i.test(k) ? '2maos' : '1mao') + '-' +
+          (ARMAS_DE_MADEIRA.indexOf(melhor.cn) >= 0 ? 'madeira' : 'metal');
+      r = { tipo, base: c.nome, preco: typeof s.preco === 'number' ? s.preco : null };
+    }
+    _tipoPorNome.set(n, r);
+    return r;
+  }
+  //  O item como objeto, com as contas feitas. null = não é peça da Tabela
+  //  5-4 (poção, corda…) ou o jogador disse "não é objeto".
+  function objetoDe(f, it) {
+    if (!it) return null;
+    const o = it.obj || {};
+    if (o.tipo === 'nao') return null;
+    const adiv = tipoObjetoPeloNome(it.nome);
+    const tipo = o.tipo || (adiv ? adiv.tipo : '');
+    const base = tipo === 'outro' ? { rot: 'Outro objeto', ex: '', rd: o.rd || 0, pv: o.pv || 0, cat: 'outro' } : OBJETOS[tipo];
+    if (!base) return null;
+    const M = OBJ_MAGICO[o.mag] || null, ind = o.indestrutivel === true;
+    const rd = Math.max(0, base.rd + (M ? M.rd : 0) + (o.ajRd || 0));
+    const pvMax = Math.max(1, base.pv + (M ? M.pv : 0) + (o.ajPv || 0));
+    const dano = ind ? 0 : Math.max(0, o.dano || 0), pv = Math.max(0, pvMax - dano);
+    let estado = 'inteiro', por = '';
+    if (!ind) {
+      if (o.estado === 'destruido') { estado = 'destruido'; por = 'efeito'; }
+      else if (pv <= 0) { estado = 'destruido'; por = 'pv'; }
+      else if (o.estado === 'avariado') { estado = 'avariado'; por = 'efeito'; }
+      else if (dano > 0 && pv * 2 <= pvMax && regra(f, 'metadePvAvaria')) { estado = 'avariado'; por = 'metade'; }
+    }
+    return { tipo, auto: !o.tipo, base: adiv ? adiv.base : '', precoCat: adiv ? adiv.preco : null,
+      rot: base.rot, ex: base.ex || '', cat: base.cat, rdBase: base.rd, pvBase: base.pv, mag: o.mag || '', M,
+      rd, pvMax, pv, dano, estado, por, ind, res: M ? M.res : 0 };
+  }
+  //  O que o estado faz, numa frase (o −5 depende de que item é)
+  function efeitoDoEstado(o) {
+    if (!o || o.estado === 'inteiro') return '';
+    if (o.estado === 'destruido') return 'não serve nem dá benefício até o conserto';
+    return o.cat === 'armadura' || o.cat === 'escudo' ? '−5 na Defesa' : o.cat === 'arma' ? '−5 nos ataques com ele' : '−5 nos testes em que for usado';
+  }
+  function rotuloEstado(o) {
+    if (!o) return '';
+    if (o.estado === 'destruido') return '✖ Destruído';
+    if (o.estado === 'avariado') return '⚠ Avariado';
+    return o.ind ? '♾ Indestrutível' : '✔ Inteiro';
+  }
+  //  💥 o golpe no item: o dano menos a RD (p. 239). `ignora`: o que passa
+  //  pela RD de objeto — Despedaçar e Flecha Ácida (que também dobram o
+  //  dano: quem digita põe o número já dobrado).
+  function danoNoObjeto(o, dano, ignora) {
+    const bruto = Math.max(0, Math.round(+dano || 0));
+    if (!o || o.ind) return { bruto, passou: 0, pvDepois: o ? o.pv : 0, destruiu: false };
+    const passou = ignora ? bruto : Math.max(0, bruto - o.rd);
+    const pvDepois = Math.max(0, o.pv - passou);
+    return { bruto, passou, pvDepois, destruiu: passou > 0 && pvDepois <= 0 };
+  }
+  //  ⚠ avariar o que já está avariado destrói (Ameaças de Arton p. 375) —
+  //  vale também o avariado da metade dos PV
+  function avariarObjeto(o) {
+    if (!o || o.ind) return '';
+    return o.estado === 'inteiro' ? 'avariado' : 'destruido';
+  }
+  //  🔧 consertar (Tormenta20 p. 121): a CD de fabricar o item e, por
+  //  tentativa, uma hora e um décimo do preço; o avariado se conserta do
+  //  mesmo jeito (Ameaças p. 375). A CD base vem da 🔨 Criação de Itens
+  //  (arma simples 15, marcial 20…), mais a do encanto do item mágico.
+  function consertoDe(f, it) {
+    const o = objetoDe(f, it);
+    if (!o) return null;
+    const C = o.base && window.GA_CriacaoItens ? window.GA_CriacaoItens.categoriaDoNome(o.base) : null;
+    const cdBase = C && C.cd != null ? C.cd : (o.tipo === 'armadura-pesada' || o.cat === 'arma' ? 20 : 15);
+    const E = o.M ? ((window.GA_CRIACAO_ITENS || {}).ENCANTOS_PADRAO || []).find(e => e.n === o.M.n) : null;
+    const mao = it.obj && typeof it.obj.preco === 'number';
+    const preco = mao ? it.obj.preco : arredonda((o.precoCat || 0) + (E ? E.preco : 0));
+    return { cd: cdBase + (E ? E.cd : 0), categoria: C ? C.rotulo : '', preco, precoEstimado: !mao,
+      custo: arredonda(preco / 10), pericia: o.cat === 'outro' ? 'Ofício' : 'Ofício (armeiro)' };
+  }
+  //  🎒 o item da mochila de um NOME: o de nome igual; senão o nome de item
+  //  mais comprido que aparece inteiro ("Espada longa (duas mãos)" é a
+  //  espada longa). Dois itens de mesmo nome: vale o primeiro da lista.
+  function itemPeloNome(f, nome) {
+    const limpo = s => semAcento(String(s || '')).replace(/[^a-z0-9-]+/g, ' ').trim();
+    const n = limpo(nome);
+    if (!n) return null;
+    let melhor = null, tam = 0;
+    (f.inventario || []).forEach(it => {
+      const k = limpo(it.nome);
+      if (!k || tam === Infinity) return;
+      if (k === n) { melhor = it; tam = Infinity; return; }
+      if (k.length > tam && (' ' + n + ' ').indexOf(' ' + k + ' ') >= 0) { melhor = it; tam = k.length; }
+    });
+    return melhor;
+  }
+  //  O item por trás de uma peça ou de um ataque: o escolhido no 🎒
+  //  (itemId), "-" = nenhum, vazio = pelo nome. → { it, o } ou null
+  function objetoLigado(f, itemId, nome) {
+    const it = itemId === '-' ? null : itemId ? (f.inventario || []).find(x => x.id === itemId) || null : itemPeloNome(f, nome);
+    const o = it && objetoDe(f, it);
+    return o ? { it, o } : null;
+  }
+  function objetoDaPeca(f, k) { const p = pecaDefesa(f, k); return objetoLigado(f, p.itemId || '', p.nome); }
+  function objetoDoAtaque(f, a) { return a ? objetoLigado(f, a.itemId || '', a.nome) : null; }
+  function pecaDestruida(f, k) { const x = objetoDaPeca(f, k); return !!(x && x.o.estado === 'destruido'); }
+  //  −5 por peça avariada EM USO; −5 no ataque com a arma avariada
+  function avariaNaDefesa(f) {
+    return ['armadura', 'escudo'].reduce((s, k) => {
+      const x = pecaDefesa(f, k).ativo ? objetoDaPeca(f, k) : null;
+      return s + (x && x.o.estado === 'avariado' ? 5 : 0);
+    }, 0);
+  }
+  function avariaNoAtaque(f, a) { const x = objetoDoAtaque(f, a); return x && x.o.estado === 'avariado' ? 5 : 0; }
+  function armaDestruida(f, a) { const x = objetoDoAtaque(f, a); return !!(x && x.o.estado === 'destruido'); }
+  //  O que aponta para este item: as peças e os ataques
+  function ligacoesDoItem(f, it) {
+    const l = [];
+    ['armadura', 'escudo'].forEach(k => {
+      const x = objetoDaPeca(f, k), p = pecaDefesa(f, k);
+      if (x && x.it === it) l.push((k === 'armadura' ? '🧥 ' : '✋ ') + (p.nome || k) + (p.ativo ? '' : ' (fora de uso)'));
+    });
+    (f.ataques || []).forEach(a => { const x = objetoDoAtaque(f, a); if (x && x.it === it) l.push('⚔ ' + (a.nome || 'ataque')); });
+    return l;
+  }
+  //  Item com história (dano, avaria, encanto…) não se junta a outro de
+  //  mesmo nome: a espada nova não pode herdar a avaria da velha
+  function objetoMexido(it) {
+    const o = it && it.obj;
+    return !!(o && (o.dano || o.estado || o.mag || o.ajPv || o.ajRd || o.indestrutivel));
   }
   // ── REGRAS OPCIONAIS LIGADAS NESTA FICHA (Heróis de Arton) ───────
   //  Defesa Épica: +⌊nível ÷ 2⌋ na Defesa (só quando ligada). Lesões:
@@ -1603,7 +1822,8 @@
            f.defesa.armadura + f.defesa.escudo + f.defesa.outros + somaFontesDefesa(f) +
            defesaEpica(f) +                     // regra opcional Defesa Épica (p.297)
            bonusEmJogo(f, 'defesa') -           // os efeitos em jogo com ✓ somar
-           ((condPen(f).defesa || {}).v || 0);  // ⚙ condições na conta (só se ligado)
+           ((condPen(f).defesa || {}).v || 0) - // ⚙ condições na conta (só se ligado)
+           avariaNaDefesa(f);                   // 🛡 armadura/escudo avariado em uso (Ameaças p. 375)
   }
   // Carga = 10 espaços + 2 por ponto de Força, ou −1 por ponto negativo (p. 141)
   function cargaMax(f) {
@@ -1733,7 +1953,8 @@
   function cdHabilidades(f) { return cdBase(f) + (f.cdHabOutros || 0); }
   //  O 'tudo'/'pericias' já veio pela perícia (o ataque É um teste dela); aqui
   //  só se acrescenta o alcance 'ataque e dano', para não contar duas vezes.
-  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a) + agilAtaque(f, a); }
+  //  🛡 a arma avariada tira 5 (Ameaças de Arton p. 375, 09/12/2026)
+  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a) + agilAtaque(f, a) - avariaNoAtaque(f, a); }
   // ── 🤸 ARMAS LEVES E ÁGEIS (Heróis p. 296; 08/12/2026, ideia 15) ────
   //  Com a regra ligada na campanha (⚖ Regras da mesa), a arma leve, ágil ou
   //  de arremesso usa a Destreza no lugar da Força no ataque corpo a corpo e
@@ -2167,6 +2388,13 @@
     const a = f.ataques[i];
     if (!a) return null;
     const nome = a.nome || 'ataque';
+    //  🛡 arma destruída não serve (Ameaças de Arton p. 375): o 🎲 avisa
+    //  em vez de rolar — o conserto está no 🛡 da mochila
+    if (armaDestruida(f, a)) {
+      resultados[slot] = { erro: objetoDoAtaque(f, a).it.nome + ' está destruído — conserte no 🛡 da mochila (Ameaças de Arton, p. 375)', curto: 'Ataque' };
+      pintarResultado(slot);
+      return { nome: nome, erro: resultados[slot].erro };
+    }
     if ((f.situacao || {}).coberturaTotal) {
       resultados[slot] = { erro: 'alvo com cobertura total — não pode ser atacado (p. 239)', curto: 'Ataque' };
       pintarResultado(slot);
@@ -2363,15 +2591,16 @@
     } catch (e) { return ''; }
   }
   function contaDaCompra(c) {
-    if (c.faltou) return '⚠ não pagou — faltou T$ ' + arredonda(c.faltou);
-    if (c.pago)   return 'T$ ' + arredonda(c.pago);
-    if (c.preco)  return 'sem pagar · vale T$ ' + arredonda(c.preco);
+    //  num(): o T$ em português — "1.5" se lia "mil e quinhentos" (09/12/2026)
+    if (c.faltou) return '⚠ não pagou — faltou T$ ' + num(arredonda(c.faltou));
+    if (c.pago)   return 'T$ ' + num(arredonda(c.pago));
+    if (c.preco)  return 'sem pagar · vale T$ ' + num(arredonda(c.preco));
     return 'sem preço de tabela';
   }
   function listaCompras(f) {
     if (!f.compras.length) {
       return '<p class="fi-hist-vazio">Nada comprado ainda. O botão <strong>🎒 Levar</strong> ' +
-             'de cada item da 🏪 Loja traz o que você comprar para cá.</p>';
+             'de cada item da 🏪 Loja traz o que você comprar para cá; o 🔧 conserto do 🛡 de cada item também.</p>';
     }
     return f.compras.map(c => `
       <li class="fi-hist-item">
@@ -2385,9 +2614,9 @@
     const gasto = arredonda(f.compras.reduce((s, c) => s + (c.pago || 0), 0));
     return `
       <div class="fi-cartao fi-hist fi-compras">
-        <h2 class="fi-cartao-tit">🧾 O que veio da Loja
+        <h2 class="fi-cartao-tit">🧾 Compras e serviços
           <span class="fi-cartao-nota">${f.compras.length
-            ? 'as ' + Math.min(COMPRAS_MAX, f.compras.length) + ' últimas' + (gasto ? ' · T$ ' + gasto + ' gastos aqui' : '')
+            ? 'as ' + Math.min(COMPRAS_MAX, f.compras.length) + ' últimas' + (gasto ? ' · T$ ' + num(gasto) + ' gastos aqui' : '')
             : 'as ' + COMPRAS_MAX + ' últimas compras desta ficha'}</span>
           ${f.compras.length ? `<button type="button" class="fi-mini fi-hist-limpar" data-acao="limpar-compras"
                   title="Esvaziar este recibo — o que está na mochila continua lá">🗑 Limpar</button>` : ''}
@@ -2669,7 +2898,14 @@
         (m.resumo ? '<p>' + esc(m.resumo) + '</p>' : ''), cab);
     }).join('');
 
-    const itens = f.inventario.filter(it => it.nome).map(it => `<li><span>${esc(it.nome)}${it.qtd !== 1 ? ' ×' + it.qtd : ''}${it.vestido ? ' 👕' : ''}${it.obs ? ' <small>' + esc(it.obs) + '</small>' : ''}</span><span>${num(arredonda((it.espacos || 0) * (it.cada ? it.qtd : 1)))} esp.</span></li>`).join('');
+    //  🛡 a arma, a armadura e o escudo saem com RD, PV e o estado (ideia 29)
+    const objImpresso = it => {
+      const o = objetoDe(f, it);
+      if (!o) return '';
+      return ' <small>' + esc((o.ind ? 'indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + '/' + o.pvMax) +
+        (o.estado !== 'inteiro' ? ' · ' + rotuloEstado(o).replace(/^\S+ /, '').toLowerCase() : '')) + '</small>';
+    };
+    const itens = f.inventario.filter(it => it.nome).map(it => `<li><span>${esc(it.nome)}${it.qtd !== 1 ? ' ×' + it.qtd : ''}${it.vestido ? ' 👕' : ''}${it.obs ? ' <small>' + esc(it.obs) + '</small>' : ''}${objImpresso(it)}</span><span>${num(arredonda((it.espacos || 0) * (it.cada ? it.qtd : 1)))} esp.</span></li>`).join('');
 
     const parceiros = f.parceiros.map(p => esc([p.nome, p.tipo, p.nivel].filter(Boolean).join(', ')))
       .concat(f.amigos.map(a => esc((a.nome || 'Amigo') + (a.especie ? ', ' + a.especie : '')) + ' — PV ' + pvAmigoMax(f, a)));
@@ -3664,6 +3900,8 @@
         <button type="button" class="fi-mini ${p.aberto ? 'fi-mini--on' : ''}${p.notas && !p.aberto ? ' fi-mini--tem' : ''}"
                 data-acao="peca-texto" data-peca="${k}" aria-pressed="${!!p.aberto}"
                 title="${p.aberto ? 'Dobrar a descrição desta peça' : 'Abrir a descrição — material especial, melhorias, encantos, o que ela faz'}">✎</button>
+        ${chipObjeto(objetoDaPeca(f, k))}
+        ${p.aberto ? seletorItemLigado(f, 'equipDefesa.' + k + '.itemId', p.itemId || '', p.nome) : ''}
         ${p.aberto ? `
         <div class="ga-rich-wrap ga-rich-wrap--barra fi-peca-texto" data-jog-edita>
           ${window.GA_barraRica ? window.GA_barraRica() : ''}
@@ -4148,8 +4386,14 @@
     //  As duas peças entram pelo NOME quando ele existe — "Gibão de
     //  peles +4" diz mais que "armadura +4" —, e só quando estão em uso.
     const pa = pecaDefesa(f, 'armadura'), pe = pecaDefesa(f, 'escudo');
-    if (pa.ativo && pa.defesa) p.push((pa.nome ? esc(pa.nome) : 'armadura') + ' ' + sinal(pa.defesa));
-    if (pe.ativo && pe.defesa) p.push((pe.nome ? esc(pe.nome) : 'escudo') + ' ' + sinal(pe.defesa));
+    //  🛡 a peça destruída aparece sem somar; a avariada traz o −5 junto
+    [['armadura', pa], ['escudo', pe]].forEach(([k, pc]) => {
+      if (!pc.ativo) return;
+      const x = objetoDaPeca(f, k), nome = pc.nome ? esc(pc.nome) : k;
+      if (x && x.o.estado === 'destruido') { if (pc.defesa) p.push(nome + ' +0 (destruído)'); return; }
+      if (pc.defesa) p.push(nome + ' ' + sinal(pc.defesa));
+      if (x && x.o.estado === 'avariado') p.push(nome + ' avaria −5');
+    });
     if (f.defesa.armadura) p.push('armadura ' + sinal(f.defesa.armadura));
     if (f.defesa.escudo)   p.push('escudo ' + sinal(f.defesa.escudo));
     if (f.defesa.outros)   p.push('outros ' + sinal(f.defesa.outros));
@@ -4193,9 +4437,14 @@
       L.push({ rot: 'base', val: 10 });
       const k = atrDefesa(f);
       if (k !== 'nenhum') L.push({ rot: atrCurto(k), val: atr(f, k) });
-      const pa = pecaDefesa(f, 'armadura'), pe = pecaDefesa(f, 'escudo');
-      if (pa.ativo && pa.defesa) L.push({ rot: pa.nome || 'armadura', val: pa.defesa });
-      if (pe.ativo && pe.defesa) L.push({ rot: pe.nome || 'escudo', val: pe.defesa });
+      ['armadura', 'escudo'].forEach(k => {
+        const pc = pecaDefesa(f, k);
+        if (!pc.ativo) return;
+        const x = objetoDaPeca(f, k), nome = pc.nome || k;
+        if (x && x.o.estado === 'destruido') { if (pc.defesa) L.push({ rot: nome + ' (destruído: não soma)', val: 0 }); return; }
+        if (pc.defesa) L.push({ rot: nome, val: pc.defesa });
+        if (x && x.o.estado === 'avariado') L.push({ rot: 'avaria: ' + nome + ' (Ameaças p. 375)', val: -5 });
+      });
       if (f.defesa.armadura) L.push({ rot: 'armadura (à mão)', val: f.defesa.armadura });
       if (f.defesa.escudo)   L.push({ rot: 'escudo (à mão)', val: f.defesa.escudo });
       if (f.defesa.outros)   L.push({ rot: 'outros', val: f.defesa.outros });
@@ -4261,6 +4510,10 @@
       L.push({ rot: a.pericia === 'pontaria' ? 'Pontaria' : 'Luta', val: valorPericia(f, a.pericia) });
       if (a.extra) L.push({ rot: 'extra', val: a.extra });
       if (agilAtaque(f, a)) L.push({ rot: '🤸 Des no lugar de ' + atrCurto(atrDaLuta(f)), val: agilAtaque(f, a) });
+      //  o −2/−5 das condições com o ⚙ ligado já saía do total, mas não
+      //  tinha linha: a conta aberta não fechava (achado de 09/12/2026)
+      if (penCondAtaque(f, a)) L.push({ rot: 'condições (⚙)', val: -penCondAtaque(f, a) });
+      if (avariaNoAtaque(f, a)) L.push({ rot: 'avaria: ' + objetoDoAtaque(f, a).it.nome + ' (Ameaças p. 375)', val: -5 });
       efj('ataque', null, true);
       return { rot: a.nome || 'Ataque', total: valorAtaque(f, a), linhas: L, sinalTotal: true };
     }
@@ -6071,7 +6324,7 @@
     const linhas = ordem.map(({ a, i }) => {
       const mult = multiplicadorCritico(a.critico);
       return `
-      <li class="fi-atq${a.fav ? ' fi-atq--fav' : ''}" data-fav="${a.fav ? '1' : '0'}" data-busca="${esc(buscaDeAtaque(a))}">
+      <li class="fi-atq${a.fav ? ' fi-atq--fav' : ''}${armaDestruida(f, a) ? ' fi-atq--destruido' : ''}" data-fav="${a.fav ? '1' : '0'}" data-busca="${esc(buscaDeAtaque(a))}">
         <span class="fi-atq-nomecel">
           <button type="button" class="fi-mini fi-atq-fav${a.fav ? ' fi-atq-fav--on' : ''}" data-acao="fav-ataque" data-i="${i}"
                   aria-pressed="${a.fav}" title="${a.fav
@@ -6123,9 +6376,11 @@
         ${blocoMunicao(f, a, i)}
         <span class="fi-atq-passos${avisoDePassos(a) ? ' fi-atq-passos--aviso' : ''}" data-der="passos:${i}"
               ${passosDe(a.passos) ? '' : 'hidden'}>${linhaDePassos(a)}</span>
+        ${chipObjeto(objetoDoAtaque(f, a))}
         <span class="fi-res fi-res--atq" data-res="atq:${i}" hidden></span>
         <span class="fi-res fi-res--atq" data-res="dano:${i}" hidden></span>
         <span class="fi-res fi-res--atq fi-res--crit" data-res="crit:${i}" hidden></span>
+        ${a.aberto ? seletorItemLigado(f, 'ataques.' + i + '.itemId', a.itemId || '', a.nome) : ''}
         ${a.aberto ? `
         <div class="ga-rich-wrap ga-rich-wrap--barra fi-atq-texto" data-jog-edita>
           ${window.GA_barraRica ? window.GA_barraRica() : ''}
@@ -9610,6 +9865,7 @@
             <button type="button" class="fi-mini" data-ts-entregar="${esc(it.id)}" data-ficha="${esc(f.id)}" title="Compartilhar ou entregar a alguém da mesa" aria-label="Compartilhar ou entregar ${esc(it.nome || 'este item')}">🤝</button>
             <button type="button" class="fi-mini fi-mini--x" data-acao="tira-item" data-i="${i}" title="Tirar do inventário">✕</button>
           </span>
+          ${linhaObjeto(f, it, i)}
           ${it.aberto ? `
           <div class="ga-rich-wrap ga-rich-wrap--barra fi-inv-texto" data-jog-edita>
             ${window.GA_barraRica ? window.GA_barraRica() : ''}
@@ -9677,6 +9933,231 @@
           <strong>moeda não pesa</strong>, e o 🪶 ao lado do T$ liga a regra do livro para quem quiser.</p>
         ${caixaRica(f, BLOCOS_EMBUTIDOS[1])}
       </div>`;
+  }
+
+  // ── 🛡 O ITEM COMO OBJETO NA TELA (09/12/2026, ideia 29) ──────────────
+  //  A tira embaixo da linha da mochila: RD e PV sempre à vista (o pedido
+  //  é o jogador SABER) e o estado quando não está inteiro. Item que a
+  //  ficha não reconhece ganha, com o ✎ aberto, o botão de dar PV e RD.
+  function linhaObjeto(f, it, i) {
+    const o = objetoDe(f, it);
+    if (!o) return it.aberto && String(it.nome || '').trim()
+      ? `<button type="button" class="fi-inv-obj fi-inv-obj-dar" data-acao="inv-objeto" data-i="${i}"
+           title="Arma, armadura, escudo ou outro objeto que pode ser quebrado (Tabela 5-4, p. 239)">🛡 Dar PV e RD a este item</button>` : '';
+    const ef = efeitoDoEstado(o);
+    return `<button type="button" class="fi-inv-obj fi-inv-obj--${o.estado}" data-acao="inv-objeto" data-i="${i}"
+        title="${esc((it.nome || 'Este item') + ': dano, avaria e conserto')}">
+        <span class="fi-inv-obj-num">🛡 ${o.ind ? '♾ indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + '/' + o.pvMax}</span>
+        ${o.estado !== 'inteiro' ? `<span class="fi-inv-obj-estado">${esc(rotuloEstado(o) + (ef ? ': ' + ef : ''))}</span>` : ''}
+        ${o.M ? `<span class="fi-inv-obj-mag">✨ mágico ${esc(o.M.rot)}</span>` : ''}
+      </button>`;
+  }
+  //  O aviso na peça da Defesa e no ataque, numa linha só dele: aparece
+  //  quando a avaria muda a conta, e o clique leva ao conserto
+  function chipObjeto(x) {
+    if (!x || x.o.estado === 'inteiro') return '';
+    const d = x.o.estado === 'destruido';
+    return `<button type="button" class="fi-obj-chip fi-obj-chip--${x.o.estado}" data-acao="inv-objeto" data-item="${esc(x.it.id)}"
+      title="Abrir o 🛡 do item: dano, avaria e conserto">${d ? '✖ Item destruído' : '⚠ Item avariado'}: ${esc(x.it.nome || 'sem nome')} · ${esc(efeitoDoEstado(x.o))}</button>`;
+  }
+  //  🎒 qual item da mochila é esta peça / este ataque: pelo nome (o normal)
+  //  ou o escolhido aqui — para quando há dois de mesmo nome
+  function seletorItemLigado(f, caminho, valor, nome) {
+    const porNome = itemPeloNome(f, nome);
+    const ops = [`<option value=""${!valor ? ' selected' : ''}>pelo nome${porNome ? ' — ' + esc(porNome.nome) : ' (nenhum com esse nome)'}</option>`,
+      `<option value="-"${valor === '-' ? ' selected' : ''}>nenhum</option>`]
+      .concat((f.inventario || []).filter(it => String(it.nome || '').trim())
+        .map(it => `<option value="${esc(it.id)}"${valor === it.id ? ' selected' : ''}>${esc(it.nome)}</option>`));
+    return `<label class="fi-obj-liga"><span>🎒 Item da mochila</span>
+      <select class="fi-sel fi-sel--mini" data-campo="${caminho}"
+              title="O item cujo PV, RD e avaria valem para esta peça ou arma">${ops.join('')}</select></label>`;
+  }
+  //  Mexe no objeto do item, com história (↶) e gravação. `fn` recebe a
+  //  cópia de it.obj e a muda; o que sobrar passa pelo normObjeto.
+  function mexerNoObjeto(f, it, fn, rotulo, grupos) {
+    const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'tibares', 'compras']);
+    const o = Object.assign({}, it.obj || {});
+    fn(o);
+    const n = normObjeto(o);
+    if (n) it.obj = n; else delete it.obj;
+    sujar(f.id, 'inventario');
+    (grupos || []).forEach(g => sujar(f.id, g));
+    registrarHistoricoFicha(f, rotulo, antes);
+    salvar(); render();
+  }
+  //  O serviço (conserto) entra no 🧾 como as compras da Loja: pago se o
+  //  T$ cobre; senão fica o "faltou" — quem resolve é a mesa (receberItem)
+  function pagarServico(f, nome, custo, pagar) {
+    let pago = 0, faltou = 0;
+    if (pagar && custo > 0) {
+      if ((f.tibares || 0) >= custo) { f.tibares = arredonda((f.tibares || 0) - custo); pago = custo; sujar(f.id, 'tibares'); }
+      else faltou = custo;
+    }
+    f.compras.unshift({ quando: Date.now(), nome: nome, qtd: 1, preco: arredonda(custo), pago: pago, faltou: faltou, por: quemComprou(f) });
+    f.compras = f.compras.slice(0, COMPRAS_MAX);
+    sujar(f.id, 'compras');
+    return { pago, faltou };
+  }
+  function htmlObjeto(f, it, recado) {
+    const o = objetoDe(f, it), ob = it.obj || {}, adiv = tipoObjetoPeloNome(it.nome);
+    const sel = (v, atual) => (v === atual ? ' selected' : '');
+    const opsTipo = [`<option value=""${sel('', ob.tipo || '')}>${adiv ? 'Pelo catálogo: ' + esc(OBJETOS[adiv.tipo].rot) : 'Escolha o tipo…'}</option>`]
+      .concat(Object.keys(OBJETOS).map(k => `<option value="${k}"${sel(k, ob.tipo)}>${esc(OBJETOS[k].rot)}${OBJETOS[k].ex ? ' (' + esc(OBJETOS[k].ex) + ')' : ''} — RD ${OBJETOS[k].rd}, PV ${OBJETOS[k].pv}</option>`))
+      .concat([`<option value="outro"${sel('outro', ob.tipo)}>Outro objeto (PV e RD à mão)</option>`,
+               `<option value="nao"${sel('nao', ob.tipo)}>Não é objeto: esconder PV e RD</option>`]).join('');
+    const campoTipo = `<label class="ob-campo"><span>O que ele é (Tabela 5-4, p. 239)</span><select class="fi-sel" data-ob="tipo">${opsTipo}</select></label>`;
+    const linhaRecado = `<p class="ob-recado" role="status"${recado ? '' : ' hidden'}>${esc(recado || '')}</p>`;
+    if (!o) return `${linhaRecado}
+      <p class="ga-modal-dica">Escolha o tipo para ${esc(it.nome || 'este item')} ganhar PV e RD. Poção, corda e o que não se quebra em combate podem ficar sem.</p>
+      ${campoTipo}`;
+    const c = consertoDe(f, it), ef = efeitoDoEstado(o), casa = regra(f, 'metadePvAvaria');
+    const opsMag = ['', 'menor', 'medio', 'maior'].map(k => `<option value="${k}"${sel(k, ob.mag || '')}>${k
+      ? 'Mágico ' + OBJ_MAGICO[k].rot + ' (' + OBJ_MAGICO[k].n + ' encanto' + (OBJ_MAGICO[k].n > 1 ? 's' : '') + ') — +' + OBJ_MAGICO[k].pv + ' em PV e RD'
+      : 'Não é mágico'}</option>`).join('');
+    const ligados = ligacoesDoItem(f, it);
+    const conta = o.ind ? '' : [o.rot + ': RD ' + o.rdBase + ', PV ' + o.pvBase].concat(
+      o.M ? ['mágico ' + o.M.rot + ': +' + o.M.rd + ' em cada'] : [],
+      (ob.ajRd || ob.ajPv) ? ['ajuste' + (ob.ajDe ? ' (' + ob.ajDe + ')' : '') + ': ' + [ob.ajRd ? 'RD ' + sinal(ob.ajRd) : '', ob.ajPv ? 'PV ' + sinal(ob.ajPv) : ''].filter(Boolean).join(', ')] : []).join(' · ');
+    const consertar = o.estado !== 'inteiro' || o.dano;
+    return `
+      <div class="ob-estado ob-estado--${o.estado}">
+        <strong class="ob-num">${o.ind ? '♾ Indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + ' / ' + o.pvMax}</strong>
+        <span class="ob-rot">${esc(rotuloEstado(o) + (ef ? ': ' + ef : ''))}</span>
+        ${o.por === 'metade' ? '<span class="ob-de">🏠 Regra da casa: metade dos PV ou menos.</span>' : ''}
+        ${conta ? '<span class="ob-de">' + esc(conta) + (o.auto && adiv ? ' — tipo pelo catálogo (' + esc(adiv.base) + ')' : '') + '</span>' : ''}
+        ${o.res ? '<span class="ob-de">Sozinho, resiste com +' + o.res + ' (item mágico, p. 334).</span>' : ''}
+      </div>
+      ${linhaRecado}
+      ${o.ind ? '<p class="ob-nota">Artefato indestrutível: dano e avaria não o alcançam.</p>' : `
+      <h3 class="ob-sec">💥 Dano e avaria</h3>
+      <div class="ob-linha">
+        <label class="ob-campo ob-campo--num"><span>Dano no item</span>
+          <input class="fi-num" type="number" min="0" inputmode="numeric" data-ob-dano></label>
+        <label class="ob-chk"><input type="checkbox" data-ob-ignora> ignora a RD <small>(Despedaçar, Flecha Ácida)</small></label>
+        <button type="button" class="ga-btn-principal" data-ob-acao="dano">💥 Aplicar</button>
+      </div>
+      <p class="ob-nota">O golpe perde a RD (${o.rd}) antes de chegar aos PV; com 0 PV o item é destruído (p. 239).</p>
+      <div class="ob-linha">
+        <button type="button" class="ga-btn-sec" data-ob-acao="avariar"${o.estado === 'destruido' ? ' disabled' : ''}>⚠ Avariar</button>
+        <span class="ob-nota">Para a criatura ou magia que avaria. Avariar de novo destrói (Ameaças de Arton, p. 375).</span>
+      </div>
+      <h3 class="ob-sec">🔧 Conserto</h3>
+      ${!consertar ? '<p class="ob-nota">Nada a consertar.</p>' : `
+      <p class="ob-nota">${esc(c.pericia)} contra CD ${c.cd}${c.categoria ? ' (' + esc(c.categoria.toLowerCase()) + (o.M ? ', mais o encanto' : '') + ')' : ''}.
+        Cada tentativa leva 1 hora e custa T$ ${num(arredonda(c.custo))}, um décimo do preço; se falhar, perde os dois (Tormenta20, p. 121).</p>
+      <div class="ob-linha ob-linha--botoes">
+        <button type="button" class="ga-btn-principal" data-ob-acao="conserto-pago">🔧 Consertado: pagar T$ ${num(arredonda(c.custo))}</button>
+        <button type="button" class="ga-btn-sec" data-ob-acao="conserto-gratis">🎁 Consertado de graça</button>
+        <button type="button" class="ga-btn-sec" data-ob-acao="conserto-falhou">✖ Falhou: pagar T$ ${num(arredonda(c.custo))}</button>
+      </div>
+      <p class="ob-nota">De graça é o presente do mestre, ou o aprimoramento de Transmutar Objetos.</p>`}`}
+      <h3 class="ob-sec">🧾 O que ele é</h3>
+      ${campoTipo}
+      ${ob.tipo === 'outro' ? `<div class="ob-linha">
+        <label class="ob-campo ob-campo--num"><span>PV</span><input class="fi-num" type="number" min="0" value="${ob.pv || 0}" data-ob="pv"></label>
+        <label class="ob-campo ob-campo--num"><span>RD</span><input class="fi-num" type="number" min="0" value="${ob.rd || 0}" data-ob="rd"></label></div>` : ''}
+      <label class="ob-campo"><span>Item mágico permanente (p. 334)</span><select class="fi-sel" data-ob="mag">${opsMag}</select></label>
+      <div class="ob-linha">
+        <label class="ob-campo ob-campo--num"><span>± PV</span><input class="fi-num" type="number" value="${ob.ajPv || 0}" data-ob="ajPv"></label>
+        <label class="ob-campo ob-campo--num"><span>± RD</span><input class="fi-num" type="number" value="${ob.ajRd || 0}" data-ob="ajRd"></label>
+        <label class="ob-campo ob-campo--txt"><span>De onde vem o ajuste</span>
+          <input class="fi-txt" type="text" value="${esc(ob.ajDe || '')}" data-ob="ajDe" placeholder="poder, magia, decisão do mestre…" autocomplete="off"></label>
+      </div>
+      <label class="ob-chk"><input type="checkbox" data-ob="indestrutivel"${ob.indestrutivel ? ' checked' : ''}> Indestrutível (artefato)</label>
+      <label class="ob-campo ob-campo--num"><span>Preço do item (T$)</span>
+        <input class="fi-num" type="number" min="0" step="0.1" value="${c.preco}" data-ob="preco"></label>
+      ${c.precoEstimado ? '<p class="ob-nota">Preço do catálogo' + (o.M ? ', mais o do encanto' : '') + '. Se ele vale outro tanto, corrija: o conserto sai daqui.</p>' : ''}
+      <details class="ob-mao"><summary>Corrigir à mão</summary>
+        <div class="ob-linha">
+          <label class="ob-campo ob-campo--num"><span>PV perdidos</span><input class="fi-num" type="number" min="0" value="${ob.dano || 0}" data-ob="dano"></label>
+          <label class="ob-campo"><span>Marcado como</span><select class="fi-sel" data-ob="estado">
+            <option value=""${sel('', ob.estado || '')}>nada</option>
+            <option value="avariado"${sel('avariado', ob.estado || '')}>avariado</option>
+            <option value="destruido"${sel('destruido', ob.estado || '')}>destruído</option></select></label>
+        </div>
+        <p class="ob-nota">Não gera recibo: é para desfazer um clique errado.</p>
+      </details>
+      <p class="ob-nota">${ligados.length ? 'Na ficha: ' + ligados.map(esc).join(' · ') + '.'
+        : 'Nada da ficha aponta para este item. A armadura, o escudo e os ataques acham o item pelo nome, ou pelo 🎒 no ✎ de cada um.'}</p>
+      <details class="ob-regras"><summary>As regras, em resumo</summary>
+        <p>A RD e os PV saem do tipo (Tormenta20, Tabela 5-4, p. 239). Um acerto no item causa o dano normal menos a RD; com 0 PV ele é destruído.</p>
+        <p>Solto no chão, o item tem Defesa pelo tamanho (Minúsculo 15, Pequeno 12, Médio 10), +5 se estiver se mexendo. Na mão de alguém, quem quer quebrá-lo faz a manobra Quebrar, um teste oposto (p. 234).</p>
+        <p>Item mágico permanente: +10, +20 ou +40 em PV e RD (menor, médio, maior) e testes de resistência próprios de +5, +10 ou +20 (p. 334).</p>
+        <p>Avariado (Ameaças de Arton, p. 375): −5 nos testes com a arma ou ferramenta, −5 na Defesa com a armadura ou o escudo; avariar de novo destrói. Destruído não serve nem dá benefício.</p>
+        <p>🏠 Regra da casa desta mesa, «metade dos PV ou menos deixa o item avariado»: <strong>${casa ? 'ligada' : 'desligada'}</strong>. Liga e desliga no ⚖ Regras da mesa, no 📚 Caderno da campanha.</p>
+      </details>`;
+  }
+  //  A janela 🛡 de um item. Relê a ficha a cada clique (o mestre pode estar
+  //  com a de um jogador, e o banco troca o objeto da ficha quando chega).
+  function abrirObjeto(f0, itemId) {
+    if (!window.GA_abrirModal) return;
+    const fid = f0.id;
+    const ov = window.GA_abrirModal(`
+      <div class="ga-modal-cab"><span data-ob-tit>🛡</span>
+        <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>
+      <div class="ob-corpo" data-ob-corpo></div>`);
+    const caixa = ov.querySelector('.ga-modal');
+    if (caixa) caixa.classList.add('ob-modal');
+    const corpo = ov.querySelector('[data-ob-corpo]');
+    let recado = '';
+    const achar = () => {
+      const f = fichaAberta();
+      const it = f && f.id === fid ? f.inventario.find(x => x.id === itemId) : null;
+      return it ? { f, it } : null;
+    };
+    function pintar(foco) {
+      const x = achar();
+      if (!x) { if (ov._fechar) ov._fechar(); return; }
+      ov.querySelector('[data-ob-tit]').textContent = '🛡 ' + (x.it.nome || 'Item sem nome');
+      corpo.innerHTML = htmlObjeto(x.f, x.it, recado);
+      const el = foco && corpo.querySelector(foco);
+      if (el) el.focus();
+    }
+    corpo.addEventListener('change', e => {
+      const el = e.target, k = el && el.dataset && el.dataset.ob;
+      const x = k && achar();
+      if (!x) return;
+      const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value;
+      mexerNoObjeto(x.f, x.it, o => {
+        if (el.type === 'number' && (el.value === '' || isNaN(v))) delete o[k];
+        else if ((k === 'tipo' || k === 'estado' || k === 'mag') && !v) delete o[k];
+        else o[k] = v;
+      }, 'Mudou ' + (x.it.nome || 'o item') + ' (objeto)');
+      recado = '';
+      pintar('[data-ob="' + k + '"]');
+    });
+    corpo.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('[data-ob-acao]');
+      const x = b && achar();
+      if (!x) return;
+      const { f, it } = x, o = objetoDe(f, it), nome = it.nome || 'o item', ac = b.dataset.obAcao;
+      if (!o) return;
+      if (ac === 'dano') {
+        const ign = !!(corpo.querySelector('[data-ob-ignora]') || {}).checked;
+        const r = danoNoObjeto(o, (corpo.querySelector('[data-ob-dano]') || {}).value, ign);
+        if (!r.bruto) { recado = 'Escreva quanto de dano o item levou.'; return pintar('[data-ob-dano]'); }
+        if (r.passou) mexerNoObjeto(f, it, ob => { ob.dano = (ob.dano || 0) + r.passou; }, (r.destruiu ? 'Destruiu ' : 'Dano em ') + nome);
+        recado = r.passou
+          ? '💥 ' + r.bruto + (ign ? ' (ignora a RD)' : ' − RD ' + o.rd) + ' = ' + r.passou + ' no item. ' + (r.destruiu ? '✖ Destruído.' : 'PV ' + r.pvDepois + ' de ' + o.pvMax + '.')
+          : '🛡 A RD ' + o.rd + ' segurou os ' + r.bruto + ' de dano: nada passou.';
+      } else if (ac === 'avariar') {
+        const novo = avariarObjeto(o);
+        if (!novo) return;
+        mexerNoObjeto(f, it, ob => { ob.estado = novo; }, (novo === 'destruido' ? 'Destruiu ' : 'Avariou ') + nome);
+        recado = novo === 'destruido' ? '✖ Avariado de novo: destruído.' : '⚠ Avariado: ' + efeitoDoEstado(Object.assign({}, o, { estado: 'avariado' })) + '.';
+      } else if (ac === 'conserto-pago' || ac === 'conserto-gratis' || ac === 'conserto-falhou') {
+        const c = consertoDe(f, it), falhou = ac === 'conserto-falhou';
+        let pg = { pago: 0, faltou: 0 };
+        mexerNoObjeto(f, it, ob => {
+          pg = pagarServico(f, '🔧 Conserto de ' + nome + (falhou ? ' (falhou)' : ''), c.custo, ac !== 'conserto-gratis');
+          if (!falhou) { delete ob.dano; delete ob.estado; }
+        }, (falhou ? 'Tentou consertar ' : 'Consertou ') + nome, ['compras', 'tibares']);
+        recado = (falhou ? '✖ A tentativa falhou.' : '🔧 Consertado.') +
+          (ac === 'conserto-gratis' ? ' De graça.' : pg.faltou ? ' ⚠ Não pagou: faltou T$ ' + num(arredonda(pg.faltou)) + '.' : ' T$ ' + num(arredonda(pg.pago)) + ' pagos.');
+      }
+      pintar();
+    });
+    pintar();
   }
 
   // Uma linha "tem conteúdo" quando tem algo que se leia: nome, anotação
@@ -10329,6 +10810,7 @@
       if (campo.indexOf('classes.') === 0 || campo.indexOf('amigos.') === 0 ||
           /^defesa\.fontes\.\d+\.auto\./.test(campo) ||   // o atributo/armadura da fonte automática refaz a linha
           campo.indexOf('treinador.') === 0 || campo.indexOf('maos.') === 0 ||
+          /\.itemId$/.test(campo) ||                // 🎒 trocar o item da peça/arma muda a avaria que vale
           campo.indexOf('efeitosEmJogo.') === 0 ||   // trocar o alcance mostra/esconde a perícia e refaz os totais
           /^parceiros\.\d+\.(tipo|nivel)$/.test(campo) ||
           campo === 'tamanho' || campo === 'cdAtributo' || campo === 'pvAtr' ||
@@ -10882,6 +11364,13 @@
     'item-texto'(e, btn, acao, f) {
       const it = f.inventario[+btn.dataset.i];
       if (it) { it.aberto = !it.aberto; sujar(f.id, 'inventario'); salvar(); render(); }
+      return;
+    },
+    //  🛡 a janela do item como objeto (09/12/2026, ideia 29): da linha da
+    //  mochila (data-i) ou do aviso na peça/no ataque (data-item = id)
+    'inv-objeto'(e, btn, acao, f) {
+      const it = btn.dataset.item ? f.inventario.find(x => x.id === btn.dataset.item) : f.inventario[+btn.dataset.i];
+      if (it) abrirObjeto(f, it.id);
       return;
     },
   });
@@ -13626,8 +14115,9 @@
 
     // o mesmo item comprado duas vezes vira "×2", não duas linhas iguais
     const chaveNome = s => String(s || '').trim().toLowerCase();
+    //  (o item com história — avariado, mágico… — não recebe a espada nova)
     const igual = f.inventario.find(it =>
-      chaveNome(it.nome) === chaveNome(nome) && it.cada !== false && it.espacos === espacos);
+      chaveNome(it.nome) === chaveNome(nome) && it.cada !== false && it.espacos === espacos && !objetoMexido(it));
     if (igual) igual.qtd = (igual.qtd || 0) + qtd;
     else f.inventario.push({
       id: novoId(), nome: nome, qtd: qtd, espacos: espacos, cada: true,
@@ -13836,8 +14326,9 @@
     olhar: function (fichaId, itemId) {
       const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
       if (!it) return null;
+      //  `obj` (🛡 dano, avaria, tipo): o estado viaja com o item
       return JSON.parse(JSON.stringify({ nome: it.nome, qtd: it.qtd, espacos: it.espacos, cada: it.cada !== false,
-        obs: it.obs || '', notas: it.notas || '', pecas: pecasDoItem(x.f, it) }));
+        obs: it.obs || '', notas: it.notas || '', pecas: pecasDoItem(x.f, it), obj: it.obj || null }));
     },
     tirar: function (fichaId, itemId, qtd) {
       const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
@@ -13893,13 +14384,20 @@
     catalogo: catalogoDaLoja,
   };
   function porNaMochila(f, item, grupos) {
+      //  🛡 só junta com o de mesmo estado: a espada avariada não some
+      //  dentro da inteira (nem passa a avaria para ela)
+      const obj = normObjeto(item.obj), sinalObj = JSON.stringify(obj);
       const igual = item.cada !== false && f.inventario.find(i => i.cada !== false && mesmoNome(i.nome, item.nome) &&
-        i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas));
+        i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas) &&
+        JSON.stringify(normObjeto(i.obj)) === sinalObj);
       if (igual) { igual.qtd += item.qtd; if (!igual.notas) igual.notas = item.notas || ''; }
-      else f.inventario.push({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
-        obs: item.obs || '', notas: item.notas || '', aberto: false });
-      //  as peças vieram do banco: passam pelo normalizar antes de entrar
-      const p = item.pecas || {};
+      else f.inventario.push(Object.assign({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
+        obs: item.obs || '', notas: item.notas || '', aberto: false }, obj ? { obj: obj } : {}));
+      //  as peças vieram do banco: passam pelo normalizar antes de entrar.
+      //  O 🎒 escolhido à mão (itemId) aponta para um id da OUTRA ficha: aqui
+      //  a peça volta a achar o item pelo nome, que é o mesmo (pecasDoItem)
+      const p = JSON.parse(JSON.stringify(item.pecas || {}));
+      ['ataque', 'armadura', 'escudo'].forEach(k => { if (p[k]) delete p[k].itemId; });
       if (p.ataque && !f.ataques.some(a => mesmoNome(a.nome, p.ataque.nome))) {
         const a = (normalizar({ ataques: [p.ataque] }).ataques || [])[0];
         if (a) { a.id = novoId(); f.ataques.push(a); grupos.push('ataques'); }
