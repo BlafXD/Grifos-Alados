@@ -10502,7 +10502,193 @@
     },
   });
 
-  const ACOES_COM_FICHA = [];
+  //  ── ⚔ Ataques, mãos, munição e situações especiais ──
+  const ACOES_ATAQUES = tabelaDeAcoes({
+    'add-ataque'(e, btn, acao, f) { f.ataques.push({ id: novoId(), nome: '', pericia: 'luta', extra: 0, dano: '', passos: 0, critico: '', tipo: '', alcance: '', notas: '', aberto: true, danoExtra: [] }); salvar(); return render(); },
+    'add-mao'(e, btn, acao, f) { f.maos.push({ id: novoId(), modo: 'livre', ataqueId: '', itemId: '', nome: '', tipo: 'livre', notas: '', aberto: false }); sujar(f.id, 'maos'); salvar(); return render(); },
+    // o ✕ do ataque mora colado no ✎ — no dedo, errar um pelo outro é
+    // fácil; a pergunta só aparece se houver algo escrito
+    'tira-ataque'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a) return;
+      if (temConteudo(a.nome, a.dano, a.notas) &&
+          !confirm('Tirar o ataque "' + (a.nome || 'sem nome') + '"?' +
+                   (temConteudo(a.notas) ? '\n\nO texto escrito nele vai junto.' : ''))) return;
+      f.ataques.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    //  Levar um ataque para cima, para baixo ou para o topo — a mesma
+    //  lógica do inventário e dos poderes (pedido dele em 30/09/2026).
+    'atq-sobe atq-desce atq-topo'(e, btn, acao, f) {
+      const de = +btn.dataset.i;
+      const para = acao === 'atq-topo' ? 0 : de + (acao === 'atq-sobe' ? -1 : 1);
+      if (!f.ataques[de] || para < 0 || para >= f.ataques.length || para === de) return;
+      const [at] = f.ataques.splice(de, 1);
+      f.ataques.splice(para, 0, at);
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    // o texto da arma dobra e desdobra, e o estado fica guardado, como o
+    // do item do inventário
+    'atq-texto'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (a) { a.aberto = !a.aberto; sujar(f.id, 'ataques'); salvar(); render(); }
+      return;
+    },
+    // ── O DANO EXTRA CONDICIONAL DE UM ATAQUE ──────────────────────
+    'atq-extra-add'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a) return;
+      if (!Array.isArray(a.danoExtra)) a.danoExtra = [];
+      a.danoExtra.push({ id: novoId(), dado: '', fonte: '', ativo: false });
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    'atq-extra-tira'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a || !Array.isArray(a.danoExtra)) return;
+      a.danoExtra.splice(+btn.dataset.j, 1);
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    'atq-extra-liga'(_e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      const e = a && a.danoExtra && a.danoExtra[+btn.dataset.j];
+      if (!e) return;
+      e.ativo = !e.ativo;
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    'atq-extra-crit'(_e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      const e = a && a.danoExtra && a.danoExtra[+btn.dataset.j];
+      if (!e) return;
+      e.critico = !e.critico;
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+
+    // o ✕ da mão mora colado no ✎, igual ao do ataque — e só pergunta
+    // se houver nome (de qualquer modo) ou texto escrito
+    'tira-mao'(e, btn, acao, f) {
+      const m = f.maos[+btn.dataset.i];
+      if (!m) return;
+      if (temConteudo(nomeDaMao(f, m), m.notas) &&
+          !confirm('Tirar esta mão (' + (nomeDaMao(f, m) || 'sem nome') + ')?' +
+                   (temConteudo(m.notas) ? '\n\nO texto escrito nela vai junto.' : ''))) return;
+      f.maos.splice(+btn.dataset.i, 1);
+      sujar(f.id, 'maos'); salvar(); return render();
+    },
+    'mao-sobe mao-desce mao-topo'(e, btn, acao, f) {
+      const de = +btn.dataset.i;
+      const para = acao === 'mao-topo' ? 0 : de + (acao === 'mao-sobe' ? -1 : 1);
+      if (!f.maos[de] || para < 0 || para >= f.maos.length || para === de) return;
+      const [mm] = f.maos.splice(de, 1);
+      f.maos.splice(para, 0, mm);
+      sujar(f.id, 'maos'); salvar(); return render();
+    },
+    'mao-texto'(e, btn, acao, f) {
+      const m = f.maos[+btn.dataset.i];
+      if (m) { m.aberto = !m.aberto; sujar(f.id, 'maos'); salvar(); render(); }
+      return;
+    },
+    'limpa-filtro-ataques'(e, btn, acao, f) {
+      filtroAtaques = '';
+      const campo = secao.querySelector('[data-filtro="ataques"]');
+      if (campo) { campo.value = ''; campo.focus(); }
+      return aplicarFiltroAtaques();
+    },
+    //  ⭐ só favoritos é do MOMENTO (combate): não se guarda nem redesenha,
+    //  só alterna e reaplica o filtro. O botão troca de cara pelo render?
+    //  Não — para não perder o foco da busca, repinta o próprio botão.
+    'so-fav-ataques'(e, btn, acao, f) {
+      soFavAtaques = !soFavAtaques;
+      btn.classList.toggle('fi-busca-fav--on', soFavAtaques);
+      btn.setAttribute('aria-pressed', String(soFavAtaques));
+      btn.innerHTML = (soFavAtaques ? '⭐' : '☆') + ' só favoritos';
+      btn.title = soFavAtaques ? 'Mostrando só as ⭐ favoritas — clique para ver todas'
+        : 'Mostrar só as ⭐ favoritas (para o combate)';
+      return aplicarFiltroAtaques();
+    },
+    //  A estrela SIM mora na ficha (sincroniza entre aparelhos). Marcar
+    //  reordena a lista (favoritas no topo), então redesenha.
+    //  🤸 Armas Ágeis à mão: o clique inverte o que vale agora
+    'atq-agil'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a) return;
+      const g = agilDe(f, a);
+      a.agil = !(g && g.liga);
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    'fav-ataque'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a) return;
+      a.fav = !a.fav;
+      sujar(f.id, 'ataques'); salvar(); return render();
+    },
+    'rolar-ataque'(e, btn, acao, f) {
+      rolarAtaqueFicha(f, +btn.dataset.i, 'atq:' + btn.dataset.i);
+      return;
+    },
+    //  🏹 munição: o alternador, o acerto à mão e abrir mais um pacote
+    'mun-gasta mun-menos mun-mais mun-pacote'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i], it = a && munItem(f, a);
+      if (!it) return;
+      if (acao === 'mun-gasta') { a.municao.gasta = !a.municao.gasta; sujar(f.id, 'ataques'); salvar(); return render(); }
+      if (acao === 'mun-pacote') {
+        const p = pacoteFechado(f, it);
+        if (!p) return;
+        const novo = pacoteDe(p.nome), esp = p.cada === false ? (p.espacos || 0) / (p.qtd || 1) : (p.espacos || 0);
+        if (!it.pacote) it.pacote = { n: novo.n, esp: arredonda(esp) };
+        //  item que contava por unidade passa a contar no total, como o pacote
+        it.cada = false;
+        p.qtd -= 1;
+        if (p.qtd <= 0) f.inventario.splice(f.inventario.indexOf(p), 1);
+        mudarMunicao(f, it, novo.n);
+        salvar(); return render();
+      }
+      mudarMunicao(f, it, acao === 'mun-mais' ? 1 : -1);
+      atualizarDerivados(); return salvar();
+    },
+    'situacao'(e, btn, acao, f) {
+      const k = btn.dataset.k;
+      if (!TODAS_SIT.some(x => x.k === k)) return;
+      f.situacao = f.situacao || {};
+      if (f.situacao[k]) delete f.situacao[k]; else f.situacao[k] = true;
+      //  camuflagem leve e total não valem juntas
+      if (k === 'camLeve' && f.situacao.camLeve) delete f.situacao.camTotal;
+      if (k === 'camTotal' && f.situacao.camTotal) delete f.situacao.camLeve;
+      if (k === 'miraMembro' && f.situacao.miraMembro) delete f.situacao.miraCabeca;
+      if (k === 'miraCabeca' && f.situacao.miraCabeca) delete f.situacao.miraMembro;
+      sujar(f.id, 'situacao'); salvar(); return render();
+    },
+    'situacao-limpar'(e, btn, acao, f) { f.situacao = {}; sujar(f.id, 'situacao'); salvar(); return render(); },
+    // O dano sai com o dado já andado pelos passos (Tabela 3-2), e o
+    // crítico multiplica ESSE dado: os "dados de dano" da p. 142 são os da
+    // arma como ela está agora.
+    'rolar-dano'(e, btn, acao, f) {
+      const a = f.ataques[+btn.dataset.i];
+      if (!a || !a.dano.trim()) return;
+      const r = danoDoAtaque(a);
+      const ex = danoComExtras(a, f);
+      const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
+      const xa = extraAlvo(f, +btn.dataset.i, 'dano');      // 🗡 com alvo, vai junto
+      rolar(exprComPartes(f, a, xa, ex.expr, 0), quem(f) + ' · dano de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
+            'dano:' + btn.dataset.i, 'Dano' + p + (ex.extras.length ? ' +extra' : ''), xa);
+      return;
+    },
+    'rolar-critico'(e, btn, acao, f) {
+      const i = +btn.dataset.i, a = f.ataques[i];
+      if (!a || !a.dano.trim()) return;
+      ultimoAtaque = i;
+      const mult = multiplicadorCritico(a.critico) + (regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
+      const r = danoDoAtaque(a);
+      const ex = danoComExtras(a, f);
+      const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
+      const xa = extraAlvo(f, i, 'crit', mult);
+      rolar(exprComPartes(f, a, xa, danoCriticoExpr(a, mult, f), mult),
+            quem(f) + ' · 💥 CRÍTICO ×' + mult + ' de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
+            'crit:' + i, '💥 Crítico ×' + mult + p + (ex.extras.length ? ' +extra' : ''), xa);
+      return;
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES];
 
   function aoClicar(e) {
     const btn = e.target.closest('[data-acao]');
@@ -10614,8 +10800,6 @@
       sujar(f.id, 'pericias');
       salvar(); return render();
     }
-    if (acao === 'add-ataque')  { f.ataques.push({ id: novoId(), nome: '', pericia: 'luta', extra: 0, dano: '', passos: 0, critico: '', tipo: '', alcance: '', notas: '', aberto: true, danoExtra: [] }); salvar(); return render(); }
-    if (acao === 'add-mao') { f.maos.push({ id: novoId(), modo: 'livre', ataqueId: '', itemId: '', nome: '', tipo: 'livre', notas: '', aberto: false }); sujar(f.id, 'maos'); salvar(); return render(); }
 
     // ── O QUE APARA O DANO ─────────────────────────────────────────
     if (acao === 'add-apara') {
@@ -10920,87 +11104,6 @@
       if (!c) return;
       c.porTurnoTipo = c.porTurnoTipo === 'cura' ? 'dano' : 'cura';
       sujar(f.id, 'condicoesLivres'); salvar(); return render();
-    }
-    // o ✕ do ataque mora colado no ✎ — no dedo, errar um pelo outro é
-    // fácil; a pergunta só aparece se houver algo escrito
-    if (acao === 'tira-ataque') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a) return;
-      if (temConteudo(a.nome, a.dano, a.notas) &&
-          !confirm('Tirar o ataque "' + (a.nome || 'sem nome') + '"?' +
-                   (temConteudo(a.notas) ? '\n\nO texto escrito nele vai junto.' : ''))) return;
-      f.ataques.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    //  Levar um ataque para cima, para baixo ou para o topo — a mesma
-    //  lógica do inventário e dos poderes (pedido dele em 30/09/2026).
-    if (acao === 'atq-sobe' || acao === 'atq-desce' || acao === 'atq-topo') {
-      const de = +btn.dataset.i;
-      const para = acao === 'atq-topo' ? 0 : de + (acao === 'atq-sobe' ? -1 : 1);
-      if (!f.ataques[de] || para < 0 || para >= f.ataques.length || para === de) return;
-      const [at] = f.ataques.splice(de, 1);
-      f.ataques.splice(para, 0, at);
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    // o texto da arma dobra e desdobra, e o estado fica guardado, como o
-    // do item do inventário
-    if (acao === 'atq-texto') {
-      const a = f.ataques[+btn.dataset.i];
-      if (a) { a.aberto = !a.aberto; sujar(f.id, 'ataques'); salvar(); render(); }
-      return;
-    }
-    // ── O DANO EXTRA CONDICIONAL DE UM ATAQUE ──────────────────────
-    if (acao === 'atq-extra-add') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a) return;
-      if (!Array.isArray(a.danoExtra)) a.danoExtra = [];
-      a.danoExtra.push({ id: novoId(), dado: '', fonte: '', ativo: false });
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    if (acao === 'atq-extra-tira') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a || !Array.isArray(a.danoExtra)) return;
-      a.danoExtra.splice(+btn.dataset.j, 1);
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    if (acao === 'atq-extra-liga') {
-      const a = f.ataques[+btn.dataset.i];
-      const e = a && a.danoExtra && a.danoExtra[+btn.dataset.j];
-      if (!e) return;
-      e.ativo = !e.ativo;
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    if (acao === 'atq-extra-crit') {
-      const a = f.ataques[+btn.dataset.i];
-      const e = a && a.danoExtra && a.danoExtra[+btn.dataset.j];
-      if (!e) return;
-      e.critico = !e.critico;
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-
-    // o ✕ da mão mora colado no ✎, igual ao do ataque — e só pergunta
-    // se houver nome (de qualquer modo) ou texto escrito
-    if (acao === 'tira-mao') {
-      const m = f.maos[+btn.dataset.i];
-      if (!m) return;
-      if (temConteudo(nomeDaMao(f, m), m.notas) &&
-          !confirm('Tirar esta mão (' + (nomeDaMao(f, m) || 'sem nome') + ')?' +
-                   (temConteudo(m.notas) ? '\n\nO texto escrito nela vai junto.' : ''))) return;
-      f.maos.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'maos'); salvar(); return render();
-    }
-    if (acao === 'mao-sobe' || acao === 'mao-desce' || acao === 'mao-topo') {
-      const de = +btn.dataset.i;
-      const para = acao === 'mao-topo' ? 0 : de + (acao === 'mao-sobe' ? -1 : 1);
-      if (!f.maos[de] || para < 0 || para >= f.maos.length || para === de) return;
-      const [mm] = f.maos.splice(de, 1);
-      f.maos.splice(para, 0, mm);
-      sujar(f.id, 'maos'); salvar(); return render();
-    }
-    if (acao === 'mao-texto') {
-      const m = f.maos[+btn.dataset.i];
-      if (m) { m.aberto = !m.aberto; sujar(f.id, 'maos'); salvar(); render(); }
-      return;
     }
 
     // ── O MELHOR AMIGO ─────────────────────────────────────────────
@@ -11484,40 +11587,6 @@
       if (campo) { campo.value = ''; campo.focus(); }
       return aplicarFiltroPericias();
     }
-    if (acao === 'limpa-filtro-ataques') {
-      filtroAtaques = '';
-      const campo = secao.querySelector('[data-filtro="ataques"]');
-      if (campo) { campo.value = ''; campo.focus(); }
-      return aplicarFiltroAtaques();
-    }
-    //  ⭐ só favoritos é do MOMENTO (combate): não se guarda nem redesenha,
-    //  só alterna e reaplica o filtro. O botão troca de cara pelo render?
-    //  Não — para não perder o foco da busca, repinta o próprio botão.
-    if (acao === 'so-fav-ataques') {
-      soFavAtaques = !soFavAtaques;
-      btn.classList.toggle('fi-busca-fav--on', soFavAtaques);
-      btn.setAttribute('aria-pressed', String(soFavAtaques));
-      btn.innerHTML = (soFavAtaques ? '⭐' : '☆') + ' só favoritos';
-      btn.title = soFavAtaques ? 'Mostrando só as ⭐ favoritas — clique para ver todas'
-        : 'Mostrar só as ⭐ favoritas (para o combate)';
-      return aplicarFiltroAtaques();
-    }
-    //  A estrela SIM mora na ficha (sincroniza entre aparelhos). Marcar
-    //  reordena a lista (favoritas no topo), então redesenha.
-    //  🤸 Armas Ágeis à mão: o clique inverte o que vale agora
-    if (acao === 'atq-agil') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a) return;
-      const g = agilDe(f, a);
-      a.agil = !(g && g.liga);
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
-    if (acao === 'fav-ataque') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a) return;
-      a.fav = !a.fav;
-      sujar(f.id, 'ataques'); salvar(); return render();
-    }
     if (acao === 'so-fav-magias') {
       soFavMagias = !soFavMagias;
       btn.classList.toggle('fi-busca-fav--on', soFavMagias);
@@ -11657,42 +11726,6 @@
 
     // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
     if (acao === 'rolar-pericia') { rolarPericiaFicha(f, btn.dataset.p, 'per:' + btn.dataset.p); return; }
-    if (acao === 'rolar-ataque') {
-      rolarAtaqueFicha(f, +btn.dataset.i, 'atq:' + btn.dataset.i);
-      return;
-    }
-    //  🏹 munição: o alternador, o acerto à mão e abrir mais um pacote
-    if (acao === 'mun-gasta' || acao === 'mun-menos' || acao === 'mun-mais' || acao === 'mun-pacote') {
-      const a = f.ataques[+btn.dataset.i], it = a && munItem(f, a);
-      if (!it) return;
-      if (acao === 'mun-gasta') { a.municao.gasta = !a.municao.gasta; sujar(f.id, 'ataques'); salvar(); return render(); }
-      if (acao === 'mun-pacote') {
-        const p = pacoteFechado(f, it);
-        if (!p) return;
-        const novo = pacoteDe(p.nome), esp = p.cada === false ? (p.espacos || 0) / (p.qtd || 1) : (p.espacos || 0);
-        if (!it.pacote) it.pacote = { n: novo.n, esp: arredonda(esp) };
-        //  item que contava por unidade passa a contar no total, como o pacote
-        it.cada = false;
-        p.qtd -= 1;
-        if (p.qtd <= 0) f.inventario.splice(f.inventario.indexOf(p), 1);
-        mudarMunicao(f, it, novo.n);
-        salvar(); return render();
-      }
-      mudarMunicao(f, it, acao === 'mun-mais' ? 1 : -1);
-      atualizarDerivados(); return salvar();
-    }
-    if (acao === 'situacao') {
-      const k = btn.dataset.k;
-      if (!TODAS_SIT.some(x => x.k === k)) return;
-      f.situacao = f.situacao || {};
-      if (f.situacao[k]) delete f.situacao[k]; else f.situacao[k] = true;
-      //  camuflagem leve e total não valem juntas
-      if (k === 'camLeve' && f.situacao.camLeve) delete f.situacao.camTotal;
-      if (k === 'camTotal' && f.situacao.camTotal) delete f.situacao.camLeve;
-      if (k === 'miraMembro' && f.situacao.miraMembro) delete f.situacao.miraCabeca;
-      if (k === 'miraCabeca' && f.situacao.miraCabeca) delete f.situacao.miraMembro;
-      sujar(f.id, 'situacao'); salvar(); return render();
-    }
     if (acao === 'poder-magica') {
       const p = f.poderes[+btn.dataset.i];
       if (!p) return;
@@ -11703,35 +11736,6 @@
         p.magicaMao = livro ? 'nao' : 'sim';
       }
       sujar(f.id, 'poderes'); salvar(); return render();
-    }
-    if (acao === 'situacao-limpar') { f.situacao = {}; sujar(f.id, 'situacao'); salvar(); return render(); }
-    // O dano sai com o dado já andado pelos passos (Tabela 3-2), e o
-    // crítico multiplica ESSE dado: os "dados de dano" da p. 142 são os da
-    // arma como ela está agora.
-    if (acao === 'rolar-dano') {
-      const a = f.ataques[+btn.dataset.i];
-      if (!a || !a.dano.trim()) return;
-      const r = danoDoAtaque(a);
-      const ex = danoComExtras(a, f);
-      const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
-      const xa = extraAlvo(f, +btn.dataset.i, 'dano');      // 🗡 com alvo, vai junto
-      rolar(exprComPartes(f, a, xa, ex.expr, 0), quem(f) + ' · dano de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
-            'dano:' + btn.dataset.i, 'Dano' + p + (ex.extras.length ? ' +extra' : ''), xa);
-      return;
-    }
-    if (acao === 'rolar-critico') {
-      const i = +btn.dataset.i, a = f.ataques[i];
-      if (!a || !a.dano.trim()) return;
-      ultimoAtaque = i;
-      const mult = multiplicadorCritico(a.critico) + (regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
-      const r = danoDoAtaque(a);
-      const ex = danoComExtras(a, f);
-      const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
-      const xa = extraAlvo(f, i, 'crit', mult);
-      rolar(exprComPartes(f, a, xa, danoCriticoExpr(a, mult, f), mult),
-            quem(f) + ' · 💥 CRÍTICO ×' + mult + ' de ' + (a.nome || 'ataque') + setaAlvo(xa) + p + rotuloExtras(a, f),
-            'crit:' + i, '💥 Crítico ×' + mult + p + (ex.extras.length ? ' +extra' : ''), xa);
-      return;
     }
     if (acao === 'limpar-hist') {
       historico = [];
