@@ -10375,13 +10375,34 @@
     maxAoFocarNivel = f ? { id: f.id, pv: pvMax(f), pm: pmMax(f) } : null;
   }
 
-  function aoClicar(e) {
-    const btn = e.target.closest('[data-acao]');
-    if (!btn) return;
-    const acao = btn.dataset.acao;
-    const f = fichaAberta();
+  // ═══ OS BOTÕES DA FICHA, POR ASSUNTO (09/12/2026, decisão 8 da auditoria) ═
+  //  Eram 170 `if (acao === …)` numa função só, de 1.375 linhas. Agora cada
+  //  assunto tem a sua TABELA: o data-acao do botão aponta para a função que
+  //  ele chama. Os corpos são os de antes, movidos sem mudança, e cada
+  //  `return` continua encerrando o clique. Toda função recebe (e, btn, acao,
+  //  f); a `acao` serve às que atendem mais de um botão (sobe/desce/topo).
+  //  · uma chave pode nomear VÁRIAS ações, separadas por espaço;
+  //  · terminada em `*`, vale para toda ação com aquele começo (ro-*, am-*);
+  //  · nenhuma ação mora em duas tabelas (tests/ficha-botoes.test.cjs confere).
+  //  A tabela da BARRA vale sem ficha aberta; as outras só com uma, como na
+  //  guarda `if (!f) return` que ficava no meio da corrente de antes.
+  function tabelaDeAcoes(defs) {
+    const t = { exatas: Object.create(null), prefixos: [] };
+    Object.keys(defs).forEach(chave => chave.split(' ').forEach(a => {
+      if (a.slice(-1) === '*') t.prefixos.push([a.slice(0, -1), defs[chave]]);
+      else t.exatas[a] = defs[chave];
+    }));
+    return t;
+  }
+  function acaoNa(t, acao) {
+    if (t.exatas[acao]) return t.exatas[acao];
+    const p = t.prefixos.find(x => acao.indexOf(x[0]) === 0);
+    return p ? p[1] : null;
+  }
 
-    if (acao === 'nova') {
+  //  ── 🗂 A barra de fichas, a mesa e a navegação (valem sem ficha aberta) ──
+  const ACOES_BARRA = tabelaDeAcoes({
+    'nova'(e, btn, acao, f) {
       //  NASCE SEM CAMPANHA, de propósito (04/11/2026, decisão dele). Antes
       //  ela colava na mesa aberta — e quem criava numa campanha querendo
       //  outra só descobria depois, com a ficha já publicada no lugar errado.
@@ -10394,23 +10415,23 @@
       dados.fichas.push(nova);
       abrirFicha(nova.id);
       salvar(); return render();
-    }
+    },
     //  🎲 Sortear ficha: o gerador (js/ficha-gerador.js) monta uma ficha
     //  inteira ao acaso e a entrega por criarEabrir (abaixo). O módulo é
     //  quem tem a camada de regras (mods raciais, perfis de atributo).
-    if (acao === 'sortear') {
+    'sortear'(e, btn, acao, f) {
       //  o gerador sorteia poderes e magias: espera a base (ver esperarRegras)
       if (esperarRegras(() => { if (window.GA_FichaGerador && window.GA_FichaGerador.abrir) window.GA_FichaGerador.abrir(); })) return;
       if (window.GA_FichaGerador && window.GA_FichaGerador.abrir) window.GA_FichaGerador.abrir();
       return;
-    }
+    },
     //  🖨 a folha de papel (09/12/2026, ideia 14): ver folhaImpressa
-    if (acao === 'imprimir') { if (prepararImpressao()) window.print(); return; }
+    'imprimir'(e, btn, acao, f) { if (prepararImpressao()) window.print(); return; },
     //  Os botões «Vincular» / «Só na conta» / «destravar» do cartão viraram
     //  um seletor só (o selo de registro) — ver selectCampanha e o handler
     //  'campanha-sel' no aoMudar. Vincular = escolher a campanha; "só na
     //  conta" e "sem campanha" são opções do mesmo seletor.
-    if (acao === 'tira-ficha-mesa') {
+    'tira-ficha-mesa'(e, btn, acao, f) {
       const id = btn.dataset.id, uid = btn.dataset.uid;
       const item = fichasDaMesa().find(x => x.ficha.id === id && x.uid === uid);
       const nome = (item && item.ficha.nome) || 'esta ficha';
@@ -10418,36 +10439,36 @@
           'A ficha continua na conta do jogador — ele pode vinculá-la à campanha certa e ela volta no lugar dela.')) return;
       if (window.GA_FichaMesa && window.GA_FichaMesa.apagar) window.GA_FichaMesa.apagar(id, uid);
       return;
-    }
-    if (acao === 'mesa-desativar' || acao === 'mesa-ativar') {
+    },
+    'mesa-desativar mesa-ativar'(e, btn, acao, f) {
       const id = btn.dataset.id;
       //  o chip muda de lado e a tela se redesenha (agora, e de novo quando o
       //  banco responde): o foco do teclado vai junto com ele
       focoAtiva = { id: id, ate: Date.now() + 2000 };
       if (window.GA_FichasAtivas) window.GA_FichasAtivas.marcar(id, acao === 'mesa-desativar');
       return;
-    }
-    if (acao === 'abrir') {
+    },
+    'abrir'(e, btn, acao, f) {
       abrirFicha(btn.dataset.id);
       salvar(); return render();
-    }
-    if (acao === 'trazer') return trazerDaGaveta(btn.dataset.id);
-    if (acao === 'trazer-mesa') return trazerDaMesa(btn.dataset.id);
-    if (acao === 'trazer-outra') return trazerDeOutraMesa(btn.dataset.sala, btn.dataset.id);
-    if (acao === 'painel-todas-alterna') {
+    },
+    'trazer'(e, btn, acao, f) { return trazerDaGaveta(btn.dataset.id); },
+    'trazer-mesa'(e, btn, acao, f) { return trazerDaMesa(btn.dataset.id); },
+    'trazer-outra'(e, btn, acao, f) { return trazerDeOutraMesa(btn.dataset.sala, btn.dataset.id); },
+    'painel-todas-alterna'(e, btn, acao, f) {
       painelTodasAberto = !painelTodasAberto;
       if (painelTodasAberto && outrasCampanhas === null) carregarOutrasCampanhas();
       return render();
-    }
-    if (acao === 'painel-todas-atualizar') return carregarOutrasCampanhas();
+    },
+    'painel-todas-atualizar'(e, btn, acao, f) { return carregarOutrasCampanhas(); },
     // a Tabela 3-2 recolhida lembra se está aberta, para um render não a
     // fechar na cara de quem está lendo (o clique vem ANTES de abrir)
-    if (acao === 'passos-tabela') { tabelaPassosAberta = !(btn.closest('details') || {}).open; return; }
+    'passos-tabela'(e, btn, acao, f) { tabelaPassosAberta = !(btn.closest('details') || {}).open; return; },
     //  Trocar de aba não redesenha a ficha inteira: só troca o `hidden`
     //  dos painéis e o estado dos botões. Assim nada que estivesse sendo
     //  digitado ou rolado em outro painel se perde, e o resultado da
     //  última rolagem continua pendurado onde estava.
-    if (acao === 'aba-ficha') {
+    'aba-ficha'(e, btn, acao, f) {
       const alvo = btn.dataset.aba;
       if (!alvo || alvo === abaAberta) return;
       abaAberta = alvo;
@@ -10464,22 +10485,37 @@
         p.hidden = (p.id !== 'fiPainel-' + alvo);
       });
       return;
-    }
+    },
     //  👕 do cartão do simbionte: abre a aba Equipamentos na linha dos vestidos
-    if (acao === 'ir-vestidos') {
+    'ir-vestidos'(e, btn, acao, f) {
       const aba = document.querySelector('.fi-abas-btn[data-aba="equip"]');
       if (aba) aba.click();
       const linha = document.querySelector('.fi-vestidos');
       if (linha) try { linha.scrollIntoView({ block: 'center' }); } catch (e) {}
       return;
-    }
+    },
     // o ✕ da pílula: some com a rolagem daqui. A da mesa (o painel
     // 🎲 Rolagens) continua lá — aquela é o histórico de todo mundo
-    if (acao === 'fecha-res') {
+    'fecha-res'(e, btn, acao, f) {
       delete resultados[btn.dataset.slot];
       return pintarResultado(btn.dataset.slot);
-    }
+    },
+  });
+
+  const ACOES_COM_FICHA = [];
+
+  function aoClicar(e) {
+    const btn = e.target.closest('[data-acao]');
+    if (!btn) return;
+    const acao = btn.dataset.acao;
+    const f = fichaAberta();
+    const daBarra = acaoNa(ACOES_BARRA, acao);
+    if (daBarra) return daBarra(e, btn, acao, f);
     if (!f) return;
+    for (const grupo of ACOES_COM_FICHA) {
+      const fn = acaoNa(grupo, acao);
+      if (fn) return fn(e, btn, acao, f);
+    }
 
     // ── A CONFERÊNCIA: a escolha de quem está com a ficha ──────────
     if (acao === 'sinc-de-la' || acao === 'sinc-daqui' || acao === 'sinc-voltar' || acao === 'sinc-descartar') {
