@@ -485,6 +485,18 @@
     if (window.GA_Mesa && window.GA_Mesa.aoMudar) window.GA_Mesa.aoMudar(m => { mesa = m || {}; ligar(); pintar(); });
     if (window.GA_FichasAtivas) window.GA_FichasAtivas.aoMudar(pintar);
   }
-  window.GA_Cartas = { abrir: abrir, puro: puro, _encolher: encolher };
+  //  🗑 Apagar meus dados da nuvem (09/12/2026, js/apagar-conta.js): as cartas
+  //  deste aparelho deixam de contar como "estão na conta". Sem isto, a próxima
+  //  visita com a mesma conta acharia a conta vazia e APAGARIA as daqui. É a
+  //  regra do comparar(): marcada naConta e ausente lá = apagada noutro aparelho.
+  //  Assim elas voltam a subir, como as fichas e a gaveta.
+  async function esquecerConta(dono) {
+    const l = (await banco('readonly', i => i.getAll())) || [];
+    for (const x of l) {
+      if (x && x.dono === dono && x.naConta) await banco('readwrite', i => i.put(Object.assign({}, x, { naConta: false }), x.id));
+    }
+    sincronizou = '';
+  }
+  window.GA_Cartas = { abrir: abrir, puro: puro, _encolher: encolher, esquecerConta: esquecerConta };
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

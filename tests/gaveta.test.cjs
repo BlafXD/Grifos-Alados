@@ -147,3 +147,27 @@ test('eco otimista seguido de recusa não substitui a edição local pelo rollba
   assert.equal(h.values.get('mapa'), 'edição');
   assert.match(h.api.estado().erro, /PERMISSION_DENIED/);
 });
+
+// 🗑 Apagar meus dados da nuvem (09/12/2026, js/apagar-conta.js): ao ver a
+// gaveta sumir do banco, a conferência subiria de novo o que o aparelho tem.
+test('🗑 pausada: a gaveta some do banco e nada sobe de novo até a conta mudar', () => {
+  const h = ambiente({ mapa: 'mapa de Alice' }); h.receive('mapa de Alice');
+  const antes = h.writes.length;
+  h.api.pausar();
+  assert.equal(h.subscriptions.filter(s => s.active).length, 0, 'as escutas desligam');
+  h.subscriptions[0].ok({ val: () => null });              // o eco da remoção, se ainda chegasse
+  h.set('mapa editado'); h.tick();
+  assert.equal(h.writes.length, antes, 'nada subiu');
+  h.conta('alice');                                          // a mesma conta avisa de novo: continua pausada
+  assert.equal(h.subscriptions.filter(s => s.active).length, 0);
+  h.conta(''); h.conta('alice');                             // saiu e entrou: religa e sobe o que o aparelho tem
+  assert(h.subscriptions.some(s => s.active));
+  h.receive(null);
+  assert.equal(h.writes.at(-1).caminho, 'usuarios/alice/gaveta/mapa');
+});
+
+test('🗑 retomar: se o banco recusou apagar a conta, a gaveta volta a ouvir', () => {
+  const h = ambiente({ mapa: 'x' }); h.receive('x');
+  h.api.pausar(); h.api.retomar();
+  assert(h.subscriptions.some(s => s.active));
+});

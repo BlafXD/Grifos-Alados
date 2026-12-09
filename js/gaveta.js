@@ -362,9 +362,17 @@
   }
 
   // ── ligar e desligar com a conta ────────────────────────────────
+  //  🗑 APAGAR MEUS DADOS DA NUVEM (09/12/2026, js/apagar-conta.js). Quando a
+  //  gaveta some do banco, a conferência sobe de novo o que este aparelho
+  //  tem. É o certo se alguém apagou por engano, e é o que desfaria o
+  //  apagar de propósito no mesmo instante. Quem apaga chama pausar() antes;
+  //  a gaveta fica desligada até a conta mudar (sair, ou entrar com outra)
+  //  ou até retomar().
+  let pausadaPara = '';
   function ligar() {
     const b = db(), uid = meuUid();
-    if (!b || !uid) return desligar();
+    if (uid !== pausadaPara) pausadaPara = '';
+    if (!b || !uid || pausadaPara) return desligar();
     if (uid === uidLigado) return ligarPendentes();
     desligar();
     uidLigado = uid;
@@ -528,6 +536,9 @@
       ouvintes.push(fn);
       try { fn(estado()); } catch (e) {}
     },
+    // 🗑 ver o comentário de ligar(): desliga e não religa com a mesma conta
+    pausar: function () { pausadaPara = meuUid() || ''; desligar(); },
+    retomar: function () { pausadaPara = ''; ligar(); },
   };
 
   // ── a fila de quem chegou antes ─────────────────────────────────

@@ -464,7 +464,10 @@
       '<p class="me-p"><strong>' + esc(nomeDe(u)) + '</strong> ' + selo(est.papel, true) + '</p>' +
       // o uid aparece de propósito: é o que identifica a pessoa no banco
       '<p class="me-mini">' + esc(u.email || '') + ' · <code>' + esc(u.uid) + '</code></p>' +
-      '<div class="me-acoes"><button type="button" class="me-btn" data-mesa="sair">Sair</button></div>' +
+      '<div class="me-acoes"><button type="button" class="me-btn" data-mesa="sair">Sair</button>' +
+        // 🗑 (09/12/2026, ideia 25) o modal e a remoção moram em js/apagar-conta.js
+        (window.GA_ApagarConta ? '<button type="button" class="me-btn" data-mesa="apagar-dados">🗑 Apagar meus dados da nuvem…</button>' : '') +
+      '</div>' +
       (est.erro ? '<p class="me-erro">⚠ ' + esc(est.erro) + '</p>' : '') +
       (est.aviso ? '<p class="me-aviso">' + esc(est.aviso) + '</p>' : ''));
   }
@@ -955,6 +958,7 @@
     if (acao === 'hub')         return irParaOHub();
     if (acao === 'entrar')      return entrar();
     if (acao === 'sair')        return sair();
+    if (acao === 'apagar-dados') return window.GA_ApagarConta && window.GA_ApagarConta.abrir();
     if (acao === 'pedir')       return pedir();
     if (acao === 'reivindicar') return reivindicar();
     if (acao === 'entrar-mesa') return entrarNaMesa();

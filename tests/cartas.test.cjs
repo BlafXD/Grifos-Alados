@@ -64,9 +64,11 @@ const pegar = (o, ps) => ps.reduce((v, k) => (v == null ? undefined : v[k]), o);
 function foto(o, ps) {
   const v = pegar(o, ps);
   return { val: () => (v === undefined ? null : v), exists: () => v !== undefined && v !== null, child: p => foto(o, ps.concat(String(p).split('/'))), parent: () => foto(o, ps.slice(0, -1)),
-    hasChildren: ks => !!v && typeof v === 'object' && ks.every(k => v[k] != null), isString: () => typeof v === 'string', isNumber: () => typeof v === 'number', isBoolean: () => typeof v === 'boolean' };
+    hasChildren: ks => !!v && typeof v === 'object' && (ks === undefined ? Object.keys(v).length > 0 : ks.every(k => v[k] != null)), isString: () => typeof v === 'string', isNumber: () => typeof v === 'number', isBoolean: () => typeof v === 'boolean' };
 }
-const avaliar = (e, c) => (typeof e === 'string' ? vm.runInNewContext(e, c) : e);
+//  os métodos de texto das regras do Firebase (beginsWith, contains, matches), que o JavaScript não tem
+const TEXTO = "String.prototype.beginsWith = String.prototype.startsWith; String.prototype.contains = String.prototype.includes; String.prototype.matches = function (r) { return r.test(String(this)); };";
+const avaliar = (e, c) => (typeof e === 'string' ? vm.runInNewContext(TEXTO + e, c) : e);
 const bom = (r, c) => !Object.hasOwn(r, '.validate') || !!avaliar(r['.validate'], c);
 const AUTH = u => (u ? { uid: u, token: { email_verified: true } } : null);
 function descer(regra, k, caps) { const c = Object.hasOwn(regra, k) ? k : Object.keys(regra).find(x => x.startsWith('$')); if (!c) return null; if (c.startsWith('$')) caps[c] = k; return regra[c]; }
