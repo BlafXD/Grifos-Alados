@@ -11601,27 +11601,102 @@
     },
   });
 
-  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES, ACOES_CONDICOES, ACOES_VIDA];
+  //  ── 🎯 Perícias, ofícios e treino ──
+  const ACOES_PERICIAS = tabelaDeAcoes({
+    //  "Marcar as N": as perícias que a classe inicial dá SEM escolha.
+    //  Só liga; nunca desliga nada que já estivesse marcado.
+    'treino-de-graca'(e, btn, acao, f) {
+      if (!f) return;
+      const C0 = D.classe((f.classes[0] || {}).classe);
+      if (!C0 || !C0.treino) return;
+      (C0.treino.fixas || []).forEach(k => { if (f.pericias[k]) f.pericias[k].treinada = true; });
+      sujar(f.id, 'pericias');
+      salvar(); return render();
+    },
+    //  A linha de proficiências da classe, escrita no campo que já
+    //  existia. Substitui o que estiver lá: é a linha do livro, e quem
+    //  acrescentou coisa à mão pode reescrever depois — o campo é dele.
+    'treino-proficiencia'(e, btn, acao, f) {
+      if (!f) return;
+      const C0 = D.classe((f.classes[0] || {}).classe);
+      if (!C0 || !C0.treino || !C0.treino.prof) return;
+      f.proficiencias = C0.treino.prof;
+      sujar(f.id, 'proficiencias');
+      salvar(); return render();
+    },
+    //  O teste de MANOBRA (p. 234): Luta + o modificador de tamanho. Cai
+    //  no mesmo lugar do resultado da linha de Luta, porque é a mesma
+    //  perícia — o que muda é o nome que vai para a mesa.
+    'rolar-manobra'(e, btn, acao, f) {
+      if (!f) return;
+      const m = modManobra(f);
+      rolar(d20(valorManobra(f)),
+        quem(f) + ' · manobra (Luta' + (m ? ', tamanho ' + sinal(m) : '') + ')',
+        'per:' + D.PERICIA_DA_MANOBRA);
+      return;
+    },
+    //  O bônus de tamanho que estava contado à mão: agora a ficha soma
+    //  sozinha, e o "outros" da Furtividade duplicava o número.
+    'zera-furt-tamanho'(_e, btn, acao, f) {
+      if (!f) return;
+      const e = f.pericias[D.PERICIA_DO_TAMANHO];
+      if (!e) return;
+      e.outros = 0;
+      sujar(f.id, 'pericias');
+      salvar(); return render();
+    },
 
-  function aoClicar(e) {
-    const btn = e.target.closest('[data-acao]');
-    if (!btn) return;
-    const acao = btn.dataset.acao;
-    const f = fichaAberta();
-    const daBarra = acaoNa(ACOES_BARRA, acao);
-    if (daBarra) return daBarra(e, btn, acao, f);
-    if (!f) return;
-    for (const grupo of ACOES_COM_FICHA) {
-      const fn = acaoNa(grupo, acao);
-      if (fn) return fn(e, btn, acao, f);
-    }
+    'treinar'(e, btn, acao, f) {
+      const p = btn.dataset.p;
+      f.pericias[p].treinada = !f.pericias[p].treinada;
+      sujar(f.id, 'pericias');
+      salvar(); return render();
+    },
 
+    // ── OFÍCIOS ────────────────────────────────────────────────────
+    'treinar-oficio'(e, btn, acao, f) {
+      const o = f.oficios[+btn.dataset.i];
+      if (o) { o.treinada = !o.treinada; sujar(f.id, 'oficios'); salvar(); render(); }
+      return;
+    },
+    'add-oficio'(e, btn, acao, f) {
+      f.oficios.push({ id: novoId(), esp: '', treinada: false, outros: 0 });
+      salvar(); return render();
+    },
+    'tira-oficio'(e, btn, acao, f) {
+      f.oficios.splice(+btn.dataset.i, 1);
+      while (f.oficios.length < 2) f.oficios.push({ id: novoId(), esp: '', treinada: false, outros: 0 });
+      salvar(); return render();
+    },
+    'rolar-oficio'(e, btn, acao, f) {
+      const i = +btn.dataset.i, o = f.oficios[i];
+      if (o) rolar(d20(valorOficio(f, i)),
+                   quem(f) + ' · ' + nomeRolado(D.pericia('oficio'), o, nomeOficio(o)), 'of:' + i);
+      return;
+    },
+
+    // ── BUSCA E ⭐ FAVORITOS (12/11/2026) ───────────────────────────
+    //  Limpar a busca não mexe na ficha nem redesenha (tiraria o foco): só
+    //  zera o termo que vive fora do <input> e reaplica o filtro.
+    'limpa-filtro-pericias'(e, btn, acao, f) {
+      filtroPericias = '';
+      const campo = secao.querySelector('[data-filtro="pericias"]');
+      if (campo) { campo.value = ''; campo.focus(); }
+      return aplicarFiltroPericias();
+    },
+
+    // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
+    'rolar-pericia'(e, btn, acao, f) { rolarPericiaFicha(f, btn.dataset.p, 'per:' + btn.dataset.p); return; },
+  });
+
+  //  ── 📜 O resto da ficha: classes, parceiros, amigo, mesa, celular e cadernos ──
+  const ACOES_FICHA = tabelaDeAcoes({
     // ── A CONFERÊNCIA: a escolha de quem está com a ficha ──────────
-    if (acao === 'sinc-de-la' || acao === 'sinc-daqui' || acao === 'sinc-voltar' || acao === 'sinc-descartar') {
+    'sinc-de-la sinc-daqui sinc-voltar sinc-descartar'(e, btn, acao, f) {
       return decidirSincronia(f, acao);
-    }
+    },
 
-    if (acao === 'remover') {
+    'remover'(e, btn, acao, f) {
       const dono = donoDe(f.id);
       const nome = f.nome || 'sem nome';
       const aviso = dono
@@ -11641,46 +11716,14 @@
       if (!dono) esquecerSincronia(f.id);
       dados.aberta = dados.fichas.length ? dados.fichas[0].id : null;
       gravar(); return render();
-    }
-    if (acao === 'add-classe')  { f.classes.push({ classe: '', nivel: 1, caminho: '', linhagem: '' }); salvar(); return render(); }
-    if (acao === 'tira-classe') { f.classes.splice(+btn.dataset.i, 1); if (!f.classes.length) f.classes.push({ classe: '', nivel: 1 }); salvar(); return render(); }
-    //  "Marcar as N": as perícias que a classe inicial dá SEM escolha.
-    //  Só liga; nunca desliga nada que já estivesse marcado.
-    if (acao === 'treino-de-graca') {
-      if (!f) return;
-      const C0 = D.classe((f.classes[0] || {}).classe);
-      if (!C0 || !C0.treino) return;
-      (C0.treino.fixas || []).forEach(k => { if (f.pericias[k]) f.pericias[k].treinada = true; });
-      sujar(f.id, 'pericias');
-      salvar(); return render();
-    }
-    //  A linha de proficiências da classe, escrita no campo que já
-    //  existia. Substitui o que estiver lá: é a linha do livro, e quem
-    //  acrescentou coisa à mão pode reescrever depois — o campo é dele.
-    if (acao === 'treino-proficiencia') {
-      if (!f) return;
-      const C0 = D.classe((f.classes[0] || {}).classe);
-      if (!C0 || !C0.treino || !C0.treino.prof) return;
-      f.proficiencias = C0.treino.prof;
-      sujar(f.id, 'proficiencias');
-      salvar(); return render();
-    }
-    //  O teste de MANOBRA (p. 234): Luta + o modificador de tamanho. Cai
-    //  no mesmo lugar do resultado da linha de Luta, porque é a mesma
-    //  perícia — o que muda é o nome que vai para a mesa.
-    if (acao === 'rolar-manobra') {
-      if (!f) return;
-      const m = modManobra(f);
-      rolar(d20(valorManobra(f)),
-        quem(f) + ' · manobra (Luta' + (m ? ', tamanho ' + sinal(m) : '') + ')',
-        'per:' + D.PERICIA_DA_MANOBRA);
-      return;
-    }
+    },
+    'add-classe'(e, btn, acao, f) { f.classes.push({ classe: '', nivel: 1, caminho: '', linhagem: '' }); salvar(); return render(); },
+    'tira-classe'(e, btn, acao, f) { f.classes.splice(+btn.dataset.i, 1); if (!f.classes.length) f.classes.push({ classe: '', nivel: 1 }); salvar(); return render(); },
     //  "usar Inteligência": põe o atributo do Caminho no campo das CDs.
     //  Não é automático porque a ficha guarda UM atributo de CD, e numa
     //  ficha com duas classes conjuradoras escolher sozinha estragaria a
     //  CD da outra. Ver painelCaminho().
-    if (acao === 'cd-do-caminho') {
+    'cd-do-caminho'(e, btn, acao, f) {
       if (!f) return;
       const c = f.classes[+btn.dataset.i];
       const cam = c && D.caminho(c.caminho);
@@ -11688,62 +11731,45 @@
       f.cdAtributo = cam.atr;
       sujar(f.id, 'cdAtributo');
       salvar(); return render();
-    }
-    //  O bônus de tamanho que estava contado à mão: agora a ficha soma
-    //  sozinha, e o "outros" da Furtividade duplicava o número.
-    if (acao === 'zera-furt-tamanho') {
-      if (!f) return;
-      const e = f.pericias[D.PERICIA_DO_TAMANHO];
-      if (!e) return;
-      e.outros = 0;
-      sujar(f.id, 'pericias');
-      salvar(); return render();
-    }
+    },
     //  ⓘ O breakdown de um total (Defesa, PV, PM, perícia, ataque).
-    if (acao === 'breakdown') { abrirBreakdown(btn); return; }
+    'breakdown'(e, btn, acao, f) { abrirBreakdown(btn); return; },
     // ── 🤝 PARCEIROS ───────────────────────────────────────────────
-    if (acao === 'add-parceiro') {
+    'add-parceiro'(e, btn, acao, f) {
       f.parceiros.push({ id: novoId(), tipo: '', nivel: 'iniciante', nome: '',
                          fora: false, ferido: false, notas: '', aberto: false });
       sujar(f.id, 'parceiros'); salvar(); return render();
-    }
-    if (acao === 'tira-parceiro') {
+    },
+    'tira-parceiro'(e, btn, acao, f) {
       f.parceiros.splice(+btn.dataset.i, 1);
       sujar(f.id, 'parceiros'); salvar(); return render();
-    }
-    if (acao === 'parc-fora' || acao === 'parc-ferido' || acao === 'parc-texto') {
+    },
+    'parc-fora parc-ferido parc-texto'(e, btn, acao, f) {
       const p = f.parceiros[+btn.dataset.i];
       if (!p) return;
       const k = acao === 'parc-fora' ? 'fora' : acao === 'parc-ferido' ? 'ferido' : 'aberto';
       p[k] = !p[k];
       sujar(f.id, 'parceiros'); salvar(); return render();
-    }
+    },
 
     // ── O MELHOR AMIGO ─────────────────────────────────────────────
-    if (acao.slice(0, 3) === 'am-') return aoClicarAmigo(f, btn, acao);
-
-    if (acao === 'treinar') {
-      const p = btn.dataset.p;
-      f.pericias[p].treinada = !f.pericias[p].treinada;
-      sujar(f.id, 'pericias');
-      salvar(); return render();
-    }
+    'am-*'(e, btn, acao, f) { return aoClicarAmigo(f, btn, acao); },
     // ── VIDA E MANA ────────────────────────────────────────────────
     //  Tudo passa por gastarPontos/curarPontos: é lá que a regra dos
     //  temporários mora, e é o que impede o engano de tirar do PV
     //  atual enquanto ainda há escudo temporário em pé.
-    if (acao === 'ident-cel') {
+    'ident-cel'(e, btn, acao, f) {
       try { localStorage.setItem(CHAVE_IDENT_CEL, identAbertaCel() ? '0' : '1'); } catch (e) {}
       return render();
-    }
-    if (acao === 'cel-rolar') return abrirRolarCel(f);
-    if (acao === 'cel-ir') {
+    },
+    'cel-rolar'(e, btn, acao, f) { return abrirRolarCel(f); },
+    'cel-ir'(e, btn, acao, f) {
       const alvo = secao && secao.querySelector(btn.dataset.alvo);
       const menu = btn.closest('details'); if (menu) menu.open = false;
       if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
-    }
-    if (acao === 'historico-jogo') {
+    },
+    'historico-jogo'(e, btn, acao, f) {
       const id = f.id;
         const identidade = meuUid, campanhaHistorico = window.GA_Sala?.id, proprietario = donoDe(id);
       window.GA_HistoricoJogo?.abrir('ficha:' + (donoDe(id) || meuUid || 'local') + ':' + id,
@@ -11752,12 +11778,12 @@
             return fichaConhecida(id)?.f || remotas[proprietario]?.[id];
           }, campos => { campos.forEach(c=>sujar(id,c)); salvarAgora(); render(); });
       return;
-    }
+    },
     //  O ✕ do eco de PV/PM: o aviso ("🩸 −7 PM…") que nasce embaixo do
     //  medidor ao gastar mana ou levar dano NÃO some sozinho — é bom
     //  poder relê-lo depois. Clicar nele (no ✕ ou em qualquer ponto) o
     //  apaga, sem redesenhar a ficha no meio do turno.
-    if (acao === 'fechar-eco') {
+    'fechar-eco'(e, btn, acao, f) {
       ultimoDano = '';
       const cx = btn.closest('.fi-dano-eco');
       if (cx) {
@@ -11766,53 +11792,34 @@
         if (txt) txt.innerHTML = '';
       }
       return;
-    }
-
-    // ── OFÍCIOS ────────────────────────────────────────────────────
-    if (acao === 'treinar-oficio') {
-      const o = f.oficios[+btn.dataset.i];
-      if (o) { o.treinada = !o.treinada; sujar(f.id, 'oficios'); salvar(); render(); }
-      return;
-    }
-    if (acao === 'add-oficio') {
-      f.oficios.push({ id: novoId(), esp: '', treinada: false, outros: 0 });
-      salvar(); return render();
-    }
-    if (acao === 'tira-oficio') {
-      f.oficios.splice(+btn.dataset.i, 1);
-      while (f.oficios.length < 2) f.oficios.push({ id: novoId(), esp: '', treinada: false, outros: 0 });
-      salvar(); return render();
-    }
-    if (acao === 'rolar-oficio') {
-      const i = +btn.dataset.i, o = f.oficios[i];
-      if (o) rolar(d20(valorOficio(f, i)),
-                   quem(f) + ' · ' + nomeRolado(D.pericia('oficio'), o, nomeOficio(o)), 'of:' + i);
-      return;
-    }
-
-    // ── BUSCA E ⭐ FAVORITOS (12/11/2026) ───────────────────────────
-    //  Limpar a busca não mexe na ficha nem redesenha (tiraria o foco): só
-    //  zera o termo que vive fora do <input> e reaplica o filtro.
-    if (acao === 'limpa-filtro-pericias') {
-      filtroPericias = '';
-      const campo = secao.querySelector('[data-filtro="pericias"]');
-      if (campo) { campo.value = ''; campo.focus(); }
-      return aplicarFiltroPericias();
-    }
-
-    // ── AS ROLAGENS DA FICHA ───────────────────────────────────────
-    if (acao === 'rolar-pericia') { rolarPericiaFicha(f, btn.dataset.p, 'per:' + btn.dataset.p); return; }
-    if (acao === 'limpar-hist') {
+    },
+    'limpar-hist'(e, btn, acao, f) {
       historico = [];
       salvarHistorico(f.id);
       pintarHistorico();
       return;
-    }
+    },
     // limpar o recibo não devolve nada: o que está na mochila fica lá
-    if (acao === 'limpar-compras') {
+    'limpar-compras'(e, btn, acao, f) {
       f.compras = [];
       sujar(f.id, 'compras');
       salvar(); return render();
+    },
+  });
+
+  const ACOES_COM_FICHA = [ACOES_ATAQUES, ACOES_MAGIAS, ACOES_INVENTARIO, ACOES_DEFESA, ACOES_PODERES, ACOES_CONDICOES, ACOES_VIDA, ACOES_PERICIAS, ACOES_FICHA];
+
+  function aoClicar(e) {
+    const btn = e.target.closest('[data-acao]');
+    if (!btn) return;
+    const acao = btn.dataset.acao;
+    const f = fichaAberta();
+    const daBarra = acaoNa(ACOES_BARRA, acao);
+    if (daBarra) return daBarra(e, btn, acao, f);
+    if (!f) return;
+    for (const grupo of ACOES_COM_FICHA) {
+      const fn = acaoNa(grupo, acao);
+      if (fn) return fn(e, btn, acao, f);
     }
   }
 

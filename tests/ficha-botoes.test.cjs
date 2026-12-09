@@ -68,3 +68,17 @@ test('a barra vale sem ficha aberta; o resto só com uma', () => {
   assert.equal(t.aoClicar(clique('acao-que-nao-existe')), undefined);
   assert.equal(api.minhasFichas()[0].ataques.length, antes + 1);
 });
+
+// atendidos fora das tabelas, desde antes da troca: o seletor de campanha e
+// os das complicações vão pelo aoMudar ('change'); os botões do painel do
+// turno, pelo clique do próprio painel (avisoDeTurno)
+const DE_FORA = /^(campanha-sel|escolher-complicacao(-idade)?|turno-[a-z-]+)$/;
+
+test('todo data-acao escrito por extenso na ficha tem quem o atenda', () => {
+  const { t, todas } = ambiente();
+  const src = fs.readFileSync(path.join(__dirname, '../js/ficha.js'), 'utf8');
+  const lits = [...new Set([...src.matchAll(/data-acao="([a-z0-9-]+)"/g)].map(m => m[1]))];
+  assert.ok(lits.length > 150, 'a busca ainda acha os botões');
+  const semDono = lits.filter(a => !DE_FORA.test(a) && !todas.some(tab => t.acaoNa(tab, a)));
+  assert.deepEqual(semDono, []);
+});
