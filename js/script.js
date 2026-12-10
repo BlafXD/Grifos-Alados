@@ -215,9 +215,22 @@ window.GA_Pacotes = (function () {
       'js/recompensas.js', 'js/itens-especiais-data.js', 'js/itens-especiais.js',
     ],
   };
-  //  o <script> que veio no HTML (o que este carregador pôs leva data-pacote)
+  //  (ideia 27, 10/12/2026) No ar, cada arquivo leva a impressão digital no
+  //  endereço (`js/x.js?v=…`, posta pela ferramentas/publicar.cjs): o do HTML
+  //  já vem carimbado, e o que este carregador busca pega a sua no
+  //  js/versoes.js (GA_VERSOES). No disco não há carimbo, e o endereço sai
+  //  como está.
+  function comVersao(src) {
+    const v = window.GA_VERSOES && window.GA_VERSOES[src];
+    return v ? src + '?v=' + v : src;
+  }
+  //  o <script> que veio no HTML (o que este carregador pôs leva data-pacote),
+  //  comparado SEM o `?v=`: com ele, o carimbado não seria achado e rodaria
+  //  de novo
   function naPagina(src) {
-    return !!document.querySelector('script[src="' + src + '"]:not([data-pacote])');
+    return [].some.call(document.querySelectorAll('script[src]:not([data-pacote])'), function (s) {
+      return (s.getAttribute('src') || '').split('?')[0] === src;
+    });
   }
   const promessas = {}, prontos = {}, carregados = {};
   function carregar(nome) {
@@ -235,7 +248,7 @@ window.GA_Pacotes = (function () {
       if (!resta) return fim();
       faltam.forEach(function (src) {
         const s = document.createElement('script');
-        s.src = src;
+        s.src = comVersao(src);
         s.async = false;                       // inserido pelo JS, mas roda na ordem da lista
         s.setAttribute('data-pacote', nome);
         s.onload = function () { carregados[src] = true; if (--resta === 0) fim(); };

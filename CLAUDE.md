@@ -1,9 +1,11 @@
 # Grifos Alados — instruções para o Claude Code
 
 Site de mesa de Tormenta 20 (gazeta da campanha, fichas, combates, loja,
-consultas) em HTML, CSS e JavaScript puros, sem etapa de build. Publicado na
-Vercel a partir do `main` (`grifos-alados.vercel.app`); dados ao vivo no
-Firebase Realtime Database; extensão do Owlbear Rodeo em `owlbear/`.
+consultas) em HTML, CSS e JavaScript puros, sem build no disco (o servidor
+local serve o próprio repositório). Publicado na Vercel a partir do `main`
+(`grifos-alados.vercel.app`), que antes carimba a versão dos arquivos (ver
+"Publicação"); dados ao vivo no Firebase Realtime Database; extensão do
+Owlbear Rodeo em `owlbear/`.
 Tudo em português: código, comentários, interface e respostas.
 
 ## Política de uso (o que o agente NÃO faz)
@@ -57,6 +59,13 @@ Tudo em português: código, comentários, interface e respostas.
   `addEventListener` com delegação). A CSP do `vercel.json` depende disso.
 - Domínio novo (script, imagem fixa, conexão) exige atualizar a CSP do
   `vercel.json`.
+- **Publicação:** a Vercel roda `node ferramentas/publicar.cjs`, que copia o
+  site para `publicar/` e põe `?v=<impressão digital>` em todo js/, css/ e
+  fonte citado nas páginas e no css/. Com `?v=`, o navegador guarda por um ano
+  (`vercel.json`). Arquivo citado no HTML sai carimbado sozinho; script que o
+  código busca depois passa pelo `GA_VERSOES` (o `comVersao` do `GA_Pacotes`),
+  senão vai sem `?v=` e é conferido a cada visita. Para ver o site como a
+  Vercel monta: `node ferramentas/publicar.cjs <pasta>`.
 - Ferramenta nova do mestre entra como aba da doca (`js/doca.js`), nunca como
   barra flutuante.
 - Comentário explica o PORQUÊ, com a data (`09/12/2026`) quando conta história.

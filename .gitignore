@@ -34,3 +34,8 @@ $RECYCLE.BIN/
 # Protótipos que ainda não fazem parte do site: o mapa de batalha mora
 # aqui até ser aprovado. Fica só no disco, nada disto é publicado.
 laboratorio/
+
+# ── Saída da publicação (ideia 27) ───────────────────────────────
+# O ferramentas/publicar.cjs monta aqui a cópia que a Vercel põe no ar;
+# rodado à mão, a pasta fica no disco e não entra no git.
+publicar/
