@@ -169,7 +169,7 @@ test('o normalizar guarda o ligado, varre o poder que saiu e não inventa `ver`'
 test('poder novo numa ficha de antes que não tinha nada a somar: ela vira "de agora"', () => {
   const { t, f } = ficha({});
   t.autoAntesDeGanhar(f);
-  assert.equal(f.auto.ver, 1);
+  assert.equal(f.auto.ver, 2, 'sem nada pendente vira a de agora, que já sabe dos itens (ideia 32)');
   const g = ficha({ poderes: [poder('esquiva', 'Esquiva')] });
   g.t.autoAntesDeGanhar(g.f);
   assert.equal(g.f.auto.ver, undefined, 'com bônus esperando a pergunta, não decide sozinha');

@@ -6146,3 +6146,21 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
   #ficha-content .fi-auto-chip,
   #ficha-content .fi-auto-sel { min-height: max(2.75rem, 44px); }
 }
+
+/* ⚒ AS MELHORIAS DOS ITENS QUE SOMAM SOZINHAS (10/12/2026, ideia 32)
+   A mesma faixa do poder, com o nome da melhoria em cada interruptor.
+   Mora no item aberto da 🎒, embaixo do ataque e embaixo da peça da 🛡:
+   nas três a linha é uma grade, e a faixa ocupa a largura toda. */
+.fi-auto--item { grid-column: 1 / -1; margin-top: 0.25rem; }
+/* a CD das magias diz quanto veio dos itens */
+.fi-cd-auto {
+  margin-left: 0.25rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  color: var(--gold-deep);
+  cursor: help;
+}
+/* as fontes do limite de PM que vêm dos itens: só leitura */
+.fi-auto-linha { gap: 0.5rem; font-family: var(--ga-fonte-corpo); }
+.fi-auto-linha em { color: var(--text-dim); font-size: var(--fs-md); }
+
