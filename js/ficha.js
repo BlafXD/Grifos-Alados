@@ -746,6 +746,13 @@
       //  dano, avaria. Só existe depois que alguém mexeu — sem a chave, a
       //  ficha adivinha o tipo pelo catálogo e o item está inteiro.
       ...(it && it.obj ? (o => o ? { obj: o } : {})(normObjeto(it.obj)) : {}),
+      //  📖 o nome do item no catálogo do livro (10/12/2026): quem veio da
+      //  Loja ou do 📖 Do catálogo guarda, e a descrição se acha por ele
+      //  mesmo depois que o jogador renomeia ("Espada longa do avô")
+      ...(it && typeof it.cat === 'string' && it.cat.trim() ? { cat: it.cat.trim().slice(0, 80) } : {}),
+      //  🧥 a armadura ou o escudo que saiu da Defesa guarda os próprios
+      //  números e o texto, para voltar igual quando for vestido de novo
+      ...(it && it.peca ? (p => p ? { peca: p } : {})(normPecaGuardada(it.peca)) : {}),
     }));
     if (typeof f.tibares !== 'number') f.tibares = 0;
 
@@ -2253,6 +2260,227 @@
   }
   function avariaNoAtaque(f, a) { const x = objetoDoAtaque(f, a); return x && x.o.estado === 'avariado' ? 5 : 0; }
   function armaDestruida(f, a) { const x = objetoDoAtaque(f, a); return !!(x && x.o.estado === 'destruido'); }
+
+  // ══ 🧥 VESTIR PELA MOCHILA (10/12/2026) ════════════════════════════════
+  //  A pergunta dele: "e quando o jogador tem 2 armaduras? num dia usa uma,
+  //  no outro usa outra". A escolha dele foi o «vestir pela mochila»: cada
+  //  armadura e escudo da 🎒 ganha 🧥 / ✋, e a peça da 🛡 Defesa passa a ser
+  //  a escolhida. A que sai guarda na própria linha (`it.peca`) os números e
+  //  o texto que tinha na Defesa: voltar para ela é um clique, sem reescrever.
+  //  A armadura vestida conta nos itens vestidos (T20 p. 141: o que não se
+  //  empunha se veste); o escudo é empunhado e não conta.
+  function normPecaGuardada(p) {
+    if (!p || (p.k !== 'armadura' && p.k !== 'escudo')) return null;
+    const g = { k: p.k, defesa: parseInt(p.defesa, 10) || 0, penalidade: Math.abs(parseInt(p.penalidade, 10) || 0),
+      notas: String(p.notas || '') };
+    if (p.k === 'armadura' && (p.pesada === true || p.pesada === false)) g.pesada = p.pesada;
+    return g;
+  }
+  //  A linha da mochila que É a peça agora: a escolhida no 🎒 (itemId), "-"
+  //  = nenhuma, sem escolha = pelo nome (o mesmo critério do objetoLigado)
+  function itemDaPeca(f, k) {
+    const p = pecaDefesa(f, k);
+    if (p.itemId === '-') return null;
+    if (p.itemId) return (f.inventario || []).find(x => x.id === p.itemId) || null;
+    return String(p.nome || '').trim() ? itemPeloNome(f, p.nome) : null;
+  }
+  //  O nome do item no catálogo: o que ele guardou ao entrar (`cat`), o de
+  //  catálogo com que o dele começa ("Espada longa do avô") ou o próprio nome
+  function chaveCatalogo(it) {
+    if (!it) return '';
+    if (it.cat) return it.cat;
+    //  o pacote aberto (o "Flechas (20)" virou "Flechas", ×20) é o do catálogo
+    if (it.pacote && it.pacote.n > 1 && statsDoCatalogo(it.nome + ' (' + it.pacote.n + ')')) return it.nome + ' (' + it.pacote.n + ')';
+    const adiv = tipoObjetoPeloNome(it.nome);
+    return (adiv && adiv.base) || String(it.nome || '').trim();
+  }
+  //  A ficha do item no catálogo, pelo nome exato (sem acento). Num mapa:
+  //  o 📖 e o resumo perguntam por linha a cada redesenho, e o statsDeItem
+  //  da Loja percorre os 458 itens a cada pergunta.
+  let statsPorNome = null;
+  function statsDoCatalogo(nome) {
+    if (!nome) return null;
+    if (!statsPorNome) {
+      const cat = catalogoDaLoja();
+      if (!cat.length) return null;          // o catálogo ainda não chegou: não guarda o "nada"
+      statsPorNome = new Map(cat.map(c => [semAcento(c.nome).trim(), c.s && c.s.kind ? c.s : null]));
+    }
+    return statsPorNome.get(semAcento(String(nome)).trim()) || null;
+  }
+  //  Esta linha é armadura ou escudo de vestir? Pela peça que ela guardou,
+  //  pelo tipo de objeto (catálogo ou o 🛡 à mão) ou por ser a peça agora.
+  //  A armadura do cavalo é do animal: fica de fora.
+  function pecaDoItem(f, it) {
+    if (!it || !String(it.nome || '').trim()) return null;
+    if (it.peca && it.peca.k) return it.peca.k;
+    const o = objetoDe(f, it);
+    if (o && (o.cat === 'armadura' || o.cat === 'escudo') && !/animais/.test(semAcento(o.categoria || ''))) return o.cat;
+    for (const k of ['armadura', 'escudo']) if (itemDaPeca(f, k) === it) return k;
+    return null;
+  }
+  //  Veste (ou empunha) esta linha como a peça k. A peça que estava lá
+  //  guarda os números na linha dela. Escrita só no cartão da Defesa (sem
+  //  linha na mochila), ela entra na mochila, para não se perder; ligada a
+  //  uma linha que ele APAGOU (ou marcada «não é item da mochila»), ela só
+  //  sai da Defesa — não ressuscita o que foi vendido. Clicar na que já é a
+  //  peça liga e desliga, como o 🧥/✋ do cartão.
+  //  → { feito: 'vestiu'|'tirou'|'voltou', saiu, entrou, perdeu: nomes|'', semNumeros }
+  function vestirItem(f, it, k) {
+    const p = pecaDefesa(f, k), atual = itemDaPeca(f, k);
+    if (!f.equipDefesa) f.equipDefesa = {};
+    if (atual === it) {
+      f.equipDefesa[k] = Object.assign({}, p, { ativo: !p.ativo });
+      if (p.ativo) it.vestido = false;       // tirou: o 👕 antigo da linha cai junto
+      return { feito: p.ativo ? 'tirou' : 'voltou', saiu: '', entrou: '', perdeu: '', simb: '', semNumeros: false };
+    }
+    let saiu = '', entrou = '', perdeu = '', simb = '';
+    const temAlgo = !!(String(p.nome || '').trim() || p.defesa || p.penalidade || String(p.notas || '').trim());
+    if (temAlgo) {
+      const guardada = normPecaGuardada(Object.assign({}, p, { k }));
+      const nome = String(p.nome || '').trim() || (k === 'armadura' ? 'Armadura' : 'Escudo');
+      if (atual) {
+        atual.peca = guardada;
+        atual.vestido = false;               // tirou: o 👕 que ele tivesse cai junto
+        saiu = atual.nome;
+      } else if (pecaEhSimbionte(k, nome)) {
+        simb = nome;                         // simbionte não é item de mochila: o ✨ o põe de volta
+      } else if (!p.itemId) {
+        const s = statsDoCatalogo(nome);
+        f.inventario.push({ id: novoId(), nome, qtd: 1, espacos: s && typeof s.peso === 'number' ? s.peso : 1, cada: true,
+          obs: '', notas: '', aberto: false, vestido: false, peca: guardada });
+        saiu = entrou = nome;
+      } else perdeu = nome;
+    }
+    const g = it.peca && it.peca.k === k ? it.peca : null;
+    const s = g ? null : statsDoCatalogo(chaveCatalogo(it));
+    const n = s && s.kind === 'armor' ? { defesa: parseInt(s.bonus, 10) || 0, penalidade: Math.abs(parseInt(s.penalidade, 10) || 0) } : null;
+    const nova = { nome: it.nome, defesa: g ? g.defesa : n ? n.defesa : 0, penalidade: g ? g.penalidade : n ? n.penalidade : 0,
+      ativo: true, notas: g ? g.notas : '', aberto: false, itemId: it.id };
+    if (k === 'armadura' && g && typeof g.pesada === 'boolean') nova.pesada = g.pesada;
+    f.equipDefesa[k] = nova;
+    delete it.peca;
+    return { feito: 'vestiu', saiu, entrou, perdeu, simb, semNumeros: !g && !n };
+  }
+  //  a peça do cartão é a de um simbionte (Armadura/Flagelo do Devorador)?
+  function pecaEhSimbionte(k, nome) {
+    return Object.keys(SIMB_PECA).some(id => SIMB_PECA[id].k === k && mesmoNome(SIMB_PECA[id].nome, nome));
+  }
+  //  O recado de uma troca, para a linha de status da mochila
+  //  (com verbo na frente: "Couro batido" e "Cota de malha" são armaduras
+  //  de gêneros diferentes, e "a Couro batido vestida" saía errado)
+  function recadoVestir(f, it, k, r) {
+    const arm = k === 'armadura', p = pecaDefesa(f, k), nome = it.nome || (arm ? 'a armadura' : 'o escudo');
+    if (r.feito === 'tirou') return (arm ? '🧥 Tirou ' : '✋ Largou ') + nome + ': não soma mais na Defesa.';
+    if (r.feito === 'voltou') return (arm ? '🧥 Vestiu de novo ' : '✋ Empunhou de novo ') + nome + '.';
+    const t = [(arm ? '🧥 Vestiu ' : '✋ Empunhou ') + nome + ': ' + sinal(p.defesa) + ' na Defesa' +
+      (p.penalidade ? ', penalidade −' + p.penalidade : '') + '.'];
+    if (r.entrou) t.push(r.entrou + ' não estava na mochila e entrou nela com os números guardados.');
+    else if (r.saiu) t.push(r.saiu + ' voltou para a mochila com os números guardados.');
+    else if (r.perdeu) t.push(r.perdeu + ' saiu da Defesa sem voltar para a mochila (ela não tem mais essa linha); o «Histórico / desfazer» traz de volta.');
+    else if (r.simb) t.push('O simbionte (' + r.simb + ') saiu do cartão da Defesa; o botão dele na aba ✨ Poderes o põe de volta.');
+    if (r.semNumeros) t.push('A ficha não conhece os números ' + (arm ? 'desta armadura' : 'deste escudo') + ': escreva o bônus e a penalidade no cartão da 🛡 Defesa (ficam guardados).');
+    return t.join(' ');
+  }
+
+  // ══ 📖 A DESCRIÇÃO DO ITEM E O RESUMO DA MOCHILA (10/12/2026) ══════════
+  //  Pedido dele: o item que chega da Loja ou do catálogo deve vir com a
+  //  descrição. Ela não é copiada para dentro da ficha: o 📖 da linha lê do
+  //  catálogo do site (window.ItensDescricoes, nas duas páginas) pelo nome
+  //  de catálogo. A ficha fica leve, o texto é sempre o conferido, e os
+  //  itens que já estavam nas mochilas ganham a descrição também.
+  const PROF_ROT = { simples: 'Arma simples', marcial: 'Arma marcial', exotica: 'Arma exótica', fogo: 'Arma de fogo', municao: 'Munição' };
+  //  A ficha do item numa linha: "Arma marcial · Corpo a Corpo — Uma Mão · 1d8 · 19 · Corte · T$ 15"
+  function metaDoItem(s) {
+    if (!s) return '';
+    const p = [];
+    if (s.kind === 'weapon') {
+      if (PROF_ROT[s.prof]) p.push(PROF_ROT[s.prof]);
+      p.push(s.categoria, s.dano, s.critico, s.tipo, s.alcance && s.alcance !== '—' ? 'alcance ' + String(s.alcance).toLowerCase() : '');
+    } else if (s.kind === 'armor') {
+      const pen = Math.abs(parseInt(s.penalidade, 10) || 0);
+      p.push(s.categoria, s.bonus ? 'Defesa +' + s.bonus : '', pen ? 'penalidade −' + pen : '');
+    } else p.push(s.categoria);
+    if (typeof s.peso === 'number') p.push(num(s.peso) + ' esp.');
+    if (typeof s.preco === 'number') p.push('T$ ' + num(s.preco));
+    return p.filter(x => x && x !== '—' && x !== '-').join(' · ');
+  }
+  function textoDoCatalogo(nome) {
+    const D = window.ItensDescricoes;
+    return (D && nome && typeof D.html === 'function' && D.html(nome)) || '';
+  }
+  //  O que entra na nuvem do 📖: o item, as melhorias, o material e os encantos
+  function descricaoDoItem(it) {
+    const chave = chaveCatalogo(it), s = statsDoCatalogo(chave);
+    const texto = textoDoCatalogo(chave) || (chave !== it.nome ? textoDoCatalogo(it.nome) : '');
+    const ob = it.obj || {};
+    const extras = [].concat(
+      (ob.melh || []).filter(n => n !== 'Material especial').map(n => ({ ic: '⚒', n })),
+      ob.mat ? [{ ic: '⚒', n: ob.mat }] : [],
+      (ob.enc || []).filter(n => n !== '?').map(n => ({ ic: '✨', n })))
+      .map(x => Object.assign(x, { h: textoDoCatalogo(x.n) }));
+    return { chave, s, meta: metaDoItem(s), texto, extras };
+  }
+  function temDescricao(it) {
+    if (!String((it && it.nome) || '').trim()) return false;
+    const d = descricaoDoItem(it);
+    return !!(d.texto || d.s || d.extras.length);
+  }
+  function htmlDescricaoItem(it) {
+    const d = descricaoDoItem(it);
+    return `<div class="fi-inv-desc">
+        <p class="fi-inv-desc-cab"><strong>📖 ${esc(d.chave)}</strong>${d.meta ? ' · ' + esc(d.meta) : ''}</p>
+        ${d.texto ? `<div class="fi-inv-desc-txt">${d.texto}</div>`
+          : `<p class="fi-inv-desc-nada">${d.s ? 'O livro não tem texto para este item, só a ficha acima.' : 'Este item não está no catálogo dos livros: o que ele faz mora no ✎.'}</p>`}
+        ${d.extras.map(x => `<div class="fi-inv-desc-extra"><strong>${x.ic} ${esc(x.n)}.</strong> ${x.h || '<em>sem texto no catálogo</em>'}</div>`).join('')}
+      </div>`;
+  }
+  //  O resumo da mochila: quantos de cada tipo e quanto valem pelo preço
+  //  de tabela (o ⚒ grava o preço novo do item melhorado). A munição se
+  //  conta por unidade (2 × "Flechas (20)" são 40), e o pacote aberto vale
+  //  a fração que sobrou.
+  function resumoMochila(f) {
+    const r = { armas: 0, municao: 0, armaduras: 0, escudos: 0, gerais: 0, outros: 0, valor: 0, semPreco: 0 };
+    (f.inventario || []).forEach(it => {
+      const q = it.qtd || 0;
+      if (!String(it.nome || '').trim() || !q) return;
+      const chave = chaveCatalogo(it), s = statsDoCatalogo(chave);
+      if (!s) r.outros += q;
+      else if (s.kind === 'weapon') {
+        if (s.prof === 'municao') r.municao += it.pacote ? q : q * ((pacoteDe(chave) || {}).n || 1);
+        else r.armas += q;
+      }
+      else if (s.kind === 'armor') { if (/escudo/i.test(s.categoria || '')) r.escudos += q; else r.armaduras += q; }
+      else r.gerais += q;
+      const ob = it.obj || {};
+      const preco = typeof ob.preco === 'number' ? ob.preco : s && typeof s.preco === 'number' ? s.preco : null;
+      if (preco == null) r.semPreco++;
+      else r.valor += preco * (it.pacote && it.pacote.n > 1 ? q / it.pacote.n : q);
+    });
+    r.valor = arredonda(r.valor);
+    return r;
+  }
+  //  (a linha está sempre no HTML, escondida quando vazia, para o
+  //  atualizarDerivados a refazer enquanto se digita a quantidade)
+  function linhaResumoMochila(f) {
+    const t = textoResumoMochila(f);
+    return '<p class="fi-inv-resumo" data-der="invresumo"' + (t ? '' : ' hidden') + '>' + t + '</p>';
+  }
+  function textoResumoMochila(f) {
+    const r = resumoMochila(f);
+    const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+    const partes = [
+      r.armas && '⚔ ' + pl(r.armas, 'arma', 'armas'),
+      r.municao && '🏹 ' + pl(r.municao, 'munição', 'munições'),
+      r.armaduras && '🧥 ' + pl(r.armaduras, 'armadura', 'armaduras'),
+      r.escudos && '✋ ' + pl(r.escudos, 'escudo', 'escudos'),
+      r.gerais && '🎒 ' + pl(r.gerais, 'item geral', 'itens gerais'),
+      r.outros && '❔ ' + pl(r.outros, 'outro', 'outros'),
+    ].filter(Boolean);
+    if (!partes.length) return '';
+    const valor = r.valor ? ' — valem <strong>T$ ' + num(r.valor) + '</strong> pelo preço de tabela' +
+      (r.semPreco ? ' (' + pl(r.semPreco, 'item sem preço', 'itens sem preço') + ')' : '') : '';
+    return partes.join(' · ') + valor;
+  }
   //  O que aponta para este item: as peças e os ataques
   function ligacoesDoItem(f, it) {
     const l = [];
@@ -4455,6 +4683,18 @@
   //  não fazem nem uma coisa nem a outra. É a regra da p. 152 — a
   //  penalidade vem de estar usando o equipamento — e resolve o caso de
   //  todo dia: largar o escudo para empunhar a arma de duas mãos.
+  //  🧥 (10/12/2026) as OUTRAS armaduras (ou escudos) da mochila, a um
+  //  clique: a que está aqui volta para a mochila com os números guardados
+  function trocaDePeca(f, k) {
+    const atual = itemDaPeca(f, k);
+    const outras = (f.inventario || []).filter(x => x !== atual && pecaDoItem(f, x) === k);
+    if (!outras.length) return '';
+    const arm = k === 'armadura';
+    return `<div class="fi-peca-trocar"><span>${arm ? '🧥 Vestir outra:' : '✋ Empunhar outro:'}</span>
+      ${outras.map(x => `<button type="button" class="fi-peca-troca" data-acao="inv-vestir" data-item="${esc(x.id)}" data-peca="${k}"
+          title="${esc((arm ? 'Vestir ' : 'Empunhar ') + (x.nome || '') + ': ' + (arm ? 'a armadura' : 'o escudo') + ' daqui volta para a mochila com os números guardados')}">${esc(x.nome)}</button>`).join('')}
+    </div>`;
+  }
   function blocoPecasDefesa(f) {
     const def = (k, rot, icone, verbo, dica) => {
       const p = pecaDefesa(f, k);
@@ -4490,6 +4730,7 @@
                 data-acao="peca-texto" data-peca="${k}" aria-pressed="${!!p.aberto}"
                 title="${p.aberto ? 'Dobrar a descrição desta peça' : 'Abrir a descrição — material especial, melhorias, encantos, o que ela faz'}">✎</button>
         ${chipObjeto(objetoDaPeca(f, k))}
+        ${trocaDePeca(f, k)}
         ${p.aberto ? seletorItemLigado(f, 'equipDefesa.' + k + '.itemId', p.itemId || '', p.nome) : ''}
         ${p.aberto ? `
         <div class="ga-rich-wrap ga-rich-wrap--barra fi-peca-texto" data-jog-edita>
@@ -4518,9 +4759,13 @@
           ${def('escudo', 'Escudo', '✋', 'empunhar',
                 'Bônus de Defesa que este escudo dá (p. 152). Só entra na conta enquanto ele estiver NA MÃO — largue-o para usar a arma de duas mãos e o bônus sai sozinho.')}
         </ul>
+        ${recadoMochila.id === f.id && recadoMochila.t && Date.now() - recadoMochila.quando < 30000
+          ? '<p class="fi-inv-recado" role="status">' + esc(recadoMochila.t) + '</p>' : ''}
         <p class="fi-nota">A <strong>✋</strong> do escudo é o interruptor: na mão, ele soma a Defesa e cobra a
-          penalidade; largado, não faz nenhuma das duas. Vale o mesmo para a armadura vestida. O que não for
-          peça — o +2 de uma magia, de um item ou de um poder — vai nas <em>Fontes de Defesa</em>, logo abaixo.</p>
+          penalidade; largado, não faz nenhuma das duas. Vale o mesmo para a armadura vestida. Quem tem mais de
+          uma armadura (ou escudo) na 🎒 troca no <strong>🧥</strong> da linha dela, ou no «vestir outra» acima: a que sai
+          guarda os números. O que não for peça — o +2 de uma magia, de um item ou de um poder — vai nas
+          <em>Fontes de Defesa</em>, logo abaixo.</p>
       </div>`;
   }
 
@@ -10389,8 +10634,15 @@
   //  Costas Largas dá mais um (p. 130). Conta o que o jogador marca com 👕
   //  na mochila e, sozinhos, os simbiontes — cada um vale um item vestido,
   //  mesmo o que falhou (Ameaças p. 61).
+  //  🧥 (10/12/2026) a armadura VESTIDA na 🛡 Defesa conta sozinha, sem o 👕:
+  //  é o que não se empunha (p. 141). A da mochila que está fora do corpo
+  //  não conta; a escrita só no cartão (sem linha na mochila) conta também.
   function vestidosDaFicha(f) {
-    const lista = f.inventario.filter(it => it.vestido).map(it => ({ nome: it.nome || 'item sem nome', simb: false, falho: false }))
+    const arm = pecaDefesa(f, 'armadura'), vestida = arm.ativo && String(arm.nome || '').trim() && !pecaDestruida(f, 'armadura');
+    const itArm = vestida ? itemDaPeca(f, 'armadura') : null;
+    const lista = f.inventario.filter(it => it.vestido || it === itArm)
+      .map(it => ({ nome: it.nome || 'item sem nome', simb: false, falho: false, arm: it === itArm }))
+      .concat(vestida && !itArm && !pecaEhSimbionte('armadura', arm.nome) ? [{ nome: arm.nome, simb: false, falho: false, arm: true }] : [])
       .concat(simbiontesDaFicha(f).map(p => ({ nome: p.nome, simb: true, falho: p.implante === 'falhou' })));
     const costas = f.poderes.some(p => p.pid === 'costas-largas');
     return { lista: lista, limite: 4 + (costas ? 1 : 0), costas: costas };
@@ -10399,10 +10651,47 @@
     const v = vestidosDaFicha(f);
     if (!v.lista.length) return '';
     const n = v.lista.length, passou = n > v.limite;
-    const nomes = v.lista.map(x => esc(x.nome) + (x.simb ? ' <em>(simbionte' + (x.falho ? ', falhou' : '') + ')</em>' : '')).join(', ');
-    return '<p class="fi-vestidos' + (passou ? ' fi-vestidos--passou' : '') + '" title="Marque 👕 nos itens que você veste (armadura, anel, manto…); os simbiontes contam sozinhos.">' +
+    const nomes = v.lista.map(x => esc(x.nome) + (x.simb ? ' <em>(simbionte' + (x.falho ? ', falhou' : '') + ')</em>' : x.arm ? ' <em>(armadura)</em>' : '')).join(', ');
+    return '<p class="fi-vestidos' + (passou ? ' fi-vestidos--passou' : '') + '" title="Marque 👕 nos itens que você veste (anel, manto, amuleto…); a armadura vestida (🧥) e os simbiontes contam sozinhos.">' +
       '👕 <strong>' + n + ' de ' + v.limite + '</strong> itens vestidos' + (v.costas ? ' <em>(+1 de Costas Largas)</em>' : '') + ': ' + nomes +
       (passou ? ' — <strong>⚠ passou do limite:</strong> o que passar não dá benefício até você tirar outro (p. 141).' : '.') + '</p>';
+  }
+  //  📖 as descrições abertas agora (por id de item): coisa da tela, não da
+  //  ficha — não sobe para a mesa nem fica gravada
+  const descAbertas = new Set();
+  //  o recado da última troca de armadura / item do catálogo, embaixo da carga
+  let recadoMochila = { id: '', t: '', quando: 0 };
+  function recadoNaMochila(f, t) { recadoMochila = { id: f.id, t: t || '', quando: Date.now() }; }
+  //  🧥 / ✋ na linha da armadura e do escudo (10/12/2026): aceso = é a peça
+  //  da 🛡 Defesa e está em uso. No lugar do 👕: vestir a armadura é isto.
+  function botaoVestirPeca(f, it, i) {
+    const k = pecaDoItem(f, it);
+    if (!k) return '';
+    const arm = k === 'armadura', em = itemDaPeca(f, k) === it, on = em && pecaDefesa(f, k).ativo;
+    const nome = it.nome || (arm ? 'esta armadura' : 'este escudo');
+    const dica = on
+      ? (arm ? 'Vestida: a 🛡 Defesa usa esta armadura (e ela conta nos itens vestidos, p. 141). Clique para tirar.'
+             : 'Na mão: a 🛡 Defesa usa este escudo. Clique para largar.')
+      : em
+        ? (arm ? 'É a armadura da Defesa, mas está fora do corpo. Clique para vestir de novo.'
+               : 'É o escudo da Defesa, mas está largado. Clique para empunhar de novo.')
+        : (arm ? 'Vestir esta armadura: a Defesa passa a usar o bônus e a penalidade dela, e a que estava vestida volta para a mochila com os números guardados.'
+               : 'Empunhar este escudo: a Defesa passa a usar o bônus e a penalidade dele, e o que estava na mão volta para a mochila com os números guardados.');
+    return `<button type="button" class="fi-mini${on ? ' fi-mini--on' : ''}" data-acao="inv-vestir" data-i="${i}" data-peca="${k}"
+        aria-pressed="${on}" title="${esc(dica)}"
+        aria-label="${esc((on ? (arm ? 'Tirar ' : 'Largar ') : (arm ? 'Vestir ' : 'Empunhar ')) + nome)}">${arm ? '🧥' : '✋'}</button>`;
+  }
+  //  📖 na linha da tira 🛡 (embaixo do item), com texto: na fileira do
+  //  nome, um quinto botão deixava o nome com 58 px no celular de 360
+  function tiraDoItem(f, it, i) {
+    const obj = linhaObjeto(f, it, i);
+    if (!temDescricao(it)) return obj;
+    const on = descAbertas.has(it.id);
+    return `<div class="fi-inv-tira">${obj}
+        <button type="button" class="fi-inv-ler${on ? ' fi-inv-ler--on' : ''}" data-acao="inv-desc" data-i="${i}" aria-pressed="${on}"
+          title="${on ? 'Fechar a descrição' : 'O que o livro diz deste item (e das melhorias e encantos dele)'}"
+          aria-label="Descrição de ${esc(it.nome || 'este item')}">📖 descrição</button>
+      </div>`;
   }
   function blocoInventario(f) {
     const opsEsp = D.ESPACOS.map(e =>
@@ -10444,9 +10733,10 @@
                     title="Mover para baixo" aria-label="Mover ${esc(it.nome || 'este item')} para baixo">↓</button>
           </span>
           <span class="fi-inv-fim">
-            <button type="button" class="fi-mini${it.vestido ? ' fi-mini--on' : ''}" data-acao="inv-vestido" data-i="${i}" aria-pressed="${!!it.vestido}"
-                    title="${it.vestido ? 'Vestido: conta nos itens vestidos (até 4, p. 141). Clique para despir.' : 'Vestir: conta nos itens vestidos (até 4, p. 141) — armadura, anel, manto, amuleto…'}"
-                    aria-label="${it.vestido ? 'Despir' : 'Vestir'} ${esc(it.nome || 'este item')}">👕</button>
+            ${botaoVestirPeca(f, it, i)}
+            ${!pecaDoItem(f, it) || it.vestido ? `<button type="button" class="fi-mini${it.vestido ? ' fi-mini--on' : ''}" data-acao="inv-vestido" data-i="${i}" aria-pressed="${!!it.vestido}"
+                    title="${it.vestido ? 'Vestido: conta nos itens vestidos (até 4, p. 141). Clique para despir.' : 'Vestir: conta nos itens vestidos (até 4, p. 141) — anel, manto, amuleto… (a armadura se veste no 🧥)'}"
+                    aria-label="${it.vestido ? 'Despir' : 'Vestir'} ${esc(it.nome || 'este item')}">👕</button>` : ''}
             <button type="button" class="fi-mini ${it.aberto ? 'fi-mini--on' : ''}${it.notas && !it.aberto ? ' fi-mini--tem' : ''}"
                     data-acao="item-texto" data-i="${i}"
                     title="${it.aberto ? 'Fechar o texto deste item' : 'Escrever sobre este item — o que ele faz, o encanto, a habilidade que custa PM'}"
@@ -10454,7 +10744,8 @@
             <button type="button" class="fi-mini" data-ts-entregar="${esc(it.id)}" data-ficha="${esc(f.id)}" title="Compartilhar ou entregar a alguém da mesa" aria-label="Compartilhar ou entregar ${esc(it.nome || 'este item')}">🤝</button>
             <button type="button" class="fi-mini fi-mini--x" data-acao="tira-item" data-i="${i}" title="Tirar do inventário">✕</button>
           </span>
-          ${linhaObjeto(f, it, i)}
+          ${tiraDoItem(f, it, i)}
+          ${descAbertas.has(it.id) ? htmlDescricaoItem(it) : ''}
           ${it.aberto ? `
           <div class="ga-rich-wrap ga-rich-wrap--barra fi-inv-texto" data-jog-edita>
             ${window.GA_barraRica ? window.GA_barraRica() : ''}
@@ -10490,6 +10781,9 @@
                    data-campo="carga.outros" data-der="eco:carga.outros"></label>
         </div>
         <p class="fi-conta fi-inv-conta-max" data-der="cargamaxconta">${contaCargaMax(f)}</p>
+        ${linhaResumoMochila(f)}
+        ${recadoMochila.id === f.id && recadoMochila.t && Date.now() - recadoMochila.quando < 30000
+          ? '<p class="fi-inv-recado" role="status">' + esc(recadoMochila.t) + '</p>' : ''}
         ${linhaVestidos(f)}
         ${window.GA_Tesouro ? window.GA_Tesouro.faixa(f.id) : ''}
         <div class="fi-inv-cab">
@@ -10500,7 +10794,7 @@
         <div class="fi-inv-acoes">
           <button type="button" class="fi-add fi-add--menor" data-acao="add-item">＋ Acrescentar item</button>
           <button type="button" class="fi-add fi-add--menor fi-add--cat" data-acao="catalogo-item"
-                  title="Escolher um item do catálogo do livro — a arma já vira um ataque pronto, o escudo e a armadura já viram as peças da Defesa">📖 Do catálogo</button>
+                  title="Escolher um item do catálogo do livro, lendo a ficha e a descrição antes de pôr — a arma já vira um ataque pronto; a armadura e o escudo vão para a Defesa quando o lugar está vazio">📖 Do catálogo</button>
         </div>
 
         <div class="fi-inv-pe">
@@ -11277,6 +11571,7 @@
         el.parentElement.classList.toggle('fi-barra-pv--cheia', estadoCarga(f) !== 'ok');
       }
       if (d === 'invconta')  el.innerHTML = contaCarga(f);
+      if (d === 'invresumo') { const t = textoResumoMochila(f); el.innerHTML = t; el.hidden = !t; }
       if (d === 'cargamaxconta') el.textContent = contaCargaMax(f);
       if (d === 'cdmag') el.textContent = cdMagias(f);
       if (d.slice(0, 8) === 'cdmagia:') { const mg = f.magias.find(x => x.id === d.slice(8)); if (mg) el.textContent = cdDaMagia(f, mg); }
@@ -12207,6 +12502,29 @@
       if (it) { it.vestido = !it.vestido; sujar(f.id, 'inventario'); salvar(); render(); }
       return;
     },
+    //  🧥 / ✋ (10/12/2026): veste a armadura (ou empunha o escudo) desta
+    //  linha na 🛡 Defesa; a que sai guarda os números. Vem da linha da
+    //  mochila (data-i) ou do «vestir outra» do cartão da Defesa (data-item).
+    'inv-vestir'(e, btn, acao, f) {
+      const k = btn.dataset.peca;
+      const it = btn.dataset.item ? f.inventario.find(x => x.id === btn.dataset.item) : f.inventario[+btn.dataset.i];
+      if (!it || (k !== 'armadura' && k !== 'escudo')) return;
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'equipDefesa']);
+      const r = vestirItem(f, it, k);
+      recadoNaMochila(f, recadoVestir(f, it, k, r));
+      sujar(f.id, 'inventario'); sujar(f.id, 'equipDefesa');
+      registrarHistoricoFicha(f, (k === 'armadura' ? (r.feito === 'tirou' ? 'Tirou ' : 'Vestiu ') : (r.feito === 'tirou' ? 'Largou ' : 'Empunhou ')) + (it.nome || k), antes);
+      salvar(); render();
+      return;
+    },
+    //  📖 a descrição do livro embaixo da linha (só na tela, não na ficha)
+    'inv-desc'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (!it) return;
+      if (descAbertas.has(it.id)) descAbertas.delete(it.id); else descAbertas.add(it.id);
+      render();
+      return;
+    },
     // a caixa grande do item: abre e fecha, e o estado fica guardado —
     // quem escreveu sobre a espada quer achar aquilo aberto amanhã
     'item-texto'(e, btn, acao, f) {
@@ -12277,6 +12595,12 @@
       if (!p) return;
       p.ativo = !p.ativo;
       sujar(f.id, 'equipDefesa');
+      //  🧥 (10/12/2026) a armadura tirada sai dos itens vestidos: o 👕
+      //  antigo da linha dela cai junto (vestida, ela conta sozinha)
+      if (k === 'armadura' && !p.ativo) {
+        const it = itemDaPeca(f, 'armadura');
+        if (it && it.vestido) { it.vestido = false; sujar(f.id, 'inventario'); }
+      }
       //  🧬 a Armadura do Devorador (Ameaças de Arton p. 62): ativar dói —
       //  "o hospedeiro perde 1d4 pontos de vida devido à dor da transformação"
       if (k === 'armadura' && p.ativo && /^armadura do devorador/.test(semAcento(p.nome || '').trim())) {
@@ -14033,6 +14357,12 @@
   //  livro organiza a Tabela 3-4, e é assim que o catálogo guarda.
   function ehEscudoCat(it) { return /escudo/i.test(it.categoria || ''); }
 
+  //  10/12/2026: o catálogo virou DOIS passos, como a busca de magias —
+  //  achar, LER (a ficha do item e a descrição do livro) e só então pôr na
+  //  mochila. A janela fica aberta para o próximo item. A armadura e o
+  //  escudo não passam mais por cima da peça vestida: vão para a 🛡 Defesa
+  //  só se o lugar está vazio (ou se ele pedir «pôr e vestir»); senão ficam
+  //  na mochila, e o 🧥 da linha troca quando ele quiser.
   function abrirCatalogoItens(f) {
     const base = catalogoDaLoja();
     if (!window.GA_abrirModal) return;
@@ -14050,10 +14380,10 @@
     let filtro = '';     // '', 'weapon', 'escudo', 'armor', 'misc'
 
     corpo.innerHTML = `
-      <p class="ga-modal-dica">Os ${base.length} itens-base do livro, os mesmos da 🏪 Loja. A <strong>arma</strong>
-        entra na mochila <em>e</em> vira um ataque pronto; o <strong>escudo</strong> e a <strong>armadura</strong>
-        viram as peças do cartão da Defesa, com bônus e penalidade. O preço fica com a Loja — aqui entra só a ficha
-        do item.</p>
+      <p class="ga-modal-dica">Os ${base.length} itens-base do livro, os mesmos da 🏪 Loja. Toque num item para ler a
+        ficha e a descrição antes de pôr na mochila. A <strong>arma</strong> vira também um ataque pronto; a
+        <strong>armadura</strong> e o <strong>escudo</strong> vão para a 🛡 Defesa quando o lugar está vazio (se não,
+        ficam na mochila, e o 🧥 da linha troca). O preço fica com a Loja — aqui entra só a ficha do item.</p>
       <div class="fi-cat-chips">
         <button type="button" class="fi-cat-chip fi-cat-chip--on" data-cat="">Tudo</button>
         <button type="button" class="fi-cat-chip" data-cat="weapon">⚔ Armas</button>
@@ -14061,11 +14391,17 @@
         <button type="button" class="fi-cat-chip" data-cat="armor">🧥 Armaduras</button>
         <button type="button" class="fi-cat-chip" data-cat="misc">🎒 Equipamento</button>
       </div>
-      <input type="text" class="fi-busca-mag" id="fiBuscaCat" placeholder="espada longa, brunea, corda de seda…"
+      <input type="text" class="fi-busca-mag" id="fiBuscaCat" placeholder="espada longa, marcial, brunea, corda de seda…"
              autocomplete="off" aria-label="Buscar item do catálogo">
-      <div class="fi-busca-res" id="fiCatRes"></div>`;
-    const campo = corpo.querySelector('#fiBuscaCat');
-    const res   = corpo.querySelector('#fiCatRes');
+      <p class="fi-cat-recado" role="status" hidden></p>
+      <div class="fi-busca-res" id="fiCatRes"></div>
+      <div class="fi-cat-ver" id="fiCatVer" hidden></div>`;
+    const campo  = corpo.querySelector('#fiBuscaCat');
+    const res    = corpo.querySelector('#fiCatRes');
+    const ver    = corpo.querySelector('#fiCatVer');
+    const recado = corpo.querySelector('.fi-cat-recado');
+    const chips  = corpo.querySelector('.fi-cat-chips');
+    const dica   = corpo.querySelector('.ga-modal-dica');
 
     function casaFiltro(it) {
       if (!filtro) return true;
@@ -14074,68 +14410,99 @@
       if (filtro === 'armor')  return it.kind === 'armor' && !ehEscudoCat(it);
       return it.kind === 'misc';
     }
+    //  "Arma marcial · Corpo a Corpo — Uma Mão": a proficiência na frente
+    const metaCat = it => [PROF_ROT[(it.s || {}).prof] || '', it.categoria].filter(Boolean).join(' · ');
     function listar() {
       const q = semAcento((campo.value || '').trim());
       const achados = base.filter(it => casaFiltro(it) &&
-        (!q || semAcento(it.nome + ' ' + it.categoria).indexOf(q) >= 0)).slice(0, 80);
-      res.innerHTML = achados.length ? achados.map((it, i) => `
+        (!q || semAcento(it.nome + ' ' + metaCat(it)).indexOf(q) >= 0)).slice(0, 80);
+      res.innerHTML = achados.length ? achados.map(it => `
         <button type="button" class="fi-busca-item fi-cat-item" data-i="${base.indexOf(it)}">
           <span class="fi-busca-circ">${CAT_ICONE[it.kind] || '🎒'}</span>
           <span class="fi-busca-nome">${esc(it.nome)}</span>
-          <span class="fi-busca-meta">${esc(it.categoria)}</span>
+          <span class="fi-busca-meta">${esc(metaCat(it))}</span>
           <span class="fi-busca-res-txt">${esc(resumoDoItemCat(it))}</span>
         </button>`).join('')
         : '<p class="fi-busca-vazio">Nenhum item com isso.</p>';
     }
-    corpo.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => {
+    //  o segundo passo: a ficha do item, a descrição e os botões
+    function mostrar(it) {
+      const k = it.kind === 'armor' ? (ehEscudoCat(it) ? 'escudo' : 'armadura') : '';
+      const p = k ? pecaDefesa(f, k) : null;
+      const ocupada = !!(p && (String(p.nome || '').trim() || p.defesa || p.penalidade || String(p.notas || '').trim()));
+      const texto = textoDoCatalogo(it.nome);
+      const botoes = k && ocupada
+        ? `<button type="button" class="ga-btn-sec" data-cat-por="mochila">＋ Só na mochila</button>
+           <button type="button" class="ga-btn-principal" data-cat-por="vestir"
+             title="${esc((p.nome || 'A peça de agora') + ' volta para a mochila com os números guardados')}">${k === 'armadura' ? '🧥 Pôr e vestir' : '✋ Pôr e empunhar'}</button>`
+        : `<button type="button" class="ga-btn-principal" data-cat-por="mochila">＋ Pôr na mochila</button>`;
+      ver.innerHTML = `
+        <h3 class="fi-cat-ver-tit"><span class="fi-busca-circ">${CAT_ICONE[it.kind] || '🎒'}</span> ${esc(it.nome)}</h3>
+        <p class="fi-cat-ver-meta">${esc(metaDoItem(it.s) || it.categoria || '')}</p>
+        ${texto ? `<div class="fi-cat-ver-txt">${texto}</div>` : '<p class="fi-cat-ver-txt fi-inv-desc-nada">O livro não tem texto para este item, só a ficha acima.</p>'}
+        ${k && ocupada ? `<p class="fi-cat-ver-aviso">${k === 'armadura' ? '🧥 Já há uma armadura vestida' : '✋ Já há um escudo na mão'}: <strong>${esc(p.nome || 'sem nome')}</strong>.</p>` : ''}
+        <div class="ga-modal-acoes fi-cat-ver-acoes">
+          <button type="button" class="ga-btn-sec" data-cat-voltar>← Voltar à lista</button>
+          ${botoes}
+        </div>`;
+      ver.dataset.i = String(base.indexOf(it));
+      ver.hidden = false;
+      res.hidden = chips.hidden = campo.hidden = dica.hidden = true;
+      recado.hidden = true;
+      const prim = ver.querySelector('.ga-btn-principal');
+      if (prim) prim.focus();
+    }
+    function voltar(txt) {
+      ver.hidden = true;
+      res.hidden = chips.hidden = campo.hidden = dica.hidden = false;
+      recado.textContent = txt || '';
+      recado.hidden = !txt;
+      campo.focus();
+    }
+    chips.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => {
       filtro = b.dataset.cat;
-      corpo.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('fi-cat-chip--on', x === b));
+      chips.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('fi-cat-chip--on', x === b));
       listar();
     }));
     campo.addEventListener('input', listar);
     res.addEventListener('click', e => {
       const b = e.target.closest('[data-i]');
-      if (!b) return;
-      const it = base[+b.dataset.i];
+      const it = b && base[+b.dataset.i];
+      if (it) mostrar(it);
+    });
+    ver.addEventListener('click', e => {
+      if (e.target.closest('[data-cat-voltar]')) return voltar('');
+      const b = e.target.closest('[data-cat-por]');
+      const it = b && base[+ver.dataset.i];
       if (!it) return;
-      porItemDoCatalogo(f, it);
-      overlay._fechar();
+      const r = porItemDoCatalogo(f, it, { vestir: b.dataset.catPor === 'vestir' });
       render();
+      const t = ['✔ ' + it.nome + ' na mochila'];
+      if (r.ataque) t.push('e um ataque pronto em ⚔ Ataques');
+      if (r.vestiu) t.push('— ' + recadoVestir(f, r.linha, r.k, r.vestiu));
+      voltar(t.join(' ') + (r.vestiu ? '' : '.'));
     });
     listar();
     campo.focus();
   }
 
-  function porItemDoCatalogo(f, it) {
+  //  → { linha, ataque, k, vestiu }: a linha nova da mochila, o ataque que
+  //  nasceu dela, e a troca da peça (o resultado do vestirItem), se houve
+  function porItemDoCatalogo(f, it, op) {
+    op = op || {};
     const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'ataques', 'equipDefesa']);
     const s = it.s || {};
     const esp = (typeof s.peso === 'number' && isFinite(s.peso)) ? s.peso : 1;
-
-    //  Escudo e armadura: viram a PEÇA do cartão da Defesa (e ficam
-    //  vestidos/empunhados de saída, que é o caso de quem acabou de
-    //  comprar). O que já estava lá é substituído — são peças únicas.
-    if (it.kind === 'armor') {
-      const k = ehEscudoCat(it) ? 'escudo' : 'armadura';
-      const antes = pecaDefesa(f, k);
-      f.equipDefesa[k] = {
-        nome: it.nome,
-        defesa: parseInt(s.bonus, 10) || 0,
-        penalidade: Math.abs(parseInt(s.penalidade, 10) || 0),
-        ativo: true,
-        notas: antes.notas || '',
-        aberto: antes.aberto || false,
-      };
-      sujar(f.id, 'equipDefesa');
-    }
 
     //  Arma: além da linha da mochila, um ataque pronto. A perícia sai
     //  da categoria do livro — "Ataque à Distância" é Pontaria, o resto
     //  é Luta — e o alcance vem da coluna de alcance da tabela.
     //  Munição ("Flechas (20)") não vira ataque: quem ataca é o arco, e ela
     //  se liga a ele na linha 🏹 (antes nascia um ataque "Flechas" sem dano).
+    let ataque = null;
     if (it.kind === 'weapon' && !/[(] *[0-9]+ *[)]/.test(it.nome)) {
       const distancia = /dist[âa]ncia/i.test(it.categoria || '');
-      f.ataques.push({
+      ataque = {
         id: novoId(),
         nome: it.nome,
         pericia: distancia ? 'pontaria' : 'luta',
@@ -14146,22 +14513,38 @@
         tipo: s.tipo || '',
         alcance: s.alcance || (distancia ? 'à distância' : 'corpo a corpo'),
         notas: '', aberto: false,
-      });
+      };
+      f.ataques.push(ataque);
       sujar(f.id, 'ataques');
     }
 
-    f.inventario.push({
+    const linha = {
       id: novoId(),
       nome: it.nome,
       qtd: 1,
       espacos: esp,
       cada: true,
-      obs: it.categoria || '',
+      obs: [PROF_ROT[s.prof] || '', it.categoria || ''].filter(Boolean).join(' · '),
       notas: '', aberto: false,
-    });
+      cat: it.nome,                       // 📖 a descrição se acha por aqui
+    };
+    f.inventario.push(linha);
+
+    //  Escudo e armadura: viram a PEÇA do cartão da Defesa quando o lugar
+    //  está vazio (o caso de quem acabou de comprar) ou quando ele pediu
+    //  «pôr e vestir». Com outra peça ali, ficam só na mochila — antes a
+    //  nova passava por cima da vestida, e a velha sumia da Defesa.
+    let k = '', vestiu = null;
+    if (it.kind === 'armor') {
+      k = ehEscudoCat(it) ? 'escudo' : 'armadura';
+      const p = pecaDefesa(f, k);
+      const vazia = !String(p.nome || '').trim() && !p.defesa && !p.penalidade && !String(p.notas || '').trim();
+      if (vazia || op.vestir) { vestiu = vestirItem(f, linha, k); sujar(f.id, 'equipDefesa'); }
+    }
     registrarHistoricoFicha(f, 'Adicionou ' + it.nome + ' pelo catálogo', antes);
     sujar(f.id, 'inventario');
     salvar();
+    return { linha, ataque, k, vestiu };
   }
 
   //  `filtro` (⬆ subir de nível, 08/12/2026): { lista: 'arcana'|'divina',
@@ -14972,11 +15355,13 @@
     //  (o item com história — avariado, mágico… — não recebe a espada nova)
     const igual = f.inventario.find(it =>
       chaveNome(it.nome) === chaveNome(nome) && it.cada !== false && it.espacos === espacos && !objetoMexido(it));
-    if (igual) igual.qtd = (igual.qtd || 0) + qtd;
-    else f.inventario.push({
+    //  📖 o nome no catálogo (10/12/2026): é por ele que a descrição se acha
+    const cat = String((item && item.cat) || '').trim().slice(0, 80);
+    if (igual) { igual.qtd = (igual.qtd || 0) + qtd; if (cat && !igual.cat) igual.cat = cat; }
+    else f.inventario.push(Object.assign({
       id: novoId(), nome: nome, qtd: qtd, espacos: espacos, cada: true,
       obs: String((item && item.obs) || ''),
-    });
+    }, cat ? { cat } : {}));
     sujar(f.id, 'inventario');
 
     let pagou = 0, faltou = 0;
@@ -15164,10 +15549,16 @@
   //  de Defesa de mesmo nome (sem isso a espada ficaria no baú e o ataque na ficha).
   function pecasDoItem(f, it) {
     const p = {};
+    //  🧥 (10/12/2026) a armadura fora do corpo leva os números guardados:
+    //  o baú e o tesouro já carregam as `pecas` inteiras (em texto), então
+    //  a guardada vai junto sem mudar nenhum dos dois
+    if (it.peca && it.peca.k) p.guardada = JSON.parse(JSON.stringify(it.peca));
+    //  a peça ligada a ESTA linha (pelo 🧥 ou pelo 🎒) é dela, sem dúvida
+    ['armadura', 'escudo'].forEach(k => { const pk = pecaDefesa(f, k); if (pk.itemId && pk.itemId === it.id) p[k] = pk; });
     if (!String(it.nome || '').trim() || f.inventario.some(o => o !== it && mesmoNome(o.nome, it.nome))) return p;
     const a = (f.ataques || []).find(x => mesmoNome(x.nome, it.nome));
     if (a) p.ataque = a;
-    ['armadura', 'escudo'].forEach(k => { if (mesmoNome(pecaDefesa(f, k).nome, it.nome)) p[k] = pecaDefesa(f, k); });
+    ['armadura', 'escudo'].forEach(k => { const pk = pecaDefesa(f, k); if (!p[k] && !pk.itemId && mesmoNome(pk.nome, it.nome)) p[k] = pk; });
     return p;
   }
   const bauPortas = {
@@ -15182,7 +15573,7 @@
       if (!it) return null;
       //  `obj` (🛡 dano, avaria, tipo): o estado viaja com o item
       return JSON.parse(JSON.stringify({ nome: it.nome, qtd: it.qtd, espacos: it.espacos, cada: it.cada !== false,
-        obs: it.obs || '', notas: it.notas || '', pecas: pecasDoItem(x.f, it), obj: it.obj || null }));
+        obs: it.obs || '', notas: it.notas || '', pecas: pecasDoItem(x.f, it), obj: it.obj || null, cat: it.cat || '' }));
     },
     tirar: function (fichaId, itemId, qtd) {
       const x = daListaDoBau(fichaId), it = x && x.f.inventario.find(i => i.id === itemId);
@@ -15238,30 +15629,44 @@
     catalogo: catalogoDaLoja,
   };
   function porNaMochila(f, item, grupos) {
-      //  🛡 só junta com o de mesmo estado: a espada avariada não some
-      //  dentro da inteira (nem passa a avaria para ela)
-      const obj = normObjeto(item.obj), sinalObj = JSON.stringify(obj);
-      const igual = item.cada !== false && f.inventario.find(i => i.cada !== false && mesmoNome(i.nome, item.nome) &&
-        i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas) &&
-        JSON.stringify(normObjeto(i.obj)) === sinalObj);
-      if (igual) { igual.qtd += item.qtd; if (!igual.notas) igual.notas = item.notas || ''; }
-      else f.inventario.push(Object.assign({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
-        obs: item.obs || '', notas: item.notas || '', aberto: false }, obj ? { obj: obj } : {}));
       //  as peças vieram do banco: passam pelo normalizar antes de entrar.
       //  O 🎒 escolhido à mão (itemId) aponta para um id da OUTRA ficha: aqui
-      //  a peça volta a achar o item pelo nome, que é o mesmo (pecasDoItem)
+      //  a peça se liga à linha que acabou de entrar
       const p = JSON.parse(JSON.stringify(item.pecas || {}));
       ['ataque', 'armadura', 'escudo'].forEach(k => { if (p[k]) delete p[k].itemId; });
+      const comPeca = !!(p.armadura || p.escudo || p.guardada);
+      //  🛡 só junta com o de mesmo estado: a espada avariada não some
+      //  dentro da inteira (nem passa a avaria para ela). 🧥 Armadura com
+      //  números guardados não se junta a nenhuma: cada uma tem os seus.
+      const obj = normObjeto(item.obj), sinalObj = JSON.stringify(obj);
+      const igual = item.cada !== false && !comPeca && f.inventario.find(i => i.cada !== false && mesmoNome(i.nome, item.nome) &&
+        i.espacos === item.espacos && (i.obs || '') === (item.obs || '') && (!i.notas || !item.notas || i.notas === item.notas) &&
+        JSON.stringify(normObjeto(i.obj)) === sinalObj && !i.peca);
+      const cat = String(item.cat || '').trim().slice(0, 80);
+      let linha = igual;
+      if (igual) { igual.qtd += item.qtd; if (!igual.notas) igual.notas = item.notas || ''; if (cat && !igual.cat) igual.cat = cat; }
+      else {
+        linha = Object.assign({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
+          obs: item.obs || '', notas: item.notas || '', aberto: false }, obj ? { obj: obj } : {}, cat ? { cat } : {});
+        f.inventario.push(linha);
+      }
       if (p.ataque && !f.ataques.some(a => mesmoNome(a.nome, p.ataque.nome))) {
         const a = (normalizar({ ataques: [p.ataque] }).ataques || [])[0];
         if (a) { a.id = novoId(); f.ataques.push(a); grupos.push('ataques'); }
       }
       ['armadura', 'escudo'].forEach(k => {
-        //  já há outra peça vestida ali: o item vai só para a mochila
-        if (!p[k] || pecaDefesa(f, k).nome || pecaDefesa(f, k).defesa) return;
-        f.equipDefesa[k] = normalizar({ equipDefesa: { [k]: p[k] } }).equipDefesa[k];
+        if (!p[k]) return;
+        const pk = pecaDefesa(f, k);
+        //  já há outra peça vestida ali: o item vai só para a mochila, mas
+        //  com os números que tinha (o 🧥 da linha veste quando ele quiser)
+        if (String(pk.nome || '').trim() || pk.defesa) {
+          if (!linha.peca) linha.peca = normPecaGuardada(Object.assign({}, p[k], { k }));
+          return;
+        }
+        f.equipDefesa[k] = Object.assign(normalizar({ equipDefesa: { [k]: p[k] } }).equipDefesa[k], { itemId: linha.id });
         grupos.push('equipDefesa');
       });
+      if (p.guardada && !linha.peca) { const g = normPecaGuardada(p.guardada); if (g) linha.peca = g; }
   }
   function tirarDaMochila(f, it, qtd, grupos) {
       if (qtd >= it.qtd) {

@@ -5974,3 +5974,138 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
   .ob-mao summary,
   .ob-regras summary { padding-block: 0.75rem; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   🎒 A LEVA DOS ITENS (10/12/2026)
+   📖 a descrição do livro embaixo da linha da mochila, o resumo da
+   mochila, o recado da troca, o «vestir outra» no cartão da Defesa e
+   a prévia do 📖 Do catálogo. A descrição é a mesma tira de pergaminho
+   com fio de ouro do .ga-desc (a da Loja); recado é fio verde (ok).
+   ══════════════════════════════════════════════════════════════════ */
+/* a tira 🛡 e o 📖 lado a lado, na linha inteira embaixo do item */
+.fi-inv-tira {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.fi-inv-ler {
+  padding: 0.25rem 0.5rem;
+  font-family: var(--ga-fonte-nota);
+  font-size: var(--fs-sm);
+  color: var(--ink-faded);
+  background: var(--parchment);
+  border: 1px solid var(--parchment3);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.fi-inv-ler:hover,
+.fi-inv-ler:focus-visible { color: var(--ink); background: var(--parchment2); }
+.fi-inv-ler--on { color: var(--ink); background: var(--gold-pale); border-color: var(--gold-deep); border-left-color: var(--gold); }
+/* o display destas peças venceria o [hidden] da prévia do catálogo */
+.fi-cat-chips[hidden], .fi-busca-res[hidden], .fi-cat-ver[hidden], .ga-modal-dica[hidden] { display: none; }
+
+.fi-inv-desc {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--ink-faded);
+  background: var(--parchment2);
+  border: 1px solid var(--parchment3);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--raio);
+}
+.fi-inv-desc p { margin: 0; }
+.fi-inv-desc .fi-inv-desc-cab { margin: 0 0 0.25rem; font-size: var(--fs-sm); color: var(--text-dim); }
+.fi-inv-desc-cab strong { font-family: var(--ga-fonte-rotulo); color: var(--rust-dark); }
+.fi-inv-desc-txt { white-space: pre-line; overflow-wrap: anywhere; }
+.fi-inv-desc-nada { font-style: italic; color: var(--text-dim); }
+.fi-inv-desc-extra {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--parchment3);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fi-inv-desc-extra strong { font-family: var(--ga-fonte-rotulo); font-size: var(--fs-sm); color: var(--ink); }
+
+.fi-inv-resumo { margin: -0.25rem 0 0.5rem; font-size: var(--fs-md); color: var(--text-dim); }
+.fi-inv-resumo strong { color: var(--ink); }
+.fi-inv-recado,
+.fi-cat-recado {
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: var(--parchment2);
+  border-left: 3px solid var(--verde);
+  border-radius: var(--raio);
+}
+
+/* 🧥 as outras armaduras (ou escudos) da mochila, a um clique */
+.fi-peca-trocar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.fi-peca-troca {
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.75rem;
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: var(--parchment2);
+  border: 1px solid var(--parchment3);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.fi-peca-troca:hover,
+.fi-peca-troca:focus-visible { background: var(--gold-pale); border-color: var(--rust); }
+
+/* 📖 Do catálogo: o segundo passo — a ficha do item antes de pôr */
+.fi-cat-ver-tit {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-lg);
+  color: var(--ink);
+}
+.fi-cat-ver-tit .fi-busca-circ { padding: 0.25rem 0.5rem; font-size: var(--fs-base); background: var(--neutra); }
+.fi-cat-ver-meta { margin: 0 0 0.5rem; font-size: var(--fs-sm); color: var(--text-dim); }
+.fi-cat-ver-txt {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--ink-faded);
+  background: var(--parchment2);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--raio);
+}
+.fi-cat-ver-aviso { margin: 0.5rem 0 0; font-size: var(--fs-md); color: var(--rust-dark); }
+.fi-cat-ver-acoes { flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+
+@media (pointer: coarse) {
+  .fi-peca-troca, .fi-cat-chip, .fi-inv-ler { min-height: 44px; }
+}
