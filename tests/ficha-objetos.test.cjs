@@ -2,6 +2,8 @@
 // (Tormenta20 p. 239), +10/+20/+40 do item mágico permanente (p. 334),
 // dano menos RD, avariado e destruído (Ameaças de Arton p. 375), o conserto
 // (p. 121) e a regra da casa "metade dos PV" (desligada até o mestre ligar).
+// Ideia 31 (09/12/2026): vida em TODO item — os objetos gerais da mesma
+// tabela, o palpite "parecido com", o tamanho do item e a pilha.
 // Roda com o catálogo DE VERDADE da Loja e a CD da 🔨 Criação de Itens.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,11 +20,12 @@ const window = { GA_esc: esc, GA_semAcento: s => String(s ?? '').normalize('NFD'
   GA_RegrasMesa: { vale: (f, k) => !!casa[k], aoMudar() {} } };
 const ctx = vm.createContext({ window, console, setTimeout: () => 0, clearTimeout() {}, localStorage: { getItem: () => null, setItem() {} },
   document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, querySelectorAll: () => [], activeElement: null } });
-for (const a of ['loja_completa.js', 'criacao-itens-data.js', 'criacao-itens.js', 'ficha-data.js', 'ficha.js']) {
+for (const a of ['loja_completa.js', 'animais-data.js', 'servicos-data.js', 'criacao-itens-data.js', 'criacao-itens.js', 'ficha-data.js', 'ficha.js']) {
   let s = fs.readFileSync(path.join(__dirname, '../js', a), 'utf8');
   if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', () => 'window.__t = { objetoDe, normObjeto, tipoObjetoPeloNome, danoNoObjeto, avariarObjeto, ' +
     'consertoDe, defesa, valorAtaque, partesBreakdown, contaDefesa, armaDestruida, itemPeloNome, objetoMexido, porItemDoCatalogo, ' +
-    'catalogoDaLoja, porNaMochila, pagarServico, normalizar, htmlObjeto, linhaObjeto, chipObjeto, ligacoesDoItem, receberItem }; window.GA_Ficha = {');
+    'catalogoDaLoja, porNaMochila, pagarServico, normalizar, htmlObjeto, linhaObjeto, chipObjeto, ligacoesDoItem, receberItem, ' +
+    'separarUm, juntarDeVolta, textoPalpite, efeitoDoEstado }; window.GA_Ficha = {');
   vm.runInContext(s, ctx, { filename: a });
 }
 const T = window.__t;
@@ -49,9 +52,10 @@ test('o tipo da Tabela 5-4 sai do catálogo: os exemplos do próprio livro', () 
   assert.equal(tipo('Armadura completa'), 'armadura-pesada');
   assert.equal(tipo('Espada longa de adamante'), 'arma-1mao-metal', 'o nome com material continua sendo a espada');
   assert.equal(tipo('espada LONGA'), 'arma-1mao-metal', 'maiúscula e acento não atrapalham');
-  assert.equal(tipo('Flechas (20)'), null, 'munição em pacote não tem linha na tabela');
-  assert.equal(tipo('Poção de cura'), null);
-  assert.equal(tipo('Espadachim'), null, 'só o nome inteiro conta, não um pedaço da palavra');
+  assert.equal(T.tipoObjetoPeloNome('Espada longa').por, 'catalogo', 'a linha do livro não é palpite');
+  //  ideia 31: o que não tem linha própria ganha palpite (testes abaixo)
+  assert.equal(T.tipoObjetoPeloNome('Flechas (20)').por, 'categoria', 'munição em pacote: palpite');
+  assert.equal(T.tipoObjetoPeloNome('Espadachim').por, 'padrao', 'só a palavra inteira conta, não um pedaço dela');
 });
 
 test('RD e PV: tabela, item mágico permanente, ajuste e indestrutível', () => {
@@ -72,7 +76,8 @@ test('RD e PV: tabela, item mágico permanente, ajuste e indestrutível', () => 
   it.obj = { tipo: 'outro', pv: 8, rd: 3 };
   o = T.objetoDe(f, it);
   iguais([o.rd, o.pvMax, o.cat], [3, 8, 'outro']);
-  assert.equal(T.objetoDe(f, { nome: 'Corda', qtd: 1 }), null, 'o que não é peça da tabela fica sem');
+  o = T.objetoDe(f, { nome: 'Corda', qtd: 1 });
+  iguais([o.rd, o.pvMax, o.cat, o.palpite], [0, 2, 'objeto', 'categoria'], 'ideia 31: a corda tem a linha dela na tabela');
 });
 
 test('dano menos RD; 0 PV destrói; Despedaçar ignora a RD', () => {
@@ -234,10 +239,16 @@ test('tela: tira, aviso e janela escapam o nome e mostram os números', () => {
   assert(janela.includes('recado &lt;b&gt;'));
   assert(janela.includes('CD 20') && janela.includes('desligada'), 'a janela mostra a CD e o estado da regra da casa');
   assert.equal(T.chipObjeto({ it, o: Object.assign({}, T.objetoDe(f, it), { estado: 'inteiro' }) }), '', 'inteiro não tem aviso');
-  //  o item que não é da tabela só ganha o botão com o ✎ aberto
-  const corda = { id: 'c', nome: 'Corda', qtd: 1 };
-  assert.equal(T.linhaObjeto(f, corda, 1), '');
-  assert(T.linhaObjeto(f, Object.assign({ aberto: true }, corda), 1).includes('Dar PV e RD'));
+  //  ideia 31: o item comum ganha a tira apagada, com o palpite
+  const tc = T.linhaObjeto(f, { id: 'c', nome: 'Corda', qtd: 1 }, 1);
+  assert(tc.includes('fi-inv-obj--comum') && tc.includes('RD 0 · PV 2/2') && tc.includes('palpite: parecido com corda'), tc);
+  assert(!T.linhaObjeto(f, it, 0).includes('fi-inv-obj--comum'), 'a espada não é item comum');
+  const ferida = T.linhaObjeto(f, { id: 'c', nome: 'Corda', qtd: 1, obj: { dano: 1 } }, 1);
+  assert(!ferida.includes('fi-inv-obj--comum'), 'com dano a tira volta a chamar atenção');
+  //  "não é objeto" some; com o ✎ aberto, o botão traz de volta
+  const nao = { id: 'n', nome: 'Corda', qtd: 1, obj: { tipo: 'nao' } };
+  assert.equal(T.linhaObjeto(f, nao, 1), '');
+  assert(T.linhaObjeto(f, Object.assign({ aberto: true }, nao), 1).includes('Dar PV e RD'));
 });
 
 test('a 🔨 Criação de Itens empresta a categoria pelo nome', () => {
@@ -275,4 +286,139 @@ test('baú e tesouro: o estado do item vai e volta inteiro', async () => {
   iguais(av.obj, { estado: 'avariado' });
   assert.equal(itens.find(i => !i.obj).qtd, 2);
   iguais((await B._retirar('b', av.id, 1)).obj, { estado: 'avariado' });
+});
+
+// ══ ideia 31: vida em todos os itens ═══════════════════════════════════
+test('ideia 31: o palpite sai da categoria da Loja e das palavras do nome', () => {
+  const p = n => { const r = T.tipoObjetoPeloNome(n); return r ? r.tipo + '/' + r.por : null; };
+  //  do catálogo: a categoria e, nas misturadas, as palavras
+  assert.equal(p('Corda'), 'corda/categoria', 'a própria linha do livro');
+  assert.equal(p('Mochila'), 'corda/categoria');
+  assert.equal(p('Algemas'), 'corrente/categoria');
+  assert.equal(p('Água benta'), 'pergaminho/categoria');
+  assert.equal(p('Tocha'), 'madeira-pequena/categoria');
+  assert.equal(p('Cajado arcano'), 'madeira-longa/categoria');
+  assert.equal(p('Alaúde élfico'), 'cadeira/categoria');
+  assert.equal(p('Bandoleira de poções'), 'corda/categoria', 'o substantivo da frente manda: couro, não frasco');
+  assert.equal(p('Luva de ferro'), 'corrente/categoria', 'o material escrito corrige a família');
+  assert.equal(p('Rede de almas'), 'corda/categoria', 'o esotérico de nome inteiro, não a rede (arma)');
+  assert.equal(p('Bomba'), 'pergaminho/categoria', 'alquímico é frasco, diga o nome o que disser');
+  assert.equal(p('Gatilho de corda'), 'corrente/categoria', 'aparato é metal');
+  assert.equal(p('Armadura de montaria pesada'), 'armadura-pesada/categoria');
+  assert.equal(p('Flechas (20)'), 'madeira-pequena/categoria');
+  assert.equal(p('Balas (20)'), 'corrente/categoria');
+  //  escrito à mão
+  assert.equal(p('Faca de cozinha'), 'arma-leve-metal/nome');
+  assert.equal(p('Espada de madeira'), 'arma-1mao-madeira/nome', 'na arma, o material troca madeira × metal');
+  assert.equal(p('Garrafa de couro'), 'corda/nome');
+  assert.equal(p('Pó de ouro'), 'pergaminho/nome', 'o conteúdo não vira o metal');
+  assert.equal(p('Espelho de vidro'), 'pergaminho/categoria', 'é o Espelho do catálogo; o vidro do nome corrige o metal');
+  assert.equal(p('Baú do tesouro'), 'barril/nome');
+  assert.equal(p('Porta de ferro'), 'porta-ferro/nome');
+  assert.equal(p('Colar da vovó'), 'corrente/nome');
+  assert.equal(p('Lembrança do vovô'), 'corda/padrao', 'nada bateu: corda, marcada para conferir');
+  //  animal, montaria e serviço não são objeto; o alforje é
+  assert.equal(p('Cavalo'), 'nao/nao');
+  assert.equal(p('Cão de caça'), 'nao/nao');
+  assert.equal(p('Estadia comum'), 'nao/nao');
+  assert.equal(p('Alforje'), 'corda/nome');
+  const f = ficha();
+  assert.equal(T.objetoDe(f, { nome: 'Cavalo', qtd: 1 }), null);
+  assert.equal(T.objetoDe(f, { nome: 'Cavalo', qtd: 1, obj: { tipo: 'barril' } }).rot, 'Barril', 'o jogador manda no palpite');
+});
+
+test('ideia 31: o objeto comum — RD e PV do exemplo, Defesa solto, palpite', () => {
+  const f = ficha();
+  let o = T.objetoDe(f, { nome: 'Corda', qtd: 1 });
+  iguais([o.rd, o.pvMax, o.def, o.tam, o.como, o.palpite], [0, 2, 15, 'Minúsculo', 'corda', 'categoria']);
+  assert.equal(T.textoPalpite(o), 'palpite: parecido com corda');
+  o = T.objetoDe(f, { nome: 'Lembrança do vovô', qtd: 1 });
+  assert.equal(T.textoPalpite(o), 'palpite, confira: parecido com corda');
+  o = T.objetoDe(f, { nome: 'Lembrança do vovô', qtd: 1, obj: { tipo: 'barril' } });
+  iguais([o.rd, o.pvMax, o.def, o.tam, o.palpite], [5, 10, 10, 'Médio', ''], 'escolhido à mão deixa de ser palpite');
+  assert.equal(T.textoPalpite(o), '');
+  o = T.objetoDe(f, { nome: 'Celeiro velho', qtd: 1 });
+  iguais([o.tipo, o.def, o.pvMax], ['celeiro', 0, 200], 'Defesa 0 também aparece');
+  o = T.objetoDe(f, { nome: 'Varinha arcana', qtd: 1 });
+  iguais([o.rd, o.pvMax, o.como, o.def === undefined], [5, 2, 'machadinha', true], 'a peça análoga empresta os números da arma');
+  o = T.objetoDe(f, { nome: 'Corda', qtd: 1, obj: { mag: 'menor' } });
+  iguais([o.rd, o.pvMax], [10, 12], 'a corda mágica também ganha +10');
+  o = T.objetoDe(f, { nome: 'Corda', qtd: 1, obj: { estado: 'avariado' } });
+  assert.equal(T.efeitoDoEstado(o), '−5 nos testes em que for usado');
+  o = T.objetoDe(f, { nome: 'Barril', qtd: 1, obj: { tam: 'gigante' } });
+  iguais([o.pvMax, o.T], [10, null], '"feito para" só vale em arma, armadura e escudo');
+});
+
+test('ideia 31: feito para — reduzido ÷2, aumentado ×2, gigante ×5 (nota da Tabela 5-4)', () => {
+  const f = ficha('Espada longa', 'Adaga'), it = item(f, 'Espada longa');
+  const pv = obj => { it.obj = obj; return T.objetoDe(f, it).pvMax; };
+  assert.equal(pv({ tam: 'reduzido' }), 2, '5 ÷ 2, para baixo');
+  assert.equal(pv({ tam: 'aumentado' }), 10);
+  assert.equal(pv({ tam: 'gigante' }), 25);
+  assert.equal(pv({ tam: 'gigante', mag: 'maior' }), 65, 'o encanto soma depois: 25 + 40');
+  assert.equal(T.objetoDe(f, it).rd, 50, 'a RD não muda com o tamanho');
+  const adaga = item(f, 'Adaga');
+  adaga.obj = { tam: 'reduzido' };
+  assert.equal(T.objetoDe(f, adaga).pvMax, 1, 'nunca menos de 1');
+  iguais(T.normObjeto({ tam: 'enorme' }), null, 'só os três tamanhos do livro');
+  iguais(T.normObjeto({ tam: 'aumentado' }), { tam: 'aumentado' });
+  it.obj = { tam: 'aumentado' };
+  const janela = T.htmlObjeto(f, it, '');
+  assert(janela.includes('data-ob="tam"') && janela.includes('PV 5 × 2 = 10'), 'a janela mostra a conta');
+  assert(!T.htmlObjeto(f, { id: 'c', nome: 'Corda', qtd: 1 }, '').includes('data-ob="tam"'), 'a corda não tem "feito para"');
+});
+
+test('ideia 31: pilha — o dano acerta um só, e o consertado volta', () => {
+  const f = ficha();
+  f.inventario.push({ id: 'p', nome: 'Poção de cura', qtd: 3, espacos: 0.5, cada: true, obs: '', notas: 'cura 2d8+2', vestido: true });
+  f.inventario.push({ id: 'z', nome: 'Corda', qtd: 1, espacos: 1, cada: true, obs: '', notas: '' });
+  const pocao = f.inventario[0];
+  const um = T.separarUm(f, pocao);
+  assert.notEqual(um.id, 'p');
+  iguais([pocao.qtd, um.qtd, um.espacos, um.notas, um.vestido], [2, 1, 0.5, 'cura 2d8+2', false], 'a unidade não sai vestida');
+  iguais(f.inventario.map(i => i.id), ['p', um.id, 'z'], 'logo abaixo da pilha');
+  assert.equal(T.separarUm(f, um), um, 'um só não se separa');
+  um.obj = { dano: 1 };
+  assert.equal(T.juntarDeVolta(f, um), um, 'com dano fica na linha dela');
+  f.ataques.push({ nome: 'Arremessar poção', itemId: um.id });
+  delete um.obj;
+  assert.equal(T.juntarDeVolta(f, um), pocao, 'consertada volta para a pilha');
+  iguais([pocao.qtd, f.inventario.length], [3, 2]);
+  assert.equal(f.ataques[f.ataques.length - 1].itemId, 'p', 'quem apontava para ela aponta para a pilha');
+  //  anotação diferente não junta
+  const outra = T.separarUm(f, pocao);
+  outra.notas = 'esta é a do mestre';
+  assert.equal(T.juntarDeVolta(f, outra), outra);
+  //  pacote de munição aberto: o espaço é recontado
+  const fl = { id: 'f', nome: 'Flechas', qtd: 20, espacos: 1, cada: false, pacote: { n: 20, esp: 1 }, obs: '', notas: '' };
+  f.inventario.push(fl);
+  const flecha = T.separarUm(f, fl);
+  iguais([fl.qtd, fl.espacos, flecha.qtd, flecha.espacos, flecha.cada], [19, 1, 1, 0.05, true]);
+  assert.equal(T.juntarDeVolta(f, flecha), fl);
+  iguais([fl.qtd, fl.espacos], [20, 1]);
+  //  a janela avisa quando a linha é uma pilha
+  assert(T.htmlObjeto(f, pocao, '').includes('São 2 nesta linha'));
+});
+
+test('ideia 31: conserto do item comum e a janela do palpite', () => {
+  const f = ficha();
+  const corda = { id: 'c', nome: 'Corda', qtd: 1 };
+  const preco = doCatalogo('Corda').s.preco;
+  let c = T.consertoDe(f, corda);
+  iguais([c.cd, c.categoria, c.pericia, c.preco], [15, 'Item simples', 'Ofício', preco], 'equipamento de aventura: item simples (p. 122)');
+  c = T.consertoDe(f, { nome: 'Luva de pelica', qtd: 1 });
+  iguais([c.cd, c.categoria], [20, 'Vestuário'], 'vestuário: a CD da 🔨 Criação de Itens');
+  c = T.consertoDe(f, { nome: 'Cicuta', qtd: 1 });
+  iguais([c.cd, c.categoria], [20, 'Item complexo'], 'veneno é item complexo');
+  c = T.consertoDe(f, { nome: 'Lembrança do vovô', qtd: 1 });
+  iguais([c.cd, c.preco, c.custo], [15, 0, 0], 'escrito à mão: simples, sem preço até alguém escrever');
+  const j = T.htmlObjeto(f, corda, '');
+  assert(j.includes('Palpite pelo livro') && j.includes('data-ob-acao="confirmar"'), 'o palpite e o ✔');
+  assert(j.includes('Solto no chão: Defesa 15 (Minúsculo)'), 'a Defesa do objeto solto');
+  assert(j.includes('<optgroup label="Objetos gerais (Tabela 5-4)">') && j.includes('value="celeiro"'), 'o seletor em grupos');
+  assert(!j.includes('São 1 nesta linha'));
+  assert(T.htmlObjeto(f, { id: 'v', nome: 'Lembrança do vovô', qtd: 1 }, '').includes('Palpite, confira'));
+  assert(T.htmlObjeto(f, { id: 'h', nome: 'Cavalo', qtd: 1 }, '').includes('animal ou serviço'));
+  //  a folha impressa não enche de palpite
+  f.inventario.push(Object.assign({ espacos: 1, cada: true }, corda));
 });

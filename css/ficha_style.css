@@ -5776,6 +5776,10 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-inv-obj--avariado { color: var(--rust-dark); border-style: solid; border-color: var(--rust); }
 .fi-inv-obj--destruido { color: var(--carmim); border-style: solid; border-color: var(--carmim); }
 .fi-inv-obj-dar { font-style: italic; }
+/* ideia 31: o item comum inteiro (corda, poção, mochila…) sem a borda — a
+   tira está lá para quem procura, e só chama atenção quando há dano */
+.fi-inv-obj--comum { border-color: transparent; }
+.fi-inv-obj-como { font-style: italic; }
 
 .fi-obj-chip {
   grid-column: 1 / -1;
@@ -5833,6 +5837,18 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .ob-estado--avariado .ob-rot  { color: var(--rust-dark); }
 .ob-estado--destruido .ob-rot { color: var(--carmim); }
 .ob-de, .ob-nota { font-size: var(--fs-sm); color: var(--text-dim); }
+/* o palpite: o tipo que a ficha escolheu sozinha, com o ✔ para confirmar */
+.ob-palpite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-sm);
+  border: 1px dashed var(--gold-dim);
+  border-radius: var(--raio);
+}
+.ob-palpite p { flex: 1 1 16rem; min-width: 0; margin: 0; }
 .ob-nota { margin: 0; }
 .ob-recado {
   margin: 0;

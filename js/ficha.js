@@ -1536,6 +1536,10 @@
   //    em 09/12, nasce desligada): metade dos PV ou menos = avariado.
   //  Melhoria e material NÃO mexem no PV/RD do item (a RD do adamante é de
   //  quem veste); o que o livro não cobre vai no ± ajuste, com a fonte.
+  //  ideia 31 (09/12/2026, "vida em todos os itens"): a MESMA tabela tem, em
+  //  cima, os objetos gerais — com tamanho e a Defesa do objeto solto. As
+  //  três "peças" (análogas) não são linhas do livro: repetem os números de
+  //  uma arma da tabela para o que tem o corpo dela (varinha, cajado, cetro).
   const OBJETOS = {
     'arma-leve-madeira':  { rot: 'Arma leve de madeira',         ex: 'machadinha',   rd: 5,  pv: 2,  cat: 'arma' },
     'arma-1mao-madeira':  { rot: 'Arma de uma mão de madeira',   ex: 'clava',        rd: 5,  pv: 5,  cat: 'arma' },
@@ -1547,6 +1551,31 @@
     'escudo-pesado':      { rot: 'Escudo pesado',                ex: '',             rd: 10, pv: 20, cat: 'escudo' },
     'armadura-leve':      { rot: 'Armadura leve',                ex: '',             rd: 5,  pv: 20, cat: 'armadura' },
     'armadura-pesada':    { rot: 'Armadura pesada',              ex: '',             rd: 10, pv: 40, cat: 'armadura' },
+    'pergaminho':      { rot: 'Pergaminho',       ex: '', tam: 'Minúsculo', def: 15, rd: 0,  pv: 1,   cat: 'objeto' },
+    'corda':           { rot: 'Corda',            ex: '', tam: 'Minúsculo', def: 15, rd: 0,  pv: 2,   cat: 'objeto' },
+    'corrente':        { rot: 'Corrente',         ex: '', tam: 'Minúsculo', def: 15, rd: 10, pv: 2,   cat: 'objeto' },
+    'cadeira':         { rot: 'Cadeira',          ex: '', tam: 'Pequeno',   def: 12, rd: 5,  pv: 5,   cat: 'objeto' },
+    'barril':          { rot: 'Barril',           ex: '', tam: 'Médio',     def: 10, rd: 5,  pv: 10,  cat: 'objeto' },
+    'porta-madeira':   { rot: 'Porta de madeira', ex: '', tam: 'Grande',    def: 8,  rd: 5,  pv: 20,  cat: 'objeto' },
+    'porta-pedra':     { rot: 'Porta de pedra',   ex: '', tam: 'Grande',    def: 8,  rd: 8,  pv: 100, cat: 'objeto' },
+    'porta-ferro':     { rot: 'Porta de ferro',   ex: '', tam: 'Grande',    def: 8,  rd: 10, pv: 100, cat: 'objeto' },
+    'carroca':         { rot: 'Carroça',          ex: '', tam: 'Grande',    def: 8,  rd: 5,  pv: 50,  cat: 'objeto' },
+    'casebre':         { rot: 'Casebre',          ex: '', tam: 'Enorme',    def: 5,  rd: 5,  pv: 100, cat: 'objeto' },
+    'celeiro':         { rot: 'Celeiro',          ex: '', tam: 'Colossal',  def: 0,  rd: 5,  pv: 200, cat: 'objeto' },
+    'madeira-pequena': { rot: 'Peça pequena de madeira ou osso', como: 'machadinha',   ex: 'varinha, flauta, tocha', rd: 5,  pv: 2,  cat: 'objeto', analoga: true },
+    'madeira-longa':   { rot: 'Peça longa de madeira',           como: 'bordão',       ex: 'cajado, vara, estandarte', rd: 5,  pv: 10, cat: 'objeto', analoga: true },
+    'metal-medio':     { rot: 'Peça de metal',                   como: 'espada longa', ex: 'cetro, elmo',           rd: 10, pv: 5,  cat: 'objeto', analoga: true },
+  };
+  const ehDeCombate = b => !!b && (b.cat === 'arma' || b.cat === 'armadura' || b.cat === 'escudo');
+  //  "parecido com …": o exemplo do livro por trás do tipo
+  const comoDoTipo = t => { const b = OBJETOS[t]; return !b ? '' : b.como || (ehDeCombate(b) && b.ex) || b.rot.toLowerCase(); };
+  //  A nota da Tabela 5-4: os PV de arma, armadura e escudo valem para o
+  //  tamanho comum; ÷2 no item reduzido, ×2 no aumentado, ×5 no gigante
+  //  (o tamanho das armas: Tormenta20 p. 106). Arredonda para baixo.
+  const TAM_ITEM = {
+    reduzido:  { rot: 'reduzido (de criatura Minúscula): PV ÷ 2', f: 0.5, conta: '÷ 2', curto: 'reduzido' },
+    aumentado: { rot: 'aumentado (de criatura Grande ou Enorme): PV × 2', f: 2, conta: '× 2', curto: 'aumentado' },
+    gigante:   { rot: 'gigante (de criatura Colossal): PV × 5', f: 5, conta: '× 5', curto: 'gigante' },
   };
   const OBJ_MAGICO = {
     menor: { rot: 'menor', n: 1, pv: 10, rd: 10, res: 5 },
@@ -1566,6 +1595,7 @@
     if (OBJETOS[o.tipo] || o.tipo === 'outro' || o.tipo === 'nao') r.tipo = o.tipo;
     if (o.tipo === 'outro') { r.pv = lim(o.pv, 0, 9999); r.rd = lim(o.rd, 0, 999); }
     if (OBJ_MAGICO[o.mag]) r.mag = o.mag;
+    if (TAM_ITEM[o.tam]) r.tam = o.tam;
     if (lim(o.dano, 0, 99999)) r.dano = lim(o.dano, 0, 99999);
     if (o.estado === 'avariado' || o.estado === 'destruido') r.estado = o.estado;
     if (n(o.ajPv)) r.ajPv = lim(o.ajPv, -9999, 9999);
@@ -1575,10 +1605,95 @@
     if (typeof o.preco === 'number' && isFinite(o.preco) && o.preco >= 0) r.preco = Math.round(o.preco * 100) / 100;
     return Object.keys(r).length ? r : null;
   }
-  //  O tipo da Tabela 5-4 que o NOME diz, pelo catálogo da Loja: o nome do
-  //  catálogo mais comprido com que o do item começa ("Escudo pesado de
-  //  adamante" é escudo pesado). Munição em pacote ("Flechas (20)") fica de
-  //  fora: a tabela não tem linha para ela. → { tipo, base, preco } ou null.
+  //  O tipo da Tabela 5-4 que o NOME diz → { tipo, base, preco, categoria, por }.
+  //  · por 'catalogo': arma, armadura ou escudo do catálogo da Loja, pelo
+  //    nome de catálogo mais comprido com que o do item começa ("Escudo
+  //    pesado de adamante" é escudo pesado).
+  //  · 'nao': animal, montaria e serviço da Loja não são objeto (sem PV).
+  //  · 'categoria': o resto do catálogo (munição em pacote também), pelas
+  //    palavras do nome e, sem elas, pela categoria da Loja.
+  //  · 'nome': escrito à mão, pelas palavras do nome. 'padrao': nada bateu,
+  //    vale a corda — o que mais há numa mochila — marcado "confira".
+  //  O "parecido com" é PALPITE nosso (decisão dele, 09/12/2026, ideia 31):
+  //  o livro dá exemplos de objeto, não uma regra para todo item.
+  //  As palavras, sem acento. Em português o substantivo vem na frente
+  //  ("Bandoleira de poções" é couro, não frasco): vale a palavra que
+  //  aparece PRIMEIRO no nome; no empate, a primeira da lista.
+  const PALPITE_PALAVRAS = [
+    ['porta-ferro',        /\bporta de ferro\b/],
+    ['porta-pedra',        /\bporta de pedra\b/],
+    ['porta-madeira',      /\bporta\b/],
+    ['carroca',            /\b(carroca|carruagem|charrete|barco|bote|canoa|jangada|treno)\b/],
+    ['casebre',            /\b(casebre|cabana|choupana|barraco)\b/],
+    ['celeiro',            /\bceleiro\b/],
+    ['barril',             /\b(barril|barrica|tonel|bau|caixa|caixote|engradado|cesto|arca|mesa|armario)\b/],
+    ['cadeira',            /\b(cadeira|banco|banquinho|alaude|violino|viola|lira|citara|harpa|pandeiro|tambor|tamborete|gaita|cornamusa|marionetes?|instrumentos?|estojo|maleta|cavalete)\b/],
+    ['madeira-longa',      /\b(cajado|bastao|vara|bengala|baculo|estandarte|bandeira|flamula|remo|vassoura|pa|enxada|ancinho|escada)\b/],
+    ['metal-medio',        /\b(cetro|elmo|capacete)\b/],
+    ['corrente',           /\b(correntes?|algemas?|gazuas?|pe de cabra|arpeu|cadeado|chaves?|aneis|anel|colar|amuletos?|medalhao|medalhas?|pingente|brincos?|bracelete|pulseira|coroa|tiara|diadema|ankh|sinos?|sineta|espelho|lampiao|lanterna|panela|caldeirao|chaleira|manopla|luneta|bussola|astrolabio|compasso|moedas?|balas?|estrepes|sinete|calice|turibulo|ostensorio|aspersorio|condecoracao|insignia|emblema|broche|pedras?|seixos?|piercing|rondel|estribos|trombeta|clarim|corneta|molas?|mecanismo|engrenagens?|ferradura|pregos|anzol|agulhas?|tesoura|alicate|simbolo)\b/],
+    ['madeira-pequena',    /\b(varinha|flauta|apito|cachimbo|dados|totem|idolo|estatueta|flechas?|virotes?|dardos?|costela|dedo|ossos?|dentes?|garras?|chifre|tocha|abaco|prancheta|ferula|colher|caneca|tigela|pente|contas|rosario)\b/],
+    ['pergaminho',         /\b(pergaminhos?|papel|papeis|livros?|tomos?|grimorio|diario|caderno|mapas?|cartas?|baralho|panfleto|folheto|diagrama|texto|partitura|pocao|pocoes|frascos?|garrafas?|ampola|orbe|velas?|ampulheta|lupa|lentes?|oculos|monoculo|taca|xicara|bule|aparelho de cha|jarra|jarro|pote)\b/],
+    ['pergaminho', /\b(agua|oleo|tinta|acido|elixir|essencia|balsamo|veneno|pecanha|incenso|ervas?|po|sal|mel|racao|racoes|comida|refeicao|sopa|pao|queijo|carne|frutas?|vinho|cerveja|hidromel|licor|sidra|grogue|bebida|perfume|unguento|pomada|cosmetico|bombas?|granada)\b/, 'conteudo'],
+    ['corda',              /\b(cordas?|mochila|saco|sacola|bolsas?|algibeira|alforje|aljava|bainha|barraca|tenda|capa|manto|roupas?|vestes?|traje|camisa|calcas?|botas?|sapatos?|sandalias?|luvas?|chapeu|gorro|capuz|bandana|cinto|bandoleira|cobertor|lencol|rede|pano|tecido|andrajos|farrapos|sela|arreios|ornamento|enfeite|pluma|penas|estola|tunica|robe|avental|mascara|peruca|organizador|carteira|cantil|odre|fitas?|faixa|tapete)\b/],
+    //  arma e proteção escritas à mão ("Faca de cozinha", "Escudo do avô")
+    ['arma-leve-metal',    /\b(faca|facas|punhal|canivete|navalha|estilete|bisturi)\b/],
+    ['arma-1mao-metal',    /\b(espada|sabre|machado|martelo|picareta)\b/],
+    ['arma-1mao-madeira',  /\b(lanca|clava|porrete)\b/],
+    ['arma-2maos-madeira', /\barco\b/],
+    ['escudo-leve',        /\b(escudo|broquel)\b/],
+    ['armadura-leve',      /\b(armadura|gibao|couraca|colete)\b/],
+  ];
+  //  O material escrito no nome corrige a família ("Luva de ferro" é metal,
+  //  "Garrafa de couro" é macia); o CONTEÚDO não ("Pó de ouro" segue pó).
+  //  Na arma, decide só madeira × metal; na armadura e no escudo, nada.
+  const PALPITE_MATERIAL = [
+    ['metal',   /\b(ferro|aco|metal|metalic[ao]s?|prata|ouro|cobre|bronze|latao|estanho|chumbo|mitral|adamante)\b/],
+    ['madeira', /\b(madeira|carvalho|pinho|bambu|vime)\b/],
+    ['macio',   /\b(couro|pano|tecido|seda|linho|la|lona|pele|peles|pelica|camurca|algodao|feltro)\b/],
+    ['fragil',  /\b(vidro|cristal|cristalin[ao]|porcelana|ceramica|barro|argila|papel)\b/],
+  ];
+  const DO_MATERIAL = { metal: 'corrente', madeira: 'madeira-pequena', macio: 'corda', fragil: 'pergaminho' };
+  const familiaDo = t => /^arma-|^escudo|^armadura/.test(t) ? 'combate' : /metal|corrente|ferro/.test(t) ? 'metal'
+    : t === 'corda' ? 'macio' : t === 'pergaminho' ? 'fragil' : t === 'porta-pedra' ? 'pedra' : 'madeira';
+  function palpitePalavras(n) {
+    let ach = null;
+    PALPITE_PALAVRAS.forEach(p => {
+      const m = p[1].exec(n);
+      if (m && (!ach || m.index < ach.i)) ach = { tipo: p[0], i: m.index, conteudo: p[2] === 'conteudo' };
+    });
+    const mat = PALPITE_MATERIAL.find(p => p[1].test(n));
+    if (!ach) return mat ? DO_MATERIAL[mat[0]] : '';
+    if (!mat || ach.conteudo) return ach.tipo;
+    const fam = familiaDo(ach.tipo);
+    if (fam === 'combate') return /^arma-/.test(ach.tipo) && (mat[0] === 'metal' || mat[0] === 'madeira')
+      ? ach.tipo.replace(/-(madeira|metal)$/, '-' + mat[0]) : ach.tipo;
+    return fam === mat[0] ? ach.tipo : DO_MATERIAL[mat[0]];
+  }
+  //  categoria da Loja → palpite quando o nome não diz; `fixo`: a categoria
+  //  manda e as palavras nem contam (todo alquímico é frasco ou saquinho)
+  const PALPITE_CATEGORIA = [
+    [/^alquimicos/, 'pergaminho', true],
+    [/^alimentacao/, 'pergaminho', true],
+    [/^aparatos/, 'corrente', true],
+    [/^instrumentos musicais/, 'cadeira'],
+    [/^vestuario/, 'corda'],
+    [/^ferramentas/, 'cadeira'],
+    [/^esotericos/, 'madeira-pequena'],
+    [/^animais/, 'corda'],
+    [/^equipamento de aventura/, 'corda'],
+  ];
+  let _naoObjetos = null;
+  function naoObjetos() {
+    //  os animais, as montarias e os serviços que a Loja vende
+    //  (animais-data.js e servicos-data.js); o "Item de montaria" — alforje,
+    //  sela — é objeto. A página sem os dois só perde esse palpite.
+    if (_naoObjetos) return _naoObjetos;
+    const k = new Set();
+    (window.ANIMAIS_COMPRA || []).filter(a => a && /^(animal|montaria|servi)/i.test(a.tipo || '')).forEach(a => k.add(semAcento(a.nome || '').trim()));
+    (window.GA_SERVICOS || []).forEach(b => (b.secoes || []).forEach(x => (x.itens || []).forEach(i => k.add(semAcento(i.nome || '').trim()))));
+    if (k.size) _naoObjetos = k;
+    return k;
+  }
   const _tipoPorNome = new Map();
   function tipoObjetoPeloNome(nome) {
     const n = semAcento(String(nome || '')).replace(/\s+/g, ' ').trim();
@@ -1586,22 +1701,37 @@
     if (_tipoPorNome.has(n)) return _tipoPorNome.get(n);
     const cat = catalogoDaLoja();
     if (!cat.length) return null;         // o catálogo ainda não chegou: não guarda o "nada"
-    let melhor = null;
+    //  o nome de catálogo mais comprido com que o do item começa — de
+    //  qualquer tipo: a "Rede de almas" (esotérico) não é a rede (arma)
+    let ach = null;
     cat.forEach(c => {
-      if (c.kind !== 'weapon' && c.kind !== 'armor') return;
       const cn = semAcento(c.nome).replace(/\s+/g, ' ').trim();
-      if (/\(\s*\d+\s*\)/.test(cn)) return;
-      if ((n === cn || n.indexOf(cn + ' ') === 0) && (!melhor || cn.length > melhor.cn.length)) melhor = { c, cn };
+      if ((n === cn || n.indexOf(cn + ' ') === 0) && (!ach || cn.length > ach.cn.length)) ach = { c, cn };
     });
+    const preco = c => (c.s && typeof c.s.preco === 'number' ? c.s.preco : null);
+    const pacote = ach && /\(\s*\d+\s*\)/.test(ach.cn);
     let r = null;
-    if (melhor) {
-      const c = melhor.c, k = c.categoria || '', s = c.s || {};
+    if (ach && (ach.c.kind === 'weapon' || ach.c.kind === 'armor') && !pacote) {
+      const c = ach.c, k = c.categoria || '', s = c.s || {};
       const tipo = c.kind === 'armor'
         ? (/escudo/i.test(k) ? ((parseInt(s.bonus, 10) || 0) >= 2 ? 'escudo-pesado' : 'escudo-leve')
                              : /pesad/i.test(k) ? 'armadura-pesada' : 'armadura-leve')
         : 'arma-' + (/leve/i.test(k) ? 'leve' : /duas/i.test(k) ? '2maos' : '1mao') + '-' +
-          (ARMAS_DE_MADEIRA.indexOf(melhor.cn) >= 0 ? 'madeira' : 'metal');
-      r = { tipo, base: c.nome, preco: typeof s.preco === 'number' ? s.preco : null };
+          (ARMAS_DE_MADEIRA.indexOf(ach.cn) >= 0 ? 'madeira' : 'metal');
+      r = { tipo, base: c.nome, preco: preco(c), categoria: k, por: 'catalogo' };
+    } else if (naoObjetos().has(n)) {
+      r = { tipo: 'nao', base: '', preco: null, categoria: '', por: 'nao' };
+    } else if (ach) {
+      const c = ach.c, kc = semAcento(c.categoria || '');
+      const pc = PALPITE_CATEGORIA.find(x => x[0].test(kc));
+      //  a armadura do cavalo é armadura (de quem a veste: o animal)
+      const montaria = /^armadura de montaria pesada|^caparazao/.test(ach.cn) ? 'armadura-pesada'
+        : /^armadura de montaria/.test(ach.cn) ? 'armadura-leve' : '';
+      const tipo = montaria || (pc && pc[2] ? pc[1] : (palpitePalavras(n) || (pc ? pc[1] : 'corda')));
+      r = { tipo, base: c.nome, preco: preco(c), categoria: c.categoria || '', por: 'categoria' };
+    } else {
+      const t = palpitePalavras(n);
+      r = { tipo: t || 'corda', base: '', preco: null, categoria: '', por: t ? 'nome' : 'padrao' };
     }
     _tipoPorNome.set(n, r);
     return r;
@@ -1614,11 +1744,14 @@
     if (o.tipo === 'nao') return null;
     const adiv = tipoObjetoPeloNome(it.nome);
     const tipo = o.tipo || (adiv ? adiv.tipo : '');
+    if (tipo === 'nao') return null;                   // animal ou serviço da Loja
     const base = tipo === 'outro' ? { rot: 'Outro objeto', ex: '', rd: o.rd || 0, pv: o.pv || 0, cat: 'outro' } : OBJETOS[tipo];
     if (!base) return null;
     const M = OBJ_MAGICO[o.mag] || null, ind = o.indestrutivel === true;
+    const T = ehDeCombate(base) ? TAM_ITEM[o.tam] || null : null;
+    const pvBase = T ? Math.max(1, Math.floor(base.pv * T.f)) : base.pv;
     const rd = Math.max(0, base.rd + (M ? M.rd : 0) + (o.ajRd || 0));
-    const pvMax = Math.max(1, base.pv + (M ? M.pv : 0) + (o.ajPv || 0));
+    const pvMax = Math.max(1, pvBase + (M ? M.pv : 0) + (o.ajPv || 0));
     const dano = ind ? 0 : Math.max(0, o.dano || 0), pv = Math.max(0, pvMax - dano);
     let estado = 'inteiro', por = '';
     if (!ind) {
@@ -1628,8 +1761,10 @@
       else if (dano > 0 && pv * 2 <= pvMax && regra(f, 'metadePvAvaria')) { estado = 'avariado'; por = 'metade'; }
     }
     return { tipo, auto: !o.tipo, base: adiv ? adiv.base : '', precoCat: adiv ? adiv.preco : null,
-      rot: base.rot, ex: base.ex || '', cat: base.cat, rdBase: base.rd, pvBase: base.pv, mag: o.mag || '', M,
-      rd, pvMax, pv, dano, estado, por, ind, res: M ? M.res : 0 };
+      categoria: adiv ? adiv.categoria : '', palpite: !o.tipo && adiv && adiv.por !== 'catalogo' ? adiv.por : '',
+      rot: base.rot, ex: base.ex || '', como: comoDoTipo(tipo) || base.rot.toLowerCase(),
+      cat: base.cat, rdBase: base.rd, pvTab: base.pv, pvBase, T, tam: base.tam || '', def: base.def,
+      mag: o.mag || '', M, rd, pvMax, pv, dano, estado, por, ind, res: M ? M.res : 0 };
   }
   //  O que o estado faz, numa frase (o −5 depende de que item é)
   function efeitoDoEstado(o) {
@@ -1666,13 +1801,17 @@
   function consertoDe(f, it) {
     const o = objetoDe(f, it);
     if (!o) return null;
-    const C = o.base && window.GA_CriacaoItens ? window.GA_CriacaoItens.categoriaDoNome(o.base) : null;
-    const cdBase = C && C.cd != null ? C.cd : (o.tipo === 'armadura-pesada' || o.cat === 'arma' ? 20 : 15);
+    const C0 = o.base && window.GA_CriacaoItens ? window.GA_CriacaoItens.categoriaDoNome(o.base) : null;
+    const C = C0 && C0.cd != null ? C0 : null;           // "personalizado" não tem CD
+    //  o item comum (ideia 31): CD 15 o simples, 20 o complexo — ferramenta,
+    //  vestuário, esotérico, veneno (Tormenta20 p. 122); sem categoria, simples
+    const complexo = !ehDeCombate(o) && /^(ferramentas|vestuario|esotericos|instrumentos|aparatos)|venenos/.test(semAcento(o.categoria || ''));
+    const cdBase = C ? C.cd : ehDeCombate(o) ? (o.tipo === 'armadura-pesada' || o.cat === 'arma' ? 20 : 15) : complexo ? 20 : 15;
     const E = o.M ? ((window.GA_CRIACAO_ITENS || {}).ENCANTOS_PADRAO || []).find(e => e.n === o.M.n) : null;
     const mao = it.obj && typeof it.obj.preco === 'number';
     const preco = mao ? it.obj.preco : arredonda((o.precoCat || 0) + (E ? E.preco : 0));
-    return { cd: cdBase + (E ? E.cd : 0), categoria: C ? C.rotulo : '', preco, precoEstimado: !mao,
-      custo: arredonda(preco / 10), pericia: o.cat === 'outro' ? 'Ofício' : 'Ofício (armeiro)' };
+    return { cd: cdBase + (E ? E.cd : 0), categoria: C ? C.rotulo : ehDeCombate(o) ? '' : complexo ? 'Item complexo' : 'Item simples',
+      preco, precoEstimado: !mao, custo: arredonda(preco / 10), pericia: ehDeCombate(o) ? 'Ofício (armeiro)' : 'Ofício' };
   }
   //  🎒 o item da mochila de um NOME: o de nome igual; senão o nome de item
   //  mais comprido que aparece inteiro ("Espada longa (duas mãos)" é a
@@ -1724,6 +1863,50 @@
   function objetoMexido(it) {
     const o = it && it.obj;
     return !!(o && (o.dano || o.estado || o.mag || o.ajPv || o.ajRd || o.indestrutivel));
+  }
+  //  Pilha (ideia 31): o golpe acerta UMA das três poções, não as três.
+  //  Dano e avaria numa linha com mais de um separam uma unidade numa linha
+  //  só dela, logo abaixo; consertada, ela volta para a pilha. A unidade não
+  //  sai vestida: a pilha continua ocupando um só item vestido.
+  function separarUm(f, it) {
+    if (!it || (it.qtd || 0) <= 1) return it;
+    const i = f.inventario.indexOf(it);
+    if (i < 0) return it;
+    const porUm = it.cada === false
+      ? arredonda(it.pacote ? it.pacote.esp / it.pacote.n : (it.espacos || 0) / (it.qtd || 1)) : it.espacos;
+    const um = { id: novoId(), nome: it.nome, qtd: 1, espacos: porUm, cada: true, obs: it.obs || '', notas: it.notas || '',
+      aberto: false, vestido: false };
+    if (it.obj) um.obj = JSON.parse(JSON.stringify(it.obj));
+    it.qtd -= 1;
+    if (it.cada === false) {
+      if (it.pacote) espacosDoPacote(it);
+      else it.espacos = arredonda(Math.max(0, (it.espacos || 0) - porUm));
+    }
+    f.inventario.splice(i + 1, 0, um);
+    return um;
+  }
+  //  A unidade inteira de novo volta para uma pilha igual (mesmo nome,
+  //  espaço, anotações e objeto); quem apontava para ela passa à pilha.
+  function juntarDeVolta(f, it) {
+    if (!it || objetoMexido(it) || (it.qtd || 0) !== 1 || it.cada === false) return it;
+    const chave = x => String(x.nome || '').trim().toLowerCase();
+    const obj = x => JSON.stringify(normObjeto(x.obj) || {});
+    const pilha = f.inventario.find(x => x !== it && chave(x) === chave(it) && !objetoMexido(x) && obj(x) === obj(it) &&
+      (x.obs || '') === (it.obs || '') && (x.notas || '') === (it.notas || '') &&
+      (x.cada === false ? !!x.pacote : x.espacos === it.espacos));
+    if (!pilha) return it;
+    pilha.qtd = (pilha.qtd || 0) + 1;
+    if (pilha.cada === false) espacosDoPacote(pilha);
+    ['armadura', 'escudo'].forEach(k => {
+      const p = f.equipDefesa && f.equipDefesa[k];
+      if (p && p.itemId === it.id) { p.itemId = pilha.id; sujar(f.id, 'equipDefesa'); }
+    });
+    (f.ataques || []).forEach(a => {
+      if (a.itemId === it.id) { a.itemId = pilha.id; sujar(f.id, 'ataques'); }
+      if (a.municao && a.municao.item === it.id) { a.municao.item = pilha.id; sujar(f.id, 'ataques'); }
+    });
+    f.inventario.splice(f.inventario.indexOf(it), 1);
+    return pilha;
   }
   // ── REGRAS OPCIONAIS LIGADAS NESTA FICHA (Heróis de Arton) ───────
   //  Defesa Épica: +⌊nível ÷ 2⌋ na Defesa (só quando ligada). Lesões:
@@ -2901,7 +3084,8 @@
     //  🛡 a arma, a armadura e o escudo saem com RD, PV e o estado (ideia 29)
     const objImpresso = it => {
       const o = objetoDe(f, it);
-      if (!o) return '';
+      //  o item comum inteiro só com palpite não enche a folha (ideia 31)
+      if (!o || (!ehDeCombate(o) && o.palpite && !o.dano && o.estado === 'inteiro')) return '';
       return ' <small>' + esc((o.ind ? 'indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + '/' + o.pvMax) +
         (o.estado !== 'inteiro' ? ' · ' + rotuloEstado(o).replace(/^\S+ /, '').toLowerCase() : '')) + '</small>';
     };
@@ -9945,12 +10129,24 @@
       ? `<button type="button" class="fi-inv-obj fi-inv-obj-dar" data-acao="inv-objeto" data-i="${i}"
            title="Arma, armadura, escudo ou outro objeto que pode ser quebrado (Tabela 5-4, p. 239)">🛡 Dar PV e RD a este item</button>` : '';
     const ef = efeitoDoEstado(o);
-    return `<button type="button" class="fi-inv-obj fi-inv-obj--${o.estado}" data-acao="inv-objeto" data-i="${i}"
-        title="${esc((it.nome || 'Este item') + ': dano, avaria e conserto')}">
+    //  ideia 31: no item comum inteiro a tira fica apagada (sem borda); a
+    //  arma, a armadura e o escudo, e o que levou dano, continuam marcados
+    const comum = !ehDeCombate(o) && o.estado === 'inteiro' && !o.dano;
+    const pal = textoPalpite(o);
+    return `<button type="button" class="fi-inv-obj fi-inv-obj--${o.estado}${comum ? ' fi-inv-obj--comum' : ''}" data-acao="inv-objeto" data-i="${i}"
+        title="${esc((it.nome || 'Este item') + ': dano, avaria e conserto' + (pal ? '. ' + pal.charAt(0).toUpperCase() + pal.slice(1) + ' (Tabela 5-4, p. 239)' : ''))}">
         <span class="fi-inv-obj-num">🛡 ${o.ind ? '♾ indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + '/' + o.pvMax}</span>
         ${o.estado !== 'inteiro' ? `<span class="fi-inv-obj-estado">${esc(rotuloEstado(o) + (ef ? ': ' + ef : ''))}</span>` : ''}
         ${o.M ? `<span class="fi-inv-obj-mag">✨ mágico ${esc(o.M.rot)}</span>` : ''}
+        ${o.T ? `<span class="fi-inv-obj-tam">${esc(o.T.curto)}</span>` : ''}
+        ${pal ? `<span class="fi-inv-obj-como">${esc(pal)}</span>` : ''}
       </button>`;
+  }
+  //  "palpite: parecido com corda" — o tipo que a ficha escolheu sozinha
+  //  para o que não é arma, armadura nem escudo do catálogo
+  function textoPalpite(o) {
+    if (!o || !o.palpite) return '';
+    return (o.palpite === 'padrao' ? 'palpite, confira: ' : 'palpite: ') + 'parecido com ' + o.como;
   }
   //  O aviso na peça da Defesa e no ataque, numa linha só dele: aparece
   //  quando a avaria muda a conta, e o clique leva ao conserto
@@ -9974,16 +10170,22 @@
   }
   //  Mexe no objeto do item, com história (↶) e gravação. `fn` recebe a
   //  cópia de it.obj e a muda; o que sobrar passa pelo normObjeto.
-  function mexerNoObjeto(f, it, fn, rotulo, grupos) {
-    const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'tibares', 'compras']);
-    const o = Object.assign({}, it.obj || {});
+  //  op.separar: mexe numa unidade separada da pilha; op.juntar: depois,
+  //  devolve a unidade inteira à pilha. Devolve o item que ficou.
+  function mexerNoObjeto(f, it, fn, rotulo, op) {
+    op = op || {};
+    const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'tibares', 'compras'].concat(op.juntar ? ['ataques', 'equipDefesa'] : []));
+    let alvo = op.separar ? separarUm(f, it) : it;
+    const o = Object.assign({}, alvo.obj || {});
     fn(o);
     const n = normObjeto(o);
-    if (n) it.obj = n; else delete it.obj;
+    if (n) alvo.obj = n; else delete alvo.obj;
+    if (op.juntar) alvo = juntarDeVolta(f, alvo);
     sujar(f.id, 'inventario');
-    (grupos || []).forEach(g => sujar(f.id, g));
+    (op.grupos || []).forEach(g => sujar(f.id, g));
     registrarHistoricoFicha(f, rotulo, antes);
     salvar(); render();
+    return alvo;
   }
   //  O serviço (conserto) entra no 🧾 como as compras da Loja: pago se o
   //  T$ cobre; senão fica o "faltou" — quem resolve é a mesa (receberItem)
@@ -10001,32 +10203,54 @@
   function htmlObjeto(f, it, recado) {
     const o = objetoDe(f, it), ob = it.obj || {}, adiv = tipoObjetoPeloNome(it.nome);
     const sel = (v, atual) => (v === atual ? ' selected' : '');
-    const opsTipo = [`<option value=""${sel('', ob.tipo || '')}>${adiv ? 'Pelo catálogo: ' + esc(OBJETOS[adiv.tipo].rot) : 'Escolha o tipo…'}</option>`]
-      .concat(Object.keys(OBJETOS).map(k => `<option value="${k}"${sel(k, ob.tipo)}>${esc(OBJETOS[k].rot)}${OBJETOS[k].ex ? ' (' + esc(OBJETOS[k].ex) + ')' : ''} — RD ${OBJETOS[k].rd}, PV ${OBJETOS[k].pv}</option>`))
-      .concat([`<option value="outro"${sel('outro', ob.tipo)}>Outro objeto (PV e RD à mão)</option>`,
-               `<option value="nao"${sel('nao', ob.tipo)}>Não é objeto: esconder PV e RD</option>`]).join('');
+    //  em grupos: as linhas do livro primeiro, as "peças" de palpite depois
+    const opTipo = k => { const b = OBJETOS[k];
+      return `<option value="${k}"${sel(k, ob.tipo)}>${esc(b.rot)}${b.tam ? ' (' + esc(b.tam) + ')' : b.analoga ? ' (como ' + esc(b.como) + ')' : b.ex ? ' (' + esc(b.ex) + ')' : ''} — RD ${b.rd}, PV ${b.pv}</option>`; };
+    const grupo = (rot, quais) => `<optgroup label="${esc(rot)}">${Object.keys(OBJETOS).filter(k => quais(OBJETOS[k])).map(opTipo).join('')}</optgroup>`;
+    const auto = !adiv ? 'Escolha o tipo…'
+      : adiv.por === 'catalogo' ? 'Pelo catálogo: ' + OBJETOS[adiv.tipo].rot
+      : adiv.por === 'nao' ? 'Pela Loja: animal ou serviço, sem PV'
+      : (adiv.por === 'padrao' ? 'Palpite, confira: parecido com ' : 'Palpite pelo livro: parecido com ') + comoDoTipo(adiv.tipo);
+    const opsTipo = `<option value=""${sel('', ob.tipo || '')}>${esc(auto)}</option>` +
+      grupo('Armas, armaduras e escudos (Tabela 5-4)', ehDeCombate) +
+      grupo('Objetos gerais (Tabela 5-4)', b => b.cat === 'objeto' && !b.analoga) +
+      grupo('Como uma arma da tabela (palpite)', b => !!b.analoga) +
+      `<optgroup label="Outros"><option value="outro"${sel('outro', ob.tipo)}>Outro objeto (PV e RD à mão)</option>
+        <option value="nao"${sel('nao', ob.tipo)}>Não é objeto: esconder PV e RD</option></optgroup>`;
     const campoTipo = `<label class="ob-campo"><span>O que ele é (Tabela 5-4, p. 239)</span><select class="fi-sel" data-ob="tipo">${opsTipo}</select></label>`;
     const linhaRecado = `<p class="ob-recado" role="status"${recado ? '' : ' hidden'}>${esc(recado || '')}</p>`;
     if (!o) return `${linhaRecado}
-      <p class="ga-modal-dica">Escolha o tipo para ${esc(it.nome || 'este item')} ganhar PV e RD. Poção, corda e o que não se quebra em combate podem ficar sem.</p>
+      <p class="ga-modal-dica">${ob.tipo === 'nao' ? 'Marcado como «não é objeto»: sem PV e RD. Para dar de novo, escolha o tipo.'
+        : adiv && adiv.por === 'nao' ? esc(it.nome) + ' é animal ou serviço da Loja: não tem PV de objeto. Se for outra coisa, escolha o tipo.'
+        : 'Escolha o tipo para ' + esc(it.nome || 'este item') + ' ganhar PV e RD.'}</p>
       ${campoTipo}`;
     const c = consertoDe(f, it), ef = efeitoDoEstado(o), casa = regra(f, 'metadePvAvaria');
     const opsMag = ['', 'menor', 'medio', 'maior'].map(k => `<option value="${k}"${sel(k, ob.mag || '')}>${k
       ? 'Mágico ' + OBJ_MAGICO[k].rot + ' (' + OBJ_MAGICO[k].n + ' encanto' + (OBJ_MAGICO[k].n > 1 ? 's' : '') + ') — +' + OBJ_MAGICO[k].pv + ' em PV e RD'
       : 'Não é mágico'}</option>`).join('');
     const ligados = ligacoesDoItem(f, it);
-    const conta = o.ind ? '' : [o.rot + ': RD ' + o.rdBase + ', PV ' + o.pvBase].concat(
+    const pvConta = o.T ? 'PV ' + o.pvTab + ' ' + o.T.conta + ' = ' + o.pvBase : 'PV ' + o.pvBase;
+    const conta = o.ind ? '' : [o.rot + ': RD ' + o.rdBase + ', ' + pvConta + (o.T ? ' (' + o.T.curto + ')' : '')].concat(
       o.M ? ['mágico ' + o.M.rot + ': +' + o.M.rd + ' em cada'] : [],
       (ob.ajRd || ob.ajPv) ? ['ajuste' + (ob.ajDe ? ' (' + ob.ajDe + ')' : '') + ': ' + [ob.ajRd ? 'RD ' + sinal(ob.ajRd) : '', ob.ajPv ? 'PV ' + sinal(ob.ajPv) : ''].filter(Boolean).join(', ')] : []).join(' · ');
     const consertar = o.estado !== 'inteiro' || o.dano;
+    const pal = textoPalpite(o), pilha = (it.qtd || 0) > 1;
     return `
       <div class="ob-estado ob-estado--${o.estado}">
         <strong class="ob-num">${o.ind ? '♾ Indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + ' / ' + o.pvMax}</strong>
         <span class="ob-rot">${esc(rotuloEstado(o) + (ef ? ': ' + ef : ''))}</span>
         ${o.por === 'metade' ? '<span class="ob-de">🏠 Regra da casa: metade dos PV ou menos.</span>' : ''}
-        ${conta ? '<span class="ob-de">' + esc(conta) + (o.auto && adiv ? ' — tipo pelo catálogo (' + esc(adiv.base) + ')' : '') + '</span>' : ''}
+        ${conta ? '<span class="ob-de">' + esc(conta) + (o.auto && !o.palpite && adiv && adiv.base ? ' — tipo pelo catálogo (' + esc(adiv.base) + ')' : '') + '</span>' : ''}
+        ${o.def != null ? '<span class="ob-de">Solto no chão: Defesa ' + o.def + ' (' + esc(o.tam) + '), +5 se estiver em movimento.</span>' : ''}
         ${o.res ? '<span class="ob-de">Sozinho, resiste com +' + o.res + ' (item mágico, p. 334).</span>' : ''}
       </div>
+      ${pal ? `<div class="ob-palpite">
+        <p>💡 <strong>${o.palpite === 'padrao' ? 'Palpite, confira' : 'Palpite pelo livro'}</strong>: parecido com <strong>${esc(o.como)}</strong>${
+          o.palpite === 'padrao' ? '. A ficha não reconheceu o nome e começou pela corda, o objeto mais comum de uma mochila.'
+            : ', escolhido pelo nome' + (o.palpite === 'categoria' && o.categoria ? ' e pela categoria da Loja (' + esc(o.categoria) + ')' : '') + '.'}
+          O livro dá exemplos de objeto, não a lista de todo item: se não combinar, troque em «O que ele é».</p>
+        <button type="button" class="ga-btn-sec" data-ob-acao="confirmar">✔ Está certo</button>
+      </div>` : ''}
       ${linhaRecado}
       ${o.ind ? '<p class="ob-nota">Artefato indestrutível: dano e avaria não o alcançam.</p>' : `
       <h3 class="ob-sec">💥 Dano e avaria</h3>
@@ -10037,6 +10261,7 @@
         <button type="button" class="ga-btn-principal" data-ob-acao="dano">💥 Aplicar</button>
       </div>
       <p class="ob-nota">O golpe perde a RD (${o.rd}) antes de chegar aos PV; com 0 PV o item é destruído (p. 239).</p>
+      ${pilha ? `<p class="ob-nota">São ${it.qtd} nesta linha: o dano e a avaria acertam um só, que passa para uma linha própria logo abaixo. Consertado, ele volta para a pilha.</p>` : ''}
       <div class="ob-linha">
         <button type="button" class="ga-btn-sec" data-ob-acao="avariar"${o.estado === 'destruido' ? ' disabled' : ''}>⚠ Avariar</button>
         <span class="ob-nota">Para a criatura ou magia que avaria. Avariar de novo destrói (Ameaças de Arton, p. 375).</span>
@@ -10053,6 +10278,9 @@
       <p class="ob-nota">De graça é o presente do mestre, ou o aprimoramento de Transmutar Objetos.</p>`}`}
       <h3 class="ob-sec">🧾 O que ele é</h3>
       ${campoTipo}
+      ${ehDeCombate(o) ? `<label class="ob-campo"><span>Feito para (nota da Tabela 5-4; tamanhos na p. 106)</span>
+        <select class="fi-sel" data-ob="tam"><option value=""${sel('', ob.tam || '')}>criatura Pequena ou Média: PV da tabela</option>
+        ${Object.keys(TAM_ITEM).map(k => `<option value="${k}"${sel(k, ob.tam || '')}>${esc(TAM_ITEM[k].rot)}</option>`).join('')}</select></label>` : ''}
       ${ob.tipo === 'outro' ? `<div class="ob-linha">
         <label class="ob-campo ob-campo--num"><span>PV</span><input class="fi-num" type="number" min="0" value="${ob.pv || 0}" data-ob="pv"></label>
         <label class="ob-campo ob-campo--num"><span>RD</span><input class="fi-num" type="number" min="0" value="${ob.rd || 0}" data-ob="rd"></label></div>` : ''}
@@ -10081,7 +10309,10 @@
         : 'Nada da ficha aponta para este item. A armadura, o escudo e os ataques acham o item pelo nome, ou pelo 🎒 no ✎ de cada um.'}</p>
       <details class="ob-regras"><summary>As regras, em resumo</summary>
         <p>A RD e os PV saem do tipo (Tormenta20, Tabela 5-4, p. 239). Um acerto no item causa o dano normal menos a RD; com 0 PV ele é destruído.</p>
-        <p>Solto no chão, o item tem Defesa pelo tamanho (Minúsculo 15, Pequeno 12, Médio 10), +5 se estiver se mexendo. Na mão de alguém, quem quer quebrá-lo faz a manobra Quebrar, um teste oposto (p. 234).</p>
+        <p>A tabela dá exemplos (pergaminho, corda, corrente, cadeira, barril, portas, carroça…), não a lista de todo item. No que não é arma, armadura nem escudo, a ficha escolhe o exemplo parecido pelo nome e pela categoria da Loja: é palpite, e o ✔ Está certo ou a troca do tipo o confirmam.</p>
+        <p>Solto no chão, o objeto tem a Defesa do tamanho (Minúsculo 15, Pequeno 12, Médio 10, Grande 8, Enorme 5, Colossal 0), +5 se estiver em movimento. Na mão de alguém, quem quer quebrá-lo faz a manobra Quebrar, um teste oposto (p. 234).</p>
+        <p>Os PV de arma, armadura e escudo da tabela são os do item comum: metade no reduzido, o dobro no aumentado, cinco vezes no gigante.</p>
+        <p>Pilha: o dano e a avaria acertam uma unidade só, que vai para uma linha própria e volta para a pilha quando consertada.</p>
         <p>Item mágico permanente: +10, +20 ou +40 em PV e RD (menor, médio, maior) e testes de resistência próprios de +5, +10 ou +20 (p. 334).</p>
         <p>Avariado (Ameaças de Arton, p. 375): −5 nos testes com a arma ou ferramenta, −5 na Defesa com a armadura ou o escudo; avariar de novo destrói. Destruído não serve nem dá benefício.</p>
         <p>🏠 Regra da casa desta mesa, «metade dos PV ou menos deixa o item avariado»: <strong>${casa ? 'ligada' : 'desligada'}</strong>. Liga e desliga no ⚖ Regras da mesa, no 📚 Caderno da campanha.</p>
@@ -10120,7 +10351,7 @@
       const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value;
       mexerNoObjeto(x.f, x.it, o => {
         if (el.type === 'number' && (el.value === '' || isNaN(v))) delete o[k];
-        else if ((k === 'tipo' || k === 'estado' || k === 'mag') && !v) delete o[k];
+        else if ((k === 'tipo' || k === 'estado' || k === 'mag' || k === 'tam') && !v) delete o[k];
         else o[k] = v;
       }, 'Mudou ' + (x.it.nome || 'o item') + ' (objeto)');
       recado = '';
@@ -10136,24 +10367,32 @@
         const ign = !!(corpo.querySelector('[data-ob-ignora]') || {}).checked;
         const r = danoNoObjeto(o, (corpo.querySelector('[data-ob-dano]') || {}).value, ign);
         if (!r.bruto) { recado = 'Escreva quanto de dano o item levou.'; return pintar('[data-ob-dano]'); }
-        if (r.passou) mexerNoObjeto(f, it, ob => { ob.dano = (ob.dano || 0) + r.passou; }, (r.destruiu ? 'Destruiu ' : 'Dano em ') + nome);
+        const eram = it.qtd || 0;
+        if (r.passou) itemId = mexerNoObjeto(f, it, ob => { ob.dano = (ob.dano || 0) + r.passou; }, (r.destruiu ? 'Destruiu ' : 'Dano em ') + nome, { separar: true }).id;
         recado = r.passou
-          ? '💥 ' + r.bruto + (ign ? ' (ignora a RD)' : ' − RD ' + o.rd) + ' = ' + r.passou + ' no item. ' + (r.destruiu ? '✖ Destruído.' : 'PV ' + r.pvDepois + ' de ' + o.pvMax + '.')
+          ? '💥 ' + r.bruto + (ign ? ' (ignora a RD)' : ' − RD ' + o.rd) + ' = ' + r.passou + ' no item. ' + (r.destruiu ? '✖ Destruído.' : 'PV ' + r.pvDepois + ' de ' + o.pvMax + '.') +
+            (eram > 1 ? ' Um dos ' + eram + ' foi para uma linha própria.' : '')
           : '🛡 A RD ' + o.rd + ' segurou os ' + r.bruto + ' de dano: nada passou.';
       } else if (ac === 'avariar') {
-        const novo = avariarObjeto(o);
+        const novo = avariarObjeto(o), eram = it.qtd || 0;
         if (!novo) return;
-        mexerNoObjeto(f, it, ob => { ob.estado = novo; }, (novo === 'destruido' ? 'Destruiu ' : 'Avariou ') + nome);
-        recado = novo === 'destruido' ? '✖ Avariado de novo: destruído.' : '⚠ Avariado: ' + efeitoDoEstado(Object.assign({}, o, { estado: 'avariado' })) + '.';
+        itemId = mexerNoObjeto(f, it, ob => { ob.estado = novo; }, (novo === 'destruido' ? 'Destruiu ' : 'Avariou ') + nome, { separar: true }).id;
+        recado = (novo === 'destruido' ? '✖ Avariado de novo: destruído.' : '⚠ Avariado: ' + efeitoDoEstado(Object.assign({}, o, { estado: 'avariado' })) + '.') +
+          (eram > 1 ? ' Um dos ' + eram + ' foi para uma linha própria.' : '');
       } else if (ac === 'conserto-pago' || ac === 'conserto-gratis' || ac === 'conserto-falhou') {
         const c = consertoDe(f, it), falhou = ac === 'conserto-falhou';
         let pg = { pago: 0, faltou: 0 };
-        mexerNoObjeto(f, it, ob => {
+        const fica = mexerNoObjeto(f, it, ob => {
           pg = pagarServico(f, '🔧 Conserto de ' + nome + (falhou ? ' (falhou)' : ''), c.custo, ac !== 'conserto-gratis');
           if (!falhou) { delete ob.dano; delete ob.estado; }
-        }, (falhou ? 'Tentou consertar ' : 'Consertou ') + nome, ['compras', 'tibares']);
+        }, (falhou ? 'Tentou consertar ' : 'Consertou ') + nome, { grupos: ['compras', 'tibares'], juntar: !falhou });
+        itemId = fica.id;
         recado = (falhou ? '✖ A tentativa falhou.' : '🔧 Consertado.') +
-          (ac === 'conserto-gratis' ? ' De graça.' : pg.faltou ? ' ⚠ Não pagou: faltou T$ ' + num(arredonda(pg.faltou)) + '.' : ' T$ ' + num(arredonda(pg.pago)) + ' pagos.');
+          (ac === 'conserto-gratis' ? ' De graça.' : pg.faltou ? ' ⚠ Não pagou: faltou T$ ' + num(arredonda(pg.faltou)) + '.' : ' T$ ' + num(arredonda(pg.pago)) + ' pagos.') +
+          (fica !== it ? ' Voltou para a pilha (×' + fica.qtd + ').' : '');
+      } else if (ac === 'confirmar') {
+        mexerNoObjeto(f, it, ob => { ob.tipo = o.tipo; }, 'Confirmou o tipo de ' + nome);
+        recado = '✔ Confirmado: parecido com ' + o.como + '.';
       }
       pintar();
     });
