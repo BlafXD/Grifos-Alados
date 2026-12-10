@@ -912,6 +912,29 @@
       f.pmCustos = limpo;
     }
 
+    // ── ⚡ OS PODERES QUE SOMAM SOZINHOS (10/12/2026) ─────────────────
+    //  O ligado/desligado de cada efeito (ver "OS PODERES QUE SOMAM
+    //  SOZINHOS", perto do calcPericia). Aqui só se arruma o formato — o
+    //  banco some com o objeto vazio — e se varre a linha do poder que saiu
+    //  da ficha (a da habilidade de classe fica: ela volta com o nível).
+    {
+      const a = (f.auto && typeof f.auto === 'object' && !Array.isArray(f.auto)) ? f.auto : {};
+      const m = (a.f && typeof a.f === 'object' && !Array.isArray(a.f)) ? a.f : {};
+      const vivos = {};
+      f.poderes.forEach(p => { vivos['poder:' + p.id] = true; });
+      const limpo = {};
+      Object.keys(m).forEach(k => {
+        const x = m[k];
+        if (!x || typeof x !== 'object' || (k.indexOf('fixa:') !== 0 && !vivos[k])) return;
+        const e = {};
+        if (x.e && typeof x.e === 'object') Object.keys(x.e).forEach(i => {
+          if (/^i\d{1,2}$/.test(i) && typeof x.e[i] === 'string' && x.e[i]) e[i] = x.e[i].slice(0, 80);
+        });
+        limpo[k] = { l: String(x.l || '').replace(/[^01]/g, '').slice(0, 40), e: e };
+      });
+      f.auto = a.ver ? { ver: 1, f: limpo } : { f: limpo };
+    }
+
     // ── O MINI-LOG DE PM (29/10/2026) ──────────────────────────────
     //  As PMLOG_MAX últimas coisas que custaram mana: a magia lançada, o
     //  poder usado, a sustentada mantida, o gasto escrito à mão. É o
@@ -1347,7 +1370,7 @@
         ? C.pvBase + con + (n - 1) * pvDoNivel(C, con)
         : n * pvDoNivel(C, con);
     });
-    return total + (f.pv.outros || 0);
+    return total + (f.pv.outros || 0) + somaAuto(autoDe(f, 'pv'));
   }
   function pmMax(f) {
     let total = 0;
@@ -1356,7 +1379,7 @@
       if (C) total += Math.max(0, c.nivel || 0) * C.pmNivel;
     });
     atributosDoPm(f).forEach(x => { total += atrBase(f, x.atr); });   // o CRU: temporário não dá PM
-    return total + (f.pm.outros || 0);
+    return total + (f.pm.outros || 0) + somaAuto(autoDe(f, 'pm'));
   }
   // ── O ATRIBUTO-CHAVE DE CADA CLASSE ─────────────────────────────
   //  "Seu atributo-chave para lançar magias é definido pelo seu Caminho
@@ -1523,7 +1546,8 @@
   function penalidadeArmadura(f) {
     const a = pecaDefesa(f, 'armadura'), e = pecaDefesa(f, 'escudo');
     return (a.ativo ? a.penalidade : 0) + (e.ativo ? e.penalidade : 0) +
-           Math.abs((f.defesa && f.defesa.penalidade) || 0);
+           Math.abs((f.defesa && f.defesa.penalidade) || 0) +
+           Math.max(0, somaAuto(autoDe(f, 'penArm')));   // ⚡ as peças do golem, do yidishan
   }
 
   // ══ 🛡 O ITEM COMO OBJETO: PV, RD E AVARIA (09/12/2026, ideia 29) ═══════
@@ -2384,13 +2408,15 @@
 
   // ══ 📖 A DESCRIÇÃO DO ITEM E O RESUMO DA MOCHILA (10/12/2026) ══════════
   //  Pedido dele: o item que chega da Loja ou do catálogo deve vir com a
-  //  descrição. Ela não é copiada para dentro da ficha: o 📖 da linha lê do
-  //  catálogo do site (window.ItensDescricoes, nas duas páginas) pelo nome
-  //  de catálogo. A ficha fica leve, o texto é sempre o conferido, e os
-  //  itens que já estavam nas mochilas ganham a descrição também.
+  //  descrição. O texto sai do catálogo do site (window.ItensDescricoes, nas
+  //  duas páginas) pelo nome de catálogo e, desde a segunda leva do mesmo dia,
+  //  ENTRA no texto rico do item (✎, it.notas) — ele não queria um painel à
+  //  parte. Ver «A DESCRIÇÃO DENTRO DO ✎» logo abaixo.
   const PROF_ROT = { simples: 'Arma simples', marcial: 'Arma marcial', exotica: 'Arma exótica', fogo: 'Arma de fogo', municao: 'Munição' };
   //  A ficha do item numa linha: "Arma marcial · Corpo a Corpo — Uma Mão · 1d8 · 19 · Corte · T$ 15"
-  function metaDoItem(s) {
+  //  `curto`: sem espaços e preço — a linha do item já tem os dois, e o preço
+  //  muda com o ⚒ (no texto do item, ficaria velho)
+  function metaDoItem(s, curto) {
     if (!s) return '';
     const p = [];
     if (s.kind === 'weapon') {
@@ -2400,8 +2426,8 @@
       const pen = Math.abs(parseInt(s.penalidade, 10) || 0);
       p.push(s.categoria, s.bonus ? 'Defesa +' + s.bonus : '', pen ? 'penalidade −' + pen : '');
     } else p.push(s.categoria);
-    if (typeof s.peso === 'number') p.push(num(s.peso) + ' esp.');
-    if (typeof s.preco === 'number') p.push('T$ ' + num(s.preco));
+    if (!curto && typeof s.peso === 'number') p.push(num(s.peso) + ' esp.');
+    if (!curto && typeof s.preco === 'number') p.push('T$ ' + num(s.preco));
     return p.filter(x => x && x !== '—' && x !== '-').join(' · ');
   }
   function textoDoCatalogo(nome) {
@@ -2420,19 +2446,42 @@
       .map(x => Object.assign(x, { h: textoDoCatalogo(x.n) }));
     return { chave, s, meta: metaDoItem(s), texto, extras };
   }
-  function temDescricao(it) {
-    if (!String((it && it.nome) || '').trim()) return false;
-    const d = descricaoDoItem(it);
-    return !!(d.texto || d.s || d.extras.length);
+  // ── 📖 A DESCRIÇÃO DENTRO DO ✎ (10/12/2026) ──────────────────────────
+  //  Pedido dele: "gostaria que estivesse dentro da caixa de texto rico, não
+  //  uma aba de descrição do item". Ela entra no texto do item quando ele
+  //  chega (Loja, catálogo, tesouro) com a caixa vazia; no que já estava na
+  //  mochila, o «📖 pôr a descrição» escreve no começo do texto o que ainda
+  //  não está lá. Daí em diante o texto é do jogador: ele corta, apaga,
+  //  escreve por cima — e o botão só volta se o texto do livro sumir.
+  function textoPlano(html) {
+    return semAcento(String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ')
+      .replace(/&[a-z]+;|&#\d+;/gi, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
   }
-  function htmlDescricaoItem(it) {
-    const d = descricaoDoItem(it);
-    return `<div class="fi-inv-desc">
-        <p class="fi-inv-desc-cab"><strong>📖 ${esc(d.chave)}</strong>${d.meta ? ' · ' + esc(d.meta) : ''}</p>
-        ${d.texto ? `<div class="fi-inv-desc-txt">${d.texto}</div>`
-          : `<p class="fi-inv-desc-nada">${d.s ? 'O livro não tem texto para este item, só a ficha acima.' : 'Este item não está no catálogo dos livros: o que ele faz mora no ✎.'}</p>`}
-        ${d.extras.map(x => `<div class="fi-inv-desc-extra"><strong>${x.ic} ${esc(x.n)}.</strong> ${x.h || '<em>sem texto no catálogo</em>'}</div>`).join('')}
-      </div>`;
+  //  Cada pedaço com a sua MARCA (o começo do texto do livro, ou o nome da
+  //  melhoria): é por ela que se sabe se o pedaço já está no texto. A
+  //  melhoria que o ⚒ gravou já tem a linha dela com o nome — não repete.
+  function partesDaDescricao(it) {
+    if (!String((it && it.nome) || '').trim()) return [];
+    const d = descricaoDoItem(it), p = [];
+    if (d.texto || d.s) {
+      const meta = metaDoItem(d.s, true);
+      p.push({ html: '<b>📖 ' + esc(d.chave) + '</b>' + (meta ? ' — ' + esc(meta) : '') + (d.texto ? '<br>' + d.texto : ''),
+               marca: d.texto ? textoPlano(d.texto).slice(0, 60) : textoPlano('📖 ' + d.chave) });
+    }
+    d.extras.forEach(x => { if (x.h) p.push({ html: x.ic + ' <b>' + esc(x.n) + '.</b> ' + x.h, marca: textoPlano(x.n) }); });
+    return p;
+  }
+  function descricaoQueFalta(it) {
+    const tem = textoPlano(it && it.notas);
+    return partesDaDescricao(it).filter(x => x.marca && tem.indexOf(x.marca) < 0);
+  }
+  //  Escreve no COMEÇO do texto do item o que falta; devolve se mexeu.
+  function porDescricao(it) {
+    const falta = descricaoQueFalta(it);
+    if (!falta.length) return false;
+    const atual = String(it.notas || '');
+    it.notas = falta.map(x => '<div>' + x.html + '</div>').join('') + (temConteudo(atual) ? '<div><br></div>' + atual : '');
+    return true;
   }
   //  O resumo da mochila: quantos de cada tipo e quanto valem pelo preço
   //  de tabela (o ⚒ grava o preço novo do item melhorado). A munição se
@@ -2637,14 +2686,15 @@
     return 10 + somaAtrDefesa(f) + defesaDasPecas(f) +
            f.defesa.armadura + f.defesa.escudo + f.defesa.outros + somaFontesDefesa(f) +
            defesaEpica(f) +                     // regra opcional Defesa Épica (p.297)
-           bonusEmJogo(f, 'defesa') -           // os efeitos em jogo com ✓ somar
+           bonusEmJogo(f, 'defesa') +           // os efeitos em jogo com ✓ somar
+           somaAuto(autoDe(f, 'defesa')) -      // ⚡ os poderes que somam sozinhos
            ((condPen(f).defesa || {}).v || 0) - // ⚙ condições na conta (só se ligado)
            avariaNaDefesa(f);                   // 🛡 armadura/escudo avariado em uso (Ameaças p. 375)
   }
   // Carga = 10 espaços + 2 por ponto de Força, ou −1 por ponto negativo (p. 141)
   function cargaMax(f) {
     const F = atr(f, 'for');
-    return (F >= 0 ? 10 + 2 * F : 10 + F) + (f.carga.outros || 0);
+    return (F >= 0 ? 10 + 2 * F : 10 + F) + (f.carga.outros || 0) + somaAuto(autoDe(f, 'carga'));
   }
   //  O `carga.outros` já entrava na conta desde sempre, mas não tinha campo
   //  em lugar nenhum da tela — dava para aumentar o limite só editando o
@@ -2707,6 +2757,330 @@
     if (!efs.length) return '';
     return 'Com os efeitos em jogo: ' + efs.map(ef => sinal(ef.valor) + ' ' + (ef.fonte || 'sem fonte')).join(' · ');
   }
+
+  // ═══ ⚡ OS PODERES QUE SOMAM SOZINHOS (10/12/2026) ═══════════════════
+  //  Pedido dele: "todos os poderes que aumentem algo possam ser
+  //  automáticos". O QUE cada poder soma está em js/poderes-auto-data.js
+  //  (GA_PODERES_AUTO, pela chave do livro). Aqui moram as FONTES (o que
+  //  esta ficha tem e está na tabela), o LIGADO de cada efeito e a soma por
+  //  alvo, que as contas de sempre (perícia, ataque, dano, Defesa, PV, PM,
+  //  deslocamento, RD, carga) chamam do mesmo jeito que chamam o ⚡ em jogo.
+  //
+  //  f.auto = { ver: 1, f: { [chave]: { l: '10', e: { i0: '<escolha>' } } } }
+  //    chave  a MESMA do custo em PM: 'poder:<id na ficha>' ou
+  //           'fixa:<classe>:<nome>' (a habilidade de classe não é objeto)
+  //    l      um caractere por efeito, na ordem da tabela: '1' é ligado
+  //    e      a escolha do jogador (o id do ataque, a chave da perícia),
+  //           por efeito: 'i0', 'i1'… e não 0, 1…, porque o banco devolve
+  //           um objeto de chaves numéricas como lista
+  //    ver    a ficha de ANTES de 10/12/2026 não tem. Nela nada liga
+  //           sozinho: o jogador pode ter escrito o bônus à mão em «outros»
+  //           e ele contaria duas vezes — a faixa no topo da aba Poderes
+  //           pergunta. Com `ver`, o efeito sem escolha gravada nasce
+  //           LIGADO se vale sempre e desligado se é condicional (`c`: a
+  //           fúria, a postura, o "quando usar").
+  //  Nada aqui se decide no normalizar a partir do conteúdo da ficha: dois
+  //  aparelhos com a mesma ficha chegam sempre ao mesmo número.
+
+  //  As habilidades de classe que a ficha TEM agora: as alcançadas pelo
+  //  nível e não tiradas, e as acrescentadas à mão (o mesmo que o cartão
+  //  🎓 desenha, em fixasDaClasse).
+  function fixasAtivas(f) {
+    const MAPA = window.GA_HABILIDADES_CLASSE;
+    if (!MAPA) return [];
+    const out = [];
+    (f.classes || []).forEach(c => {
+      const k = c && c.classe;
+      if (!k || !Array.isArray(MAPA[k])) return;
+      const n = f.classes.reduce((m, x) => x.classe === k ? Math.max(m, x.nivel || 0) : m, 0);
+      MAPA[k].forEach(a => { if (n >= a.nivel && !fixaRemovida(f, chaveFixa(k, a.nome))) out.push({ classe: k, nome: a.nome }); });
+    });
+    (f.fixasExtras || []).forEach(x => { if (x && x.classe && x.nome) out.push({ classe: x.classe, nome: x.nome }); });
+    return out;
+  }
+  function fontesAuto(f) {
+    const T = window.GA_PODERES_AUTO;
+    if (!T || !f) return [];
+    const out = [], vistas = {};
+    (f.poderes || []).forEach(p => {
+      const efs = p && p.pid && T[p.pid];
+      //  o simbionte cuja implantação falhou não faz efeito nenhum
+      if (!Array.isArray(efs) || p.implante === 'falhou') return;
+      out.push({ chave: chavePmPoder(p), nome: p.nome || '', efs: efs, classe: p.classe || '', distincao: p.distincao || '' });
+    });
+    fixasAtivas(f).forEach(x => {
+      const k = chaveFixa(x.classe, x.nome), efs = T[k];
+      if (!Array.isArray(efs) || vistas[k]) return;
+      vistas[k] = 1;
+      out.push({ chave: k, nome: x.nome, efs: efs, classe: x.classe, distincao: '' });
+    });
+    return out;
+  }
+  function fonteAuto(f, chave) { return fontesAuto(f).find(x => x.chave === chave) || null; }
+  function estadoAuto(f, chave) {
+    const m = f && f.auto && f.auto.f;
+    return (m && m[chave]) || null;
+  }
+  function autoLigado(f, fo, i) {
+    const st = estadoAuto(f, fo.chave);
+    if (st && i < st.l.length) return st.l.charAt(i) === '1';
+    return !!(f.auto && f.auto.ver) && !fo.efs[i].c;
+  }
+  function autoEscolha(f, fo, i) {
+    const st = estadoAuto(f, fo.chave);
+    return (st && st.e && st.e['i' + i]) || '';
+  }
+  //  Grava a linha da fonte com o estado de AGORA (o padrão vira escolha
+  //  explícita) — é o que o clique e a faixa dos antigos mexem.
+  function gravaAuto(f, fo) {
+    if (!f.auto || typeof f.auto !== 'object') f.auto = { f: {} };
+    if (!f.auto.f) f.auto.f = {};
+    const velho = f.auto.f[fo.chave] || {};
+    const l = fo.efs.map((ef, i) => autoLigado(f, fo, i) ? '1' : '0').join('');
+    return (f.auto.f[fo.chave] = { l: l, e: Object.assign({}, velho.e || {}) });
+  }
+  //  A condição que a ficha MEDE sozinha: a armadura vestida (o ✓ da peça,
+  //  o mesmo da Defesa e da penalidade) e se ela é pesada.
+  function armaduraVestida(f) {
+    const p = pecaDefesa(f, 'armadura');
+    return !!(p.ativo && (String(p.nome || '').trim() || p.defesa));
+  }
+  function autoCondOk(f, q) {
+    if (!q) return true;
+    const vestida = armaduraVestida(f), pesada = vestida && armaduraPesada(f);
+    return q === 'pesada' ? pesada : q === 'semPesada' ? !pesada
+      : q === 'semArmadura' ? !vestida : q === 'armadura' ? vestida : true;
+  }
+  //  O nível que conta para o poder que cresce "por nível na classe": a
+  //  variante (Alquimista, do Inventor) conta como a classe de que veio,
+  //  porque ela usa a lista de poderes da básica.
+  function nivelDaClasseAuto(f, classe) {
+    if (!classe) return nivel(f);
+    return (f.classes || []).reduce((s, c) => {
+      const C = c && D.classe(c.classe);
+      const base = (C && C.de) || (c && c.classe);
+      return s + (c && (c.classe === classe || base === classe) ? Math.max(0, c.nivel || 0) : 0);
+    }, 0);
+  }
+  function contadorAuto(f, ef, fo) {
+    const n = nivel(f);
+    switch (ef.x) {
+      case 'nivel':      return n;
+      case 'classe':     return nivelDaClasseAuto(f, fo.classe);
+      case 'tormenta':   return Math.max(0, totalDaTormenta(f) - 1);   // os OUTROS poderes da Tormenta
+      case 'dist':       return nDistincao(f, fo.distincao);
+      case 'distOutros': return Math.max(0, nDistincao(f, fo.distincao) - 1);
+      case 'patamar':    return Math.max(0, ['iniciante', 'veterano', 'campeão', 'lenda'].indexOf(patamar(n)));
+      case 'impar':      return Math.ceil(n / 2);
+      //  "para cada outro poder que você possua que tenha Encouraçado como
+      //  pré-requisito": o pré-requisito copiado em cada poder da ficha, item a
+      //  item ("Conjurador Encouraçado" é outro poder e não conta)
+      case 'req': {
+        const alvo = semAcento(ef.req || '').trim();
+        return (f.poderes || []).filter(q => chavePmPoder(q) !== fo.chave &&
+          String(q.preReq || '').split(/[,;]/).some(x => semAcento(x).trim() === alvo)).length;
+      }
+    }
+    return 0;
+  }
+  //  valor = v + p × ⌊(C − desde) ÷ cada⌋, até max (+ o atributo, se houver)
+  function valorAuto(f, ef, fo) {
+    let v = Number(ef.v) || 0;
+    if (ef.x) v += (Number(ef.p) || 0) * Math.max(0, Math.floor((contadorAuto(f, ef, fo) - (ef.desde || 0)) / (ef.cada || 1)));
+    if (ef.max != null) v = Math.min(v, ef.max);
+    if (ef.atr) v += atrBase(f, ef.atr);
+    return v;
+  }
+  //  Os efeitos LIGADOS que caem num alvo, cada um com o nome da fonte e o
+  //  valor de agora. `bate(ef, escolha)` decide o resto (qual perícia, qual
+  //  ataque). O efeito que pede escolha e ainda não tem não soma em nada.
+  function efeitosAuto(f, alvos, bate) {
+    const out = [];
+    fontesAuto(f).forEach(fo => fo.efs.forEach((ef, i) => {
+      if (alvos.indexOf(ef.a) < 0 || !autoLigado(f, fo, i) || !autoCondOk(f, ef.q)) return;
+      const escolha = ef.e ? autoEscolha(f, fo, i) : '';
+      if (ef.e && !escolha) return;
+      if (bate && !bate(ef, escolha)) return;
+      const v = valorAuto(f, ef, fo);
+      if (v) out.push({ nome: fo.nome, v: v, ef: ef });
+    }));
+    return out;
+  }
+  function somaAuto(lista) { return lista.reduce((s, x) => s + x.v, 0); }
+  function autoDe(f, alvo) { return efeitosAuto(f, [alvo]); }
+  //  "Testes de resistência" são as três perícias de resistência (p. 114).
+  function autoPericia(f, chave) {
+    const resist = chave === 'fortitude' || chave === 'reflexos' || chave === 'vontade';
+    return efeitosAuto(f, ['pericia', 'pericias', 'resist'], (ef, esc) =>
+      ef.a === 'pericias' || (ef.a === 'resist' && resist) ||
+      (ef.a === 'pericia' && (ef.e === 'pericia' ? esc === chave : ef.k === chave)));
+  }
+  //  O ataque de Pontaria é à distância; o resto, corpo a corpo. A arma de
+  //  arremesso (pelo nome, a mesma lista da Acuidade) entra no "corpo a
+  //  corpo e de arremesso" mesmo atirada.
+  function autoAtq(f, a, alvo) {
+    if (!f || !a) return [];
+    const dist = a.pericia === 'pontaria';
+    return efeitosAuto(f, [alvo], (ef, esc) => {
+      if (ef.e === 'ataque') return !!a.id && esc === a.id;
+      if (ef.alc === 'cac') return !dist;
+      if (ef.alc === 'dist') return dist;
+      if (ef.alc === 'cacArr') return !dist || ARMAS_ARREMESSO.indexOf(armaDoNome(a.nome)) >= 0;
+      return true;
+    });
+  }
+  //  A margem e o multiplicador de um ataque com o que os poderes somam
+  //  (Ataque Preciso: 19 vira 17; ×2 vira ×3).
+  function margemAtq(f, a) { return Math.max(2, margemDe(a && a.critico) - somaAuto(autoAtq(f, a, 'margem'))); }
+  function multAtq(f, a) { return Math.min(10, multiplicadorCritico(a && a.critico) + somaAuto(autoAtq(f, a, 'mult'))); }
+  //  "Ataque Poderoso +5, Fúria +2" — para a pílula da rolagem e as dicas.
+  function resumoAuto(lista) { return lista.map(x => x.nome + ' ' + sinal(x.v)).join(', '); }
+
+  //  ── O que se lê no cartão ──
+  const AUTO_ALC = { cac: ' corpo a corpo', dist: ' à distância', cacArr: ' corpo a corpo e de arremesso' };
+  const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura' };
+  function rotuloAuto(ef, v, escolha) {
+    const s = sinal(v), alc = (ef.alc && AUTO_ALC[ef.alc]) || '';
+    switch (ef.a) {
+      case 'pericia': {
+        const P = D.pericia(ef.e === 'pericia' ? escolha : ef.k);
+        return s + ' em ' + (P ? P.nome : 'uma perícia');
+      }
+      case 'pericias': return s + ' em testes de perícia';
+      case 'resist':   return s + ' em testes de resistência';
+      case 'ataque':   return s + ' no ataque' + alc;
+      case 'dano':     return s + ' no dano' + alc;
+      case 'margem':   return s + ' na margem de ameaça' + alc;
+      case 'mult':     return s + ' no multiplicador de crítico' + alc;
+      case 'defesa':   return s + ' na Defesa';
+      case 'pv':       return s + ' PV';
+      case 'pm':       return s + ' PM';
+      case 'desloc':   return s + ' m de deslocamento';
+      case 'rd':       return 'RD ' + v;
+      case 'carga':    return s + ' espaços de carga';
+      case 'penArm':   return 'penalidade de armadura −' + v;
+    }
+    return s;
+  }
+  function explicaEscala(ef) {
+    if (!ef.x) return '';
+    const c = ef.cada > 1 ? ef.cada : 0;
+    const por = {
+      nivel:      c ? 'a cada ' + c + ' níveis' : 'por nível',
+      classe:     c ? 'a cada ' + c + ' níveis na classe' : 'por nível na classe',
+      tormenta:   c ? 'a cada ' + c + ' outros poderes da Tormenta' : 'por outro poder da Tormenta',
+      dist:       c ? 'a cada ' + c + ' poderes da distinção' : 'por poder da distinção',
+      distOutros: c ? 'a cada ' + c + ' outros poderes da distinção' : 'por outro poder da distinção',
+      patamar:    'por patamar depois de iniciante',
+      impar:      'por nível ímpar',
+      req:        'por outro poder seu que tem ' + (ef.req || '') + ' como pré-requisito',
+    }[ef.x] || '';
+    return sinal(ef.p || 0) + ' ' + por + (ef.desde ? ', a partir do ' + ef.desde + 'º' : '') + (ef.max != null ? ', até ' + ef.max : '');
+  }
+  function seletorAuto(f, ef, fo, i, escolha) {
+    const ops = ef.e === 'ataque'
+      ? (f.ataques || []).filter(a => a.id).map(a => [a.id, a.nome || 'ataque sem nome'])
+      : D.PERICIAS.map(P => [P.chave, P.nome]);
+    const vazio = ef.e === 'ataque' ? (ops.length ? 'em qual ataque?' : 'nenhum ataque na ficha') : 'em qual perícia?';
+    return `<select class="fi-sel fi-sel--mini fi-auto-sel" data-auto-k="${esc(fo.chave)}" data-auto-ef="${i}"
+              aria-label="${ef.e === 'ataque' ? 'Em qual ataque' : 'Em qual perícia'} vale o ${esc(rotuloAuto(ef, valorAuto(f, ef, fo), ''))} de ${esc(fo.nome)}">
+        <option value="">${esc(vazio)}</option>
+        ${ops.map(([v, n]) => `<option value="${esc(v)}"${v === escolha ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+      </select>`;
+  }
+  //  A faixa ⚡ do cartão: um interruptor por efeito, com o valor de AGORA.
+  //  Tracejado é o condicional (liga na hora em que vale); apagado é o que
+  //  está ligado mas não vale agora (a armadura não é a que o poder pede).
+  function faixaAuto(f, chave) {
+    const fo = fonteAuto(f, chave);
+    if (!fo) return '';
+    const chips = fo.efs.map((ef, i) => {
+      const lig = autoLigado(f, fo, i), vale = autoCondOk(f, ef.q);
+      const escolha = ef.e ? autoEscolha(f, fo, i) : '';
+      const dica = [
+        lig ? 'Ligado: entra na conta.' : 'Desligado: fica fora da conta.',
+        ef.c ? 'Depende do que acontece na mesa: ligue enquanto estiver valendo.' : '',
+        ef.q ? 'Só vale ' + AUTO_Q[ef.q] + (vale ? ' — e vale agora.' : ' — não vale agora; a ficha confere sozinha.') : '',
+        ef.x ? 'Cresce: ' + explicaEscala(ef) + '.' : '',
+        ef.atr ? 'Soma também a ' + nomeAtr(ef.atr) + '.' : '',
+        ef.e && !escolha ? 'Escolha ao lado onde ele vale.' : '',
+        'Clique para ' + (lig ? 'desligar.' : 'ligar.'),
+      ].filter(Boolean).join(' ');
+      return `<span class="fi-auto-item">
+          <button type="button" class="fi-mini fi-auto-chip${lig ? ' fi-mini--on' : ''}${ef.c ? ' fi-auto-chip--cond' : ''}${lig && !vale ? ' fi-auto-chip--parado' : ''}"
+                  data-acao="auto-liga" data-k="${esc(chave)}" data-ef="${i}" aria-pressed="${lig}"
+                  title="${esc(dica)}">${esc(rotuloAuto(ef, valorAuto(f, ef, fo), escolha))}</button>${ef.e ? seletorAuto(f, ef, fo, i, escolha) : ''}
+        </span>`;
+    }).join('');
+    return `<div class="fi-auto" role="group" aria-label="O que ${esc(fo.nome)} soma na ficha">
+        <span class="fi-auto-rot" title="Ligado, o número entra na conta e aparece no ⓘ com o nome do poder. Tracejado: só quando valer — ligue na hora.">⚡ Soma na ficha</span>${chips}
+      </div>`;
+  }
+  //  A linha ⚡ embaixo do ataque: o que os poderes ligados mudam NELE
+  //  (o número de ataque e o dano já vêm somados; a margem e o
+  //  multiplicador valem no 💥 e na fila do alvo).
+  function linhaAutoAtq(f, a) {
+    const por = {};
+    ['ataque', 'dano', 'margem', 'mult'].forEach(k => autoAtq(f, a, k).forEach(x => {
+      (por[x.nome] = por[x.nome] || []).push(rotuloAuto(Object.assign({}, x.ef, { alc: '' }), x.v, ''));
+    }));
+    const nomes = Object.keys(por);
+    if (!nomes.length) return '';
+    return `<span class="fi-atq-auto">⚡ ${nomes.map(n => `<strong>${esc(n)}</strong> ${esc(por[n].join(', '))}`).join(' · ')}</span>`;
+  }
+  //  A etiqueta do cabeçalho do cartão, para ver sem abrir.
+  function etiquetaAuto(f, chave) {
+    const fo = fonteAuto(f, chave);
+    if (!fo) return '';
+    const n = fo.efs.filter((ef, i) => autoLigado(f, fo, i) && autoCondOk(f, ef.q)).length;
+    return `<span class="fi-pod-tag fi-pod-tag--auto${n ? ' fi-pod-tag--auto-on' : ''}"
+      title="${n ? 'Soma sozinho na ficha (' + n + ' de ' + fo.efs.length + ' ligado' + (n > 1 ? 's' : '') + ')' : 'Pode somar sozinho na ficha — está desligado'}">⚡${n ? ' somando' : ''}</span>`;
+  }
+  //  O que pode estar escrito À MÃO e contaria duas vezes com o poder ligado.
+  function maoQuePodeDobrar(f) {
+    const p = [];
+    if (f.defesa && f.defesa.outros) p.push('Defesa «outros» ' + sinal(f.defesa.outros));
+    D.PERICIAS.forEach(P => { const e = f.pericias[P.chave]; if (e && e.outros) p.push(P.nome + ' «outros» ' + sinal(e.outros)); });
+    if (f.pv && f.pv.outros) p.push('PV ' + sinal(f.pv.outros) + ' à mão');
+    if (f.pm && f.pm.outros) p.push('PM ' + sinal(f.pm.outros) + ' à mão');
+    if (f.carga && f.carga.outros) p.push('carga ' + sinal(f.carga.outros) + ' à mão');
+    deslocMods(f).forEach(x => { if (x.valor) p.push('deslocamento ' + sinal(x.valor) + ' m' + (x.de ? ' (' + x.de + ')' : '')); });
+    (f.reducoes || []).forEach(x => { if (parseInt(x.valor, 10)) p.push('RD ' + x.valor + (x.do_ ? ' (' + x.do_ + ')' : '')); });
+    (f.ataques || []).forEach(a => { if (a.extra) p.push((a.nome || 'ataque') + ' extra ' + sinal(a.extra)); });
+    return p;
+  }
+  //  A faixa da ficha de ANTES (sem `ver`): só aparece se há poder com
+  //  bônus que vale sempre e que o jogador ainda não decidiu.
+  function avisoAuto(f) {
+    if (f.auto && f.auto.ver) return '';
+    const fontes = fontesAuto(f).filter(fo => fo.efs.some(ef => !ef.c) && !estadoAuto(f, fo.chave));
+    if (!fontes.length) return '';
+    const maos = maoQuePodeDobrar(f);
+    const nomes = fontes.map(x => x.nome);
+    return `
+      <div class="fi-auto-aviso" role="note">
+        <p><strong>⚡ Os poderes agora somam sozinhos.</strong> Esta ficha é de antes, por isso eles
+          começaram <strong>desligados</strong>: ${nomes.length === 1 ? 'um poder tem' : nomes.length + ' poderes têm'}
+          bônus que vale sempre (${esc(nomes.slice(0, 6).join(', '))}${nomes.length > 6 ? '…' : ''}).</p>
+        ${maos.length ? `<p class="fi-auto-aviso-mao">Escrito à mão nesta ficha — se algum destes já é o bônus de um poder, tire daí
+          antes de ligar, senão conta duas vezes: ${esc(maos.slice(0, 8).join(' · '))}${maos.length > 8 ? '…' : ''}.</p>` : ''}
+        <p class="fi-auto-aviso-acoes">
+          <button type="button" class="ga-btn-principal" data-acao="auto-ver-liga">⚡ Ligar os que valem sempre</button>
+          <button type="button" class="ga-btn-sec" data-acao="auto-ver-deixa">Deixar desligados</button>
+        </p>
+        <p class="fi-auto-aviso-nota">Dá para ligar e desligar cada um depois, no ⚡ do cartão do poder.</p>
+      </div>`;
+  }
+  //  Poder novo numa ficha de antes que ainda não tem nada a somar: não há
+  //  o que contar duas vezes, então ela passa a ser "de agora" (e o poder
+  //  que entra nasce ligado). Chamado ANTES de pôr o poder na ficha.
+  function autoAntesDeGanhar(f) {
+    if (!f || (f.auto && f.auto.ver)) return;
+    if (fontesAuto(f).some(fo => fo.efs.some(ef => !ef.c))) return;
+    f.auto = Object.assign({ f: {} }, f.auto, { ver: 1 });
+    sujar(f.id, 'auto');
+  }
+
   function calcPericia(f, P, e) {
     if (!P) return 0;
     const n = nivel(f);
@@ -2722,6 +3096,7 @@
     //  mudar, e a linha da perícia diz de onde ele vem.
     if (P.chave === D.PERICIA_DO_TAMANHO) v += modFurtividade(f);
     v += bonusEmJogo(f, 'pericia', P.chave);     // os efeitos em jogo com ✓ somar
+    v += somaAuto(autoPericia(f, P.chave));      // ⚡ os poderes que somam sozinhos
     v -= penCondPericia(f, P, e).v;               // ⚙ condições na conta (só se ligado)
     return v;
   }
@@ -2770,7 +3145,7 @@
   //  O 'tudo'/'pericias' já veio pela perícia (o ataque É um teste dela); aqui
   //  só se acrescenta o alcance 'ataque e dano', para não contar duas vezes.
   //  🛡 a arma avariada tira 5 (Ameaças de Arton p. 375, 09/12/2026)
-  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a) + agilAtaque(f, a) - avariaNoAtaque(f, a); }
+  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') + somaAuto(autoAtq(f, a, 'ataque')) - penCondAtaque(f, a) + agilAtaque(f, a) - avariaNoAtaque(f, a); }
   // ── 🤸 ARMAS LEVES E ÁGEIS (Heróis p. 296; 08/12/2026, ideia 15) ────
   //  Com a regra ligada na campanha (⚖ Regras da mesa), a arma leve, ágil ou
   //  de arremesso usa a Destreza no lugar da Força no ataque corpo a corpo e
@@ -3156,7 +3531,7 @@
     if (!alvo) return undefined;
     const ex = k === 'atq' ? '' : extrasAtivos(a).map(x => sinalDeExtra(x.dado).replace(/^\+/, '') + (x.fonte ? ' ' + x.fonte : '')).join(', ');
     return { alvo: alvoDaRolagem(alvo),
-      atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemDe(a.critico), x: mult || multiplicadorCritico(a.critico), td: String(a.tipo || ''), ex: ex } };
+      atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemAtq(f, a), x: mult || multAtq(f, a), td: String(a.tipo || ''), ex: ex } };
   }
   const setaAlvo = x => (x ? ' → ' + x.alvo.n : '');
   //  o alvo que vai na rolagem — 🧱 (ideia 21) com a cobertura que o mapa mediu
@@ -3247,7 +3622,7 @@
   function rolarDanoFicha(f, i, crit, slot) {
     const a = f.ataques[i];
     if (!a || !String(a.dano || '').trim()) return null;
-    const mult = multiplicadorCritico(a.critico) + (crit && regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
+    const mult = multAtq(f, a) + (crit && regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
     if (crit) ultimoAtaque = i;
     const nome = (crit ? '💥 crítico ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque');
     const ex = extraAlvo(f, i, crit ? 'crit' : 'dano', mult);
@@ -3544,7 +3919,7 @@
     const abas = [
       { id: 'ataques',   rot: '⚔ Ataques',      corpo: () => blocoAtaques(f) },
       { id: 'defesa',    rot: '🛡 Defesa',       corpo: () => blocoNumeros(f, ['def']) + blocoApara(f) },
-      { id: 'poderes',   rot: '✨ Poderes',      corpo: () => blocoDePoderes(f, 'racaOrigem') + blocoDePoderes(f, 'classePoderes') },
+      { id: 'poderes',   rot: '✨ Poderes',      corpo: () => avisoAuto(f) + blocoDePoderes(f, 'racaOrigem') + blocoDePoderes(f, 'classePoderes') },
       { id: 'magias',    rot: '✦ Magias',       corpo: () => blocoMagias(f) },
       { id: 'equip',     rot: '🎒 Equipamentos', corpo: () => blocoInventario(f) },
       { id: 'parceiros', rot: '🤝 Parceiros',    corpo: () => blocoParceiros(f) + blocoAmigos(f) },
@@ -4887,7 +5262,7 @@
           <button type="button" class="fi-add fi-add--menor" data-acao="add-desloc"
                   title="Uma linha que soma ou tira metros — a base fica lá em cima, ao lado do Tamanho">＋ Acrescentar</button>
         </div>
-        ${linhas ? `<ul class="fi-desl-lista">${linhas}</ul>`
+        ${linhas ? `<ul class="fi-desl-lista">${linhas}</ul>` : autoDe(f, 'desloc').length ? ''
           : '<p class="fi-desl-vazio">Nada mexe nele: valem os <strong data-der="desloc2">' +
             f.deslocamento + '</strong> m da base, lá em cima.</p>'}
         <p class="fi-conta fi-desl-conta" data-der="desloconta" ${contaDesloc(f) ? '' : 'hidden'}>${contaDesloc(f)}</p>
@@ -5002,7 +5377,8 @@
   //  O que vale é a base MAIS tudo que a ficha listar — e o total não
   //  desce de 0 (imóvel é 0m, p. 394; abaixo disso não existe).
   function deslocMods(f) { return f.deslocMods || []; }
-  function somaDesloc(f) { return deslocMods(f).reduce((s, x) => s + (x.valor || 0), 0); }
+  //  as linhas à mão e o que os poderes ⚡ somam (Soldado de Infantaria…)
+  function somaDesloc(f) { return deslocMods(f).reduce((s, x) => s + (x.valor || 0), 0) + somaAuto(autoDe(f, 'desloc')); }
   function deslocamento(f) { return Math.max(0, (f.deslocamento || 0) + somaDesloc(f)); }
   //  🦶 O DESLOCAMENTO DE AGORA (02/12/2026, pedido dele). O da ficha MAIS os ⚡
   //  efeitos em jogo de deslocamento (ligados e somando), e o que as condições
@@ -5042,13 +5418,14 @@
   //  A conta por extenso, do jeito que se explica na mesa: "12 m − 3 m
   //  (armadura pesada) = 9 m". Sem linha nenhuma, não há o que explicar.
   function contaDesloc(f) {
-    const mods = deslocMods(f).filter(x => x.valor || x.de);
-    if (!mods.length) return '';
+    const mods = deslocMods(f).filter(x => x.valor || x.de), au = autoDe(f, 'desloc');
+    if (!mods.length && !au.length) return '';
     const p = [(f.deslocamento || 0) + ' m'];
     mods.forEach(x => {
       const v = x.valor || 0;
       p.push((v < 0 ? '− ' : '+ ') + Math.abs(v) + ' m' + (x.de ? ' (' + esc(x.de) + ')' : ''));
     });
+    au.forEach(x => p.push((x.v < 0 ? '− ' : '+ ') + Math.abs(x.v) + ' m (⚡ ' + esc(x.nome) + ')'));
     const bateu = (f.deslocamento || 0) + somaDesloc(f) < 0;
     return p.join(' ') + ' = <strong>' + deslocamento(f) + ' m</strong>' +
       (bateu ? ' <em>(a conta deu menos que zero; 0 m é o piso)</em>' : '');
@@ -5077,7 +5454,8 @@
       }).join('');
     const notaPvAtr = atrDoPv(f) !== 'con'
       ? ` <em>(${esc(nomeAtr(atrDoPv(f)))} no lugar de Constituição)</em>` : '';
-    return `PV = ${partes.join(' + ')}${f.pv.outros ? ' ' + sinal(f.pv.outros) : ''}${notaPvAtr} · PM = ${pm}${f.pm.outros ? ' ' + sinal(f.pm.outros) : ''}`;
+    const doPoder = k => autoDe(f, k).map(x => ' ' + sinal(x.v) + ' <em>(⚡ ' + esc(x.nome) + ')</em>').join('');
+    return `PV = ${partes.join(' + ')}${f.pv.outros ? ' ' + sinal(f.pv.outros) : ''}${doPoder('pv')}${notaPvAtr} · PM = ${pm}${f.pm.outros ? ' ' + sinal(f.pm.outros) : ''}${doPoder('pm')}`;
   }
   function sinalCon(con) { return con === 0 ? '' : (con > 0 ? ' + ' + con : ' − ' + Math.abs(con)); }
   // ── A NOTA DO PM DE DUAS CLASSES CONJURADORAS ───────────────────
@@ -5242,6 +5620,7 @@
     efeitosDoAlvo(f, 'defesa').filter(ef => ef.somar && ef.valor).forEach(ef => {
       p.push((ef.fonte ? esc(ef.fonte) : 'efeito') + ' ' + sinal(ef.valor));
     });
+    autoDe(f, 'defesa').forEach(x => p.push('⚡ ' + esc(x.nome) + ' ' + sinal(x.v)));
     // quando o atributo não é o da p. 106, a conta diz o que está
     // fazendo — senão o número parece errado para quem olha de fora
     const nota = k === 'des' ? ''
@@ -5290,6 +5669,7 @@
         if (r.v || r.bloq) L.push({ rot: (x.de || 'fonte') + (x.auto ? ' (' + contaFonteDefesa(f, x) + ')' : ''), val: r.v });
       });
       efj('defesa');
+      autoDe(f, 'defesa').forEach(x => L.push({ rot: '⚡ ' + x.nome, val: x.v }));
       return { rot: 'Defesa', total: defesa(f), linhas: L, sinalTotal: false };
     }
     if (tipo === 'pv' || tipo === 'pm') {
@@ -5319,6 +5699,7 @@
       });
       const outros = ehPv ? (f.pv.outros || 0) : (f.pm.outros || 0);
       if (outros) L.push({ rot: '＋ máximo (à mão)', val: outros });
+      autoDe(f, tipo).forEach(x => L.push({ rot: '⚡ ' + x.nome, val: x.v }));
       const temp = f[tipo].temp || 0;
       if (temp) L.push({ rot: 'temporários (entram por cima)', val: temp, nota: true });
       return { rot: ehPv ? 'PV máximo' : 'PM máximo', total: ehPv ? pvMax(f) : pmMax(f), linhas: L, sinalTotal: false };
@@ -5333,9 +5714,10 @@
       if (e.treinada) L.push({ rot: 'treino', val: treino(n, true) });
       if (e.outros)   L.push({ rot: 'outros', val: e.outros });
       if (P.chave === D.PERICIA_DO_TAMANHO && modFurtividade(f)) L.push({ rot: 'tamanho', val: modFurtividade(f) });
-      if (P.armadura && penalidadeArmadura(f)) L.push({ rot: 'armadura', val: -penalidadeArmadura(f) });
+      if (P.armadura && penalidadeArmadura(f)) L.push({ rot: 'armadura' + (autoDe(f, 'penArm').length ? ' (com ⚡ ' + resumoAuto(autoDe(f, 'penArm')).replace(/\+/g, '−') + ')' : ''), val: -penalidadeArmadura(f) });
       if (lesoes(f)) L.push({ rot: 'Lesões', val: -2 * lesoes(f) });
       efj('pericia', chave);
+      autoPericia(f, chave).forEach(x => L.push({ rot: '⚡ ' + x.nome, val: x.v }));
       return { rot: P.nome, total: valorPericia(f, chave), linhas: L, sinalTotal: true };
     }
     if (tipo === 'ataque') {
@@ -5349,6 +5731,7 @@
       if (penCondAtaque(f, a)) L.push({ rot: 'condições (⚙)', val: -penCondAtaque(f, a) });
       if (avariaNoAtaque(f, a)) L.push({ rot: 'avaria: ' + objetoDoAtaque(f, a).it.nome + ' (Ameaças p. 375)', val: -5 });
       efj('ataque', null, true);
+      autoAtq(f, a, 'ataque').forEach(x => L.push({ rot: '⚡ ' + x.nome, val: x.v }));
       return { rot: a.nome || 'Ataque', total: valorAtaque(f, a), linhas: L, sinalTotal: true };
     }
     return null;
@@ -5678,7 +6061,7 @@
   function painelAtaquesTurno(f) {
     if (!f.ataques.length) return '';
     const linhas = f.ataques.map((a, i) => {
-      const mult = multiplicadorCritico(a.critico);
+      const mult = multAtq(f, a);
       const temDano = !!String(a.dano || '').trim();
       return `
         <li class="fi-turno-atq">
@@ -6024,7 +6407,7 @@
       if (ac === 'turno-dano' || ac === 'turno-crit') {
         const a = f.ataques[+btn.dataset.i];
         if (!a || !String(a.dano || '').trim()) return;
-        const mult = multiplicadorCritico(a.critico);
+        const mult = multAtq(f, a);
         const crit = ac === 'turno-crit';
         dizer((crit ? '💥 crítico ×' + mult + ' de ' : '💥 dano de ') + (a.nome || 'ataque') + rotuloExtras(a, f),
               rolar(crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr,
@@ -6197,7 +6580,7 @@
           (it ? ' <small' + (it.qtd <= POUCA_MUNICAO ? ' class="fi-mun-n--pouca"' : '') + '>🏹 ' + it.qtd + (a.municao.gasta ? '' : ' (não gasta)') + '</small>' : '') + '</span>' +
           '<span class="fi-rc-bots"><button type="button" data-rc="atq" data-i="' + i + '">🎯 ' + sinal(valorAtaque(f, a) + st.soma) + '</button>' +
           (dano ? '<button type="button" data-rc="dano" data-i="' + i + '">💥 ' + esc(danoComExtras(a, f).expr) + '</button>' +
-            '<button type="button" data-rc="crit" data-i="' + i + '" aria-label="Crítico de ' + esc(a.nome || 'ataque') + '">×' + multiplicadorCritico(a.critico) + '</button>' : '') + '</span></div>';
+            '<button type="button" data-rc="crit" data-i="' + i + '" aria-label="Crítico de ' + esc(a.nome || 'ataque') + '">×' + multAtq(f, a) + '</button>' : '') + '</span></div>';
       });
     const per = p => { const on = fav.indexOf(p.chave) >= 0;
       return '<div class="fi-rc-per"><button type="button" class="fi-rc-fav" data-rc="fav" data-p="' + p.chave + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Tirar ' : 'Pôr ') + esc(p.nome) + (on ? ' das favoritas' : ' nas favoritas') + '">' + (on ? '⭐' : '☆') + '</button>' +
@@ -6525,6 +6908,7 @@
            </ul>
            <button type="button" class="fi-add fi-add--menor" data-acao="add-apara"
                    data-campo="${b.campo}">＋ Acrescentar</button>
+           ${b.campo === 'reducoes' && autoDe(f, 'rd').length ? `<p class="fi-conta fi-auto-conta">⚡ Dos poderes: ${autoDe(f, 'rd').map(x => 'RD ' + x.v + ' (' + esc(x.nome) + ')').join(' · ')} — contada como uma linha geral.</p>` : ''}
            ${b.campo === 'reducoes' && regra(f, 'rdCombinada') && lista.length ? `<p class="fi-conta">🛡 RD combinada: <strong>${rdTotal(f).v}</strong>${rdTotal(f).t ? ' (' + esc(rdTotal(f).t) + ')' : ' — marque as linhas da armadura e do escudo'}</p>` : ''}`;
       return `
         <div class="fi-apara-grupo${b.comValor ? '' : ' fi-apara-grupo--imune'}">
@@ -7156,7 +7540,7 @@
     const ordem = f.ataques.map((a, i) => ({ a, i }))
       .sort((x, y) => (y.a.fav ? 1 : 0) - (x.a.fav ? 1 : 0));
     const linhas = ordem.map(({ a, i }) => {
-      const mult = multiplicadorCritico(a.critico);
+      const mult = multAtq(f, a);
       return `
       <li class="fi-atq${a.fav ? ' fi-atq--fav' : ''}${armaDestruida(f, a) ? ' fi-atq--destruido' : ''}" data-fav="${a.fav ? '1' : '0'}" data-busca="${esc(buscaDeAtaque(a))}">
         <span class="fi-atq-nomecel">
@@ -7210,6 +7594,7 @@
         ${blocoMunicao(f, a, i)}
         <span class="fi-atq-passos${avisoDePassos(a) ? ' fi-atq-passos--aviso' : ''}" data-der="passos:${i}"
               ${passosDe(a.passos) ? '' : 'hidden'}>${linhaDePassos(a)}</span>
+        ${linhaAutoAtq(f, a)}
         ${chipObjeto(objetoDoAtaque(f, a))}
         <span class="fi-res fi-res--atq" data-res="atq:${i}" hidden></span>
         <span class="fi-res fi-res--atq" data-res="dano:${i}" hidden></span>
@@ -7378,7 +7763,7 @@
   function danoComExtras(a, f) {
     const r = danoDoAtaque(a);
     const ativos = extrasAtivos(a);
-    const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    const efeito = bonusEmJogo(f, 'dano') + somaAuto(autoAtq(f, a, 'dano')), ag = f ? agilDano(f, a) : 0;
     return { base: r, extras: ativos,
       expr: (r.expr || '') + ativos.map(e => sinalDeExtra(e.dado)).join('') + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '') };
   }
@@ -7387,7 +7772,7 @@
     const e = extrasAtivos(a);
     const extra = e.length ? ' + ' + e.map(x => sinalDeExtra(x.dado).replace(/^\+/, '') +
       (x.fonte ? ' ' + x.fonte : '')).join(', ') : '';
-    const efeitos = resumoEfj(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    const efeitos = [resumoEfj(f, 'dano'), resumoAuto(autoAtq(f, a, 'dano'))].filter(Boolean).join('; '), ag = f ? agilDano(f, a) : 0;
     return extra + (ag ? ' + ' + ag + ' 🤸 Des no lugar de For' : '') + (efeitos ? ' (' + efeitos + ')' : '');
   }
   //  A expressão do CRÍTICO: os dados da arma dobram (expressaoCritica),
@@ -7398,7 +7783,7 @@
     const ativos = extrasAtivos(a);
     const dobram = ativos.filter(e => e.critico).map(e => sinalDeExtra(e.dado)).join('');
     const umaVez = ativos.filter(e => !e.critico).map(e => sinalDeExtra(e.dado)).join('');
-    const efeito = bonusEmJogo(f, 'dano'), ag = f ? agilDano(f, a) : 0;
+    const efeito = bonusEmJogo(f, 'dano') + somaAuto(autoAtq(f, a, 'dano')), ag = f ? agilDano(f, a) : 0;
     return expressaoCritica((r.expr || '') + dobram, mult) + umaVez + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
   }
   // ── 🗡 O TIPO DE CADA DANO EXTRA (08/12/2026, ideia 24) ─────────────
@@ -7457,10 +7842,12 @@
     return pd.expr;
   }
   function tituloCriticoAtq(a, f) {
-    const mult = multiplicadorCritico(a.critico);
+    const mult = multAtq(f, a);
     const expr = danoCriticoExpr(a, mult, f);
+    const pod = autoAtq(f, a, 'margem').concat(autoAtq(f, a, 'mult'));
     return 'Rolar o dano CRÍTICO: ' + (expr || '—') +
-      ' (×' + mult + ' — os dados da arma dobram; o dano extra só dobra com o 💥 da linha, p. 142)';
+      ' (×' + mult + ' — os dados da arma dobram; o dano extra só dobra com o 💥 da linha, p. 142)' +
+      (pod.length ? ' · ⚡ ameaça em ' + margemAtq(f, a) + '–20, ×' + mult + ' (' + resumoAuto(pod) + ')' : '');
   }
   function textoPassos(n) {
     return (n > 0 ? '+' : '−') + Math.abs(n) + ' passo' + (Math.abs(n) === 1 ? '' : 's');
@@ -7472,7 +7859,8 @@
     return 'Rolar o dano: ' + ex.expr + (passosDe(a.passos) && r.ok && !r.semDado
       ? ' (' + r.base + ' ' + textoPassos(passosDe(a.passos)) + ', Tabela 3-2)' : '') +
       (ex.extras.length ? ' · com o dano extra ligado' : '') +
-      (resumoEfj(f, 'dano') ? ' · ' + resumoEfj(f, 'dano') : '');
+      (resumoEfj(f, 'dano') ? ' · ' + resumoEfj(f, 'dano') : '') +
+      (autoAtq(f, a, 'dano').length ? ' · ⚡ ' + resumoAuto(autoAtq(f, a, 'dano')) : '');
   }
   // A linha embaixo do ataque: para onde o dado andou — ou por que não andou.
   function linhaDePassos(a, extra, fontes) {
@@ -7717,7 +8105,7 @@
     if (!R) return '';
     const tem = k => regra(f, k), p = [];
     if (G && (tem('efeitosCriticos') || tem('mirados') || tem('falhas'))) {
-      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, mult = multiplicadorCritico(a.critico);
+      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, mult = multAtq(f, a);
       const ops = (l, v) => l.map(o => '<option value="' + o.key + '"' + (o.key === v ? ' selected' : '') + '>' + esc(o.rot) + '</option>').join('');
       p.push('<div class="ro-linha"><select class="fi-sel fi-sel--mini" data-ro="tipo" aria-label="Tipo de dano">' + ops(G.TIPO_OPCOES, roEscolha.tipo || tipoCritico(a)) + '</select>' +
         '<select class="fi-sel fi-sel--mini" data-ro="local" aria-label="Parte do corpo">' + ops(G.LOCAL_OPCOES, roEscolha.local || (tem('mirados') && (f.situacao || {}).miraCabeca ? 'cabeca' : '')) + '</select>' +
@@ -7786,7 +8174,7 @@
     else como = G.LOCAL_ROT[local] + ' (mirado)';
     let faixa = acao === 'ro-mira' ? 0 : 1, sev = '';
     if (acao === 'ro-efeito') {
-      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, m = Math.min(5, Math.max(2, multiplicadorCritico(a.critico) + ((f.situacao || {}).naCabeca && regra(f, 'escalando') ? 1 : 0)));
+      const a = f.ataques[ultimoAtaque] || f.ataques[0] || {}, m = Math.min(5, Math.max(2, multAtq(f, a) + ((f.situacao || {}).naCabeca && regra(f, 'escalando') ? 1 : 0)));
       const d = window.GA_Dados.rolar(10), mod = G.SEV_MOD['x' + m] || 0;
       faixa = G.faixaSeveridade(d + mod); sev = ', severidade ' + (d + mod) + ' (1d10 = ' + d + (mod ? ' +' + mod : '') + ')';
     }
@@ -7798,7 +8186,8 @@
   function pedirParte(bl) { const x = bl && bl.querySelector('[data-ro="local"]'); if (x) { x.focus(); x.title = 'Escolha a parte do corpo'; } }
   //  RD: a do livro (a maior das gerais) e a combinada (p. 304)
   function rdTotal(f) {
-    let g = 0, a = 0, e = 0;
+    //  ⚡ a RD dos poderes (bárbaro, Encastelado…) é geral: entra como uma linha "geral"
+    let g = autoDe(f, 'rd').reduce((m, x) => Math.max(m, x.v), 0), a = 0, e = 0;
     (f.reducoes || []).forEach(x => {
       const n = parseInt(x.valor, 10) || 0;
       if (x.peca === 'armadura') a = Math.max(a, n); else if (x.peca === 'escudo') e = Math.max(e, n);
@@ -8920,6 +9309,7 @@
           ${p.tags ? `<span class="fi-pod-tag">${esc(p.tags)}</span>` : ''}
           ${p.deus ? `<span class="fi-pod-tag fi-pod-tag--deus">${esc(p.deus)}</span>` : ''}
           ${p.contaTormenta ? '<span class="fi-pod-tag fi-pod-tag--conta">🩸 conta como Tormenta</span>' : ''}
+          ${etiquetaAuto(f, kPm)}
           ${simbionte && p.implante === 'falhou' ? '<span class="fi-pod-tag fi-pod-tag--falho">✖ implantação falhou</span>' : ''}
         </button>
         <span class="fi-pod-ordem">${setasDeOrdem('pod', i, pos, quantos, p.nome, '')}</span>
@@ -8953,6 +9343,7 @@
           ${SIMB_PECA[p.pid] && p.implante !== 'falhou' ? blocoPecaSimbionte(f, p.pid) : ''}
           ${escala ? `<p class="fi-pod-agora"><strong>Agora:</strong> ${esc(escala.txt)}
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
+          ${faixaAuto(f, kPm)}
           ${cPm.caixa}
           <input class="fi-txt fi-pod-obs" type="text" value="${esc(p.obs)}" data-campo="poderes.${i}.obs"
                  placeholder="sua anotação (quando usou, com o que combina…)" autocomplete="off">
@@ -9176,6 +9567,7 @@
     }
     const b = poderPorNome(nome);
     if (!b) return '';
+    autoAntesDeGanhar(f);
     f.poderes.push({
       id: novoId(), pid: b.id, nome: b.nome, grupo: b.classe ? 'classe' : b.grupo,
       classe: b.classe || '', distincao: b.distincao || '', marca: !!b.marca,
@@ -9396,6 +9788,7 @@
             <span class="fi-pod-nome">${esc(a.nome)}</span>
             ${a.magica ? `<span class="fi-pod-magica" title="${esc(DICA_MAGICA)}">✦<span>mágica</span></span>` : ''}
             <span class="fi-pod-tag">${origem === 'extra' ? 'acrescentada' : a.nivel + 'º nível'}</span>
+            ${etiquetaAuto(f, key)}
           </button>
           <span class="fi-pod-acoes">
             ${seloPm(f, key, cPm.s.pm, a.nome, 'habilidade')}
@@ -9404,6 +9797,7 @@
                       : 'Tirar esta habilidade de classe (há poderes que a removem)'}">✕</button>
           </span>
           ${fechado ? '' : `<div class="fi-pod-corpo"><div class="fi-pod-desc">${esc(a.texto)}</div>
+            ${faixaAuto(f, key)}
             ${cPm.caixa}</div>`}
         </li>`;
       }).join('');
@@ -10656,9 +11050,6 @@
       '👕 <strong>' + n + ' de ' + v.limite + '</strong> itens vestidos' + (v.costas ? ' <em>(+1 de Costas Largas)</em>' : '') + ': ' + nomes +
       (passou ? ' — <strong>⚠ passou do limite:</strong> o que passar não dá benefício até você tirar outro (p. 141).' : '.') + '</p>';
   }
-  //  📖 as descrições abertas agora (por id de item): coisa da tela, não da
-  //  ficha — não sobe para a mesa nem fica gravada
-  const descAbertas = new Set();
   //  o recado da última troca de armadura / item do catálogo, embaixo da carga
   let recadoMochila = { id: '', t: '', quando: 0 };
   function recadoNaMochila(f, t) { recadoMochila = { id: f.id, t: t || '', quando: Date.now() }; }
@@ -10682,15 +11073,15 @@
         aria-label="${esc((on ? (arm ? 'Tirar ' : 'Largar ') : (arm ? 'Vestir ' : 'Empunhar ')) + nome)}">${arm ? '🧥' : '✋'}</button>`;
   }
   //  📖 na linha da tira 🛡 (embaixo do item), com texto: na fileira do
-  //  nome, um quinto botão deixava o nome com 58 px no celular de 360
+  //  nome, um quinto botão deixava o nome com 58 px no celular de 360.
+  //  Só aparece quando o texto do item ainda não tem a descrição do livro.
   function tiraDoItem(f, it, i) {
     const obj = linhaObjeto(f, it, i);
-    if (!temDescricao(it)) return obj;
-    const on = descAbertas.has(it.id);
+    if (!descricaoQueFalta(it).length) return obj;
     return `<div class="fi-inv-tira">${obj}
-        <button type="button" class="fi-inv-ler${on ? ' fi-inv-ler--on' : ''}" data-acao="inv-desc" data-i="${i}" aria-pressed="${on}"
-          title="${on ? 'Fechar a descrição' : 'O que o livro diz deste item (e das melhorias e encantos dele)'}"
-          aria-label="Descrição de ${esc(it.nome || 'este item')}">📖 descrição</button>
+        <button type="button" class="fi-inv-ler" data-acao="inv-desc" data-i="${i}"
+          title="Escreve no começo do texto (✎) deste item o que o livro diz dele — depois o texto é seu: corte, apague, escreva por cima"
+          aria-label="Pôr a descrição do livro no texto de ${esc(it.nome || 'este item')}">📖 pôr a descrição</button>
       </div>`;
   }
   function blocoInventario(f) {
@@ -10745,7 +11136,6 @@
             <button type="button" class="fi-mini fi-mini--x" data-acao="tira-item" data-i="${i}" title="Tirar do inventário">✕</button>
           </span>
           ${tiraDoItem(f, it, i)}
-          ${descAbertas.has(it.id) ? htmlDescricaoItem(it) : ''}
           ${it.aberto ? `
           <div class="ga-rich-wrap ga-rich-wrap--barra fi-inv-texto" data-jog-edita>
             ${window.GA_barraRica ? window.GA_barraRica() : ''}
@@ -10780,7 +11170,7 @@
             <input class="fi-num fi-num--mini" type="number" value="${f.carga.outros}"
                    data-campo="carga.outros" data-der="eco:carga.outros"></label>
         </div>
-        <p class="fi-conta fi-inv-conta-max" data-der="cargamaxconta">${contaCargaMax(f)}</p>
+        <p class="fi-conta fi-inv-conta-max" data-der="cargamaxconta">${esc(contaCargaMax(f))}</p>
         ${linhaResumoMochila(f)}
         ${recadoMochila.id === f.id && recadoMochila.t && Date.now() - recadoMochila.quando < 30000
           ? '<p class="fi-inv-recado" role="status">' + esc(recadoMochila.t) + '</p>' : ''}
@@ -10795,6 +11185,8 @@
           <button type="button" class="fi-add fi-add--menor" data-acao="add-item">＋ Acrescentar item</button>
           <button type="button" class="fi-add fi-add--menor fi-add--cat" data-acao="catalogo-item"
                   title="Escolher um item do catálogo do livro, lendo a ficha e a descrição antes de pôr — a arma já vira um ataque pronto; a armadura e o escudo vão para a Defesa quando o lugar está vazio">📖 Do catálogo</button>
+          ${(n => n > 1 ? `<button type="button" class="fi-add fi-add--menor" data-acao="inv-desc-todos"
+                  title="Escreve no começo do texto (✎) de cada item o que o livro diz dele — o que você já escreveu fica embaixo">📖 Pôr a descrição em ${n} itens</button>` : '')(f.inventario.filter(it => descricaoQueFalta(it).length).length)}
         </div>
 
         <div class="fi-inv-pe">
@@ -11340,10 +11732,12 @@
     const basePorExtenso = F >= 0
       ? '10 + 2 × ' + F + ' de Força'
       : '10 − ' + Math.abs(F) + ' de Força negativa';
-    const x = f.carga.outros || 0;
-    if (!x) return 'Limite: ' + basePorExtenso + ' = ' + base + ' espaços (p. 141).';
+    const x = f.carga.outros || 0, au = autoDe(f, 'carga');
+    if (!x && !au.length) return 'Limite: ' + basePorExtenso + ' = ' + base + ' espaços (p. 141).';
     return 'Limite: ' + basePorExtenso + ' = ' + base +
-           (x > 0 ? ' + ' + x : ' − ' + Math.abs(x)) + ' à mão = ' + cargaMax(f) + ' espaços.';
+           (x ? (x > 0 ? ' + ' + x : ' − ' + Math.abs(x)) + ' à mão' : '') +
+           au.map(y => (y.v > 0 ? ' + ' + y.v : ' − ' + Math.abs(y.v)) + ' (⚡ ' + y.nome + ')').join('') +
+           ' = ' + cargaMax(f) + ' espaços.';
   }
   function contaCarga(f) {
     const it = arredonda(cargaItens(f)), mo = cargaMoedas(f);
@@ -11863,6 +12257,15 @@
 
   function aoMudar(e) {
     const el = e.target;
+    //  ⚡ onde vale um efeito de poder: qual ataque, qual perícia (10/12/2026)
+    if (el && el.dataset && el.dataset.autoK) {
+      const f = fichaAberta(); if (!f) return;
+      const fo = fonteAuto(f, el.dataset.autoK), i = +el.dataset.autoEf;
+      if (!fo || !(i >= 0 && i < fo.efs.length)) return;
+      const st = gravaAuto(f, fo);
+      if (el.value) st.e['i' + i] = el.value; else delete st.e['i' + i];
+      sujar(f.id, 'auto'); salvar(); return render();
+    }
     if (el && el.dataset && el.dataset.dev) {
       const f = fichaAberta(); if (!f) return;
       if (el.dataset.dev === 'fund') { f.fundamentalista = el.checked; sujar(f.id, 'fundamentalista'); if (el.checked) devAbertos[f.id + 'f'] = true; }
@@ -12036,7 +12439,8 @@
       //  ou no Lobby (🗂 Minhas fichas). Sem vínculo, ela não entra em mesa
       //  nenhuma (ver o enviar() do ficha-mesa.js: ficha sem `mesa` só vai
       //  para a gaveta da conta).
-      const nova = normalizar({ nome: '' });
+      //  ⚡ nasce "de agora": os poderes que valem sempre entram ligados
+      const nova = normalizar({ nome: '', auto: { ver: 1 } });
       dados.fichas.push(nova);
       abrirFicha(nova.id);
       salvar(); return render();
@@ -12301,7 +12705,7 @@
       const i = +btn.dataset.i, a = f.ataques[i];
       if (!a || !a.dano.trim()) return;
       ultimoAtaque = i;
-      const mult = multiplicadorCritico(a.critico) + (regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
+      const mult = multAtq(f, a) + (regra(f, 'escalando') && (f.situacao || {}).naCabeca ? 1 : 0);
       const r = danoDoAtaque(a);
       const ex = danoComExtras(a, f);
       const p = (passosDe(a.passos) && r.ok && !r.semDado) ? ' (' + textoPassos(passosDe(a.passos)) + ')' : '';
@@ -12517,12 +12921,26 @@
       salvar(); render();
       return;
     },
-    //  📖 a descrição do livro embaixo da linha (só na tela, não na ficha)
+    //  📖 a descrição do livro entra no começo do texto do item, e ele abre
     'inv-desc'(e, btn, acao, f) {
       const it = f.inventario[+btn.dataset.i];
       if (!it) return;
-      if (descAbertas.has(it.id)) descAbertas.delete(it.id); else descAbertas.add(it.id);
-      render();
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      if (!porDescricao(it)) return;
+      it.aberto = true;
+      sujar(f.id, 'inventario');
+      registrarHistoricoFicha(f, 'Descrição do livro no texto de ' + (it.nome || 'um item'), antes);
+      salvar(); render();
+      return;
+    },
+    'inv-desc-todos'(e, btn, acao, f) {
+      const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      const n = f.inventario.filter(it => porDescricao(it)).length;
+      if (!n) return;
+      recadoNaMochila(f, '📖 A descrição do livro entrou no texto (✎) de ' + n + (n === 1 ? ' item.' : ' itens.'));
+      sujar(f.id, 'inventario');
+      registrarHistoricoFicha(f, 'Descrição do livro em ' + n + ' itens', antes);
+      salvar(); render();
       return;
     },
     // a caixa grande do item: abre e fecha, e o estado fica guardado —
@@ -12893,6 +13311,21 @@
         p.magicaMao = livro ? 'nao' : 'sim';
       }
       sujar(f.id, 'poderes'); salvar(); return render();
+    },
+    //  ⚡ (10/12/2026) liga e desliga um efeito de poder que soma sozinho
+    'auto-liga'(e, btn, acao, f) {
+      const fo = fonteAuto(f, btn.dataset.k), i = +btn.dataset.ef;
+      if (!fo || !(i >= 0 && i < fo.efs.length)) return;
+      const st = gravaAuto(f, fo);
+      st.l = st.l.slice(0, i) + (st.l.charAt(i) === '1' ? '0' : '1') + st.l.slice(i + 1);
+      sujar(f.id, 'auto'); salvar(); return render();
+    },
+    //  a faixa da ficha de antes: «Ligar» deixa o padrão de agora valer
+    //  para o que não foi mexido; «Deixar» grava tudo desligado primeiro
+    'auto-ver-liga auto-ver-deixa'(e, btn, acao, f) {
+      if (acao === 'auto-ver-deixa') fontesAuto(f).forEach(fo => { if (!estadoAuto(f, fo.chave)) gravaAuto(f, fo); });
+      f.auto = Object.assign({ f: {} }, f.auto, { ver: 1 });
+      sujar(f.id, 'auto'); salvar(); return render();
     },
   });
 
@@ -14159,7 +14592,7 @@
     condicoes: 'condições', condicoesLivres: 'sustentadas e outras condições',
     pericias: 'perícias', oficios: 'ofícios', inventario: 'inventário', tibares: 'T$',
     compras: 'recibo da Loja', magias: 'magias', poderes: 'poderes', tormentaConta: 'conta da Tormenta',
-    poderesOrdem: 'ordem das gavetas de poder',
+    poderesOrdem: 'ordem das gavetas de poder', auto: 'poderes que somam sozinhos',
     ataques: 'ataques', treinador: 'treinador', moedasPesam: 'peso das moedas',
     amigos: 'melhor amigo', amigosPv: 'PV do melhor amigo', parceiros: 'parceiros',
     blocos: 'textos',
@@ -14528,6 +14961,7 @@
       notas: '', aberto: false,
       cat: it.nome,                       // 📖 a descrição se acha por aqui
     };
+    porDescricao(linha);                  // 📖 e entra no texto do item
     f.inventario.push(linha);
 
     //  Escudo e armadura: viram a PEÇA do cartão da Defesa quando o lugar
@@ -15102,6 +15536,7 @@
       }
       if (add) add.addEventListener('click', () => {
         if (naFicha) return;
+        autoAntesDeGanhar(f);
         if (b.ehFixa) {
           adicionarFixa(f, b.classe, b.nome);
           sujar(f.id, 'fixasExtras');
@@ -15358,10 +15793,14 @@
     //  📖 o nome no catálogo (10/12/2026): é por ele que a descrição se acha
     const cat = String((item && item.cat) || '').trim().slice(0, 80);
     if (igual) { igual.qtd = (igual.qtd || 0) + qtd; if (cat && !igual.cat) igual.cat = cat; }
-    else f.inventario.push(Object.assign({
-      id: novoId(), nome: nome, qtd: qtd, espacos: espacos, cada: true,
-      obs: String((item && item.obs) || ''),
-    }, cat ? { cat } : {}));
+    else {
+      const nova = Object.assign({
+        id: novoId(), nome: nome, qtd: qtd, espacos: espacos, cada: true,
+        obs: String((item && item.obs) || ''), notas: '',
+      }, cat ? { cat } : {});
+      porDescricao(nova);                 // 📖 a descrição do livro já no texto do item
+      f.inventario.push(nova);
+    }
     sujar(f.id, 'inventario');
 
     let pagou = 0, faltou = 0;
@@ -15648,6 +16087,7 @@
       else {
         linha = Object.assign({ id: novoId(), nome: item.nome, qtd: item.qtd, espacos: item.espacos, cada: item.cada !== false,
           obs: item.obs || '', notas: item.notas || '', aberto: false }, obj ? { obj: obj } : {}, cat ? { cat } : {});
+        if (!temConteudo(linha.notas)) porDescricao(linha);   // 📖 só na caixa vazia: o texto de quem deu fica
         f.inventario.push(linha);
       }
       if (p.ataque && !f.ataques.some(a => mesmoNome(a.nome, p.ataque.nome))) {

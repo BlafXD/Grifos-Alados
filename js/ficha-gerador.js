@@ -907,6 +907,9 @@ window.GA_FichaGerador = (function () {
     const notas = String(f.anotacoes || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
     delete f.anotacoes;
     f.blocos = Object.assign({}, f.blocos, { anotacoes: notas.map(x => esc(x)).join('<br>') });
+    //  ⚡ (10/12/2026) ficha sorteada é "de agora": nada foi escrito à mão, e os
+    //  poderes que valem sempre já entram somando
+    f.auto = { ver: 1 };
     return window.GA_Ficha.criarEabrir(f);
   }
 

@@ -889,9 +889,9 @@
   background: var(--gold-pale);
 }
 .fi-atq-extra-liga { color: var(--text-dim); }
-.fi-atq-extra-liga.fi-mini--on { color: var(--rust); }
+.fi-atq-extra-liga.fi-mini--on { color: var(--gold-deep); }
 .fi-atq-extra-crit { color: var(--text-dim); opacity: 0.55; filter: grayscale(1); }
-.fi-atq-extra-crit.fi-mini--on { opacity: 1; filter: none; color: var(--rust); }
+.fi-atq-extra-crit.fi-mini--on { opacity: 1; filter: none; color: var(--gold-deep); }
 .fi-atq-extra-dado  { width: 4.5rem; flex: 0 0 auto; }
 .fi-atq-extra-fonte { width: 12rem; flex: 1 1 8rem; min-width: 6rem; }
 /* 🗡 (ideia 24) o tipo do dano extra: a fila do mestre tira RD/imunidade por parte */
@@ -2420,7 +2420,7 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .fi-efj-valor { width: 3.4rem; flex: 0 0 auto; text-align: center; }
 .fi-efj-alc, .fi-efj-dur, .fi-efj-per { flex: 0 1 auto; font-size: 0.78rem; }
 .fi-efj-somar { font-weight: 700; min-width: 1.9rem; }
-.fi-efj-somar.fi-mini--on { background: var(--verde); color: var(--parchment); border-color: var(--verde); }
+/* o ∑ ligado é dourado como todo botão ligado (era verde até 10/12/2026) */
 /* a perícia cujo número um efeito em jogo MUDOU ganha um sublinhado
    pontilhado verde — passar o mouse diz de onde veio ("− 3 Oração") */
 .fi-per-val--efj { text-decoration: underline dotted var(--verde); text-underline-offset: 2px; cursor: help; }
@@ -3894,8 +3894,9 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   line-height: 1.45;
   resize: vertical;
 }
-/* o 🩸 ligado no cartão do poder */
-.fi-mini--on { background: var(--carmim); color: var(--parchment); border-color: var(--carmim); }
+/* (10/12/2026) aqui havia um .fi-mini--on CARMIM, feito para o 🩸 do cartão do
+   poder, que passava por cima do dourado de TODO botão ligado da ficha. Pedido
+   dele: o ligado é dourado em todo lugar — vale a regra do alto do arquivo. */
 
 /* ══════════════════════════════════════════════════════════════════
    O QUE MEXE NO DESLOCAMENTO (17/09/2026)
@@ -4723,7 +4724,7 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .fi-condl-rot:focus-within .fi-cond-nuvem { opacity: 1; visibility: visible; }
 .fi-condl .fi-txt { min-width: 0; }
 /* o ✦ de "isto é uma MAGIA sustentada" leva o mesmo dourado do selo
-   mágico dos poderes — é marca, não alarme (o carmim é do 🩸) */
+   mágico dos poderes — é marca, não alarme (e é o dourado de todo ligado) */
 .fi-condl .fi-mini--on {
   color: var(--gold-deep);
   background: var(--gold-pale);
@@ -5982,7 +5983,7 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
    a prévia do 📖 Do catálogo. A descrição é a mesma tira de pergaminho
    com fio de ouro do .ga-desc (a da Loja); recado é fio verde (ok).
    ══════════════════════════════════════════════════════════════════ */
-/* a tira 🛡 e o 📖 lado a lado, na linha inteira embaixo do item */
+/* a tira 🛡 e o «📖 pôr a descrição» lado a lado, na linha inteira embaixo do item */
 .fi-inv-tira {
   grid-column: 1 / -1;
   display: flex;
@@ -6004,37 +6005,11 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 }
 .fi-inv-ler:hover,
 .fi-inv-ler:focus-visible { color: var(--ink); background: var(--parchment2); }
-.fi-inv-ler--on { color: var(--ink); background: var(--gold-pale); border-color: var(--gold-deep); border-left-color: var(--gold); }
 /* o display destas peças venceria o [hidden] da prévia do catálogo */
 .fi-cat-chips[hidden], .fi-busca-res[hidden], .fi-cat-ver[hidden], .ga-modal-dica[hidden] { display: none; }
 
-.fi-inv-desc {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin: 0.25rem 0 0.5rem;
-  padding: 0.5rem 0.75rem;
-  font-family: var(--ga-fonte-corpo);
-  font-size: var(--fs-md);
-  line-height: 1.45;
-  color: var(--ink-faded);
-  background: var(--parchment2);
-  border: 1px solid var(--parchment3);
-  border-left: 3px solid var(--gold);
-  border-radius: var(--raio);
-}
-.fi-inv-desc p { margin: 0; }
-.fi-inv-desc .fi-inv-desc-cab { margin: 0 0 0.25rem; font-size: var(--fs-sm); color: var(--text-dim); }
-.fi-inv-desc-cab strong { font-family: var(--ga-fonte-rotulo); color: var(--rust-dark); }
-.fi-inv-desc-txt { white-space: pre-line; overflow-wrap: anywhere; }
+/* (10/12/2026) o painel 📖 embaixo do item saiu: a descrição mora no texto (✎) */
 .fi-inv-desc-nada { font-style: italic; color: var(--text-dim); }
-.fi-inv-desc-extra {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px dashed var(--parchment3);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.fi-inv-desc-extra strong { font-family: var(--ga-fonte-rotulo); font-size: var(--fs-sm); color: var(--ink); }
 
 .fi-inv-resumo { margin: -0.25rem 0 0.5rem; font-size: var(--fs-md); color: var(--text-dim); }
 .fi-inv-resumo strong { color: var(--ink); }
@@ -6108,4 +6083,66 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 
 @media (pointer: coarse) {
   .fi-peca-troca, .fi-cat-chip, .fi-inv-ler { min-height: 44px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   ⚡ OS PODERES QUE SOMAM SOZINHOS (10/12/2026)
+   Um interruptor por efeito no cartão do poder: ligado é o dourado de
+   todo botão ligado; tracejado é o condicional (liga na hora em que
+   vale); apagado é o ligado que não vale agora (a armadura vestida não é
+   a que o poder pede — a ficha confere sozinha).
+   ══════════════════════════════════════════════════════════════════ */
+.fi-auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0.5rem;
+  background: var(--parchment2);
+  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--raio);
+}
+.fi-auto-rot {
+  font-family: var(--ga-fonte-titulo);
+  font-size: var(--fs-sm);
+  color: var(--gold-deep);
+  cursor: help;
+}
+.fi-auto-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-auto-chip { line-height: 1.25; text-align: left; }
+.fi-auto-chip--cond { border-style: dashed; }
+.fi-auto-chip--parado { opacity: 0.6; }
+.fi-auto-sel { max-width: 12rem; min-width: 0; }
+.fi-pod-tag--auto { font-style: normal; }
+.fi-pod-tag--auto-on { color: var(--gold-deep); border-color: var(--gold-deep); }
+/* a linha embaixo do ataque: o que os poderes ligados mudam nele */
+.fi-atq-auto {
+  grid-column: 1 / -1;
+  padding: 0 0.25rem 0.25rem;
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-md);
+  line-height: 1.35;
+  color: var(--text-mid);
+}
+.fi-atq-auto strong { color: var(--ink); }
+/* a faixa da ficha de antes, no topo da aba Poderes */
+.fi-auto-aviso {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--parchment2);
+  border: 1px solid var(--gold-deep);
+  border-left-width: 4px;
+  border-radius: var(--raio);
+  font-family: var(--ga-fonte-corpo);
+}
+.fi-auto-aviso p { margin: 0 0 0.5rem; }
+.fi-auto-aviso-mao { font-size: var(--fs-md); color: var(--text-mid); }
+.fi-auto-aviso-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.fi-auto-aviso-nota { margin: 0; font-size: var(--fs-md); color: var(--text-dim); }
+/* no dedo: 44 px de verdade (o .fi-mini da ficha tem 2,5rem, que com o ⚙
+   em tamanho menor fica abaixo disso) */
+@media (pointer: coarse) {
+  #ficha-content .fi-auto-chip,
+  #ficha-content .fi-auto-sel { min-height: max(2.75rem, 44px); }
 }

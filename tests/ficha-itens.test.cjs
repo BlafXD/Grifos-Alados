@@ -22,7 +22,7 @@ for (const a of ['loja_completa.js', 'materiais-data.js', 'animais-data.js', 'se
   'itens-descricoes-data.js', 'itens-descricoes-extra-data.js', 'itens-descricoes.js', 'ficha-data.js', 'ficha.js']) {
   let s = fs.readFileSync(path.join(__dirname, '../js', a), 'utf8');
   if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', () => 'window.__t = { vestirItem, pecaDoItem, itemDaPeca, pecaDefesa, ' +
-    'chaveCatalogo, statsDoCatalogo, descricaoDoItem, temDescricao, htmlDescricaoItem, resumoMochila, textoResumoMochila, ' +
+    'chaveCatalogo, statsDoCatalogo, descricaoDoItem, partesDaDescricao, descricaoQueFalta, porDescricao, resumoMochila, textoResumoMochila, ' +
     'vestidosDaFicha, pecasDoItem, porNaMochila, porItemDoCatalogo, catalogoDaLoja, recadoVestir, botaoVestirPeca, trocaDePeca }; ' +
     'window.GA_Ficha = {');
   vm.runInContext(s, ctx, { filename: a });
@@ -213,15 +213,51 @@ test('📖 a descrição se acha pelo nome de catálogo, mesmo com o item renome
   const d = T.descricaoDoItem({ nome: 'Mata-dragões', cat: 'Espada longa' });
   assert.ok(d.texto.length > 20, 'tem o texto do livro');
   assert.match(d.meta, /Arma marcial/);
-  assert.equal(T.temDescricao({ nome: 'Pingente da mãe' }), false, 'escrito à mão: sem 📖');
-  assert.equal(T.temDescricao({ nome: '' }), false);
+  iguais(T.descricaoQueFalta({ nome: 'Pingente da mãe' }), [], 'escrito à mão: sem 📖');
+  iguais(T.descricaoQueFalta({ nome: '' }), []);
 });
 
-test('📖 a nuvem traz as melhorias e os encantos do item, e escapa o que vem de fora', () => {
+test('📖 a descrição traz as melhorias e os encantos do item, e escapa o que vem de fora', () => {
   const d = T.descricaoDoItem({ nome: 'Espada longa', obj: { melh: ['Certeira'], enc: ['Flamejante'] } });
   iguais(d.extras.map(x => [x.ic, x.n, x.h.length > 10]), [['⚒', 'Certeira', true], ['✨', 'Flamejante', true]]);
-  const h = T.htmlDescricaoItem({ nome: 'x', cat: '<img src=x onerror=alert(1)>' });
-  assert.doesNotMatch(h, /<img/, 'o nome guardado passa pelo esc()');
+  iguais(T.partesDaDescricao({ nome: 'x', cat: '<img src=x onerror=alert(1)>' }), [], 'fora do catálogo: nada a pôr');
+  const h = T.partesDaDescricao({ nome: 'Espada <b>', cat: 'Espada longa' }).map(x => x.html).join('');
+  assert.match(h, /^<b>📖 Espada longa<\/b> — Arma marcial/, 'a ficha do item na primeira linha');
+  assert.doesNotMatch(h, /T\$|esp\./, 'sem preço e espaços: a linha do item já tem, e o ⚒ muda o preço');
+});
+
+// ── 📖 A DESCRIÇÃO DENTRO DO TEXTO DO ITEM (pedido dele, 10/12/2026) ───────
+test('📖 o item do catálogo já chega com a descrição no texto (✎), e o 📖 da linha some', () => {
+  const f = ficha('Espada longa');
+  const it = item(f, 'Espada longa');
+  assert.match(it.notas, /^<div><b>📖 Espada longa<\/b>/);
+  iguais(T.descricaoQueFalta(it), [], 'nada falta: o botão não aparece');
+});
+test('📖 na Loja também: o item novo chega com a descrição; o repetido só soma', () => {
+  const f = ficha();
+  window.GA_Ficha.receberItem({ nome: 'Corda', cat: 'Corda', qtd: 1, espacos: 1, preco: 0 });
+  const corda = item(f, 'Corda');
+  assert.match(corda.notas, /📖 Corda/);
+  corda.notas = 'a minha corda';
+  window.GA_Ficha.receberItem({ nome: 'Corda', cat: 'Corda', qtd: 1, espacos: 1, preco: 0 });
+  assert.equal(corda.qtd, 2);
+  assert.equal(corda.notas, 'a minha corda', 'o texto do jogador não é mexido');
+});
+test('📖 «pôr a descrição» no item antigo: entra em cima, o texto dele fica embaixo, e não repete', () => {
+  const it = { id: 'x', nome: 'Espada longa do avô', qtd: 1, espacos: 1, cada: true, obs: '', notas: 'herança da família', aberto: false };
+  assert.equal(T.descricaoQueFalta(it).length, 1);
+  assert.equal(T.porDescricao(it), true);
+  assert.match(it.notas, /^<div><b>📖 Espada longa<\/b>[^]*<div><br><\/div>herança da família$/);
+  assert.equal(T.porDescricao(it), false, 'a segunda vez não repete');
+  it.notas = it.notas.replace(/<b>📖 Espada longa<\/b>[^<]*/, 'minha espada');
+  iguais(T.descricaoQueFalta(it), [], 'cortou o cabeçalho, mas o texto do livro está lá: conta como posto');
+});
+test('📖 a melhoria que o ⚒ já escreveu não se repete; a que falta entra', () => {
+  const it = { id: 'y', nome: 'Espada longa', qtd: 1, espacos: 1, cada: true, obs: '', aberto: false,
+    obj: { melh: ['Certeira'], enc: ['Flamejante'] }, notas: '⚒ <strong>Certeira</strong> (melhoria): +1 nos ataques.' };
+  const falta = T.descricaoQueFalta(it).map(x => x.marca);
+  assert.equal(falta.length, 2, 'a espada e o Flamejante');
+  assert.ok(!falta.includes('certeira'), 'a Certeira já tem a linha do ⚒');
 });
 
 // ── O RESUMO DA MOCHILA ─────────────────────────────────────────────────

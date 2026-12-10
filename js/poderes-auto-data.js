@@ -1,0 +1,381 @@
+// ════════════════════════════════════════════════════════════════════
+//  PODERES-AUTO-DATA.JS — o que cada poder SOMA sozinho na ficha
+//  Localização: /grifos-alados/js/poderes-auto-data.js
+//
+//  Pedido dele (10/12/2026): "todos os poderes que aumentem algo possam
+//  ser automáticos". Cada poder da ficha que tem um número ganha, no
+//  cartão, um interruptor por efeito: ligado, o número entra na conta
+//  (perícia, ataque, dano, Defesa, PV, PM, deslocamento, RD…) e aparece
+//  no ⓘ com o nome do poder.
+//
+//  DE ONDE SAIU. Os textos de js/poderes-data.js, poderes-classe-data.js,
+//  poderes-raca-origem-data.js e habilidades-classe-data.js (os do livro,
+//  já conferidos no PDF) foram lidos por um roteiro que acha "+N em X",
+//  "+N PV por nível", "redução de dano N"… e depois revisados um a um
+//  (10/12/2026). Ficou DE FORA o que a ficha não tem como aplicar sem
+//  inventar: bônus que depende de rolagem, de quantos inimigos, do nível
+//  do parceiro, de PM gasto a cada uso; resistência a um tipo ("+5 contra
+//  veneno", que mora no cartão 🛡 Resistências); Ofício (tem
+//  especialidade); e o que JÁ é automático em outro lugar (Casca Grossa e
+//  as outras de atributo na Defesa: Fontes de Defesa; tamanho: Furtividade).
+//  Daqui em diante a tabela se edita À MÃO; a página citada é a IMPRESSA.
+//
+//  CHAVE: o id do poder no livro (o `pid` guardado na ficha); habilidade
+//  fixa de classe é 'fixa:<classe>:<nome>'.
+//
+//  CADA EFEITO
+//    a     alvo: pericia (com k) · pericias (todas) · resist (Fortitude,
+//          Reflexos e Vontade) · ataque · dano · margem (de ameaça) · mult
+//          (multiplicador de crítico) · defesa · pv · pm · desloc (metros)
+//          · rd · carga (espaços) · penArm (penalidade de armadura)
+//    alc   só para ataque/dano/margem/mult: cac (corpo a corpo, Luta) ·
+//          dist (à distância, Pontaria) · cacArr (corpo a corpo e de
+//          arremesso)
+//    v     o valor
+//    p, x, cada, desde, max   a ESCALA: valor = v + p × ⌊(C − desde) ÷ cada⌋,
+//          até max. C pelo x: nivel (do personagem) · classe (nível na
+//          classe do poder) · tormenta (OUTROS poderes da Tormenta) · dist
+//          (poderes da distinção) · distOutros (os outros) · patamar (0 no
+//          iniciante a 3 no lenda) · impar (níveis ímpares) · req (os OUTROS
+//          poderes da ficha que têm `req` como pré-requisito: Encouraçado)
+//    atr   soma também este atributo (o CRU, como o PV soma a Constituição)
+//    q     condição que a ficha MEDE sozinha: pesada (armadura pesada
+//          vestida) · semPesada · semArmadura · armadura (alguma vestida)
+//    e     escolha do jogador no cartão: ataque (qual arma) · pericia (qual)
+//    c     condicional: depende do que acontece na mesa, nasce DESLIGADO
+// ════════════════════════════════════════════════════════════════════
+(function () {
+  'use strict';
+
+  window.GA_PODERES_AUTO = {
+    // ── Poderes de combate ────────────────────────────────────────────────
+    'ataque-poderoso': [{ a: 'ataque', alc: 'cac', v: -2, c: 1 }, { a: 'dano', alc: 'cac', v: 5, c: 1 }],   // Ataque Poderoso — Tormenta20 p. 124
+    'ataque-preciso': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }, { a: 'mult', alc: 'cac', v: 1, c: 1 }],   // Ataque Preciso — Tormenta20 p. 124
+    'bravura-indomita': [{ a: 'ataque', v: 2, c: 1 }, { a: 'margem', v: 2, c: 1 }],   // Bravura Indômita — Heróis de Arton p. 78
+    'combate-defensivo': [{ a: 'ataque', v: -2, c: 1 }, { a: 'defesa', v: 5, c: 1 }],   // Combate Defensivo — Tormenta20 p. 125
+    'combate-montado': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Combate Montado — Ameaças de Arton p. 223
+    'coragem-aguerrida': [{ a: 'pericias', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Coragem Aguerrida — Heróis de Arton p. 78
+    'defesa-armada': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'fortitude', v: 2, c: 1 }],   // Defesa Armada — Heróis de Arton p. 78
+    'disparo-rapido': [{ a: 'ataque', v: -2, c: 1 }],   // Disparo Rápido — Tormenta20 p. 125
+    'encastelado': [{ a: 'rd', v: 2, p: 1, x: 'req', req: 'Encouraçado', q: 'pesada' }],   // Encastelado — Heróis de Arton p. 78
+    'encouracado': [{ a: 'defesa', v: 2, p: 2, x: 'req', req: 'Encouraçado', q: 'pesada' }],   // Encouraçado — Tormenta20 p. 125
+    'esquiva': [{ a: 'defesa', v: 2 }, { a: 'pericia', k: 'reflexos', v: 2 }],   // Esquiva — Tormenta20 p. 125
+    'estilo-de-arma-longa': [{ a: 'ataque', v: 2, c: 1 }],   // Estilo de Arma Longa — Tormenta20 p. 125
+    'estilo-de-arremesso': [{ a: 'dano', v: 2, c: 1 }, { a: 'ataque', v: 2, c: 1 }],   // Estilo de Arremesso — Tormenta20 p. 125
+    'estilo-de-duas-armas': [{ a: 'ataque', v: -2, c: 1 }],   // Estilo de Duas Armas — Tormenta20 p. 125
+    'estilo-de-duas-maos': [{ a: 'dano', alc: 'cac', v: 5, c: 1 }],   // Estilo de Duas Mãos — Tormenta20 p. 128
+    'estilo-de-uma-arma': [{ a: 'defesa', v: 2, c: 1 }, { a: 'ataque', alc: 'cac', v: 2, e: 'ataque', c: 1 }],   // Estilo de Uma Arma — Tormenta20 p. 128
+    'estudar-o-adversario': [{ a: 'ataque', v: 2, c: 1 }],   // Estudar o Adversário — Heróis de Arton p. 79
+    'firula-inspiradora': [{ a: 'pericias', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Firula Inspiradora — Heróis de Arton p. 79
+    'foco-em-arma': [{ a: 'ataque', v: 2, e: 'ataque' }],   // Foco em Arma — Tormenta20 p. 128
+    'inexpugnavel': [{ a: 'resist', v: 2, q: 'pesada' }],   // Inexpugnável — Tormenta20 p. 128
+    'mira-apurada': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Mira Apurada — Tormenta20 p. 128
+    'mobilidade': [{ a: 'ataque', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Mobilidade — Heróis de Arton p. 79
+    'precisao-letal': [{ a: 'margem', v: 1 }],   // Precisão Letal — Heróis de Arton p. 79
+    'sanguinario': [{ a: 'dano', v: 1, c: 1 }],   // Sanguinário — Heróis de Arton p. 79
+    'saque-rapido': [{ a: 'pericia', k: 'iniciativa', v: 2 }],   // Saque Rápido — Tormenta20 p. 129
+    'sequencia-de-golpes': [{ a: 'ataque', alc: 'cac', v: 1, c: 1 }, { a: 'dano', alc: 'cac', v: 1, c: 1 }],   // Sequência de Golpes — Heróis de Arton p. 79
+    'vitalidade': [{ a: 'pv', v: 0, p: 1, x: 'nivel', cada: 1 }, { a: 'pericia', k: 'fortitude', v: 2 }],   // Vitalidade — Tormenta20 p. 129
+
+    // ── Poderes de destino ────────────────────────────────────────────────
+    'adestrar-montaria': [{ a: 'pericia', k: 'adestramento', v: 2 }],   // Adestrar Montaria — Ameaças de Arton p. 223
+    'andarilho-urbano': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'enganacao', v: 2, c: 1 }, { a: 'pericia', k: 'investigacao', v: 2, c: 1 }],   // Andarilho Urbano — Heróis de Arton p. 80
+    'atletico': [{ a: 'pericia', k: 'atletismo', v: 2 }, { a: 'desloc', v: 3 }],   // Atlético — Tormenta20 p. 130
+    'coracao-de-dragao': [{ a: 'pv', v: 2 }, { a: 'pm', v: 2 }],   // Coração de Dragão — Ameaças de Arton p. 67
+    'investigador': [{ a: 'pericia', k: 'investigacao', v: 2 }],   // Investigador — Tormenta20 p. 130
+    'lobo-solitario': [{ a: 'pericias', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Lobo Solitário — Tormenta20 p. 130
+    'pose-assustadora': [{ a: 'pericia', k: 'intimidacao', v: 2 }],   // Pose Assustadora — Heróis de Arton p. 80
+    'sentidos-agucados': [{ a: 'pericia', k: 'percepcao', v: 2 }],   // Sentidos Aguçados — Tormenta20 p. 130
+    'torcida': [{ a: 'pericias', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Torcida — Tormenta20 p. 131
+    'vontade-de-ferro': [{ a: 'pm', v: 0, p: 1, x: 'nivel', cada: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Vontade de Ferro — Tormenta20 p. 131
+
+    // ── Poderes de magia ──────────────────────────────────────────────────
+    'barreira-mistica': [{ a: 'defesa', v: 4, c: 1 }],   // Barreira Mística — Heróis de Arton p. 82
+
+    // ── Poderes concedidos ────────────────────────────────────────────────
+    'afinidade-com-a-tormenta': [{ a: 'resist', v: 10, c: 1 }],   // Afinidade com a Tormenta — Tormenta20 p. 132
+    'armadura-de-ossos': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 2, c: 1 }],   // Armadura de Ossos — Deuses de Arton p. 42
+    'armas-da-ambicao': [{ a: 'ataque', v: 1, c: 1 }, { a: 'margem', v: 1, c: 1 }],   // Armas da Ambição — Tormenta20 p. 132
+    'armas-da-destruicao': [{ a: 'dano', v: 1, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Armas da Destruição — Deuses de Arton p. 42
+    'armas-da-selvageria': [{ a: 'dano', v: 2, c: 1 }],   // Armas da Selvageria — Deuses de Arton p. 42
+    'arsenal-das-profundezas': [{ a: 'dano', v: 2, c: 1 }],   // Arsenal das Profundezas — Tormenta20 p. 132
+    'arsenal-do-oceano': [{ a: 'ataque', v: 1, e: 'ataque' }, { a: 'margem', v: 1, e: 'ataque' }],   // Arsenal do Oceano — Guia de Deuses Menores p. 46
+    'astucia-da-serpente': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'furtividade', v: 2 }, { a: 'pericia', k: 'intuicao', v: 2 }],   // Astúcia da Serpente — Tormenta20 p. 132
+    'barreira-de-coral': [{ a: 'defesa', v: 5, c: 1 }],   // Barreira de Coral — Deuses de Arton p. 42
+    'bencao-do-mana': [{ a: 'pm', v: 0, p: 1, x: 'impar', cada: 1 }],   // Bênção do Mana — Tormenta20 p. 132
+    'bolha-hidrica': [{ a: 'rd', v: 15, c: 1 }],   // Bolha Hídrica — Guia de Deuses Menores p. 39
+    'casco-de-tartaruga': [{ a: 'rd', v: 20, c: 1 }],   // Casco de Tartaruga — Guia de Deuses Menores p. 44
+    'compreender-os-ermos': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Compreender os Ermos — Tormenta20 p. 132
+    'conjurar-arma': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Conjurar Arma — Tormenta20 p. 132
+    'conjurar-cristal': [{ a: 'rd', v: 20, c: 1 }],   // Conjurar Cristal — Guia de Deuses Menores p. 37
+    'conviccao-ambiciosa': [{ a: 'pericias', v: 2, c: 1 }],   // Convicção Ambiciosa — Deuses de Arton p. 44
+    'curandeira-perfeita': [{ a: 'pericia', k: 'cura', v: 2, c: 1 }],   // Curandeira Perfeita — Tormenta20 p. 133
+    'dom-da-verdade': [{ a: 'pericia', k: 'intuicao', v: 5, c: 1 }],   // Dom da Verdade — Tormenta20 p. 133
+    'dom-da-vontade': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Dom da Vontade — Deuses de Arton p. 44
+    'dominio-do-medo': [{ a: 'pericia', k: 'intimidacao', v: 2 }],   // Domínio do Medo — Guia de Deuses Menores p. 39
+    'escamas-draconicas': [{ a: 'defesa', v: 2 }, { a: 'pericia', k: 'fortitude', v: 2 }],   // Escamas Dracônicas — Tormenta20 p. 133
+    'espadachim-divino': [{ a: 'dano', v: 1, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Espadachim Divino — Guia de Deuses Menores p. 5
+    'espirito-da-alcateia': [{ a: 'dano', v: 2, c: 1 }],   // Espírito da Alcateia — Guia de Deuses Menores p. 6
+    'furia-divina': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria Divina — Tormenta20 p. 134
+    'ginete-altivo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Ginete Altivo — Guia de Deuses Menores p. 25
+    'golpista-divino': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'jogatina', v: 2 }, { a: 'pericia', k: 'ladinagem', v: 2 }],   // Golpista Divino — Tormenta20 p. 134
+    'inimigo-dos-deuses': [{ a: 'ataque', v: 2, c: 1 }],   // Inimigo dos Deuses — Guia de Deuses Menores p. 42
+    'irmao-da-coragem': [{ a: 'pericia', k: 'vontade', v: 2, c: 1 }],   // Irmão da Coragem — Guia de Deuses Menores p. 51
+    'jubilo-na-dor': [{ a: 'rd', v: 1, c: 1 }],   // Júbilo na Dor — Deuses de Arton p. 45
+    'liberdade-das-montanhas': [{ a: 'pericias', v: 2, c: 1 }],   // Liberdade das Montanhas — Guia de Deuses Menores p. 7
+    'mediador-da-tempestade': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }, { a: 'pericia', k: 'intuicao', v: 5, c: 1 }],   // Mediador da Tempestade — Deuses de Arton p. 46
+    'mente-analitica': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Mente Analítica — Tormenta20 p. 134
+    'mente-vazia': [{ a: 'pericia', k: 'iniciativa', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Mente Vazia — Tormenta20 p. 134
+    'natureza-gloriosa': [{ a: 'defesa', v: 2, c: 1 }, { a: 'desloc', v: 6, c: 1 }, { a: 'pericia', k: 'atletismo', v: 5, c: 1 }, { a: 'pericia', k: 'fortitude', v: 5, c: 1 }],   // Natureza Gloriosa — Guia de Deuses Menores p. 51
+    'olhos-do-vigia': [{ a: 'pericia', k: 'percepcao', v: 2 }],   // Olhos do Vigia — Guia de Deuses Menores p. 12
+    'passo-do-cacador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Passo do Caçador — Guia de Deuses Menores p. 33
+    'perceber-farsas': [{ a: 'pericia', k: 'intuicao', v: 5 }],   // Perceber Farsas — Deuses de Arton p. 46
+    'pilar-de-heredrimm': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Pilar de Heredrimm — Deuses de Arton p. 46
+    'poder-da-amizade': [{ a: 'pericias', v: 2, c: 1 }],   // Poder da Amizade — Guia de Deuses Menores p. 9
+    'polvora-sagrada': [{ a: 'dano', v: 2, c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
+    'revoada-de-texugos': [{ a: 'rd', v: 5, c: 1 }],   // Revoada de Texugos — Guia de Deuses Menores p. 48
+    'sangue-de-ferro': [{ a: 'dano', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Sangue de Ferro — Tormenta20 p. 135
+    'selvageria-marcial': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Selvageria Marcial — Guia de Deuses Menores p. 26
+    'talento-artistico': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: 2 }],   // Talento Artístico — Tormenta20 p. 135
+    'terror-profundo': [{ a: 'pericia', k: 'intimidacao', v: 2 }],   // Terror Profundo — Deuses de Arton p. 47
+    'tradicao-de-lin-wu': [{ a: 'margem', v: 1, c: 1 }],   // Tradição de Lin-Wu — Tormenta20 p. 135
+    'um-contra-um': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Um Contra Um — Guia de Deuses Menores p. 17
+    'ushultt': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Ushultt — Deuses de Arton p. 47
+    'veu-de-toris': [{ a: 'pericia', k: 'furtividade', v: 5 }],   // Véu de Toris — Guia de Deuses Menores p. 47
+
+    // ── Poderes da Tormenta (escala pelos OUTROS poderes da Tormenta, Tormenta20 p. 136) ────
+    'antenas': [{ a: 'pericia', k: 'iniciativa', v: 1, p: 1, x: 'tormenta', cada: 2 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'tormenta', cada: 2 }, { a: 'pericia', k: 'vontade', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Antenas — Tormenta20 p. 136
+    'articulacoes-flexiveis': [{ a: 'pericia', k: 'acrobacia', v: 1, p: 1, x: 'tormenta', cada: 2 }, { a: 'pericia', k: 'furtividade', v: 1, p: 1, x: 'tormenta', cada: 2 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Articulações Flexíveis — Tormenta20 p. 136
+    'carapaca': [{ a: 'defesa', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Carapaça — Tormenta20 p. 136
+    'carapaca-corrompida': [{ a: 'rd', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Carapaça Corrompida — Heróis de Arton p. 83
+    'empunhadura-rubra': [{ a: 'pericia', k: 'luta', v: 1, p: 1, x: 'tormenta', cada: 2, c: 1 }],   // Empunhadura Rubra — Tormenta20 p. 137
+    'maos-membranosas': [{ a: 'pericia', k: 'atletismo', v: 1, p: 1, x: 'tormenta', cada: 2 }, { a: 'pericia', k: 'fortitude', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Mãos Membranosas — Tormenta20 p. 137
+    'olhos-vermelhos': [{ a: 'pericia', k: 'intimidacao', v: 1, p: 1, x: 'tormenta', cada: 2 }],   // Olhos Vermelhos — Tormenta20 p. 137
+    'visco-rubro': [{ a: 'dano', alc: 'cac', v: 1, p: 1, x: 'tormenta', cada: 2, c: 1 }],   // Visco Rubro — Tormenta20 p. 137
+    'olhos-do-devorador': [{ a: 'pericia', k: 'percepcao', v: 5 }],   // Olhos do Devorador — Ameaças de Arton p. 62
+
+    // ── Poderes de raça (Heróis de Arton) ─────────────────────────────────
+    'amo': [{ a: 'pericias', v: -2, c: 1 }],   // Amo — Heróis de Arton p. 84
+    'arma-amada': [{ a: 'dano', v: 2, e: 'ataque' }],   // Arma Amada — Heróis de Arton p. 84
+    'arquearia-elfica': [{ a: 'dano', v: 2, c: 1 }],   // Arquearia Élfica — Heróis de Arton p. 84
+    'atracao-pela-polvora': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Atração pela Pólvora — Heróis de Arton p. 84
+    'canto-da-sereia': [{ a: 'pericia', k: 'atuacao', v: 2 }],   // Canto da Sereia — Heróis de Arton p. 86
+    'chassi-gracioso': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Chassi Gracioso — Heróis de Arton p. 86
+    'conforto-do-aco': [{ a: 'defesa', v: 2, q: 'pesada' }],   // Conforto do Aço — Heróis de Arton p. 86
+    'coracao-de-pedra': [{ a: 'pv', v: 0, p: 1, x: 'nivel', cada: 1 }],   // Coração de Pedra — Heróis de Arton p. 86
+    'devocao-iluminada': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Devoção Iluminada — Heróis de Arton p. 86
+    'esgrima-elfica': [{ a: 'ataque', v: 1, c: 1 }],   // Esgrima Élfica — Heróis de Arton p. 87
+    'estilo-classico': [{ a: 'dano', v: 2, e: 'ataque', c: 1 }],   // Estilo Clássico — Heróis de Arton p. 87
+    'faro-aprimorado': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }],   // Faro Aprimorado — Heróis de Arton p. 88
+    'fragrancia-de-rosas': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Fragrância de Rosas — Heróis de Arton p. 88
+    'furia-natural': [{ a: 'margem', v: 1, c: 1 }],   // Fúria Natural — Heróis de Arton p. 88
+    'golpe-no-joelho': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // Golpe no Joelho — Heróis de Arton p. 89
+    'ossos-afiados': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'dano', v: 2, c: 1 }],   // Ossos Afiados — Heróis de Arton p. 90
+    'pirata-oceanico': [{ a: 'ataque', v: 2, c: 1 }],   // Pirata Oceânico — Heróis de Arton p. 90
+    'valentia-nata': [{ a: 'pericia', k: 'iniciativa', v: 5 }],   // Valentia Nata — Heróis de Arton p. 91
+
+    // ── Poderes de grupo (Heróis de Arton) ────────────────────────────────
+    'exercito-de-um-grupo-so': [{ a: 'ataque', v: 2, c: 1 }],   // Exército de Um Grupo Só — Heróis de Arton p. 95
+
+    // ── Habilidades de raça (uma entrada por raça) ────────────────────────
+    'raca-anao': [{ a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'pv', v: 2, p: 1, x: 'nivel', cada: 1 }, { a: 'ataque', v: 2, c: 1 }],   // Anão — Tormenta20 p. 20
+    'raca-dahllan': [{ a: 'defesa', v: 2, c: 1 }],   // Dahllan — Tormenta20 p. 21
+    'raca-elfo': [{ a: 'pericia', k: 'misticismo', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }],   // Elfo — Tormenta20 p. 22
+    'raca-goblin': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Goblin — Tormenta20 p. 23
+    'raca-lefou': [{ a: 'resist', v: 5, c: 1 }, { a: 'pericia', v: 2, e: 'pericia' }, { a: 'pericia', v: 2, e: 'pericia' }],   // Lefou — Tormenta20 p. 24
+    'raca-minotauro': [{ a: 'defesa', v: 1 }],   // Minotauro — Tormenta20 p. 25
+    'raca-golem': [{ a: 'defesa', v: 2 }, { a: 'penArm', v: 2 }],   // Golem — Tormenta20 p. 27
+    'raca-hynne': [{ a: 'pericia', k: 'enganacao', v: 2 }],   // Hynne — Tormenta20 p. 27
+    'raca-sereia-tritao': [{ a: 'dano', v: 2, c: 1 }],   // Sereia/Tritão — Tormenta20 p. 29
+    'raca-suraggel': [{ a: 'pericia', k: 'diplomacia', v: 2, c: 1 }, { a: 'pericia', k: 'intuicao', v: 2, c: 1 }, { a: 'pericia', k: 'enganacao', v: 2, c: 1 }, { a: 'pericia', k: 'furtividade', v: 2, c: 1 }],   // Suraggel — Tormenta20 p. 30
+    'raca-trog': [{ a: 'defesa', v: 1 }, { a: 'pericia', k: 'furtividade', v: 5, q: 'semArmadura' }],   // Trog — Tormenta20 p. 31
+    'raca-meio-orc': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'dano', alc: 'cacArr', v: 1 }],   // Meio-Orc — Ameaças de Arton p. 31
+    'raca-orc': [{ a: 'dano', alc: 'cacArr', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pv', v: 0, atr: 'for' }],   // Orc — Ameaças de Arton p. 33
+    'raca-ogro': [{ a: 'pericia', k: 'intuicao', v: -5 }, { a: 'pericia', k: 'vontade', v: -5 }],   // Ogro — Ameaças de Arton p. 40
+    'raca-hobgoblin': [{ a: 'pericia', k: 'furtividade', v: 2 }],   // Hobgoblin — Ameaças de Arton p. 84
+    'raca-gnoll': [{ a: 'dano', v: 2, c: 1 }],   // Gnoll — Ameaças de Arton p. 115
+    'raca-kaijin': [{ a: 'rd', v: 2 }, { a: 'resist', v: 5, c: 1 }],   // Kaijin — Ameaças de Arton p. 157
+    'raca-nezumi': [{ a: 'pericia', k: 'intimidacao', v: 2, c: 1 }],   // Nezumi — Ameaças de Arton p. 162
+    'raca-tengu': [{ a: 'pericia', k: 'percepcao', v: 2 }],   // Tengu — Ameaças de Arton p. 164
+    'raca-minauro': [{ a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }],   // Minauro — Ameaças de Arton p. 175
+    'raca-harpia': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Harpia — Ameaças de Arton p. 201
+    'raca-ceratops': [{ a: 'defesa', v: 1 }],   // Ceratops — Ameaças de Arton p. 265
+    'raca-pteros': [{ a: 'pericia', k: 'percepcao', v: 2 }, { a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Pteros — Ameaças de Arton p. 267
+    'raca-velocis': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Velocis — Ameaças de Arton p. 268
+    'raca-voracis': [{ a: 'pericia', k: 'atletismo', v: 2 }, { a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Voracis — Ameaças de Arton p. 270
+    'raca-yidishan': [{ a: 'defesa', v: 2 }, { a: 'penArm', v: 2 }],   // Yidishan — Ameaças de Arton p. 300
+    'raca-elfo-do-mar': [{ a: 'ataque', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'furtividade', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }],   // Elfo-do-Mar — Ameaças de Arton p. 316
+    'raca-nagah': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'defesa', v: 1 }],   // Nagah — Ameaças de Arton p. 333
+    'raca-finntroll': [{ a: 'pericia', k: 'misticismo', v: 2 }],   // Finntroll — Ameaças de Arton p. 339
+    'raca-duende': [{ a: 'pericia', v: -5, e: 'pericia' }],   // Duende — Heróis de Arton p. 8
+    'raca-satiro': [{ a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'fortitude', v: 2 }],   // Sátiro — Heróis de Arton p. 15
+
+    // ── Poderes de origem ─────────────────────────────────────────────────
+    'origem-amigo-especial': [{ a: 'pericia', k: 'adestramento', v: 5, c: 1 }],   // Amigo Especial — Tormenta20 p. 85
+    'origem-dom-artistico': [{ a: 'pericia', k: 'atuacao', v: 2 }],   // Dom Artístico — Tormenta20 p. 87
+    'origem-esse-cheiro': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Esse Cheiro... — Tormenta20 p. 88
+    'origem-coracao-heroico': [{ a: 'pm', v: 3, p: 3, x: 'patamar', cada: 1 }],   // Coração Heroico — Tormenta20 p. 92
+    'origem-escavador': [{ a: 'dano', v: 1, c: 1 }],   // Escavador — Tormenta20 p. 93
+
+    // ── Distinções (Heróis de Arton) ──────────────────────────────────────
+    'dist-aeronauta-cabeca-nas-nuvens': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Cabeça nas Nuvens — Heróis de Arton p. 106
+    'dist-algoz-lar-infernal': [{ a: 'pericias', v: 5, c: 1 }],   // Lar Infernal — Heróis de Arton p. 111
+    'dist-amazona-armadura-das-amazonas': [{ a: 'defesa', v: 2, q: 'semPesada' }],   // Armadura das Amazonas — Heróis de Arton p. 113
+    'dist-amazona-predadora': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predadora — Heróis de Arton p. 113
+    'dist-armadilheiro-experiente': [{ a: 'pericias', v: 2, c: 1 }],   // Armadilheiro Experiente — Heróis de Arton p. 116
+    'dist-cacador-cabecas-terror-de-lamnor': [{ a: 'pericia', k: 'furtividade', v: 2 }, { a: 'margem', v: 2, c: 1 }],   // Terror de Lamnor — Heróis de Arton p. 126
+    'dist-cacador-dragoes-destemor-inflamado': [{ a: 'pericias', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Destemor Inflamado — Heróis de Arton p. 128
+    'dist-campeao-dojo-caminhar-do-dragao': [{ a: 'pericia', k: 'atletismo', v: 5 }],   // Caminhar do Dragão — Heróis de Arton p. 131
+    'dist-conclave-membro-do-conclave': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'pilotagem', v: 2 }],   // Membro do Conclave — Heróis de Arton p. 134
+    'dist-conclave-sentenca-de-bolso': [{ a: 'pericia', k: 'intimidacao', v: 2, c: 1 }, { a: 'margem', v: 2, c: 1 }],   // Sentença de Bolso — Heróis de Arton p. 134
+    'dist-corvo-tomada-furtiva': [{ a: 'ataque', alc: 'dist', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }, { a: 'dano', alc: 'dist', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }],   // Postura de Combate: Tomada Furtiva — Heróis de Arton p. 141
+    'dist-chapeu-esse-maldito-chapeu': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'adestramento', v: -2 }, { a: 'pericia', k: 'atuacao', v: -2 }, { a: 'pericia', k: 'diplomacia', v: -2 }],   // Esse Maldito Chapéu — Heróis de Arton p. 146
+    'dist-chapeu-coracao-duro': [{ a: 'dano', v: 2, c: 1 }],   // Coração Duro — Heróis de Arton p. 146
+    'dist-chapeu-bala-nas-costas': [{ a: 'margem', v: 10, c: 1 }],   // Bala nas Costas — Heróis de Arton p. 146
+    'dist-chapeu-rapido-ou-morto': [{ a: 'pericia', k: 'iniciativa', v: 2 }, { a: 'desloc', v: 3 }],   // Rápido ou Morto — Heróis de Arton p. 147
+    'dist-dracomante-dracomancia': [{ a: 'rd', v: 5, c: 1 }],   // Dracomancia — Heróis de Arton p. 152
+    'dist-drogadora-perfume-intoxicante': [{ a: 'pericia', k: 'adestramento', v: 2 }, { a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'ataque', alc: 'cac', v: 2, c: 1 }],   // Perfume Intoxicante — Heróis de Arton p. 155
+    'dist-gigante-desprezar-os-pequenos': [{ a: 'rd', v: 2, c: 1 }],   // Desprezar os Pequenos — Heróis de Arton p. 164
+    'dist-ginete-amalkhan': [{ a: 'defesa', v: 1, c: 1 }, { a: 'pericia', k: 'reflexos', v: 1, c: 1 }],   // Amalkhan — Heróis de Arton p. 167
+    'dist-guerreiro-magico-arma-arcana': [{ a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Arma Arcana — Heróis de Arton p. 169
+    'dist-guerreiro-magico-estilo-de-combate-arcano': [{ a: 'resist', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Estilo de Combate Arcano — Heróis de Arton p. 170
+    'dist-infiltrador-disfarce-mental': [{ a: 'resist', v: 5, c: 1 }],   // Disfarce Mental — Heróis de Arton p. 173
+    'dist-batalha-conjurador-encouracado': [{ a: 'defesa', v: 0, p: 1, x: 'distOutros', cada: 1, q: 'pesada' }],   // Conjurador Encouraçado — Heróis de Arton p. 178
+    'dist-medico-saude-perfeita': [{ a: 'pm', v: 0, p: 2, x: 'dist', cada: 1 }],   // Saúde Perfeita — Heróis de Arton p. 183
+    'dist-mahou-palma-mistica': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }],   // Palma Mística — Heróis de Arton p. 195
+    'dist-mosqueteiro-equipamento-real': [{ a: 'pericia', k: 'diplomacia', v: 1, c: 1 }, { a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Equipamento Real — Heróis de Arton p. 197
+    'dist-mutagenista-preparacao-corporal': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Preparação Corporal — Heróis de Arton p. 200
+    'dist-pistoleiro-honra-do-pistoleiro': [{ a: 'dano', v: 2, c: 1 }],   // Honra do Pistoleiro — Heróis de Arton p. 203
+    'dist-pistoleiro-rapido-no-gatilho': [{ a: 'pericia', k: 'iniciativa', v: 2 }],   // Rápido no Gatilho — Heróis de Arton p. 203
+    'dist-pistoleiro-morrer-nao-e-muita-vida': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Morrer não é Muita Vida — Heróis de Arton p. 203
+    'dist-professor-introducao-a-magia': [{ a: 'pericia', k: 'misticismo', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Introdução à Magia — Heróis de Arton p. 206
+    'dist-senador-retorica-impecavel': [{ a: 'pericia', k: 'nobreza', v: 2 }],   // Retórica Impecável — Heróis de Arton p. 208
+    'dist-vigarista-aquele-papinho': [{ a: 'pericia', k: 'diplomacia', v: 1 }, { a: 'pericia', k: 'enganacao', v: 1 }, { a: 'pericia', k: 'intuicao', v: 1 }],   // Aquele Papinho — Heróis de Arton p. 213
+    'dist-bufao-chapeu-do-bobo': [{ a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: -2 }, { a: 'pericia', k: 'intimidacao', v: -2 }],   // Chapéu do Bobo — Deuses de Arton p. 71
+    'dist-bufao-quem-ri-por-ultimo': [{ a: 'pericias', v: 1, c: 1 }],   // Quem Ri Por Último… — Deuses de Arton p. 72
+    'dist-cav-khalmyr-seguir-a-norma': [{ a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Seguir a Norma — Deuses de Arton p. 78
+    'dist-cav-khalmyr-vitoria-da-ordem': [{ a: 'ataque', v: 2, c: 1 }],   // Vitória da Ordem — Deuses de Arton p. 78
+    'dist-colecionador-atraves-da-selvageria': [{ a: 'mult', v: 1, c: 1 }],   // Através da Selvageria — Deuses de Arton p. 80
+    'dist-colecionador-predacao-monstruosa': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predação Monstruosa — Deuses de Arton p. 81
+    'dist-dancarina-transe-dancante': [{ a: 'resist', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Transe Dançante — Deuses de Arton p. 84
+    'dist-detetive-nada-alem-de-fatos': [{ a: 'pericia', k: 'intuicao', v: 5 }, { a: 'pericia', k: 'investigacao', v: 5 }],   // Nada Além de Fatos — Deuses de Arton p. 86
+    'dist-detetive-tracar-perfil': [{ a: 'pericias', v: 1, c: 1 }],   // Traçar Perfil — Deuses de Arton p. 86
+    'dist-guardiao-escudo-da-realidade': [{ a: 'resist', v: 5 }],   // Escudo da Realidade — Deuses de Arton p. 97
+    'dist-armearia-dominio-da-polvora': [{ a: 'pericias', v: 2, c: 1 }],   // Domínio da Pólvora — Deuses de Arton p. 110
+    'dist-armearia-prata-da-casa': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Prata da Casa — Deuses de Arton p. 110
+    'dist-pacificador-armas-da-paz': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Armas da Paz — Deuses de Arton p. 117
+    'dist-pacificador-presenca-do-bem': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Presença do Bem — Deuses de Arton p. 117
+    'dist-sumo-autoridade-divina': [{ a: 'pericia', k: 'religiao', v: 2, c: 1 }],   // Autoridade Divina — Deuses de Arton p. 129
+    'dist-sumo-evolucao-espiritual': [{ a: 'pv', v: 0, p: 5, x: 'dist', cada: 1 }, { a: 'pm', v: 0, p: 2, x: 'dist', cada: 1 }],   // Evolução Espiritual — Deuses de Arton p. 129
+    'dist-taumaturgista-invocacao-corrompida': [{ a: 'pericia', k: 'percepcao', v: 5, c: 1 }],   // Invocação Corrompida — Deuses de Arton p. 132
+    'dist-tirano-aspecto-de-kallyadranoch': [{ a: 'rd', v: 10, c: 1 }],   // Aspecto de Kallyadranoch — Deuses de Arton p. 141
+    'dist-tirano-ira-draconica': [{ a: 'ataque', v: 2 }, { a: 'dano', v: 2 }, { a: 'rd', v: 5 }],   // Ira Dracônica — Deuses de Arton p. 141
+
+    // ── Poderes de classe ─────────────────────────────────────────────────
+    'arcanista--envolto-em-misterio': [{ a: 'pericia', k: 'enganacao', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Envolto em Mistério — Tormenta20 p. 38
+    'arcanista--poder-magico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Poder Mágico — Tormenta20 p. 38
+    'barbaro--pele-de-ferro': [{ a: 'defesa', v: 4, q: 'semPesada' }],   // Pele de Ferro — Tormenta20 p. 42
+    'barbaro--sangue-dos-inimigos': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Sangue dos Inimigos — Tormenta20 p. 42
+    'barbaro--enigma-do-aco': [{ a: 'ataque', v: 5, c: 1 }],   // Enigma do Aço — Heróis de Arton p. 55
+    'barbaro--espiritualista': [{ a: 'pm', v: 0, p: 1, x: 'impar', cada: 1 }],   // Espiritualista — Heróis de Arton p. 55
+    'barbaro--impiedoso': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Impiedoso — Heróis de Arton p. 56
+    'barbaro--invocar-os-ancestrais': [{ a: 'dano', v: 2, c: 1 }],   // Invocar os Ancestrais — Heróis de Arton p. 56
+    'bardo--celebridade-artoniana': [{ a: 'pericias', v: 5, c: 1 }],   // Celebridade Artoniana — Heróis de Arton p. 57
+    'bucaneiro--bravata-imprudente': [{ a: 'ataque', v: 2, c: 1 }, { a: 'margem', v: 2, c: 1 }],   // Bravata Imprudente — Tormenta20 p. 48
+    'bucaneiro--en-garde': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // En Garde — Tormenta20 p. 48
+    'bucaneiro--foliao': [{ a: 'pericias', v: 2, c: 1 }],   // Folião — Tormenta20 p. 48
+    'bucaneiro--pernas-do-mar': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'atletismo', v: 2 }],   // Pernas do Mar — Tormenta20 p. 48
+    'bucaneiro--pistoleiro': [{ a: 'dano', v: 2, c: 1 }],   // Pistoleiro — Tormenta20 p. 48
+    'bucaneiro--touche': [{ a: 'margem', alc: 'cac', v: 5, c: 1 }],   // Touché — Tormenta20 p. 48
+    'bucaneiro--cortejo-de-espadas': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Cortejo de Espadas — Heróis de Arton p. 58
+    'bucaneiro--pirouette': [{ a: 'defesa', v: 5, c: 1 }],   // Pirouette — Heróis de Arton p. 59
+    'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 2, c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
+    'cacador--ambidestria': [{ a: 'ataque', v: -2, c: 1 }],   // Ambidestria — Tormenta20 p. 50
+    'cacador--escaramuca': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Escaramuça — Tormenta20 p. 51
+    'cacador--escaramuca-superior': [{ a: 'defesa', v: 5, c: 1 }, { a: 'pericia', k: 'reflexos', v: 5, c: 1 }],   // Escaramuça Superior — Tormenta20 p. 51
+    'cacador--espreitar': [{ a: 'pericias', v: 1, c: 1 }],   // Espreitar — Tormenta20 p. 51
+    'cacador--heroi-do-povo': [{ a: 'defesa', v: 2 }, { a: 'resist', v: 2 }],   // Herói do Povo — Heróis de Arton p. 60
+    'cacador--identificar-presas': [{ a: 'dano', v: 1, c: 1 }],   // Identificar Presas — Heróis de Arton p. 60
+    'cacador--laminas-guardias': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Lâminas Guardiãs — Heróis de Arton p. 60
+    'cacador--lanceiro': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Lanceiro — Heróis de Arton p. 60
+    'cacador--primeiro-sangue': [{ a: 'ataque', v: 2, c: 1 }],   // Primeiro Sangue — Heróis de Arton p. 61
+    'cacador--tiro-de-abate': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Tiro de Abate — Heróis de Arton p. 61
+    'cavaleiro--desprezar-os-covardes': [{ a: 'rd', v: 5, c: 1 }],   // Desprezar os Covardes — Tormenta20 p. 54
+    'cavaleiro--escudeiro': [{ a: 'dano', v: 1 }, { a: 'defesa', v: 1, q: 'armadura' }],   // Escudeiro — Tormenta20 p. 54
+    'cavaleiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada' }],   // Especialização em Armadura — Tormenta20 p. 54
+    'cavaleiro--etiqueta': [{ a: 'pericia', v: 2, e: 'pericia' }],   // Etiqueta — Tormenta20 p. 54
+    'cavaleiro--pajem': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Pajem — Tormenta20 p. 54
+    'cavaleiro--postura-de-combate-muralha-intransponivel': [{ a: 'defesa', v: 1, c: 1 }, { a: 'pericia', k: 'reflexos', v: 1, c: 1 }],   // Postura de Combate: Muralha Intransponível — Tormenta20 p. 54
+    'cavaleiro--torre-armada': [{ a: 'dano', v: 5, c: 1 }],   // Torre Armada — Tormenta20 p. 55
+    'cavaleiro--bastiao': [{ a: 'rd', v: 5, q: 'pesada' }],   // Bastião — Tormenta20 p. 55
+    'cavaleiro--montaria': [{ a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Montaria — Tormenta20 p. 55
+    'cavaleiro--armas-da-cavalaria': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Armas da Cavalaria — Heróis de Arton p. 61
+    'cavaleiro--grao-mestre': [{ a: 'pericia', k: 'diplomacia', v: 5 }, { a: 'pericia', k: 'nobreza', v: 5 }],   // Grão-Mestre — Heróis de Arton p. 61
+    'cavaleiro--postura-de-combate-armamento-pesado': [{ a: 'pericia', k: 'fortitude', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Postura de Combate: Armamento Pesado — Heróis de Arton p. 63
+    'clerigo--autoridade-eclesiastica': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }],   // Autoridade Eclesiástica — Tormenta20 p. 57
+    'clerigo--acolito-escudeiro': [{ a: 'pericia', k: 'religiao', v: 2 }],   // Acólito Escudeiro — Heróis de Arton p. 63
+    'clerigo--egide-da-fe': [{ a: 'defesa', v: 1, c: 1 }],   // Égide da Fé — Heróis de Arton p. 64
+    'clerigo--liturgia-marcial': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Liturgia Marcial — Heróis de Arton p. 64
+    'druida--forca-dos-penhascos': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Força dos Penhascos — Tormenta20 p. 62
+    'druida--liberdade-da-pradaria': [{ a: 'pericia', k: 'reflexos', v: 2 }],   // Liberdade da Pradaria — Tormenta20 p. 62
+    'druida--presas-afiadas': [{ a: 'margem', v: 2, e: 'ataque' }],   // Presas Afiadas — Tormenta20 p. 63
+    'druida--tranquilidade-dos-lagos': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Tranquilidade dos Lagos — Tormenta20 p. 63
+    'druida--banquete-selvagem': [{ a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Banquete Selvagem — Heróis de Arton p. 65
+    'druida--xama-mistico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Xamã Místico — Heróis de Arton p. 66
+    'guerreiro--ambidestria': [{ a: 'ataque', v: -2, c: 1 }],   // Ambidestria — Tormenta20 p. 65
+    'guerreiro--especializacao-em-arma': [{ a: 'dano', v: 2, e: 'ataque' }],   // Especialização em Arma — Tormenta20 p. 65
+    'guerreiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada' }],   // Especialização em Armadura — Tormenta20 p. 65
+    'guerreiro--valentao': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Valentão — Tormenta20 p. 66
+    'guerreiro--analise-tatica': [{ a: 'pericia', k: 'guerra', v: 2 }],   // Análise Tática — Heróis de Arton p. 67
+    'guerreiro--determinacao-inabalavel': [{ a: 'resist', v: 2, c: 1 }],   // Determinação Inabalável — Heróis de Arton p. 67
+    'guerreiro--resiliencia-marcial': [{ a: 'rd', v: 1, c: 1 }],   // Resiliência Marcial — Heróis de Arton p. 69
+    'guerreiro--soldado-de-infantaria': [{ a: 'desloc', v: 3 }, { a: 'carga', v: 6 }],   // Soldado de Infantaria — Heróis de Arton p. 69
+    'guerreiro--velho-de-guerra': [{ a: 'pericia', k: 'intimidacao', v: 5 }],   // Velho de Guerra — Heróis de Arton p. 69
+    'guerreiro--xadrez-de-batalha': [{ a: 'defesa', v: 2, p: 1, x: 'req', req: 'Xadrez de Batalha', c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, p: 1, x: 'req', req: 'Xadrez de Batalha', c: 1 }],   // Xadrez de Batalha — Heróis de Arton p. 69
+    'inventor--cano-raiado': [{ a: 'margem', v: 1, e: 'ataque' }],   // Cano Raiado — Tormenta20 p. 69
+    'ladino--fuga-formidavel': [{ a: 'desloc', v: 3, c: 1 }, { a: 'pericia', k: 'acrobacia', v: 5, c: 1 }, { a: 'pericia', k: 'atletismo', v: 5, c: 1 }],   // Fuga Formidável — Tormenta20 p. 73
+    'ladino--gatuno': [{ a: 'pericia', k: 'atletismo', v: 2 }],   // Gatuno — Tormenta20 p. 74
+    'ladino--sombra': [{ a: 'pericia', k: 'furtividade', v: 2 }],   // Sombra — Tormenta20 p. 74
+    'ladino--precisao-furtiva': [{ a: 'margem', v: 2, c: 1 }],   // Precisão Furtiva — Heróis de Arton p. 71
+    'ladino--senhor-do-submundo': [{ a: 'pericia', k: 'intimidacao', v: 5 }],   // Senhor do Submundo — Heróis de Arton p. 71
+    'lutador--ate-acertar': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Até Acertar — Tormenta20 p. 76
+    'lutador--golpe-imprudente': [{ a: 'defesa', v: -5, c: 1 }],   // Golpe Imprudente — Tormenta20 p. 77
+    'lutador--valentao': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Valentão — Tormenta20 p. 77
+    'lutador--gingado-elusivo': [{ a: 'defesa', v: 5, c: 1 }, { a: 'pericia', k: 'reflexos', v: 5, c: 1 }],   // Gingado Elusivo — Heróis de Arton p. 73
+    'lutador--sequencia-defensiva': [{ a: 'defesa', v: 2, c: 1 }],   // Sequência Defensiva — Heróis de Arton p. 73
+    'nobre--voz-poderosa': [{ a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'pericia', k: 'intimidacao', v: 2 }],   // Voz Poderosa — Tormenta20 p. 80
+    'paladino--bloqueio-divino': [{ a: 'defesa', v: 5, c: 1 }],   // Bloqueio Divino — Heróis de Arton p. 75
+    'paladino--guardiao-celestial': [{ a: 'dano', v: 10, c: 1 }],   // Guardião Celestial — Heróis de Arton p. 76
+    'frade--sacrario-da-resiliencia': [{ a: 'resist', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Sacrário da Resiliência — Deuses de Arton p. 41
+    'frade--sacrario-das-sombras': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericias', v: 2, c: 1 }],   // Sacrário das Sombras — Deuses de Arton p. 41
+
+    // ── Habilidades FIXAS de classe (aparecem pela classe e pelo nível) ────
+    'fixa:barbaro:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria — barbaro, 1º nível
+    'fixa:barbaro:Instinto Selvagem': [{ a: 'dano', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Instinto Selvagem — barbaro, 3º nível
+    'fixa:barbaro:Redução de Dano': [{ a: 'rd', v: 2, p: 2, x: 'classe', cada: 3, desde: 5, max: 10 }],   // Redução de Dano — barbaro, 5º nível
+    'fixa:bardo:Inspiração': [{ a: 'pericias', v: 1, c: 1 }],   // Inspiração — bardo, 1º nível
+    'fixa:bucaneiro:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — bucaneiro, 3º nível
+    'fixa:cacador:Rastreador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Rastreador — cacador, 1º nível
+    'fixa:cavaleiro:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — cavaleiro, 1º nível
+    'fixa:cavaleiro:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — cavaleiro, 2º nível
+    'fixa:cavaleiro:Caminho do Cavaleiro': [{ a: 'rd', v: 5, q: 'pesada', c: 1 }, { a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Caminho do Cavaleiro — cavaleiro, 5º nível
+    'fixa:guerreiro:Ataque Especial': [{ a: 'ataque', v: 4, c: 1 }],   // Ataque Especial — guerreiro, 1º nível
+    'fixa:inventor:Encontrar Fraqueza': [{ a: 'ataque', v: 2, c: 1 }],   // Encontrar Fraqueza — inventor, 7º nível
+    'fixa:lutador:Golpe Cruel': [{ a: 'margem', v: 1, e: 'ataque' }],   // Golpe Cruel — lutador, 5º nível
+    'fixa:atleta:Mais Alto e Mais Rápido': [{ a: 'desloc', v: 3 }],   // Mais Alto e Mais Rápido — atleta, 5º nível
+    'fixa:duelista:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — duelista, 1º nível
+    'fixa:duelista:Escola de Duelo': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Escola de Duelo — duelista, 2º nível
+    'fixa:duelista:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — duelista, 3º nível
+    'fixa:machado-de-pedra:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria — machado-de-pedra, 1º nível
+    'fixa:machado-de-pedra:Machado de Pedra': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Machado de Pedra — machado-de-pedra, 1º nível
+    'fixa:machado-de-pedra:Instinto Selvagem': [{ a: 'dano', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Instinto Selvagem — machado-de-pedra, 3º nível
+    'fixa:machado-de-pedra:Resiliência Primal': [{ a: 'rd', v: 3, p: 3, x: 'classe', cada: 3, desde: 5, max: 15 }],   // Resiliência Primal — machado-de-pedra, 5º nível
+    'fixa:magimarcialista:Magificação': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Magificação — magimarcialista, 1º nível
+    'fixa:necromante:Necrologia': [{ a: 'pericia', k: 'cura', v: 2 }, { a: 'pericia', k: 'fortitude', v: 2 }],   // Necrologia — necromante, 3º nível
+    'fixa:santo:Ladainha de Combate': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Ladainha de Combate — santo, 1º nível
+    'fixa:usurpador:Discrição Divina': [{ a: 'pericia', k: 'furtividade', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'resist', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Discrição Divina — usurpador, 3º nível
+    'fixa:vassalo:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — vassalo, 1º nível
+    'fixa:vassalo:Suserano': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Suserano — vassalo, 1º nível
+    'fixa:vassalo:Marquês': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Marquês — vassalo, 13º nível
+  };
+})();
