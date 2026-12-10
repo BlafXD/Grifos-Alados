@@ -193,6 +193,12 @@ window.GA_guardar = (function () {
 // tela que precise deles. A ordem importa: o poderes-raca-origem-data só
 // ACRESCENTA à lista do poderes-data, e o origens-data (que continua no
 // HTML) junta as origens especiais quando o pacote chega.
+// O pacote `oficina` (09/12/2026, ideia 30): as tabelas de melhorias e de
+// encantos do 🎁 gerador de recompensas, com as regras de vaga do 🔮, para
+// o ⚒ Melhorar da ficha. A página do mestre já os tem no HTML; a dos
+// jogadores os busca só quando a aba ⚒ abre (~240 kB cru), nunca no
+// respiro. Arquivo que a página já tem num <script> não entra de novo:
+// rodado duas vezes, ele redeclara as `const` e estoura.
 window.GA_Pacotes = (function () {
   const PACOTES = {
     regras: [
@@ -205,14 +211,21 @@ window.GA_Pacotes = (function () {
       'js/deuses-visual-data.js',
       'js/npcs-lendas-data.js',
     ],
+    oficina: [
+      'js/recompensas.js', 'js/itens-especiais-data.js', 'js/itens-especiais.js',
+    ],
   };
+  //  o <script> que veio no HTML (o que este carregador pôs leva data-pacote)
+  function naPagina(src) {
+    return !!document.querySelector('script[src="' + src + '"]:not([data-pacote])');
+  }
   const promessas = {}, prontos = {}, carregados = {};
   function carregar(nome) {
     if (promessas[nome]) return promessas[nome];
     const arquivos = PACOTES[nome];
     if (!arquivos) return Promise.reject(new Error('pacote desconhecido: ' + nome));
     promessas[nome] = new Promise(function (resolve, reject) {
-      const faltam = arquivos.filter(function (src) { return !carregados[src]; });
+      const faltam = arquivos.filter(function (src) { return !carregados[src] && !naPagina(src); });
       let resta = faltam.length;
       const fim = function () {
         prontos[nome] = true;
@@ -224,6 +237,7 @@ window.GA_Pacotes = (function () {
         const s = document.createElement('script');
         s.src = src;
         s.async = false;                       // inserido pelo JS, mas roda na ordem da lista
+        s.setAttribute('data-pacote', nome);
         s.onload = function () { carregados[src] = true; if (--resta === 0) fim(); };
         s.onerror = function () {
           delete promessas[nome];              // um próximo pedido tenta de novo (só o que faltou)

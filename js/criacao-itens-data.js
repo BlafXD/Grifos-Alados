@@ -282,6 +282,10 @@ Efeitos que evitam as penalidades de bebida também anulam os benefícios. Um pe
   return {
     MELHORIAS_PADRAO: MELHORIAS_PADRAO,
     ENCANTOS_PADRAO:  ENCANTOS_PADRAO,
+    //  as duas listas de melhorias, com o efeito curto: o ⚒ Melhorar da ficha
+    //  escreve no item o que cada uma faz (09/12/2026, ideia 30)
+    MELHORIAS_3_8:    MELHORIAS_3_8,
+    MELHORIAS_OUTROS_LIVROS: MELHORIAS_OUTROS_LIVROS,
     EMULSOES_PADRAO:  EMULSOES_PADRAO,
     CATEGORIAS_CD:    CATEGORIAS_CD,
     REGRAS:           REGRAS,

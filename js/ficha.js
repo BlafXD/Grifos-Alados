@@ -1582,6 +1582,31 @@
     medio: { rot: 'médio', n: 2, pv: 20, rd: 20, res: 10 },
     maior: { rot: 'maior', n: 3, pv: 40, rd: 40, res: 20 },
   };
+  //  ⚒ (ideia 30) o que o item é, para fabricar: as categorias da 🔨 Criação
+  //  de Itens, com a CD base de cada uma (Tormenta20 p. 122), e o escudo à
+  //  parte, porque ele tem melhorias e encantos próprios. A família diz a
+  //  tabela de melhorias do 🎁, a de encantos e o Ofício que fabrica (p. 121).
+  const GRUPO_MEL = {
+    'arma-simples':    { rot: 'Arma simples',                     fam: 'arma',       cd: 15 },
+    'arma':            { rot: 'Arma marcial, exótica ou de fogo', fam: 'arma',       cd: 20 },
+    'municao':         { rot: 'Munição (pacote)',                 fam: 'arma',       cd: 15 },
+    'armadura':        { rot: 'Armadura leve',                    fam: 'armadura',   cd: 15 },
+    'armadura-pesada': { rot: 'Armadura pesada',                  fam: 'armadura',   cd: 20 },
+    'escudo':          { rot: 'Escudo',                           fam: 'escudo',     cd: 15 },
+    'esoterico':       { rot: 'Esotérico',                        fam: 'esoterico',  cd: 20 },
+    'ferramenta':      { rot: 'Ferramenta ou instrumento',        fam: 'ferramenta', cd: 20 },
+    'vestuario':       { rot: 'Vestuário',                        fam: 'vestuario',  cd: 20 },
+  };
+  const FAMILIA_MEL = {
+    arma:       { tab: 'Arma',       enc: 'arma',      oficio: 'armeiro' },
+    armadura:   { tab: 'Armadura',   enc: 'armadura',  oficio: 'armeiro' },
+    escudo:     { tab: 'Armadura',   enc: 'escudo',    oficio: 'armeiro' },
+    esoterico:  { tab: 'Esotérico',  enc: 'esoterico', oficio: 'artesão' },
+    ferramenta: { tab: 'Ferramenta', enc: '',          oficio: 'artesão' },
+    vestuario:  { tab: 'Ferramenta', enc: '',          oficio: 'alfaiate' },
+  };
+  const MAX_MELHORIAS = 4, MAX_VAGAS_ENCANTO = 3;
+  const MAG_POR_VAGAS = ['', 'menor', 'medio', 'maior'];
   //  As armas do catálogo cujo corpo é de madeira; o resto é metal. A
   //  machadinha está aqui porque é o exemplo do próprio livro.
   const ARMAS_DE_MADEIRA = ['machadinha', 'clava', 'bordao', 'porrete', 'tacape', 'bastao ludico', 'azagaia', 'lanca',
@@ -1603,6 +1628,15 @@
     if (String(o.ajDe || '').trim()) r.ajDe = String(o.ajDe).trim().slice(0, 80);
     if (o.indestrutivel === true) r.indestrutivel = true;
     if (typeof o.preco === 'number' && isFinite(o.preco) && o.preco >= 0) r.preco = Math.round(o.preco * 100) / 100;
+    //  ⚒ (ideia 30): as melhorias (o material conta como uma), o material,
+    //  os encantos e o grupo escolhido à mão; os nomes, sem repetir
+    const nomes = (v, max) => (Array.isArray(v) ? v : []).map(x => String(x == null ? '' : x).trim().slice(0, 60))
+      .filter((x, i, a) => x && a.indexOf(x) === i).slice(0, max);
+    const melh = nomes(o.melh, MAX_MELHORIAS), enc = nomes(o.enc, MAX_VAGAS_ENCANTO);
+    if (melh.length) r.melh = melh;
+    if (String(o.mat || '').trim()) r.mat = String(o.mat).trim().slice(0, 60);
+    if (enc.length) r.enc = enc;
+    if (GRUPO_MEL[o.grupo] || o.grupo === 'nao') r.grupo = o.grupo;
     return Object.keys(r).length ? r : null;
   }
   //  O tipo da Tabela 5-4 que o NOME diz → { tipo, base, preco, categoria, por }.
@@ -1797,21 +1831,390 @@
   //  🔧 consertar (Tormenta20 p. 121): a CD de fabricar o item e, por
   //  tentativa, uma hora e um décimo do preço; o avariado se conserta do
   //  mesmo jeito (Ameaças p. 375). A CD base vem da 🔨 Criação de Itens
-  //  (arma simples 15, marcial 20…), mais a do encanto do item mágico.
+  //  (arma simples 15, marcial 20…), mais a das melhorias e a do encanto:
+  //  é a CD de fabricar o item como ele está (ideia 30).
   function consertoDe(f, it) {
     const o = objetoDe(f, it);
     if (!o) return null;
     const C0 = o.base && window.GA_CriacaoItens ? window.GA_CriacaoItens.categoriaDoNome(o.base) : null;
     const C = C0 && C0.cd != null ? C0 : null;           // "personalizado" não tem CD
+    const G = grupoMelDe(f, it), Gmao = G && G.id && G.por === 'mao' ? G : null;
     //  o item comum (ideia 31): CD 15 o simples, 20 o complexo — ferramenta,
     //  vestuário, esotérico, veneno (Tormenta20 p. 122); sem categoria, simples
     const complexo = !ehDeCombate(o) && /^(ferramentas|vestuario|esotericos|instrumentos|aparatos)|venenos/.test(semAcento(o.categoria || ''));
-    const cdBase = C ? C.cd : ehDeCombate(o) ? (o.tipo === 'armadura-pesada' || o.cat === 'arma' ? 20 : 15) : complexo ? 20 : 15;
-    const E = o.M ? ((window.GA_CRIACAO_ITENS || {}).ENCANTOS_PADRAO || []).find(e => e.n === o.M.n) : null;
-    const mao = it.obj && typeof it.obj.preco === 'number';
-    const preco = mao ? it.obj.preco : arredonda((o.precoCat || 0) + (E ? E.preco : 0));
-    return { cd: cdBase + (E ? E.cd : 0), categoria: C ? C.rotulo : ehDeCombate(o) ? '' : complexo ? 'Item complexo' : 'Item simples',
-      preco, precoEstimado: !mao, custo: arredonda(preco / 10), pericia: ehDeCombate(o) ? 'Ofício (armeiro)' : 'Ofício' };
+    const cdBase = C ? C.cd : Gmao ? Gmao.cd : ehDeCombate(o) ? (o.tipo === 'armadura-pesada' || o.cat === 'arma' ? 20 : 15) : complexo ? 20 : 15;
+    const nMel = ((it.obj || {}).melh || []).length;
+    const P = precoDoItemObj(it, G);
+    return { cd: cdBase + cdTab('MELHORIAS_PADRAO', nMel) + (o.M ? cdTab('ENCANTOS_PADRAO', o.M.n) : 0),
+      categoria: C ? C.rotulo : Gmao ? Gmao.rot : ehDeCombate(o) ? '' : complexo ? 'Item complexo' : 'Item simples',
+      nMel, preco: P.preco, precoEstimado: P.estimado, custo: arredonda(P.preco / 10), pericia: ehDeCombate(o) ? 'Ofício (armeiro)' : 'Ofício' };
+  }
+
+  // ══ ⚒ MELHORAR O ITEM (09/12/2026, ideia 30) ═════════════════════════
+  //  Pedido dele: melhorar o item rápido — melhoria, material especial ou
+  //  encanto —, pago ao artesão, feito pelo próprio personagem ou de graça,
+  //  com o que ele faz escrito no item e o recibo no 🧾.
+  //  · Tabela 3-7 (Tormenta20 p. 164): preço e CD sobem pelo NÚMERO de
+  //    melhorias (até 4, cada uma uma vez). Acrescentar a um item pronto paga
+  //    a diferença pelo número novo; quem fabrica paga um terço e faz Ofício
+  //    contra a CD nova, e falhar por 5 ou mais estraga o item. Só fabrica
+  //    item superior quem tem Fabricar Item Superior (p. 167).
+  //  · Material especial é uma melhoria, e o preço do material vem por cima
+  //    (Tabela 3-9, p. 167; Ameaças de Arton, Tabela 3-4, p. 400).
+  //    Ferramenta e vestuário não o recebem.
+  //  · Tabela 8-7 (p. 334): o mesmo com encantos. 1, 2 e 3 vagas fazem o item
+  //    menor, médio e maior — o `obj.mag` da ideia 29, e o PV e a RD sobem
+  //    sozinhos. Encanto em item já encantado paga a diferença (decisão
+  //    dele, 09/12). Quem encanta sacrifica 1/2/3 PM para sempre (p. 334):
+  //    sai do ＋ PM máximo. Item mágico específico não recebe encanto.
+  //  · Pacote de munição paga METADE do aumento (p. 151); o material, não.
+  //  · O que cabe em cada item é o mapa do 🎁 gerador (melhoriaCabe e os
+  //    pré-requisitos) e a regra de vaga do 🔮 (encantoPode): uma regra só
+  //    para os três. Moram no recompensas.js e no itens-especiais.js, que a
+  //    página dos jogadores busca quando a aba ⚒ abre (GA_Pacotes 'oficina').
+  //  · Preço e CD são os do livro, não a tabela ajustada da 🔨: o ⚒ mexe em
+  //    T$ de verdade, e o mestre e o jogador precisam ver a mesma conta.
+  //  · O efeito numérico fica no texto do item (decisão dele, 09/12): a
+  //    ficha não soma sozinha o +1 da certeira.
+  //  · Falhar por menos de 5: o livro não diz. Vale o conserto da p. 121 —
+  //    o T$ e o tempo se perdem, e o item fica como estava.
+  const oficinaPronta = () => typeof tabelaMelhoria === 'function' && typeof MAGICO_ARMA !== 'undefined' &&
+    !!window.GA_ItensEspeciais && !!window.GA_ITENS_ESPECIAIS;
+  function statsDoCatalogo(nome) {
+    const LC = typeof LojaCompleta !== 'undefined' ? LojaCompleta : window.LojaCompleta;
+    return nome && LC && LC.statsDeItem ? LC.statsDeItem(nome) : null;
+  }
+  //  Tabelas 3-7 e 8-7, pelo número (0 = nada)
+  function linhaTabMel(chave, n) {
+    const L = (window.GA_CRIACAO_ITENS || {})[chave] || [];
+    return n > 0 ? L.find(x => x.n === n) || null : null;
+  }
+  const precoTab = (chave, n) => (linhaTabMel(chave, n) || { preco: 0 }).preco;
+  const cdTab = (chave, n) => (linhaTabMel(chave, n) || { cd: 0 }).cd;
+  //  O grupo do item para o ⚒: { id, fam, rot, cd, por, base, st, municao,
+  //  pesada, categoria }. `por`: 'catalogo' (a Loja diz), 'mao' (escolhido
+  //  no ⚒), 'tipo' (o tipo de objeto do 🛡 é arma, armadura ou escudo).
+  //  id '' = não recebe melhoria, ou a ficha não sabe. null = não é objeto.
+  function grupoMelDe(f, it) {
+    if (!it) return null;
+    const ob = it.obj || {};
+    if (ob.tipo === 'nao') return null;
+    const adiv = tipoObjetoPeloNome(it.nome) || {};
+    if (adiv.por === 'nao' && !GRUPO_MEL[ob.grupo]) return null;      // animal ou serviço da Loja
+    const base = adiv.por === 'catalogo' || adiv.por === 'categoria' ? adiv.base || '' : '';
+    const k = semAcento(adiv.categoria || '');
+    let id = '', por = '';
+    if (GRUPO_MEL[ob.grupo]) { id = ob.grupo; por = 'mao'; }
+    else if (ob.grupo === 'nao') por = 'mao';
+    else if (base) {
+      const C = window.GA_CriacaoItens ? window.GA_CriacaoItens.categoriaDoNome(base) : null;
+      id = !C ? '' : C.id === 'arma-marcial' ? 'arma' : C.id === 'armadura-leve' ? (k === 'escudos' ? 'escudo' : 'armadura')
+        : C.id === 'personalizado' ? (/^instrumentos/.test(k) ? 'ferramenta' : '') : GRUPO_MEL[C.id] ? C.id : '';
+      if (id) por = 'catalogo';
+    }
+    if (!id && !ob.grupo) {
+      //  fora das categorias da Loja: o tipo de objeto do 🛡, confirmado ou
+      //  o palpite pelo nome ("Espada do avô" é arma)
+      const t = ob.tipo || (adiv.por === 'nome' ? adiv.tipo : '');
+      const b = OBJETOS[t];
+      if (b && ehDeCombate(b)) { id = b.cat === 'arma' ? 'arma' : b.cat === 'escudo' ? 'escudo' : t === 'armadura-pesada' ? 'armadura-pesada' : 'armadura'; por = 'tipo'; }
+    }
+    const g = GRUPO_MEL[id];
+    return { id: g ? id : '', fam: g ? g.fam : '', rot: g ? g.rot : '', cd: g ? g.cd : 0, por, base,
+      st: por === 'catalogo' ? statsDoCatalogo(base) : null, municao: id === 'municao', pesada: id === 'armadura-pesada',
+      categoria: adiv.categoria || '' };
+  }
+  //  onde o material entra (as linhas das Tabelas 3-9 e 3-4)
+  const slotMaterial = G => !G ? '' : G.fam === 'arma' ? 'arma' : G.fam === 'armadura' ? (G.pesada ? 'armaduraPesada' : 'armaduraLeve')
+    : G.fam === 'escudo' ? 'escudo' : G.fam === 'esoterico' ? 'esoterico' : '';
+  function materialDoItem(nome, G) {
+    const M = window.GA_MATERIAIS, m = M && nome ? M.porNome(nome) : null;
+    if (!m) return null;
+    const slot = slotMaterial(G), l = slot ? m.slots[slot] : null;
+    return { nome: m.nome, livro: m.livro, pag: m.pag, slot, preco: l ? l.preco : null, pecas: l ? l.pecas || 0 : 0, efeito: l ? l.efeito : '' };
+  }
+  //  As linhas de encanto da família (as tabelas do 🎁, com o "conta como dois")
+  function encantosDaFamilia(fam) {
+    if (fam === 'arma') return typeof MAGICO_ARMA !== 'undefined' ? MAGICO_ARMA : [];
+    if (fam === 'armadura' || fam === 'escudo') return typeof MAGICO_ARMADURA !== 'undefined' ? MAGICO_ARMADURA : [];
+    if (fam === 'esoterico') return typeof MAGICO_ESOTER !== 'undefined' ? MAGICO_ESOTER : [];
+    return [];
+  }
+  function vagasDoEncanto(G, nome) {
+    const r = encantosDaFamilia(G && G.fam).find(x => x.item === nome);
+    return r && r.doisEncantos ? 2 : 1;
+  }
+  //  Os encantos do item: os com nome (obj.enc) e os que só o mágico marcado
+  //  no 🛡 conta (obj.mag maior que a lista) — os dois ocupam vaga.
+  function encantosDoItem(ob, G) {
+    const nomes = Array.isArray(ob && ob.enc) ? ob.enc : [];
+    const listadas = nomes.reduce((s, n) => s + vagasDoEncanto(G, n), 0);
+    const mag = ((OBJ_MAGICO[ob && ob.mag] || {}).n) || 0;
+    return { nomes, listadas, soltas: Math.max(0, mag - listadas), total: Math.max(listadas, mag) };
+  }
+  //  O preço do item: o escrito no 🛡 (obj.preco) ou o do catálogo com as
+  //  melhorias, o material e os encantos que ele tem.
+  function precoDoItemObj(it, G) {
+    const ob = (it && it.obj) || {};
+    if (typeof ob.preco === 'number') return { preco: ob.preco, estimado: false };
+    const adiv = tipoObjetoPeloNome(it && it.nome) || {};
+    const meia = G && G.municao ? 0.5 : 1, E = encantosDoItem(ob, G), mat = ob.mat ? materialDoItem(ob.mat, G) : null;
+    return { preco: arredonda((adiv.preco || 0) + (precoTab('MELHORIAS_PADRAO', (ob.melh || []).length) +
+      precoTab('ENCANTOS_PADRAO', E.total)) * meia + ((mat && mat.preco) || 0)), estimado: true };
+  }
+  //  O efeito curto, como a 🔨 Criação de Itens escreve. A mesma melhoria
+  //  muda de gênero conforme a tabela ("banhada"/"banhado") e a 3-8 põe a
+  //  categoria entre parênteses ("Espinhoso (escudo)"); o nome exato vem
+  //  antes (Harmonizada e Harmonizado são melhorias diferentes).
+  function efeitoMelhoria(nome) {
+    const D2 = window.GA_CRIACAO_ITENS || {};
+    const L = (D2.MELHORIAS_3_8 || []).map(l => [l[1], l[2]]).concat((D2.MELHORIAS_OUTROS_LIVROS || []).map(l => [l[2], l[3]]));
+    const exato = s => semAcento(s).trim(), semPar = s => exato(s).replace(/\s*\(.*\)$/, ''),
+      semGenero = s => semPar(s).replace(/[ao](?=\s|$)/g, '');
+    for (const fn of [exato, semPar, semGenero]) {
+      const k = fn(nome), l = L.find(x => fn(x[0]) === k);
+      if (l) return l[1];
+    }
+    return '';
+  }
+  function efeitoEncanto(nome, fam) {
+    const LC = typeof LojaCompleta !== 'undefined' ? LojaCompleta : window.LojaCompleta;
+    const E = (LC && LC.ENCANTAMENTOS) || {};
+    const acha = l => (l || []).find(x => x.name === nome);
+    const r = acha(E[fam]) || Object.keys(E).map(k => acha(E[k])).find(Boolean);
+    return r ? r.effect : '';
+  }
+  //  Item mágico específico (as tabelas de itens nomeados): sem encanto (p. 334)
+  function nomeadoEspecifico(nome) {
+    const N = window.GA_ItensNomeados, k = semAcento(String(nome || '')).trim();
+    if (!N || !k) return null;
+    for (const lista of Object.keys(N)) {
+      const r = (N[lista] || []).find(x => semAcento(x.item || '').trim() === k);
+      if (r) return r;
+    }
+    return null;
+  }
+  //  A restrição do verbete (só munição, só escudo…): no item do catálogo,
+  //  o mapa do 🎁 responde; fora dele, o grupo escolhido responde o que
+  //  pode, e o resto fica liberado com o aviso de conferir.
+  function melhoriaCabeNoItem(r, G) {
+    if (!r.so) return { ok: true };
+    if (G.por === 'catalogo' && G.st) return { ok: typeof melhoriaCabe === 'function' ? !!melhoriaCabe(r, G.base) : true };
+    if (r.so === 'escudo') return { ok: G.fam === 'escudo' };
+    if (r.so === 'armadura') return { ok: G.fam === 'armadura' };
+    if (r.so === 'armaduraPesada') return { ok: G.fam === 'armadura' && G.pesada };
+    if (r.so === 'armaduraOuVestuario') return { ok: G.fam === 'armadura' || G.fam === 'vestuario' };
+    if (r.so === 'municao') return { ok: G.municao };
+    return { ok: true, confira: typeof RESTRICAO_ROTULO !== 'undefined' ? RESTRICAO_ROTULO[r.so] || '' : '' };
+  }
+  //  O que ainda pode entrar no item, e o porquê do que não pode. Só com o
+  //  pacote 'oficina' carregado (as tabelas do 🎁 e a regra do 🔮).
+  function opcoesMelhorar(f, it, G) {
+    const ob = it.obj || {}, tem = Array.isArray(ob.melh) ? ob.melh : [], usados = new Set(tem);
+    const cheio = tem.length >= MAX_MELHORIAS, F = FAMILIA_MEL[G.fam] || {};
+    const linhas = F.tab && typeof tabelaMelhoria === 'function' ? tabelaMelhoria(F.tab).rows : [];
+    const naTabela = n => linhas.some(l => l.item === n);
+    const melhorias = [];
+    linhas.forEach(r => {
+      if (r.item === 'Material especial' || usados.has(r.item)) return;
+      const c = melhoriaCabeNoItem(r, G);
+      if (!c.ok) return;                                       // não é para este item
+      let porque = '';
+      if (cheio) porque = 'o item já tem 4 melhorias';
+      else if (typeof melhoriaExclui === 'function' && melhoriaExclui(r.item, usados)) {
+        const par = (typeof MELHORIA_EXCLUI !== 'undefined' ? MELHORIA_EXCLUI : []).find(p => p.indexOf(r.item) >= 0 && usados.has(p[0] === r.item ? p[1] : p[0]));
+        porque = 'não combina com ' + (par ? (par[0] === r.item ? par[1] : par[0]) : 'o que o item tem');
+      } else if (typeof melhoriaPrereqFalta === 'function' && melhoriaPrereqFalta(r.item, usados)) {
+        const req = (typeof MELHORIA_PREREQ !== 'undefined' ? MELHORIA_PREREQ[r.item] : null) || [];
+        porque = req.indexOf('*') >= 0 ? 'exige outra melhoria antes' : 'exige ' + req.filter(naTabela).join(' ou ');
+      }
+      melhorias.push({ nome: r.item, livro: r.livro, pag: r.pag, efeito: efeitoMelhoria(r.item), pode: !porque, porque,
+        confira: c.confira || '', soGratis: r.item === 'Usado' });
+    });
+    const slot = slotMaterial(G), M = window.GA_MATERIAIS, materiais = [];
+    if (slot && M) {
+      const doCatalogo = G.por === 'catalogo' && G.st, cabem = doCatalogo ? M.queCabem(G.base, G.st) : null;
+      const temMat = !!ob.mat || usados.has('Material especial');
+      M.MATERIAIS.forEach(m => {
+        const l = m.slots[slot];
+        if (!l || (cabem && cabem.indexOf(m) < 0)) return;
+        const porque = temMat ? 'o item já é de ' + (ob.mat || 'material especial') : cheio ? 'o item já tem 4 melhorias' : '';
+        materiais.push({ nome: m.nome, livro: m.livro, pag: m.pag, preco: l.preco, pecas: l.pecas || 0, efeito: l.efeito, pode: !porque, porque,
+          confira: !doCatalogo && l.so ? (M.RESTRICAO_ROTULO || {})[l.so] || '' : '' });
+      });
+    }
+    const especifico = nomeadoEspecifico(it.nome), encantos = [];
+    if (F.enc && !especifico) {
+      const E = encantosDoItem(ob, G), IE = window.GA_ItensEspeciais, D2 = window.GA_ITENS_ESPECIAIS || {};
+      const INC = D2.ENCANTO_INCLUI || {}, EXI = D2.ENCANTO_EXIGE || {};
+      //  os sem nome também ocupam vaga e contam como "outro encanto"
+      const nomes = E.nomes.concat(Array(E.soltas).fill('?'));
+      const incluidos = E.nomes.map(n => INC[n]).filter(Boolean);
+      encantosDaFamilia(G.fam).forEach(r => {
+        if (E.nomes.indexOf(r.item) >= 0 || incluidos.indexOf(r.item) >= 0) return;
+        if (r.obs && /Apenas armaduras/i.test(r.obs) && G.fam !== 'armadura') return;
+        if (r.obs && /Apenas escudos/i.test(r.obs) && G.fam !== 'escudo') return;
+        const v = r.doisEncantos ? 2 : 1, cabe = E.total + v <= MAX_VAGAS_ENCANTO;
+        const pode = cabe && (!IE || IE.encantoPode(F.enc, 'maior', nomes, r.item));
+        let porque = '';
+        if (!cabe) porque = E.total >= MAX_VAGAS_ENCANTO ? 'o item já tem 3 encantos' : 'conta como dois: não cabe';
+        else if (!pode) {
+          const exige = EXI[r.item], inclui = INC[r.item];
+          porque = inclui && (E.nomes.indexOf(inclui) >= 0 || incluidos.indexOf(inclui) >= 0) ? 'já inclui ' + inclui + ', que o item tem'
+            : exige === '*' ? 'exige outro encanto antes' : exige ? 'exige ' + exige : 'não cabe neste item';
+        }
+        encantos.push({ nome: r.item, livro: r.livro, pag: r.pag, efeito: efeitoEncanto(r.item, F.enc), vagas: v, pode, porque });
+      });
+    }
+    return { melhorias, materiais, encantos, especifico, cheio };
+  }
+  //  A conta de acrescentar `chave` ('m:<melhoria>', 'mat:<material>' ou
+  //  'e:<encanto>'). Pura: a janela mostra, o botão aplica.
+  function planoMelhorar(f, it, chave) {
+    const G = grupoMelDe(f, it);
+    if (!G || !G.id || !chave || !oficinaPronta()) return null;
+    const i = String(chave).indexOf(':'), tipo = chave.slice(0, i), nome = chave.slice(i + 1);
+    const op = opcoesMelhorar(f, it, G);
+    const x = (tipo === 'm' ? op.melhorias : tipo === 'mat' ? op.materiais : tipo === 'e' ? op.encantos : []).find(o => o.nome === nome);
+    if (!x) return null;
+    const ob = it.obj || {}, mel = (ob.melh || []).length, E = encantosDoItem(ob, G), meia = G.municao ? 0.5 : 1;
+    const nMel = tipo === 'e' ? mel : mel + 1, vEnc = tipo === 'e' ? E.total + x.vagas : E.total;
+    const aumento = arredonda((precoTab('MELHORIAS_PADRAO', nMel) - precoTab('MELHORIAS_PADRAO', mel) +
+      precoTab('ENCANTOS_PADRAO', vEnc) - precoTab('ENCANTOS_PADRAO', E.total)) * meia);
+    const extra = tipo === 'mat' ? x.preco || 0 : 0, diff = arredonda(aumento + extra), P = precoDoItemObj(it, G);
+    const cdMel = cdTab('MELHORIAS_PADRAO', nMel), cdEnc = cdTab('ENCANTOS_PADRAO', vEnc);
+    //  destruido: pagar ou fabricar espera o 🔧 conserto (o 🎁 ainda anota o
+    //  que ele já tinha). semPreco: item fora do catálogo sem preço escrito
+    //  no 🛡 — a ficha não inventa um, só soma a diferença.
+    return { G, chave, tipo, nome, x, pode: x.pode, porque: x.porque,
+      destruido: ob.estado === 'destruido', semPreco: P.estimado && !G.base,
+      antes: { mel, enc: E.total, preco: P.preco, estimado: P.estimado },
+      depois: { mel: nMel, enc: vEnc, mag: MAG_POR_VAGAS[vEnc] || '', preco: arredonda(P.preco + diff) },
+      aumento, extra, diff, terco: arredonda(diff / 3), meia, cd: G.cd + cdMel + cdEnc, cdMel, cdEnc,
+      pm: tipo === 'e' ? x.vagas : 0 };
+  }
+  //  O teste de quem fabrica (p. 167): 'ok', 'falhou' ou 'estragou' (por 5
+  //  ou mais). 20 natural passa e 1 natural falha (p. 221).
+  function resultadoFabricar(total, cd, nat) {
+    if (nat === 20) return 'ok';
+    if (nat !== 1 && total >= cd) return 'ok';
+    return cd - total >= 5 ? 'estragou' : 'falhou';
+  }
+  //  A linha que entra no texto do item: o nome, a fonte e o efeito
+  function notaDaMelhoria(p) {
+    const x = p.x, fonte = x.livro ? x.livro + (x.pag ? ', p. ' + x.pag : '') : '';
+    const ef = String(x.efeito || '').trim();
+    return (p.tipo === 'e' ? '✨ ' : '⚒ ') + '<strong>' + esc(p.tipo === 'mat' ? 'Material especial: ' + p.nome : p.nome) + '</strong> (' +
+      (p.tipo === 'e' ? 'encanto' : 'melhoria') + (fonte ? ', ' + esc(fonte) : '') + ')' + (ef ? ': ' + esc(ef) + (/[.!?…]$/.test(ef) ? '' : '.') : '.');
+  }
+  //  Grava o plano: a lista, o material, o encanto (e a categoria mágica),
+  //  o preço novo e a linha no texto do item (uma vez só).
+  function aplicarPlano(ob, alvo, p) {
+    if (p.tipo === 'm') ob.melh = (ob.melh || []).concat(p.nome);
+    if (p.tipo === 'mat') { ob.melh = (ob.melh || []).concat('Material especial'); ob.mat = p.nome; }
+    if (p.tipo === 'e') { ob.enc = (ob.enc || []).concat(p.nome); ob.mag = p.depois.mag; }
+    if (!p.semPreco) ob.preco = p.depois.preco;
+    const linha = notaDaMelhoria(p), marca = linha.slice(0, linha.indexOf('</strong>') + 9);
+    if (String(alvo.notas || '').indexOf(marca) < 0) alvo.notas = (temConteudo(alvo.notas) ? alvo.notas + '<br>' : '') + linha;
+  }
+  //  ✕ do "Corrigir à mão": tira da lista sem devolver T$ nem mexer no preço
+  function tirarDaLista(ob, G, k) {
+    if (k === 'mat') { delete ob.mat; ob.melh = (ob.melh || []).filter(n => n !== 'Material especial'); return; }
+    const nome = k.slice(2);
+    if (k.indexOf('m:') === 0) ob.melh = (ob.melh || []).filter(n => n !== nome);
+    if (k.indexOf('e:') === 0 && (ob.enc || []).indexOf(nome) >= 0) {
+      const E = encantosDoItem(ob, G);
+      ob.enc = ob.enc.filter(n => n !== nome);
+      ob.mag = MAG_POR_VAGAS[Math.max(0, E.total - vagasDoEncanto(G, nome))] || '';
+    }
+  }
+  //  Quem pode fabricar (aviso, não trava: o mestre decide). Item superior:
+  //  Fabricar Item Superior, do inventor (p. 167), que faz 1 a 4 melhorias
+  //  nos níveis 2, 5, 8 e 11. Encanto: Fabricar Item Mágico, do inventor
+  //  (menor no 9, médio no 13, maior no 17), ou Encantar Itens Menores,
+  //  Médios e Maiores (Heróis de Arton p. 82), que usam Misticismo ou Religião.
+  function quemFabrica(f, p) {
+    const inv = (f.classes || []).reduce((m, c) => c && c.classe === 'inventor' ? Math.max(m, c.nivel || 0) : m, 0);
+    if (p.tipo !== 'e') {
+      if (!fixaNaFicha(f, 'inventor', 'Fabricar Item Superior'))
+        return { ok: false, txt: '⚠ Fabricar item superior exige a habilidade Fabricar Item Superior (p. 167), que esta ficha não tem.' };
+      const ate = inv >= 11 ? 4 : inv >= 8 ? 3 : inv >= 5 ? 2 : 1;
+      return p.depois.mel <= ate ? { ok: true, txt: '✔ Fabricar Item Superior: até ' + ate + (ate > 1 ? ' melhorias.' : ' melhoria.') }
+        : { ok: false, txt: '⚠ No seu nível, Fabricar Item Superior faz até ' + ate + (ate > 1 ? ' melhorias' : ' melhoria') + '; com esta, o item fica com ' + p.depois.mel + '.' };
+    }
+    const pids = (f.poderes || []).map(x => x && x.pid);
+    const pod = pids.indexOf('encantar-itens-maiores') >= 0 ? 3 : pids.indexOf('encantar-itens-medios') >= 0 ? 2 : pids.indexOf('encantar-itens-menores') >= 0 ? 1 : 0;
+    const fim = fixaNaFicha(f, 'inventor', 'Fabricar Item Mágico') ? (inv >= 17 ? 3 : inv >= 13 ? 2 : 1) : 0;
+    const ate = Math.max(pod, fim);
+    if (!ate) return { ok: false, txt: '⚠ Encantar exige Fabricar Item Mágico, do inventor, ou um poder Encantar Itens (Heróis de Arton, p. 82); esta ficha não tem.' };
+    return p.depois.enc <= ate ? { ok: true, txt: '✔ Pode encantar até item mágico ' + OBJ_MAGICO[MAG_POR_VAGAS[ate]].rot + '.' }
+      : { ok: false, txt: '⚠ Esta ficha encanta até item mágico ' + OBJ_MAGICO[MAG_POR_VAGAS[ate]].rot + '; com este, ele fica ' + OBJ_MAGICO[p.depois.mag].rot + '.' };
+  }
+  //  As perícias de fabricar: os Ofícios da ficha (o do grupo primeiro) e,
+  //  para encanto, Misticismo e Religião (Encantar Itens, Heróis p. 82).
+  function periciasDeFabricar(f, p) {
+    const F = FAMILIA_MEL[p.G.fam] || {}, quer = semAcento(F.oficio || '');
+    const ops = (f.oficios || []).map((o, i) => ({ k: 'of:' + i, rot: nomeOficio(o), v: valorOficio(f, i), tr: !!o.treinada,
+      bate: !!quer && semAcento(o.esp || '').trim() === quer })).filter(x => x.tr || x.rot !== 'Ofício');
+    if (p.tipo === 'e') ['misticismo', 'religiao'].forEach(k => {
+      const P = D.pericia(k);
+      if (P) ops.push({ k: 'p:' + k, rot: P.nome, v: valorPericia(f, k), tr: !!((f.pericias || {})[k] || {}).treinada, bate: false });
+    });
+    if (!ops.length && (f.oficios || []).length) ops.push({ k: 'of:0', rot: 'Ofício', v: valorOficio(f, 0), tr: false, bate: false });
+    return ops;
+  }
+  //  🎲 o teste de fabricar, pela rolagem da ficha (vai para o log da mesa,
+  //  como qualquer perícia). `k`: 'of:<i>' (um Ofício) ou 'p:<perícia>'.
+  function rolarFabricar(f, it, p, k) {
+    const tit = ' — ⚒ ' + (p.tipo === 'mat' ? 'material ' : '') + p.nome + ' em ' + (it.nome || 'item') + ' (CD ' + p.cd + ')';
+    const of = /^of:(\d+)$/.exec(k || ''), pe = /^p:(\w+)$/.exec(k || '');
+    let r = null;
+    if (of && f.oficios[+of[1]]) {
+      const o = f.oficios[+of[1]];
+      r = rolar(d20(valorOficio(f, +of[1])), quem(f) + ' · ' + nomeRolado(D.pericia('oficio'), o, nomeOficio(o)) + tit, 'mel:' + it.id, nomeOficio(o));
+    } else if (pe && D.pericia(pe[1])) {
+      const P = D.pericia(pe[1]);
+      r = rolar(d20(valorPericia(f, P.chave)), quem(f) + ' · ' + nomeRolado(P, (f.pericias || {})[P.chave]) + tit, 'mel:' + it.id, P.nome);
+    }
+    if (!r) return null;
+    const nat = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
+    return { total: r.total, nat: nat };
+  }
+  //  ⚒ aplica o plano: 'artesao' paga a diferença; 'gratis' não paga;
+  //  'fabrico' paga um terço e usa o teste { total, nat }. A unidade sai da
+  //  pilha, como no dano. Devolve { alvo, res, recado }.
+  function executarMelhorar(f, it, p, modo, teste) {
+    const nome = it.nome || 'o item', rotAdd = p.tipo === 'mat' ? 'material especial (' + p.nome + ')' : p.nome;
+    if (p.destruido && modo !== 'gratis')
+      return { alvo: it, res: 'destruido', recado: '✖ ' + nome + ' está destruído: o 🔧 conserto no 🛡 Estado vem antes.' };
+    const res = modo === 'fabrico' ? resultadoFabricar(teste.total, p.cd, teste.nat) : 'ok';
+    const custo = modo === 'fabrico' ? p.terco : p.diff;
+    const pm = modo === 'fabrico' && res === 'ok' ? p.pm : 0;
+    let pg = { pago: 0, faltou: 0 };
+    const recibo = '⚒ ' + rotAdd + ' em ' + nome + (modo === 'artesao' ? ' (artesão)' : modo === 'gratis' ? ' (de graça)'
+      : res === 'ok' ? ' (fabricado)' : res === 'falhou' ? ' (fabricar: falhou)' : ' (fabricar: estragou)');
+    const alvo = mexerNoObjeto(f, it, (ob, un) => {
+      pg = pagarServico(f, recibo, custo, modo !== 'gratis');
+      if (res === 'ok') aplicarPlano(ob, un, p);
+      if (res === 'estragou') ob.estado = 'destruido';
+      if (pm) {
+        f.pm.outros = (f.pm.outros || 0) - pm;
+        if (f.pm.atual != null) f.pm.atual = Math.min(f.pm.atual, pmMax(f));
+      }
+    }, (res === 'ok' ? '⚒ ' + rotAdd + ' em ' : res === 'estragou' ? '✖ Estragou ' : 'Tentou ⚒ ' + rotAdd + ' em ') + nome,
+    { grupos: ['compras', 'tibares'].concat(pm ? ['pm'] : []), separar: res !== 'falhou', foto: pm ? ['pm'] : [] });
+    const din = modo === 'gratis' ? ' De graça.' : pg.faltou ? ' ⚠ Não pagou: faltou T$ ' + num(arredonda(pg.faltou)) + '.'
+      : custo ? ' T$ ' + num(arredonda(pg.pago)) + ' pagos.' : '';
+    const dado = modo === 'fabrico' ? '🎲 ' + teste.total + ' contra CD ' + p.cd + (teste.nat === 20 ? ' (20 natural)' : teste.nat === 1 ? ' (1 natural)' : '') + ': ' : '';
+    const faltaram = modo === 'fabrico' ? p.cd - teste.total : 0;
+    const falhou = faltaram > 0 ? 'falhou por ' + faltaram : 'falhou';
+    const recado = res === 'ok'
+      ? dado + '⚒ ' + rotAdd + ' entrou' + (p.tipo === 'e' ? '; agora é mágico ' + OBJ_MAGICO[p.depois.mag].rot : '') + '.' + din +
+        (pm ? ' Sacrificou ' + pm + ' PM: o ＋ PM máximo desceu.' : '') + ((it.qtd || 0) > 1 ? ' Um dos ' + it.qtd + ' foi para uma linha própria.' : '')
+      : res === 'falhou'
+        ? dado + falhou + '. Nada entrou; o T$ e o tempo se perderam, como no conserto (p. 121).' + din
+        : dado + falhou + ', 5 ou mais: ✖ o item se estragou (p. 167). O 🔧 do 🛡 Estado o conserta.' + din;
+    return { alvo, res, recado };
   }
   //  🎒 o item da mochila de um NOME: o de nome igual; senão o nome de item
   //  mais comprido que aparece inteiro ("Espada longa (duas mãos)" é a
@@ -1862,7 +2265,7 @@
   //  mesmo nome: a espada nova não pode herdar a avaria da velha
   function objetoMexido(it) {
     const o = it && it.obj;
-    return !!(o && (o.dano || o.estado || o.mag || o.ajPv || o.ajRd || o.indestrutivel));
+    return !!(o && (o.dano || o.estado || o.mag || o.ajPv || o.ajRd || o.indestrutivel || o.melh || o.mat || o.enc));
   }
   //  Pilha (ideia 31): o golpe acerta UMA das três poções, não as três.
   //  Dano e avaria numa linha com mais de um separam uma unidade numa linha
@@ -10057,7 +10460,9 @@
                  data-campo="inventario.${i}.notas"
                  data-ph="O que este item faz: o encanto, o dano extra, a habilidade que custa PM…"
                  >${rico(it.notas)}</div>
-          </div>` : ''}
+          </div>
+          ${(G => G && G.id ? `<button type="button" class="ga-btn-sec fi-inv-melhorar" data-acao="inv-melhorar" data-i="${i}"
+              title="Melhoria, material especial ou encanto: o preço, a CD e o pagamento (Tormenta20 p. 164 e 334)">⚒ Melhorar ${esc(it.nome)}</button>` : '')(grupoMelDe(f, it))}` : ''}
         </li>`;
     }).join('');
 
@@ -10131,13 +10536,16 @@
     const ef = efeitoDoEstado(o);
     //  ideia 31: no item comum inteiro a tira fica apagada (sem borda); a
     //  arma, a armadura e o escudo, e o que levou dano, continuam marcados
-    const comum = !ehDeCombate(o) && o.estado === 'inteiro' && !o.dano;
+    //  (ideia 30: o item melhorado ou mágico também fica marcado)
+    const nMel = ((it.obj || {}).melh || []).length;
+    const comum = !ehDeCombate(o) && o.estado === 'inteiro' && !o.dano && !nMel && !o.M;
     const pal = textoPalpite(o);
     return `<button type="button" class="fi-inv-obj fi-inv-obj--${o.estado}${comum ? ' fi-inv-obj--comum' : ''}" data-acao="inv-objeto" data-i="${i}"
         title="${esc((it.nome || 'Este item') + ': dano, avaria e conserto' + (pal ? '. ' + pal.charAt(0).toUpperCase() + pal.slice(1) + ' (Tabela 5-4, p. 239)' : ''))}">
         <span class="fi-inv-obj-num">🛡 ${o.ind ? '♾ indestrutível' : 'RD ' + o.rd + ' · PV ' + o.pv + '/' + o.pvMax}</span>
         ${o.estado !== 'inteiro' ? `<span class="fi-inv-obj-estado">${esc(rotuloEstado(o) + (ef ? ': ' + ef : ''))}</span>` : ''}
         ${o.M ? `<span class="fi-inv-obj-mag">✨ mágico ${esc(o.M.rot)}</span>` : ''}
+        ${nMel ? `<span class="fi-inv-obj-mel">⚒ ${nMel} ${nMel > 1 ? 'melhorias' : 'melhoria'}</span>` : ''}
         ${o.T ? `<span class="fi-inv-obj-tam">${esc(o.T.curto)}</span>` : ''}
         ${pal ? `<span class="fi-inv-obj-como">${esc(pal)}</span>` : ''}
       </button>`;
@@ -10172,12 +10580,14 @@
   //  cópia de it.obj e a muda; o que sobrar passa pelo normObjeto.
   //  op.separar: mexe numa unidade separada da pilha; op.juntar: depois,
   //  devolve a unidade inteira à pilha. Devolve o item que ficou.
+  //  `fn` recebe também o item (o ⚒ escreve no texto dele) e op.foto, o que
+  //  mais entra na foto do ↶ (o ⚒ que sacrifica PM).
   function mexerNoObjeto(f, it, fn, rotulo, op) {
     op = op || {};
-    const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'tibares', 'compras'].concat(op.juntar ? ['ataques', 'equipDefesa'] : []));
+    const antes = window.GA_HistoricoJogo?.foto(f, ['inventario', 'tibares', 'compras'].concat(op.juntar ? ['ataques', 'equipDefesa'] : [], op.foto || []));
     let alvo = op.separar ? separarUm(f, it) : it;
     const o = Object.assign({}, alvo.obj || {});
-    fn(o);
+    fn(o, alvo);
     const n = normObjeto(o);
     if (n) alvo.obj = n; else delete alvo.obj;
     if (op.juntar) alvo = juntarDeVolta(f, alvo);
@@ -10268,7 +10678,7 @@
       </div>
       <h3 class="ob-sec">🔧 Conserto</h3>
       ${!consertar ? '<p class="ob-nota">Nada a consertar.</p>' : `
-      <p class="ob-nota">${esc(c.pericia)} contra CD ${c.cd}${c.categoria ? ' (' + esc(c.categoria.toLowerCase()) + (o.M ? ', mais o encanto' : '') + ')' : ''}.
+      <p class="ob-nota">${esc(c.pericia)} contra CD ${c.cd}${c.categoria ? ' (' + esc(c.categoria.toLowerCase()) + (c.nMel ? (c.nMel > 1 ? ', mais as melhorias' : ', mais a melhoria') : '') + (o.M ? ', mais o encanto' : '') + ')' : ''}.
         Cada tentativa leva 1 hora e custa T$ ${num(arredonda(c.custo))}, um décimo do preço; se falhar, perde os dois (Tormenta20, p. 121).</p>
       <div class="ob-linha ob-linha--botoes">
         <button type="button" class="ga-btn-principal" data-ob-acao="conserto-pago">🔧 Consertado: pagar T$ ${num(arredonda(c.custo))}</button>
@@ -10294,7 +10704,7 @@
       <label class="ob-chk"><input type="checkbox" data-ob="indestrutivel"${ob.indestrutivel ? ' checked' : ''}> Indestrutível (artefato)</label>
       <label class="ob-campo ob-campo--num"><span>Preço do item (T$)</span>
         <input class="fi-num" type="number" min="0" step="0.1" value="${c.preco}" data-ob="preco"></label>
-      ${c.precoEstimado ? '<p class="ob-nota">Preço do catálogo' + (o.M ? ', mais o do encanto' : '') + '. Se ele vale outro tanto, corrija: o conserto sai daqui.</p>' : ''}
+      ${c.precoEstimado ? '<p class="ob-nota">Preço do catálogo' + (c.nMel || o.M ? ', mais ' + [c.nMel ? (c.nMel > 1 ? 'o das melhorias' : 'o da melhoria') : '', o.M ? 'o do encanto' : ''].filter(Boolean).join(' e ') : '') + '. Se ele vale outro tanto, corrija: o conserto sai daqui.</p>' : ''}
       <details class="ob-mao"><summary>Corrigir à mão</summary>
         <div class="ob-linha">
           <label class="ob-campo ob-campo--num"><span>PV perdidos</span><input class="fi-num" type="number" min="0" value="${ob.dano || 0}" data-ob="dano"></label>
@@ -10320,7 +10730,140 @@
   }
   //  A janela 🛡 de um item. Relê a ficha a cada clique (o mestre pode estar
   //  com a de um jogador, e o banco troca o objeto da ficha quando chega).
-  function abrirObjeto(f0, itemId) {
+  //  ⚒ A aba Melhorar (ideia 30). `est`: o que está escolhido na janela
+  //  ({ sel, per }), que não é dado da ficha.
+  function htmlMelhorar(f, it, est, recado) {
+    const G = grupoMelDe(f, it), ob = it.obj || {};
+    const sel = (v, atual) => (v === atual ? ' selected' : '');
+    const linhaRecado = `<p class="ob-recado" role="status"${recado ? '' : ' hidden'}>${esc(recado || '')}</p>`;
+    //  o grupo que a ficha acharia sozinha, para o rótulo da opção vazia
+    const Gauto = ob.grupo ? grupoMelDe(f, Object.assign({}, it, { obj: Object.assign({}, ob, { grupo: '' }) })) : G;
+    const opsG = `<option value="">${esc(Gauto && Gauto.id ? (Gauto.por === 'catalogo' ? 'Pelo catálogo: ' : 'Pelo tipo de objeto: ') + Gauto.rot : 'Escolha o que ele é…')}</option>` +
+      Object.keys(GRUPO_MEL).map(k => `<option value="${k}"${sel(k, ob.grupo || '')}>${esc(GRUPO_MEL[k].rot)} (CD ${GRUPO_MEL[k].cd})</option>`).join('') +
+      `<option value="nao"${sel('nao', ob.grupo || '')}>Não recebe melhoria</option>`;
+    const campoGrupo = `<label class="ob-campo"><span>Que item é, para fabricar (a CD base, Tormenta20 p. 122)</span>
+      <select class="fi-sel" data-ob="grupo">${opsG}</select></label>`;
+    if (!G || !G.id) return `${linhaRecado}
+      <p class="ga-modal-dica">${ob.grupo === 'nao' ? 'Marcado como «não recebe melhoria».'
+        : G && G.categoria ? 'Pela Loja, ' + esc(it.nome) + ' é ' + esc(G.categoria.toLowerCase()) + ': não recebe melhoria.'
+        : 'A ficha não sabe que item é ' + esc(it.nome || 'este') + '.'}
+        Só armas, armaduras, escudos, esotéricos, ferramentas e vestuário recebem melhorias (Tormenta20, p. 164). Se ele for um desses, diga qual.</p>
+      ${campoGrupo}`;
+    if (!oficinaPronta()) return est.semTabelas
+      ? `<p class="ob-nota" role="alert">Não deu para buscar as tabelas de melhorias e encantos. Confira a internet e abra a janela de novo.</p>`
+      : `<p class="ob-nota" role="status">⏳ Buscando as tabelas de melhorias e encantos…</p>`;
+    const E = encantosDoItem(ob, G), F = FAMILIA_MEL[G.fam], P = precoDoItemObj(it, G);
+    const tb = v => 'T$\u00a0' + num(v);              // o T$ não se separa do número
+    const melh = (ob.melh || []).filter(n => n !== 'Material especial');
+    const encTxt = E.nomes.length || E.soltas
+      ? esc(E.nomes.join(', ')) + (E.soltas ? (E.nomes.length ? ' e ' : '') + E.soltas + ' sem nome (do mágico marcado no 🛡 Estado)' : '') +
+        ' — mágico ' + esc(OBJ_MAGICO[MAG_POR_VAGAS[E.total]].rot)
+      : 'nenhum';
+    const tem = `<div class="ob-mel-tem">
+        <p><strong>⚒ Melhorias</strong> (${(ob.melh || []).length} de ${MAX_MELHORIAS}): ${melh.length ? esc(melh.join(', ')) : ob.mat ? 'só o material' : 'nenhuma'}</p>
+        ${ob.mat ? `<p><strong>⛏ Material especial</strong>: ${esc(ob.mat)} <small>(conta como melhoria)</small></p>` : ''}
+        ${F.enc ? `<p><strong>✨ Encantos</strong>: ${encTxt}</p>` : ''}
+        <p class="ob-de">${esc(G.rot)}, CD base ${G.cd}${G.por === 'catalogo' && G.base ? ' (pelo catálogo: ' + esc(G.base) + ')' : ''} · ${P.estimado && !G.base ? 'sem preço: escreva no 🛡 Estado, se souber' : 'preço do item ' + tb(P.preco) + (P.estimado ? ' (pelo catálogo)' : '')}</p>
+        ${ob.estado === 'destruido' ? '<p class="ob-nota">✖ Destruído: o 🔧 conserto no 🛡 Estado vem antes de pagar ou fabricar.</p>' : ''}
+      </div>`;
+    const op = opcoesMelhorar(f, it, G);
+    const curto = s => { s = String(s || ''); return s.length > 56 ? s.slice(0, 53).trim() + '…' : s; };
+    const opt = (k, x, rot) => `<option value="${esc(k)}"${sel(k, est.sel)}${x.pode ? '' : ' disabled'}>${esc(rot)}</option>`;
+    const gm = op.melhorias.map(x => opt('m:' + x.nome, x, x.nome + ' — ' + (x.pode ? curto(x.efeito) + (x.soGratis ? ' (só 🎁)' : '') : x.porque))).join('');
+    const gmat = op.materiais.map(x => opt('mat:' + x.nome, x, x.nome + ' — ' + (!x.pode ? x.porque
+      : x.preco != null ? '+' + tb(x.preco) : 'não se vende' + (x.pecas ? ': ' + x.pecas + ' peças da criatura' : '')))).join('');
+    const ge = op.encantos.map(x => opt('e:' + x.nome, x, x.nome + (x.vagas > 1 ? ' (conta como dois)' : '') + ' — ' + (x.pode ? curto(x.efeito) : x.porque))).join('');
+    const campoSel = `<label class="ob-campo"><span>O que entra</span><select class="fi-sel" data-mel="sel">
+        <option value="">Escolha a melhoria, o material ou o encanto…</option>
+        ${gm ? `<optgroup label="Melhorias">${gm}</optgroup>` : ''}
+        ${gmat ? `<optgroup label="Material especial (é uma melhoria)">${gmat}</optgroup>` : ''}
+        ${ge ? `<optgroup label="Encantos">${ge}</optgroup>` : ''}
+      </select></label>
+      ${op.especifico ? '<p class="ob-nota">✨ ' + esc(it.nome) + ' é um item mágico específico: não recebe encanto (Tormenta20, p. 334).</p>' : ''}
+      ${!F.enc ? '<p class="ob-nota">Ferramenta e vestuário não recebem encanto nem material especial.</p>' : ''}`;
+    const p = est.sel ? planoMelhorar(f, it, est.sel) : null;
+    let plano = '';
+    if (p) {
+      const x = p.x, fonte = x.livro ? x.livro + (x.pag ? ', p. ' + x.pag : '') : '';
+      const nM = n => n + (n === 1 ? ' melhoria' : ' melhorias'), nE = n => n + (n === 1 ? ' encanto' : ' encantos');
+      const cdPartes = G.cd + ' de ' + G.rot.toLowerCase() + (p.cdMel ? ' + ' + p.cdMel + ' de ' + nM(p.depois.mel) : '') + (p.cdEnc ? ' + ' + p.cdEnc + ' de ' + nE(p.depois.enc) : '');
+      const Q = quemFabrica(f, p), pers = periciasDeFabricar(f, p);
+      const kPer = est.per && pers.some(o => o.k === est.per) ? est.per : ((pers.find(o => o.bate) || pers.find(o => o.tr) || pers[0] || {}).k || '');
+      const travado = !p.pode || x.soGratis || p.destruido;
+      plano = `
+      <div class="ob-mel-plano">
+        <p><strong>${esc(p.tipo === 'mat' ? 'Material especial: ' + p.nome : p.nome)}</strong>${fonte ? ' <small>(' + esc(fonte) + ')</small>' : ''}${x.efeito ? ': ' + esc(x.efeito) : ''}</p>
+        ${!p.pode ? '<p class="ob-nota">✖ Não entra: ' + esc(p.porque) + '.</p>' : ''}
+        ${p.pode && p.destruido ? '<p class="ob-nota">✖ O item está destruído: pagar ou fabricar espera o 🔧 conserto. O 🎁 ainda anota o que ele já tinha.</p>' : ''}
+        ${p.semPreco ? '<p class="ob-nota">A ficha não sabe o preço deste item: soma só a diferença, sem gravar preço.</p>' : ''}
+        ${x.confira ? '<p class="ob-nota">⚠ Confira: ' + esc(x.confira.charAt(0).toLowerCase() + x.confira.slice(1)) + '. A ficha não acha este item no catálogo para conferir sozinha.</p>' : ''}
+        <p class="ob-de">${p.tipo === 'e' ? 'Encantos ' + p.antes.enc + ' → ' + p.depois.enc + ' (mágico ' + esc(OBJ_MAGICO[p.depois.mag].rot) + ')' : 'Melhorias ' + p.antes.mel + ' → ' + p.depois.mel}
+          · preço ${p.semPreco ? '' : tb(p.antes.preco) + ' → ' + tb(p.depois.preco) + ' '}(+${tb(p.diff)}${p.extra ? ', ' + tb(p.extra) + ' do material' : ''})
+          · CD de fabricar ${p.cd} (${esc(cdPartes)})</p>
+        ${p.meia < 1 ? '<p class="ob-nota">Pacote de munição: o aumento é a metade (Tormenta20, p. 151).</p>' : ''}
+        ${p.tipo === 'mat' && x.preco == null ? '<p class="ob-nota">O livro não vende este material' + (x.pecas ? ': a fabricação pede ' + x.pecas + ' peças da criatura' : '') + '. Combine com o mestre.</p>' : ''}
+      </div>
+      <div class="ob-linha ob-linha--botoes">
+        <button type="button" class="ga-btn-principal" data-ob-acao="mel-artesao"${travado ? ' disabled' : ''}>🛠 Artesão: pagar ${tb(p.diff)}</button>
+        <button type="button" class="ga-btn-sec" data-ob-acao="mel-gratis"${p.pode ? '' : ' disabled'}>🎁 De graça</button>
+      </div>
+      <p class="ob-nota">🎁 é o presente do mestre, ou o que o item já tinha e faltava anotar.${x.soGratis ? ' «Usado» não se encomenda: só vem de item de segunda mão (Heróis de Arton, p. 240).' : ''}</p>
+      <fieldset class="ob-mel-fab"${travado ? ' disabled' : ''}>
+        <legend>🔨 Eu fabrico: ${tb(p.terco)} (um terço) e um teste contra CD ${p.cd}</legend>
+        <p class="ob-nota">${esc(Q.txt)}</p>
+        <div class="ob-linha">
+          <label class="ob-campo"><span>Perícia</span><select class="fi-sel" data-mel="per">${pers.map(o =>
+            `<option value="${o.k}"${sel(o.k, kPer)}>${esc(o.rot)} ${sinal(o.v)}${o.tr ? '' : ' (sem treino)'}</option>`).join('')}</select></label>
+          <button type="button" class="ga-btn-sec" data-ob-acao="mel-rolar"${kPer ? '' : ' disabled'}>🎲 Rolar e fabricar</button>
+        </div>
+        <div class="ob-linha">
+          <label class="ob-campo ob-campo--num"><span>Ou o resultado que tirou</span>
+            <input class="fi-num" type="number" inputmode="numeric" data-mel-res></label>
+          <button type="button" class="ga-btn-sec" data-ob-acao="mel-usar">✔ Usar o resultado</button>
+        </div>
+        <p class="ob-nota">Passou: entra. Falhou: o T$ e o tempo se perdem, como no conserto (p. 121). Falhou por 5 ou mais: o item se estraga (p. 167) e fica ✖ destruído até o 🔧 conserto.${
+          p.pm ? ' Encantar sacrifica ' + p.pm + ' PM para sempre: sai do ＋ PM máximo, e volta se você destruir o item (p. 334).' : ''} O livro conta um mês de trabalho para item superior ou mágico (p. 121).</p>
+      </fieldset>`;
+    }
+    const lista = melh.map(n => ['m:' + n, '⚒ ' + n]).concat(ob.mat ? [['mat', '⛏ ' + ob.mat]] : [], E.nomes.map(n => ['e:' + n, '✨ ' + n]));
+    const corrigir = lista.length ? `<details class="ob-mao"><summary>Corrigir à mão</summary>
+        <ul class="ob-mel-lista">${lista.map(([k, rot]) => `<li><span>${esc(rot)}</span>
+          <button type="button" class="fi-mini fi-mini--x" data-ob-acao="mel-tira" data-k="${esc(k)}" aria-label="Tirar ${esc(rot.slice(2))} da lista">✕</button></li>`).join('')}</ul>
+        <p class="ob-nota">Tira da lista sem devolver T$ e sem mexer no preço; a linha no texto do item se apaga no ✎. É para desfazer um clique errado.</p>
+      </details>` : '';
+    return `${tem}
+      ${linhaRecado}
+      <h3 class="ob-sec">＋ Acrescentar</h3>
+      ${campoSel}
+      ${plano}
+      <h3 class="ob-sec">🧾 O que ele é</h3>
+      ${campoGrupo}
+      ${corrigir}
+      <details class="ob-regras"><summary>As regras, em resumo</summary>
+        <p>Só armas, armaduras, escudos, esotéricos, ferramentas e vestuário recebem melhorias: cada uma uma vez, até quatro. O preço e a CD sobem pelo número: +T$ 300, 3.000, 9.000 e 18.000; +5, 10, 15 e 20 na CD (Tormenta20, Tabela 3-7, p. 164).</p>
+        <p>No item pronto, paga-se a diferença pelo número novo; quem fabrica paga um terço e faz o teste contra a CD nova, e falhar por 5 ou mais estraga o item. Fabricar item superior pede a habilidade Fabricar Item Superior (p. 167).</p>
+        <p>Material especial é uma melhoria, com o preço do material por cima (Tabela 3-9, p. 167; Ameaças de Arton, Tabela 3-4, p. 400).</p>
+        <p>Encantos: 1, 2 ou 3 vagas fazem o item mágico menor, médio ou maior (+10, +20 ou +40 em PV e RD); +T$ 18.000, 36.000 e 72.000 e +10, 15 e 20 na CD (Tabela 8-7, p. 334). Alguns contam como dois. Quem encanta sacrifica 1, 2 ou 3 PM para sempre. Item mágico específico não recebe encanto.</p>
+        <p>Pacote de munição paga metade do aumento (p. 151). O efeito de cada melhoria e encanto vai para o texto do item: a ficha não soma os números sozinha.</p>
+      </details>`;
+  }
+  //  A aba ⚒ aparece no que recebe melhoria, no item que a ficha não conhece
+  //  (para dizer o que ele é) e no que alguém marcou à mão (para desfazer).
+  //  A corda e a poção do catálogo ficam só com o 🛡: o livro já respondeu.
+  function mostraMelhorar(f, it) {
+    const G = grupoMelDe(f, it);
+    return !!G && (!!G.id || !!(it.obj && it.obj.grupo) || !G.base);
+  }
+  //  As duas abas da janela do item.
+  function abasObjeto(aba) {
+    const b = (k, rot) => `<button type="button" role="tab" id="ob-aba-${k}" class="ob-aba${aba === k ? ' ob-aba--ativa' : ''}" data-ob-aba="${k}"
+      aria-selected="${aba === k}" aria-controls="ob-painel" tabindex="${aba === k ? 0 : -1}">${rot}</button>`;
+    return `<div class="ob-abas" role="tablist" aria-label="O que fazer com o item">${b('estado', '🛡 Estado')}${b('melhorar', '⚒ Melhorar')}</div>`;
+  }
+  //  A janela 🛡 de um item (e a ⚒, ideia 30). Relê a ficha a cada clique
+  //  (o mestre pode estar com a de um jogador, e o banco troca o objeto da
+  //  ficha quando chega).
+  function abrirObjeto(f0, itemId, abaInicial) {
     if (!window.GA_abrirModal) return;
     const fid = f0.id;
     const ov = window.GA_abrirModal(`
@@ -10330,7 +10873,17 @@
     const caixa = ov.querySelector('.ga-modal');
     if (caixa) caixa.classList.add('ob-modal');
     const corpo = ov.querySelector('[data-ob-corpo]');
-    let recado = '';
+    let recado = '', aba = abaInicial === 'melhorar' ? 'melhorar' : 'estado', esperando = false, pedidos = 0;
+    const est = { sel: '', per: '', semTabelas: false };
+    //  A página dos jogadores busca as tabelas do 🎁 na primeira vez. Duas
+    //  tentativas no máximo: sem o limite, um arquivo que chega quebrado
+    //  faria o pintar pedir o pacote de novo para sempre.
+    function pedirTabelas() {
+      if (esperando || oficinaPronta()) return;
+      if (!window.GA_Pacotes || pedidos >= 2) { est.semTabelas = true; return; }
+      esperando = true; pedidos++;
+      window.GA_Pacotes.depois('oficina', () => { esperando = false; if (aba === 'melhorar') pintar(); });
+    }
     const achar = () => {
       const f = fichaAberta();
       const it = f && f.id === fid ? f.inventario.find(x => x.id === itemId) : null;
@@ -10339,29 +10892,83 @@
     function pintar(foco) {
       const x = achar();
       if (!x) { if (ov._fechar) ov._fechar(); return; }
-      ov.querySelector('[data-ob-tit]').textContent = '🛡 ' + (x.it.nome || 'Item sem nome');
-      corpo.innerHTML = htmlObjeto(x.f, x.it, recado);
+      const comMel = mostraMelhorar(x.f, x.it);
+      if (!comMel) aba = 'estado';
+      if (aba === 'melhorar') pedirTabelas();
+      ov.querySelector('[data-ob-tit]').textContent = (aba === 'melhorar' ? '⚒ ' : '🛡 ') + (x.it.nome || 'Item sem nome');
+      corpo.innerHTML = (comMel ? abasObjeto(aba) : '') +
+        `<div class="ob-painel" id="ob-painel"${comMel ? ' role="tabpanel" aria-labelledby="ob-aba-' + aba + '"' : ''}>` +
+        (aba === 'melhorar' ? htmlMelhorar(x.f, x.it, est, recado) : htmlObjeto(x.f, x.it, recado)) + '</div>';
       const el = foco && corpo.querySelector(foco);
       if (el) el.focus();
     }
+    function trocarAba(nova) {
+      if (nova === aba) return;
+      aba = nova; recado = '';
+      pintar('[data-ob-aba="' + nova + '"]');
+    }
+    //  ← → entre as abas, como pede o padrão de abas (WAI-ARIA)
+    corpo.addEventListener('keydown', e => {
+      const t = e.target.closest && e.target.closest('[data-ob-aba]');
+      if (!t || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      trocarAba(t.dataset.obAba === 'estado' ? 'melhorar' : 'estado');
+    });
     corpo.addEventListener('change', e => {
-      const el = e.target, k = el && el.dataset && el.dataset.ob;
+      const el = e.target, m = el && el.dataset && el.dataset.mel;
+      if (m) { est[m] = el.value; recado = ''; return pintar('[data-mel="' + m + '"]'); }
+      const k = el && el.dataset && el.dataset.ob;
       const x = k && achar();
       if (!x) return;
       const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.value;
       mexerNoObjeto(x.f, x.it, o => {
         if (el.type === 'number' && (el.value === '' || isNaN(v))) delete o[k];
-        else if ((k === 'tipo' || k === 'estado' || k === 'mag' || k === 'tam') && !v) delete o[k];
+        else if ((k === 'tipo' || k === 'estado' || k === 'mag' || k === 'tam' || k === 'grupo') && !v) delete o[k];
         else o[k] = v;
       }, 'Mudou ' + (x.it.nome || 'o item') + ' (objeto)');
+      if (k === 'grupo') est.sel = '';
       recado = '';
       pintar('[data-ob="' + k + '"]');
     });
     corpo.addEventListener('click', e => {
+      const t = e.target.closest && e.target.closest('[data-ob-aba]');
+      if (t) return trocarAba(t.dataset.obAba);
       const b = e.target.closest && e.target.closest('[data-ob-acao]');
       const x = b && achar();
       if (!x) return;
       const { f, it } = x, o = objetoDe(f, it), nome = it.nome || 'o item', ac = b.dataset.obAcao;
+      //  ⚒ melhorar: artesão, de graça, fabricar (rolando ou com o número)
+      if (ac.indexOf('mel-') === 0) {
+        if (ac === 'mel-tira') {
+          const G = grupoMelDe(f, it);
+          mexerNoObjeto(f, it, ob => tirarDaLista(ob, G, b.dataset.k || ''), 'Corrigiu as melhorias de ' + nome);
+          recado = '✕ Tirado da lista. O preço e o T$ ficaram como estavam.';
+          return pintar();
+        }
+        const p = planoMelhorar(f, it, est.sel);
+        if (!p || !p.pode) return pintar();
+        let teste = null;
+        if (ac === 'mel-usar') {
+          const v = parseInt((corpo.querySelector('[data-mel-res]') || {}).value, 10);
+          if (!isFinite(v)) { recado = 'Escreva o resultado do teste, ou role.'; return pintar('[data-mel-res]'); }
+          teste = { total: v, nat: null };
+        }
+        if (ac === 'mel-rolar') {
+          const pers = periciasDeFabricar(f, p);
+          const k = est.per && pers.some(q => q.k === est.per) ? est.per : ((pers.find(q => q.bate) || pers.find(q => q.tr) || pers[0] || {}).k);
+          teste = k ? rolarFabricar(f, it, p, k) : null;
+          if (!teste) { recado = 'Não deu para rolar aqui. Role na mesa e escreva o resultado.'; return pintar('[data-mel-res]'); }
+        }
+        const modo = ac === 'mel-artesao' ? 'artesao' : ac === 'mel-gratis' ? 'gratis' : 'fabrico';
+        const r = executarMelhorar(f, it, p, modo, teste);
+        itemId = r.alvo.id;
+        recado = r.recado;
+        if (r.res === 'ok') est.sel = '';
+        //  o número aparece quando o 🎲 animado para (como no simbionte)
+        const espera = ac === 'mel-rolar' && window.GA_DadoAnimado && window.GA_DadoAnimado.duracao ? window.GA_DadoAnimado.duracao() : 0;
+        if (espera) { recado = '🎲 …'; pintar(); setTimeout(() => { recado = r.recado; pintar(); }, espera); return; }
+        return pintar();
+      }
       if (!o) return;
       if (ac === 'dano') {
         const ign = !!(corpo.querySelector('[data-ob-ignora]') || {}).checked;
@@ -11610,6 +12217,12 @@
     'inv-objeto'(e, btn, acao, f) {
       const it = btn.dataset.item ? f.inventario.find(x => x.id === btn.dataset.item) : f.inventario[+btn.dataset.i];
       if (it) abrirObjeto(f, it.id);
+      return;
+    },
+    //  ⚒ a mesma janela, já na aba Melhorar (ideia 30)
+    'inv-melhorar'(e, btn, acao, f) {
+      const it = f.inventario[+btn.dataset.i];
+      if (it) abrirObjeto(f, it.id, 'melhorar');
       return;
     },
   });

@@ -5881,6 +5881,96 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .ob-regras summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-dim); }
 .ob-regras p { margin: 0.25rem 0 0; font-size: var(--fs-sm); }
 
+/* ── ⚒ Melhorar (09/12/2026, ideia 30): as duas abas da janela do item ── */
+.fi-inv-obj-mel { color: var(--rust-dark); }
+.fi-inv-melhorar {
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 0.25rem;
+}
+.ob-abas {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  border-bottom: 1px solid var(--parchment3);
+}
+.ob-aba {
+  min-width: 0;
+  margin-bottom: -1px;
+  padding: 0.5rem 0.75rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-md);
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--raio) var(--raio) 0 0;
+  cursor: pointer;
+}
+.ob-aba:hover { color: var(--ink); }
+.ob-aba--ativa {
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--parchment);
+  border-color: var(--parchment3);
+  border-bottom-color: var(--parchment);
+}
+.ob-painel { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.ob-mel-tem,
+.ob-mel-plano {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--raio);
+}
+.ob-mel-tem {
+  background: var(--parchment2);
+  border: 1px solid var(--parchment3);
+  border-left: 4px solid var(--gold-dim);
+}
+.ob-mel-plano { border: 1px dashed var(--gold-dim); }
+.ob-mel-tem p,
+.ob-mel-plano p { margin: 0; min-width: 0; }
+.ob-mel-fab {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--parchment3);
+  border-radius: var(--raio);
+}
+.ob-mel-fab legend {
+  padding: 0 0.25rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-md);
+  color: var(--rust-dark);
+}
+.ob-mel-fab:disabled { opacity: 0.6; }
+/* o 🛠 e o 🎁 travados (não cabe, "só 🎁", item destruído) parecem travados */
+.ob-linha--botoes > button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* o 🎲 e o ✔ do "Eu fabrico": largura de verdade, e quebram linha no
+   celular (o flex: 1 do style.css a 560px os espremia numa coluna de
+   letras, como já tinha feito com os do conserto) */
+.ob-mel-fab .ob-campo { flex: 1 1 12rem; }
+.ob-mel-fab .ob-linha > .ga-btn-sec { flex: 1 1 10rem; }
+.ob-mel-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+.ob-mel-lista li { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: var(--fs-sm); }
+
 @media (pointer: coarse) {
-  .fi-inv-obj, .fi-obj-chip { min-height: 44px; }
+  .fi-inv-obj, .fi-obj-chip, .ob-aba, .fi-inv-melhorar { min-height: 44px; }
+  /* a janela mora fora do #ficha-content: a regra do .fi-mini de lá não chega */
+  .ob-mel-lista .fi-mini { min-width: 2.75rem; min-height: 2.75rem; }
+  .ob-mao summary,
+  .ob-regras summary { padding-block: 0.75rem; }
 }

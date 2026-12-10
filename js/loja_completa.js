@@ -1200,6 +1200,9 @@ const LojaCompleta = (function () {
     statsDeItem:       statsDeItem,
     catalogoNomes:     catalogoNomes,
     CONFIG_PADRAO:     _clonar(CONFIG_PADRAO),
+    // o efeito curto de cada encanto, por categoria: o ⚒ Melhorar da
+    // ficha escreve no item o que o encanto faz (09/12/2026, ideia 30)
+    ENCANTAMENTOS:     _clonar(ENCANTAMENTOS),
     // classificação da comunidade (ambientes urbanos)
     CLASSIFICACOES:       _clonar(CLASSIFICACOES),
     ORDEM_CLASSIFICACOES: ORDEM_CLASSIFICACOES.slice(),
