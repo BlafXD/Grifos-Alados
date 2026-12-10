@@ -1877,7 +1877,9 @@
   //  · O efeito numérico fica no texto do item (decisão dele, 09/12): a
   //    ficha não soma sozinha o +1 da certeira.
   //  · Falhar por menos de 5: o livro não diz. Vale o conserto da p. 121 —
-  //    o T$ e o tempo se perdem, e o item fica como estava.
+  //    o T$ e o tempo se perdem, e o item fica como estava. Item destruído:
+  //    artesão e fabricar esperam o 🔧 conserto; o 🎁 continua livre, para
+  //    anotar o que ele já tinha (as duas, decisão dele, 10/12).
   const oficinaPronta = () => typeof tabelaMelhoria === 'function' && typeof MAGICO_ARMA !== 'undefined' &&
     !!window.GA_ItensEspeciais && !!window.GA_ITENS_ESPECIAIS;
   function statsDoCatalogo(nome) {
