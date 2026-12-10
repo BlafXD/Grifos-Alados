@@ -35,6 +35,12 @@
 /* ── ABAS ───────────────────────────────────────────────────────── */
 .loja-abas {
   display: flex;
+  /* 10/12/2026: a fileira não cabia entre ~769 e ~880 px nem com 5 abas
+     (a página rolava de lado até 219 px); com a 6ª (📖 Catálogo), até
+     ~1060. Agora cada aba fica no tamanho mínimo dela (o rótulo em duas
+     linhas, como já era), o respiro encolhe com a tela (o mesmo 1,8rem a
+     partir de ~1280 px) e, onde nem assim cabe, a fileira quebra em duas. */
+  flex-wrap: wrap;
   gap: 0;
   border-bottom: 2px solid var(--ink);
   margin-bottom: 2rem;
@@ -45,7 +51,8 @@
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.15em;
-  padding: 0.65rem 1.8rem 0.65rem;
+  padding: 0.65rem clamp(0.75rem, 3.2vw - 0.75rem, 1.8rem) 0.65rem;
+  width: min-content;
   cursor: pointer;
   border: 2px solid transparent;
   border-bottom: none;
@@ -506,7 +513,7 @@
 /* ── RESPONSIVO ─────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .loja-abas          { flex-direction: column; }
-  .loja-aba           { bottom: 0; border-bottom: 1px solid var(--ink-faded); }
+  .loja-aba           { bottom: 0; border-bottom: 1px solid var(--ink-faded); padding-inline: 1.8rem; width: auto; }
   .loja-aba.ativa     { border-color: var(--ink); }
   .loja-grid-itens    { grid-template-columns: 1fr; }
   .especial-grid      { grid-template-columns: 1fr; }
@@ -1313,4 +1320,122 @@
   color: var(--ink-faded);
   text-align: left;
   margin-top: 0.15rem;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   SUMÁRIO E 📖 CATÁLOGO (10/12/2026)
+   O sumário fica no topo da Loja do dia e do Catálogo: cada grupo com
+   a contagem, e o clique leva até ele. As armas se separam pela
+   proficiência (simples, marciais, exóticas, de fogo, munições), como
+   a Tabela 3-3 do livro. No Catálogo cada grupo é um <details>.
+   ══════════════════════════════════════════════════════════════════ */
+.loja-indice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+  background: var(--parchment2);
+  border: 1px solid var(--ink-faded);
+}
+.loja-indice-cab {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+.loja-indice-cab span { font-weight: 400; color: var(--ink-faded); letter-spacing: 0.05em; }
+.loja-indice-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.loja-indice-tipo {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-faded);
+  margin-right: 0.25rem;
+}
+.loja-indice-ir {
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: var(--parchment);
+  border: 1px solid var(--parchment3);
+  border-radius: var(--raio);
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.loja-indice-ir strong { font-weight: 700; margin-left: 0.25rem; }
+.loja-indice-ir:hover { border-color: var(--rust); }
+.loja-indice-ir:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+
+/* o grupo de proficiência das armas: entre o título do tipo e a empunhadura */
+.loja-grupo-prof { margin-bottom: 1rem; }
+.loja-divisor-prof {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border-left: 3px solid var(--rust);
+  padding: 0.25rem 0 0.25rem 0.5rem;
+  margin: 1rem 0 0.25rem;
+}
+/* quem o sumário leva até lá não fica embaixo da barra que gruda no topo */
+.loja-divisor-prof,
+.loja-divisor-cat[id],
+.loja-cat-secao { scroll-margin-top: calc(var(--nav-h, 3rem) + 0.75rem); }
+
+.loja-cat-intro {
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--ink-faded);
+  border-left: 3px solid var(--gold-dim);
+  padding-left: 0.75rem;
+  margin: 0 0 1rem;
+}
+.loja-cat-secao {
+  border: 1px solid var(--parchment3);
+  background: var(--parchment);
+  margin-bottom: 0.5rem;
+}
+.loja-cat-secao > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+.loja-cat-secao > summary:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.loja-cat-secao-nome { min-width: 0; }
+.loja-cat-secao-qtd {
+  margin-left: auto;
+  font-family: var(--ga-fonte-corpo);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-faded);
+  white-space: nowrap;
+}
+.loja-cat-secao[open] > summary { border-bottom: 1px solid var(--parchment3); }
+.loja-cat-corpo { padding: 0.75rem; }
+.loja-cat-solto { margin-top: 2rem; }
+
+@media (pointer: coarse) {
+  .loja-indice-ir { min-height: 44px; }
 }

@@ -135,6 +135,9 @@
       lojaContent.addEventListener('click', aoClicarLog);
       lojaContent.addEventListener('click', aoClicarComunidade);
       lojaContent.addEventListener('click', aoClicarLevar);
+      lojaContent.addEventListener('click', aoClicarIndice);
+      // o <details> não borbulha o "toggle": escuta na captura
+      lojaContent.addEventListener('toggle', aoAbrirSecao, true);
     }
 
     if (secaoLoja.classList.contains('active')) {
@@ -178,13 +181,20 @@
   }
 
   // Tela de espera da edição dos jogadores (enquanto o mestre não transmitiu).
+  //  O 📖 Catálogo não depende da loja do mestre (10/12/2026): enquanto ela
+  //  não chega, o jogador já pode folhear tudo o que os livros vendem.
   function renderizarAguardando(container) {
     container.innerHTML = `
       <div class="loja-cabecalho">
         <div class="loja-titulo-principal">Mercado &amp; Encantamentos</div>
         <p class="loja-subtitulo">Aguardando o mestre transmitir a loja…</p>
       </div>
-      <p class="loja-vazia">📡 Assim que o mestre rolar (ou abrir) a loja, ela aparece aqui sozinha.</p>`;
+      <p class="loja-vazia">📡 Assim que o mestre rolar (ou abrir) a loja, ela aparece aqui sozinha.</p>
+      <div class="loja-cat-solto">
+        <div class="loja-divisor-tipo"><hr/><h3>📖 Catálogo</h3><hr/></div>
+        <div class="loja-painel ativo" data-catalogo></div>
+      </div>`;
+    montarCatalogo(container.querySelector('[data-catalogo]'));
   }
 
   // ── TELA DE ERRO ─────────────────────────────────────────────────
@@ -809,6 +819,20 @@
       return;
     }
 
+    // 📖 Catálogo (10/12/2026): os grupos só têm cartões depois de abertos.
+    // A busca desenha todos na primeira letra, abre os grupos que acharam
+    // algo e, ao apagar a busca, devolve cada grupo como estava antes.
+    const secoes = Array.from(painel.querySelectorAll('.loja-cat-secao'));
+    if (inp.dataset.buscaAlvo === 'catalogo') {
+      if (termo && !painel.dataset.buscando) {
+        painel.dataset.buscando = '1';
+        secoes.forEach(s => { s.dataset.antes = s.open ? '1' : ''; encherSecao(s); });
+      } else if (!termo && painel.dataset.buscando) {
+        delete painel.dataset.buscando;
+        secoes.forEach(s => { s.open = !!s.dataset.antes; delete s.dataset.antes; });
+      }
+    }
+
     // Normal e Magias: cada item é um .item-card dentro de .loja-grid-itens / .loja-bloco-tipo
     painel.querySelectorAll('.item-card').forEach(el => {
       el.style.display = (!termo || _normBusca(el.textContent).indexOf(termo) >= 0) ? '' : 'none';
@@ -826,6 +850,18 @@
       const algum = Array.from(sec.querySelectorAll('.item-card')).some(el => el.style.display !== 'none');
       sec.style.display = algum ? '' : 'none';
     });
+    // as armas agrupadas pela proficiência: o título do grupo some junto
+    painel.querySelectorAll('.loja-grupo-prof').forEach(g => {
+      const algum = Array.from(g.querySelectorAll('.item-card')).some(el => el.style.display !== 'none');
+      g.style.display = algum ? '' : 'none';
+    });
+    if (inp.dataset.buscaAlvo === 'catalogo') {
+      secoes.forEach(s => {
+        const algum = Array.from(s.querySelectorAll('.item-card')).some(el => el.style.display !== 'none');
+        s.style.display = (!termo || algum) ? '' : 'none';
+        if (termo) s.open = algum;
+      });
+    }
     painel.querySelectorAll('.loja-bloco-tipo').forEach(bloco => {
       const algum = Array.from(bloco.querySelectorAll('.item-card')).some(el => el.style.display !== 'none');
       bloco.style.display = algum ? '' : 'none';
@@ -875,6 +911,10 @@
           🛎 Serviços
           <span class="loja-aba-count">${totalServ} serviço${totalServ !== 1 ? 's' : ''}</span>
         </button>
+        <button class="loja-aba" data-painel="painel-catalogo">
+          📖 Catálogo
+          <span class="loja-aba-count">${totalCatalogo()} itens</span>
+        </button>
       </div>
 
       <div class="loja-gerar-wrapper">
@@ -908,6 +948,7 @@
       <div id="painel-servicos" class="loja-painel">
         ${construirServicos()}
       </div>
+      <div id="painel-catalogo" class="loja-painel" data-catalogo></div>
     `;
 
     // Troca de abas
@@ -916,7 +957,9 @@
         container.querySelectorAll('.loja-aba').forEach(a => a.classList.remove('ativa'));
         container.querySelectorAll('.loja-painel').forEach(p => p.classList.remove('ativo'));
         aba.classList.add('ativa');
-        document.getElementById(aba.dataset.painel).classList.add('ativo');
+        const painel = document.getElementById(aba.dataset.painel);
+        if (painel.hasAttribute('data-catalogo')) montarCatalogo(painel);
+        painel.classList.add('ativo');
       });
     });
 
@@ -972,6 +1015,7 @@
   function restaurarPainel(container, painelAtivo) {
     const alvo = document.getElementById(painelAtivo);
     if (!alvo) return;
+    if (alvo.hasAttribute('data-catalogo')) montarCatalogo(alvo);
     container.querySelectorAll('.loja-aba').forEach(a => a.classList.remove('ativa'));
     container.querySelectorAll('.loja-painel').forEach(p => p.classList.remove('ativo'));
     alvo.classList.add('ativo');
@@ -1019,6 +1063,87 @@
   // ══════════════════════════════════════════════════════════════════
   //  LOJA NORMAL
   // ══════════════════════════════════════════════════════════════════
+  // ── GRUPOS DA VITRINE (10/12/2026) ───────────────────────────────
+  //  Pedido dele: separar as armas em simples, marciais e exóticas, como
+  //  a Tabela 3-3 do livro, e um sumário no topo. A proficiência vem do
+  //  catálogo (LojaCompleta.proficienciaDe), lida pelo NOME na hora de
+  //  desenhar — assim a loja que o mestre transmitiu antes disto também
+  //  se separa na página dos jogadores.
+  //  Armadura e item geral seguem a categoria do livro, como já era.
+  function profDoItem(item) {
+    if (item.prof) return item.prof;
+    return (typeof LojaCompleta !== 'undefined' && LojaCompleta.proficienciaDe &&
+      LojaCompleta.proficienciaDe(item.nome)) || 'outras';
+  }
+  function gruposDeArma() {
+    const L = (typeof LojaCompleta !== 'undefined' && LojaCompleta.PROFICIENCIAS) || [];
+    return L.concat([{ id: 'outras', rotulo: 'Outras armas' }]);
+  }
+  //  O nome curto de cada grupo no sumário: o bloco já diz "Armas" ou
+  //  "Armaduras", então "Armas marciais" vira "Marciais".
+  const ROTULO_CURTO = {
+    simples: 'Simples', marcial: 'Marciais', exotica: 'Exóticas', fogo: 'De fogo', municao: 'Munições',
+    outras: 'Outras', 'Armaduras Leves': 'Leves', 'Armaduras Pesadas': 'Pesadas',
+  };
+  function slugGrupo(s) {
+    return _normBusca(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'grupo';
+  }
+  //  tipo → grupo → categoria → itens, na ordem do livro: as armas pela
+  //  proficiência (e dentro dela pela empunhadura), o resto pela categoria
+  function agruparVitrine(itens) {
+    const blocos = [];
+    ORDEM_TIPOS_NORMAL.forEach(tipo => {
+      const doTipo = itens.filter(it => (it.tipo_item || 'misc') === tipo);
+      if (!doTipo.length) return;
+      const grupos = [];
+      const achar = (id, rotulo) => {
+        let g = grupos.find(x => x.id === id);
+        if (!g) { g = { id, rotulo, curto: ROTULO_CURTO[id] || rotulo, cats: [], qtd: 0 }; grupos.push(g); }
+        return g;
+      };
+      if (tipo === 'weapon') gruposDeArma().forEach(p => achar(p.id, p.rotulo));
+      doTipo.forEach(item => {
+        const cat = item.categoria || 'Outros';
+        const g = tipo === 'weapon' ? achar(profDoItem(item), '') : achar(cat, cat);
+        let c = g.cats.find(x => x.cat === cat);
+        if (!c) { c = { cat, itens: [] }; g.cats.push(c); }
+        c.itens.push(item);
+        g.qtd++;
+      });
+      blocos.push({ tipo, qtd: doTipo.length, grupos: grupos.filter(g => g.qtd) });
+    });
+    return blocos;
+  }
+  //  O sumário: cada grupo com a contagem, e o clique leva até ele.
+  //  `data-jog-livre`: na página dos jogadores a Loja é só-leitura, e
+  //  andar pela vitrine não escreve nada.
+  function indiceHTML(blocos, prefixo, total) {
+    const linhas = blocos.map(b => `
+      <div class="loja-indice-linha">
+        <span class="loja-indice-tipo">${TIPO_ICONES[b.tipo] || '•'} ${TIPO_LABELS[b.tipo] || b.tipo}</span>
+        ${b.grupos.map(g => `<button type="button" class="loja-indice-ir" data-jog-livre
+            data-loja-ir="loja-g-${prefixo}-${slugGrupo(g.id)}">${window.GA_esc(g.curto)} <strong>${g.qtd}</strong></button>`).join('')}
+      </div>`).join('');
+    return `
+      <nav class="loja-indice" aria-label="Sumário">
+        <div class="loja-indice-cab">Sumário <span>· ${total} ${total === 1 ? 'item' : 'itens'}</span></div>
+        ${linhas}
+      </nav>`;
+  }
+  function aoClicarIndice(e) {
+    const b = e.target.closest('[data-loja-ir]');
+    if (!b) return;
+    const alvo = document.getElementById(b.dataset.lojaIr);
+    if (!alvo) return;
+    // no 📖 Catálogo o grupo é um <details> fechado: abre antes de ir
+    if (alvo.tagName === 'DETAILS' && !alvo.open) alvo.open = true;
+    const calmo = document.documentElement.classList.contains('ga-sem-movimento') ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    alvo.scrollIntoView({ block: 'start', behavior: calmo ? 'auto' : 'smooth' });
+    const foco = alvo.querySelector('summary') || alvo;
+    foco.focus({ preventScroll: true });
+  }
+
   function construirLojaNormal(dados) {
     const itens = dados.itens || [];
     if (!itens.length) {
@@ -1029,55 +1154,119 @@
     // estoque para dar baixa no item certo (persistido no histórico).
     itens.forEach((item, i) => { item._idx = i; });
 
-    // Agrupa por tipo_item → categoria
-    const porTipo = {};
-    itens.forEach(item => {
-      const tipo = item.tipo_item || 'misc';
-      const cat  = item.categoria || 'Outros';
-      if (!porTipo[tipo]) porTipo[tipo] = {};
-      if (!porTipo[tipo][cat]) porTipo[tipo][cat] = [];
-      porTipo[tipo][cat].push(item);
-    });
+    const blocos = agruparVitrine(itens);
 
-    // Busca + resumo
+    // Busca + sumário (o sumário substituiu o resumo de totais, 10/12/2026)
     let html = buscaHTML('normal', '🔍 Buscar item — nome, dano, tipo…');
-    html += `<div class="loja-resumo">`;
-    html += `<span class="loja-resumo-item">Total: <strong>${itens.length} itens</strong></span>`;
-    ORDEM_TIPOS_NORMAL.forEach(tipo => {
-      if (!porTipo[tipo]) return;
-      const qtd = Object.values(porTipo[tipo]).flat().length;
-      html += `<span class="loja-resumo-item">${TIPO_LABELS[tipo]}: <strong>${qtd}</strong></span>`;
-    });
-    html += `</div>`;
+    html += indiceHTML(blocos, 'normal', itens.length);
 
-    // Itens por tipo e categoria
-    ORDEM_TIPOS_NORMAL.forEach(tipo => {
-      if (!porTipo[tipo]) return;
-
+    // Itens por tipo, grupo e categoria
+    blocos.forEach(b => {
       html += `
         <div class="loja-bloco-tipo">
           <div class="loja-divisor-tipo">
             <hr/>
-            <h3>${TIPO_ICONES[tipo] || '•'} ${TIPO_LABELS[tipo] || tipo}</h3>
+            <h3>${TIPO_ICONES[b.tipo] || '•'} ${TIPO_LABELS[b.tipo] || b.tipo}</h3>
             <hr/>
           </div>`;
-
-      Object.entries(porTipo[tipo]).forEach(([cat, catItens]) => {
-        html += `
-          <div class="loja-divisor-cat">
+      b.grupos.forEach(g => {
+        const id = `loja-g-normal-${slugGrupo(g.id)}`;
+        // arma: o grupo é a proficiência, e a empunhadura vem embaixo
+        if (b.tipo === 'weapon') {
+          html += `<div class="loja-grupo-prof">
+            <h4 class="loja-divisor-prof" id="${id}" tabindex="-1">${window.GA_esc(g.rotulo)}</h4>`;
+        }
+        g.cats.forEach((c, j) => {
+          html += `
+          <div class="loja-divisor-cat"${b.tipo !== 'weapon' && j === 0 ? ` id="${id}" tabindex="-1"` : ''}>
             <hr/>
-            <h4>${cat}</h4>
+            <h4>${window.GA_esc(c.cat)}</h4>
             <hr/>
           </div>
           <div class="loja-grid-itens">
-            ${catItens.map(item => construirCardItem(item)).join('')}
+            ${c.itens.map(item => construirCardItem(item)).join('')}
           </div>`;
+        });
+        if (b.tipo === 'weapon') html += `</div>`;
       });
-
       html += `</div>`;
     });
 
     return html;
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  //  📖 CATÁLOGO (10/12/2026)
+  //  Pedido dele: um sumário de TODOS os itens, não só do que a loja do
+  //  dia sorteou. São os 458 itens-base dos livros com o preço de tabela,
+  //  a ficha e a descrição de cada um, e o 🎒 Levar. Cada grupo é um
+  //  <details> que só desenha os cartões quando abre: os 458 de uma vez
+  //  (com as descrições) pesariam no celular sem ninguém ter pedido.
+  // ══════════════════════════════════════════════════════════════════
+  let _catalogo = null;    // [{tipo, grupos:[{id, cats:[{cat, itens}]}]}], montado uma vez
+  function blocosDoCatalogo() {
+    if (!_catalogo && typeof LojaCompleta !== 'undefined' && LojaCompleta.catalogoCompleto) {
+      _catalogo = agruparVitrine(LojaCompleta.catalogoCompleto());
+    }
+    return _catalogo || [];
+  }
+  function construirCatalogo() {
+    const blocos = blocosDoCatalogo();
+    if (!blocos.length) {
+      return '<p class="loja-vazia">O catálogo dos livros (js/loja_completa.js) não carregou nesta página.</p>';
+    }
+    const total = blocos.reduce((s, b) => s + b.qtd, 0);
+    let html = `
+      <p class="loja-cat-intro">Tudo o que os livros vendem: os ${total} itens com o preço de tabela, a ficha e a
+        descrição de cada um. A Loja do dia é o que está à venda agora; aqui está tudo o que existe.</p>`;
+    html += indiceHTML(blocos, 'cat', total);
+    html += buscaHTML('catalogo', '🔍 Buscar no catálogo — nome, dano, tipo…');
+    blocos.forEach(b => {
+      html += `
+        <div class="loja-bloco-tipo">
+          <div class="loja-divisor-tipo">
+            <hr/>
+            <h3>${TIPO_ICONES[b.tipo] || '•'} ${TIPO_LABELS[b.tipo] || b.tipo}</h3>
+            <hr/>
+          </div>`;
+      b.grupos.forEach(g => {
+        html += `
+          <details class="loja-cat-secao" id="loja-g-cat-${slugGrupo(g.id)}" data-cat-tipo="${b.tipo}" data-cat-grupo="${window.GA_esc(g.id)}">
+            <summary><span class="loja-cat-secao-nome">${window.GA_esc(g.rotulo)}</span>
+              <span class="loja-cat-secao-qtd">${g.qtd} ${g.qtd === 1 ? 'item' : 'itens'}</span></summary>
+            <div class="loja-cat-corpo"></div>
+          </details>`;
+      });
+      html += `</div>`;
+    });
+    return html;
+  }
+  //  Desenha os cartões de um grupo (uma vez só)
+  function encherSecao(sec) {
+    const corpo = sec.querySelector('.loja-cat-corpo');
+    if (!corpo || corpo.dataset.cheio) return;
+    const b = blocosDoCatalogo().find(x => x.tipo === sec.dataset.catTipo);
+    const g = b && b.grupos.find(x => x.id === sec.dataset.catGrupo);
+    if (!g) return;
+    corpo.dataset.cheio = '1';
+    corpo.innerHTML = g.cats.map(c => `
+      ${b.tipo === 'weapon' || g.cats.length > 1 ? `<div class="loja-divisor-cat"><hr/><h4>${window.GA_esc(c.cat)}</h4><hr/></div>` : ''}
+      <div class="loja-grid-itens">${c.itens.map(item => construirCardItem(item)).join('')}</div>`).join('');
+  }
+  function aoAbrirSecao(e) {
+    const sec = e.target;
+    if (sec && sec.classList && sec.classList.contains('loja-cat-secao') && sec.open) encherSecao(sec);
+  }
+  function totalCatalogo() {
+    if (typeof LojaCompleta === 'undefined' || !LojaCompleta.totaisItens) return 0;
+    const t = LojaCompleta.totaisItens();
+    return (t.weapon || 0) + (t.armor || 0) + (t.misc || 0);
+  }
+  //  O painel do catálogo se monta na primeira vez que alguém o abre
+  function montarCatalogo(painel) {
+    if (!painel || painel.dataset.montado) return;
+    painel.dataset.montado = '1';
+    painel.innerHTML = construirCatalogo();
   }
 
   function construirCardItem(item) {
@@ -1138,7 +1327,7 @@
     return `
       <div class="item-card${esgotado ? ' item-card--esgotado' : ''}">
         <div class="item-topo">
-          <span class="item-nome">${item.nome || '—'}</span>
+          <span class="item-nome">${window.GA_esc(item.nome || '—')}</span>
           ${badge}
         </div>
         <div class="item-precos">
@@ -1150,6 +1339,7 @@
           espacos: espacosDoItem(item),
           preco: parseFloat(item.preco_final),
           obs: obsDoItem(stats, precoFinal),
+          cat: item.nome || '',
         })}
         ${statsHtml ? `<hr class="item-linha"/><div class="item-stats">${statsHtml}</div>` : ''}
         ${descHtml}
@@ -1216,7 +1406,8 @@
            data-levar-nome="${esc(o.nome)}"
            data-levar-esp="${o.espacos}"
            data-levar-preco="${p == null ? '' : p}"
-           data-levar-obs="${esc(o.obs || '')}">
+           data-levar-obs="${esc(o.obs || '')}"
+           data-levar-cat="${esc(o.cat || '')}">
         <button type="button" class="item-levar" data-jog-livre data-levar-acao="pagar"
                 title="${esc(dica)}">${rotulo}</button>
         ${p != null ? `<button type="button" class="item-levar item-levar--gratis" data-jog-livre
@@ -1248,6 +1439,8 @@
       nome:    caixa.dataset.levarNome,
       espacos: parseFloat(caixa.dataset.levarEsp),
       obs:     caixa.dataset.levarObs || '',
+      // o nome do catálogo: a ficha acha a descrição por ele (10/12/2026)
+      cat:     caixa.dataset.levarCat || '',
       preco:   isNaN(preco) ? null : preco,
       pagar:   !semPagar,
     });

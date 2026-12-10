@@ -1155,6 +1155,68 @@ const LojaCompleta = (function () {
     return t;
   }
 
+  // ── PROFICIÊNCIA DAS ARMAS (10/12/2026) ────────────────────────────
+  //  Pedido dele: a Loja separa as armas em simples, marciais e exóticas,
+  //  como o livro. O ITENS_BASE guarda o propósito e a empunhadura
+  //  ("Corpo a Corpo — Leves"), não a proficiência — e a ORDEM dele, que
+  //  segue os livros, não serve de fonte: Clava-grão e Espada canora estão
+  //  no bloco marcial e são exóticas (Heróis p. 219, conferido pela
+  //  geometria do PDF). Lido das tabelas: Tormenta20 Tab. 3-3 (p. 144–145),
+  //  Heróis de Arton Tab. 3-1 e 3-2 (p. 218–219 e 224) e Ameaças de Arton
+  //  Tab. 3-1 (p. 394). Munição não tem proficiência própria (o livro a
+  //  repete embaixo de cada arma que a dispara): fica num grupo só dela.
+  const PROFICIENCIA = {
+    simples: ['Adaga', 'Espada curta', 'Foice', 'Bastão lúdico', 'Porrete', 'Clava', 'Lança', 'Maça',
+      'Bordão', 'Pique', 'Tacape', 'Azagaia', 'Besta leve', 'Funda', 'Besta de mão', 'Zarabatana', 'Arco curto'],
+    marcial: ['Machadinha', 'Adaga oposta', 'Agulha de Ahlen', 'Cinquedea', 'Dirk', 'Martelo leve', 'Neko-te',
+      'Cimitarra', 'Espada longa', 'Florete', 'Machado de batalha', 'Mangual', 'Martelo de guerra', 'Picareta',
+      'Tridente', 'Espada larga', 'Espadim', 'Gládio', 'Maça-estrela', 'Serrilheira', 'Alabarda', 'Alfange',
+      'Gadanho', 'Lança montada', 'Machado de guerra', 'Marreta', 'Montante', 'Bico de corvo', 'Desmontador',
+      'Espada de execução', 'Lança de justa', 'Malho', 'Martelo longo', 'Tan-korak', 'Tetsubo', 'Tai-tai',
+      'Arco longo', 'Besta pesada', 'Arco montado', 'Besta dupla'],
+    exotica: ['Chicote', 'Espada bastarda', 'Katana', 'Machado anão', 'Kimbata', 'Clava-grão', 'Espada canora',
+      'Açoite finntroll', 'Espada vespa', 'Espada-gadanho', 'Khopesh', 'Lança de falange', 'Machado de haste',
+      'Mordida do diabo', 'Pistola-punhal', 'Presa de serpente', 'Rapieira', 'Corrente de espinhos',
+      'Machado táurico', 'Lança de fogo', 'Marrão', 'Montante cinético', 'Rede', 'Arpão', 'Boleadeira',
+      'Chakram', 'Shuriken', 'Arco de guerra', 'Balestra', 'Besta de repetição'],
+    fogo: ['Pistola', 'Garrucha', 'Traque', 'Mosquete', 'Arcabuz', 'Bacamarte', 'Canhão portátil', 'Sifão cáustico'],
+    municao: ['Virotes (20)', 'Pedras (20)', 'Dardos (20)', 'Flechas (20)', 'Balas (20)', 'Bola de ferro (1)',
+      'Flechas assobiadoras (20)', 'Flechas de caça (20)', 'Flechas pesadas (20)', 'Virotes pesados (20)'],
+  };
+  //  A ordem e o nome de cada grupo, como a Loja e a ficha os mostram
+  const PROFICIENCIAS = [
+    { id: 'simples', rotulo: 'Armas simples' },
+    { id: 'marcial', rotulo: 'Armas marciais' },
+    { id: 'exotica', rotulo: 'Armas exóticas' },
+    { id: 'fogo',    rotulo: 'Armas de fogo' },
+    { id: 'municao', rotulo: 'Munições' },
+  ];
+  const _normNome = s => String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  let _profPorNome = null;
+  //  'simples' | 'marcial' | 'exotica' | 'fogo' | 'municao' | null (não é arma do catálogo)
+  function proficienciaDe(nome) {
+    if (!_profPorNome) {
+      _profPorNome = new Map();
+      for (const k of Object.keys(PROFICIENCIA)) PROFICIENCIA[k].forEach(n => _profPorNome.set(_normNome(n), k));
+    }
+    return _profPorNome.get(_normNome(nome)) || null;
+  }
+
+  // ── O CATÁLOGO INTEIRO, COMO LINHAS DE LOJA (10/12/2026) ────────────
+  //  A aba 📖 Catálogo mostra tudo o que existe nos livros, não só o que
+  //  a loja do dia sorteou: mesma linha do _montarLinhaItem, com o preço
+  //  de TABELA (sem desconto nem estoque) e a proficiência das armas.
+  //  Na ordem do ITENS_BASE, que é a dos livros.
+  function catalogoCompleto() {
+    return ITENS_BASE.map(it => {
+      const l = _montarLinhaItem(it, { descMin: 0, descMax: 0 });
+      l.desconto_pct = null;
+      l.preco_final = l.preco_original;
+      if (it.kind === 'weapon') l.prof = proficienciaDe(it.name);
+      return l;
+    });
+  }
+
   // ── LOOKUP DE ATRIBUTOS POR NOME (p/ Recompensas e a nuvem "📖 Descrição") ─
   //  Acha um item-base do catálogo pelo nome e devolve seus atributos de
   //  combate (dano/crítico/tipo/alcance de armas; bônus/penalidade de
@@ -1171,7 +1233,8 @@ const LojaCompleta = (function () {
       // "Armaduras Pesadas", "Escudos", "Ferramentas"…). É por ela que o
       // Gerador de Recompensas sabe que melhoria cabe em que item.
       if (it.kind === 'weapon')
-        return { kind: 'weapon', categoria: it.category, dano: it.damage, critico: it.crit, tipo: it.tipo, alcance: it.alcance, peso: it.peso, preco: it.price };
+        return { kind: 'weapon', categoria: it.category, dano: it.damage, critico: it.crit, tipo: it.tipo, alcance: it.alcance, peso: it.peso, preco: it.price,
+                 prof: proficienciaDe(it.name) };
       if (it.kind === 'armor')
         return { kind: 'armor', categoria: it.category, bonus: it.armor_bonus, penalidade: it.armor_penalty, peso: it.armor_weight, preco: it.price };
       return { kind: 'misc', categoria: it.category, peso: it.weight, preco: it.price };
@@ -1183,7 +1246,9 @@ const LojaCompleta = (function () {
   // Usado pela busca do "📖 Descrição" para listar TODA arma/armadura com
   // seus atributos, mesmo as que não têm texto de lore.
   function catalogoNomes() {
-    return ITENS_BASE.map(it => ({ nome: it.name, kind: it.kind, categoria: it.category }));
+    return ITENS_BASE.map(it => (it.kind === 'weapon'
+      ? { nome: it.name, kind: it.kind, categoria: it.category, prof: proficienciaDe(it.name) }
+      : { nome: it.name, kind: it.kind, categoria: it.category }));
   }
 
   // ── EXPORTAÇÃO ──────────────────────────────────────
@@ -1199,6 +1264,10 @@ const LojaCompleta = (function () {
     ORDEM_ESPECIFICOS: ORDEM_ESPECIFICOS.slice(),
     statsDeItem:       statsDeItem,
     catalogoNomes:     catalogoNomes,
+    // simples, marciais, exóticas, de fogo e munições (10/12/2026)
+    proficienciaDe:    proficienciaDe,
+    PROFICIENCIAS:     _clonar(PROFICIENCIAS),
+    catalogoCompleto:  catalogoCompleto,
     CONFIG_PADRAO:     _clonar(CONFIG_PADRAO),
     // o efeito curto de cada encanto, por categoria: o ⚒ Melhorar da
     // ficha escreve no item o que o encanto faz (09/12/2026, ideia 30)
