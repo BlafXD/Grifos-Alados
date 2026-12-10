@@ -1,7 +1,7 @@
 // ⚒ As melhorias, os materiais e os encantos que somam sozinhos (ideia 32,
 // 10/12/2026): js/ficha.js + js/itens-auto-data.js. Confere a CONTA, em
 // funções puras da ficha: o ataque e o dano feitos com o item, a Defesa e a
-// penalidade da peça em uso, a regra de não acumular (Tormenta20 p. 229 e
+// penalidade da peça em uso, a regra de não acumular (Tormenta20 p. 226 e
 // 334), o dado extra que não dobra no crítico e a ficha de antes.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,7 +59,7 @@ test('arma certeira e cruel: +1 no ataque e +1 no dano, só no ataque feito com 
   assert.match(L, /⚒ Certeira/, 'o ⓘ mostra de onde veio');
 });
 
-test('Flamejante: +1d6 de fogo como dano extra, que NÃO dobra no crítico (p. 230)', () => {
+test('Flamejante: +1d6 de fogo como dano extra, que NÃO dobra no crítico (p. 231)', () => {
   const { t, f } = ficha({ ataques: [ESPADA], inventario: [item('i1', 'Espada longa', 'arma', { enc: ['Flamejante'], mag: 'menor' })] }, 2);
   const esp = f.ataques[0];
   assert.equal(t.danoComExtras(esp, f).expr, '1d8+1d6');

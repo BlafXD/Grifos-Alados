@@ -50,7 +50,7 @@
 //  Uma linha que muda pelo lugar do item é um objeto: arma, armaduraLeve,
 //  armaduraPesada, escudo, esoterico (os do material) ou armadura/escudo.
 //
-//  ACUMULAR (Tormenta20 p. 229 e 334): no MESMO item, as melhorias e o
+//  ACUMULAR (Tormenta20 p. 226 e 334): no MESMO item, as melhorias e o
 //  material se somam aos encantos, mas entre os encantos vale o maior
 //  ("bônus por encantos não se acumulam": Formidável +2 e Magnífica +4 dão
 //  +4). Entre itens DIFERENTES vale o maior; a Defesa soma a da armadura, a

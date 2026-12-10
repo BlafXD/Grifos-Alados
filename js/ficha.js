@@ -2959,14 +2959,18 @@
     const id = a && a.municao && a.municao.item;
     return id ? (f.inventario || []).find(x => x.id === id) || null : null;
   }
-  //  O livro (Tormenta20 p. 229 e 334): efeitos de ITENS não se acumulam
-  //  entre si — de dois itens que dão o mesmo bônus, vale o maior (e, da
-  //  penalidade, a maior) —, mas no MESMO item as melhorias e o material se
-  //  somam aos encantos; entre os encantos do item vale o maior ("bônus por
-  //  encantos não se acumulam"). A Defesa soma a da armadura, a do escudo e
-  //  a de UM outro item (p. 229). Cada chamada de efeitosAuto é UMA
-  //  característica (uma perícia, a Defesa, o dano deste ataque…). Fora da
-  //  regra: os dados extras (não são bônus), a margem dobrada (é marca), a
+  //  O livro (Tormenta20 p. 226, "Acumulando Efeitos", e p. 334): efeitos de
+  //  ITENS não se acumulam entre si — de dois itens que dão o mesmo bônus,
+  //  vale o maior (e, da penalidade, a maior) —, mas no MESMO item as
+  //  melhorias e o material se somam aos encantos; entre os encantos do item
+  //  vale o maior (a p. 334 diz que encanto não acumula com encanto). A
+  //  Defesa soma a da armadura, a do escudo e a de UM outro item (p. 226).
+  //  Os pares da Tabela 3-8 (Certeira e Pungente, Cruel e Atroz, Ajustada e
+  //  Sob medida; Canalizador e Potencializador, de Heróis de Arton) SOMAM:
+  //  são melhorias, e a p. 334 manda somar as melhorias do item. O livro não
+  //  diz que a segunda substitui a primeira (decisão dele, 10/12/2026).
+  //  Cada chamada de efeitosAuto é UMA característica (uma perícia, a
+  //  Defesa, o dano deste ataque…). Fora da regra: os dados extras (não são bônus), a margem dobrada (é marca), a
   //  penalidade (é de cada peça), a RD (vale a maior, peça por peça, no
   //  rdTotal) e o que o livro diz que acumula (`soma`).
   const FORA_DO_ACUMULO = { danoDado: 1, margemX2: 1, penArm: 1, rd: 1 };
@@ -3021,8 +3025,8 @@
   //  Os passos de dano que o item dá ao ataque (adamante, o escudo espinhoso)
   function passosAutoAtq(f, a) { return f && a ? somaAuto(autoAtq(f, a, 'passo')) : 0; }
   //  Os dados extras ligados (o fogo da Flamejante) entram como um dano extra
-  //  a mais, que NÃO multiplica no crítico (Tormenta20 p. 230: "dados extras
-  //  não são multiplicados").
+  //  a mais, que NÃO multiplica no crítico (Tormenta20 p. 231: no crítico só
+  //  os dados da arma se multiplicam; bônus e dados extras ficam como estão).
   function extrasDoItemAuto(f, a) {
     if (!f || !a) return [];
     return autoAtq(f, a, 'danoDado').map(x => ({ dado: x.ef.d, fonte: x.nome, tipo: x.ef.t || '', ativo: true, critico: false, auto: true }));
@@ -3244,7 +3248,7 @@
       fo.item && !vale ? 'A peça não está em uso agora (o ✓ dela na 🛡 Defesa): não soma.' : '',
       !fo.item && ef.q ? 'Só vale ' + AUTO_Q[ef.q] + (vale ? ' — e vale agora.' : ' — não vale agora; a ficha confere sozinha.') : '',
       superado ? 'Não acumula com ' + superado + ': entre os encantos do mesmo item vale o maior (p. 334).' : '',
-      ef.a === 'danoDado' ? 'Entra como dano extra, que não multiplica no crítico (p. 230).' : '',
+      ef.a === 'danoDado' ? 'Entra como dano extra, que não multiplica no crítico (p. 231).' : '',
       ef.x ? 'Cresce: ' + explicaEscala(ef) + '.' : '',
       ef.atr ? 'Soma também a ' + nomeAtr(ef.atr) + '.' : '',
       ef.pen ? 'Já devolve a penalidade desta peça nesta perícia.' : '',
@@ -3286,7 +3290,7 @@
       return chipAuto(f, fo, i, true, m && m.nome !== fo.nome && m.v > valorAuto(f, ef, fo) ? m.nome : '');
     }).join('')).join('');
     return `<div class="fi-auto fi-auto--item" role="group" aria-label="O que as melhorias e os encantos de ${esc(it.nome || 'este item')} somam na ficha">
-        <span class="fi-auto-rot" title="Ligado, o número entra sozinho na conta (ataque, dano, Defesa, perícia) e aparece no ⓘ com ⚒ e o nome. Tracejado: só quando valer — ligue na hora. De dois itens com o mesmo bônus vale o maior (p. 229).">⚒ Soma na ficha</span>${chips}
+        <span class="fi-auto-rot" title="Ligado, o número entra sozinho na conta (ataque, dano, Defesa, perícia) e aparece no ⓘ com ⚒ e o nome. Tracejado: só quando valer — ligue na hora. De dois itens com o mesmo bônus vale o maior (p. 226).">⚒ Soma na ficha</span>${chips}
       </div>`;
   }
   //  Embaixo do ataque: a faixa do item dele e a da munição que ele gasta
