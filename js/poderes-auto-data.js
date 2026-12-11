@@ -29,7 +29,9 @@
 //          (multiplicador de crítico) · defesa · pv · pm · desloc (metros)
 //          · rd · carga (espaços) · penArm (penalidade de armadura) ·
 //          passo (passos no dado de dano, Tabela 3-2) · danoDado (dados
-//          extras no dano, com d: '1d8'; não multiplicam no crítico)
+//          extras no dano, com d: '1d8'; não multiplicam no crítico; com
+//          req e dReq, o dado vira dReq quando a ficha tem um poder que
+//          tem req de pré-requisito — a Escaramuça e a Superior)
 //    alc   só para ataque/dano/margem/mult: cac (corpo a corpo, Luta) ·
 //          dist (à distância, Pontaria) · cacArr (corpo a corpo e de
 //          arremesso)
@@ -47,6 +49,14 @@
 //          semEstiloDuas (a ficha não tem o poder Estilo de Duas Armas)
 //    e     escolha do jogador no cartão: ataque (qual arma) · pericia (qual)
 //    c     condicional: depende do que acontece na mesa, nasce DESLIGADO
+//    soma  (RD de poder) a marca de um grupo que SOMA em vez de valer a
+//          maior: marcas diferentes somam (o Bastião e a Especialização
+//          em Armadura do cavaleiro, que o texto de cada uma chama de
+//          cumulativas); a mesma marca é o mesmo benefício por dois
+//          caminhos e vale uma vez (o Bastião do Caminho do Cavaleiro e o
+//          poder Bastião) (11/12/2026)
+//  Efeito novo entra no FIM da lista do poder: o ligado/desligado guardado
+//  na ficha (`l`) é por posição, e um efeito no meio trocaria os dos outros.
 // ════════════════════════════════════════════════════════════════════
 (function () {
   'use strict';
@@ -102,7 +112,7 @@
     'armas-da-ambicao': [{ a: 'ataque', v: 1, c: 1 }, { a: 'margem', v: 1, c: 1 }],   // Armas da Ambição — Tormenta20 p. 132
     'armas-da-destruicao': [{ a: 'dano', v: 1, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Armas da Destruição — Deuses de Arton p. 42
     'armas-da-selvageria': [{ a: 'dano', v: 2, c: 1 }],   // Armas da Selvageria — Deuses de Arton p. 42
-    'arsenal-das-profundezas': [{ a: 'dano', v: 2, c: 1 }],   // Arsenal das Profundezas — Tormenta20 p. 132
+    'arsenal-das-profundezas': [{ a: 'dano', v: 2, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Arsenal das Profundezas — Tormenta20 p. 132
     'arsenal-do-oceano': [{ a: 'ataque', v: 1, e: 'ataque' }, { a: 'margem', v: 1, e: 'ataque' }],   // Arsenal do Oceano — Guia de Deuses Menores p. 46
     'astucia-da-serpente': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'furtividade', v: 2 }, { a: 'pericia', k: 'intuicao', v: 2 }],   // Astúcia da Serpente — Tormenta20 p. 132
     'barreira-de-coral': [{ a: 'defesa', v: 5, c: 1 }],   // Barreira de Coral — Deuses de Arton p. 42
@@ -136,7 +146,7 @@
     'perceber-farsas': [{ a: 'pericia', k: 'intuicao', v: 5 }],   // Perceber Farsas — Deuses de Arton p. 46
     'pilar-de-heredrimm': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Pilar de Heredrimm — Deuses de Arton p. 46
     'poder-da-amizade': [{ a: 'pericias', v: 2, c: 1 }],   // Poder da Amizade — Guia de Deuses Menores p. 9
-    'polvora-sagrada': [{ a: 'dano', v: 2, c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
+    'polvora-sagrada': [{ a: 'dano', v: 2, c: 1 }, { a: 'margem', v: 1, c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
     'revoada-de-texugos': [{ a: 'dano', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Revoada de Texugos — Guia de Deuses Menores p. 48 (11/12/2026: era RD 5 fixa; a RD é de cada texugo gasto)
     'sangue-de-ferro': [{ a: 'dano', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Sangue de Ferro — Tormenta20 p. 135
     'selvageria-marcial': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Selvageria Marcial — Guia de Deuses Menores p. 26
@@ -172,7 +182,7 @@
     'estilo-classico': [{ a: 'dano', v: 2, e: 'ataque', c: 1 }],   // Estilo Clássico — Heróis de Arton p. 87
     'faro-aprimorado': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }],   // Faro Aprimorado — Heróis de Arton p. 88
     'fragrancia-de-rosas': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Fragrância de Rosas — Heróis de Arton p. 88
-    'furia-natural': [{ a: 'margem', v: 1, c: 1 }],   // Fúria Natural — Heróis de Arton p. 88
+    'furia-natural': [{ a: 'margem', v: 1, c: 1 }, { a: 'passo', v: 1, c: 1 }],   // Fúria Natural — Heróis de Arton p. 88
     'golpe-no-joelho': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // Golpe no Joelho — Heróis de Arton p. 89
     'ossos-afiados': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'dano', v: 2, c: 1 }],   // Ossos Afiados — Heróis de Arton p. 90
     'pirata-oceanico': [{ a: 'ataque', v: 2, c: 1 }],   // Pirata Oceânico — Heróis de Arton p. 90
@@ -194,7 +204,7 @@
     'raca-suraggel': [{ a: 'pericia', k: 'diplomacia', v: 2, c: 1 }, { a: 'pericia', k: 'intuicao', v: 2, c: 1 }, { a: 'pericia', k: 'enganacao', v: 2, c: 1 }, { a: 'pericia', k: 'furtividade', v: 2, c: 1 }],   // Suraggel — Tormenta20 p. 30
     'raca-trog': [{ a: 'defesa', v: 1 }, { a: 'pericia', k: 'furtividade', v: 5, q: 'semArmadura' }],   // Trog — Tormenta20 p. 31
     'raca-meio-orc': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'dano', alc: 'cacArr', v: 1 }],   // Meio-Orc — Ameaças de Arton p. 31
-    'raca-orc': [{ a: 'dano', alc: 'cacArr', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pv', v: 0, atr: 'for' }],   // Orc — Ameaças de Arton p. 33
+    'raca-orc': [{ a: 'dano', alc: 'cacArr', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pv', v: 0, atr: 'for' }, { a: 'dano', alc: 'cacArr', v: 2, c: 1 }],   // Orc — Ameaças de Arton p. 33
     'raca-ogro': [{ a: 'pericia', k: 'intuicao', v: -5 }, { a: 'pericia', k: 'vontade', v: -5 }],   // Ogro — Ameaças de Arton p. 40
     'raca-hobgoblin': [{ a: 'pericia', k: 'furtividade', v: 2 }],   // Hobgoblin — Ameaças de Arton p. 84
     'raca-gnoll': [{ a: 'dano', v: 2, c: 1 }],   // Gnoll — Ameaças de Arton p. 115
@@ -250,11 +260,14 @@
     'dist-mosqueteiro-equipamento-real': [{ a: 'pericia', k: 'diplomacia', v: 1, c: 1 }, { a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Equipamento Real — Heróis de Arton p. 197
     'dist-mutagenista-preparacao-corporal': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Preparação Corporal — Heróis de Arton p. 200
     'dist-pistoleiro-honra-do-pistoleiro': [{ a: 'dano', v: 2, c: 1 }],   // Honra do Pistoleiro — Heróis de Arton p. 203
-    'dist-pistoleiro-rapido-no-gatilho': [{ a: 'pericia', k: 'iniciativa', v: 2 }],   // Rápido no Gatilho — Heróis de Arton p. 203
+    //  +2 em Iniciativa POR poder da distinção (o próprio conta; a marca, não)
+    //  e o multiplicador +1 contra desprevenidos — somava +2 fixo (11/12/2026)
+    'dist-pistoleiro-rapido-no-gatilho': [{ a: 'pericia', k: 'iniciativa', v: 0, p: 2, x: 'dist', cada: 1 }, { a: 'mult', v: 1, c: 1 }],   // Rápido no Gatilho — Heróis de Arton p. 203
     'dist-pistoleiro-morrer-nao-e-muita-vida': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Morrer não é Muita Vida — Heróis de Arton p. 203
     'dist-professor-introducao-a-magia': [{ a: 'pericia', k: 'misticismo', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Introdução à Magia — Heróis de Arton p. 206
     'dist-senador-retorica-impecavel': [{ a: 'pericia', k: 'nobreza', v: 2 }],   // Retórica Impecável — Heróis de Arton p. 208
-    'dist-vigarista-aquele-papinho': [{ a: 'pericia', k: 'diplomacia', v: 1 }, { a: 'pericia', k: 'enganacao', v: 1 }, { a: 'pericia', k: 'intuicao', v: 1 }],   // Aquele Papinho — Heróis de Arton p. 213
+    //  +1, e mais +1 por OUTRO poder da distinção — somava +1 fixo (11/12/2026)
+    'dist-vigarista-aquele-papinho': [{ a: 'pericia', k: 'diplomacia', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'enganacao', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'intuicao', v: 1, p: 1, x: 'distOutros', cada: 1 }],   // Aquele Papinho — Heróis de Arton p. 213
     'dist-bufao-chapeu-do-bobo': [{ a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: -2 }, { a: 'pericia', k: 'intimidacao', v: -2 }],   // Chapéu do Bobo — Deuses de Arton p. 71
     'dist-bufao-quem-ri-por-ultimo': [{ a: 'pericias', v: 1, c: 1 }],   // Quem Ri Por Último… — Deuses de Arton p. 72
     'dist-cav-khalmyr-seguir-a-norma': [{ a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Seguir a Norma — Deuses de Arton p. 78
@@ -295,8 +308,11 @@
     'bucaneiro--pirouette': [{ a: 'defesa', v: 5, c: 1 }],   // Pirouette — Heróis de Arton p. 59
     'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 2, c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
     'cacador--ambidestria': [{ a: 'ataque', v: -2, c: 1, q: 'semEstiloDuas' }],   // Ambidestria — Tormenta20 p. 50 (quem tem também o Estilo de Duas Armas ataca por ele, sem penalidade: p. 125)
-    'cacador--escaramuca': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Escaramuça — Tormenta20 p. 51
-    'cacador--escaramuca-superior': [{ a: 'defesa', v: 5, c: 1 }, { a: 'pericia', k: 'reflexos', v: 5, c: 1 }],   // Escaramuça Superior — Tormenta20 p. 51
+    //  Com a Escaramuça Superior (o único poder que a tem de pré-requisito) os
+    //  +2 «aumentam para» +5 e o +1d8, para +1d12: não somam. Ligadas as
+    //  duas, davam +7; a conta agora mora só na Escaramuça, pela escala `req`.
+    //  O dado faltava, e de armadura pesada ela não vale (11/12/2026)
+    'cacador--escaramuca': [{ a: 'defesa', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'danoDado', d: '1d8', req: 'Escaramuça', dReq: '1d12', q: 'semPesada', c: 1 }],   // Escaramuça — Tormenta20 p. 51 (e a Superior, p. 51)
     'cacador--espreitar': [{ a: 'pericias', v: 1, c: 1 }],   // Espreitar — Tormenta20 p. 51
     'cacador--heroi-do-povo': [{ a: 'defesa', v: 2 }, { a: 'resist', v: 2 }],   // Herói do Povo — Heróis de Arton p. 60
     'cacador--identificar-presas': [{ a: 'dano', v: 1, c: 1 }],   // Identificar Presas — Heróis de Arton p. 60
@@ -306,19 +322,20 @@
     'cacador--tiro-de-abate': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Tiro de Abate — Heróis de Arton p. 62 (o site cita a 61, onde a lista do caçador começa)
     'cavaleiro--desprezar-os-covardes': [{ a: 'rd', v: 5, c: 1 }],   // Desprezar os Covardes — Tormenta20 p. 54
     'cavaleiro--escudeiro': [{ a: 'dano', v: 1 }, { a: 'defesa', v: 1, q: 'armadura' }],   // Escudeiro — Tormenta20 p. 54
-    'cavaleiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada' }],   // Especialização em Armadura — Tormenta20 p. 54
+    'cavaleiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada', soma: 'especializacao' }],   // Especialização em Armadura — Tormenta20 p. 54
     'cavaleiro--etiqueta': [{ a: 'pericia', v: 2, e: 'pericia' }],   // Etiqueta — Tormenta20 p. 54
     'cavaleiro--pajem': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Pajem — Tormenta20 p. 54
     'cavaleiro--postura-de-combate-muralha-intransponivel': [{ a: 'defesa', v: 1, c: 1 }, { a: 'pericia', k: 'reflexos', v: 1, c: 1 }],   // Postura de Combate: Muralha Intransponível — Tormenta20 p. 54
     'cavaleiro--torre-armada': [{ a: 'dano', v: 5, c: 1 }],   // Torre Armada — Tormenta20 p. 55
-    'cavaleiro--bastiao': [{ a: 'rd', v: 5, q: 'pesada' }],   // Bastião — Tormenta20 p. 55
+    'cavaleiro--bastiao': [{ a: 'rd', v: 5, q: 'pesada', soma: 'bastiao' }],   // Bastião — Tormenta20 p. 55
     'cavaleiro--montaria': [{ a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Montaria — Tormenta20 p. 55
     'cavaleiro--armas-da-cavalaria': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Armas da Cavalaria — Heróis de Arton p. 61
     'cavaleiro--grao-mestre': [{ a: 'pericia', k: 'diplomacia', v: 5 }, { a: 'pericia', k: 'nobreza', v: 5 }],   // Grão-Mestre — Heróis de Arton p. 61
     'cavaleiro--postura-de-combate-armamento-pesado': [{ a: 'pericia', k: 'fortitude', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Postura de Combate: Armamento Pesado — Heróis de Arton p. 64 (o dano é o da arma de duas mãos: corpo a corpo)
     'clerigo--autoridade-eclesiastica': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }],   // Autoridade Eclesiástica — Tormenta20 p. 57
     'clerigo--acolito-escudeiro': [{ a: 'pericia', k: 'religiao', v: 2 }],   // Acólito Escudeiro — Heróis de Arton p. 63
-    'clerigo--egide-da-fe': [{ a: 'defesa', v: 1, c: 1 }],   // Égide da Fé — Heróis de Arton p. 64
+    //  A Égide da Fé (Heróis de Arton p. 64) saiu: ela dá PV temporários ao
+    //  lançar Escudo da Fé, não Defesa — o +1 daqui não existe (11/12/2026)
     'clerigo--liturgia-marcial': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Liturgia Marcial — Heróis de Arton p. 65 (o site cita a 64, onde a lista do clérigo começa)
     'druida--forca-dos-penhascos': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Força dos Penhascos — Tormenta20 p. 62
     'druida--liberdade-da-pradaria': [{ a: 'pericia', k: 'reflexos', v: 2 }],   // Liberdade da Pradaria — Tormenta20 p. 62
@@ -362,7 +379,10 @@
     'fixa:cacador:Rastreador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Rastreador — cacador, 1º nível
     'fixa:cavaleiro:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — cavaleiro, 1º nível
     'fixa:cavaleiro:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — cavaleiro, 2º nível
-    'fixa:cavaleiro:Caminho do Cavaleiro': [{ a: 'rd', v: 5, q: 'pesada', c: 1 }, { a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Caminho do Cavaleiro — cavaleiro, 5º nível
+    //  O Bastião e a Montaria do caminho também estão na lista de poderes do
+    //  cavaleiro: quem marcou o poder e ligou o interruptor não ganha duas
+    //  vezes (a mesma marca de `soma`; o `semMontaria`) (11/12/2026)
+    'fixa:cavaleiro:Caminho do Cavaleiro': [{ a: 'rd', v: 5, q: 'pesada', c: 1, soma: 'bastiao' }, { a: 'pericia', k: 'adestramento', v: 5, q: 'semMontaria', c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, q: 'semMontaria', c: 1 }],   // Caminho do Cavaleiro — cavaleiro, 5º nível
     'fixa:guerreiro:Ataque Especial': [{ a: 'ataque', v: 4, c: 1 }, { a: 'dano', v: 4, c: 1 }],   // Ataque Especial — guerreiro, 1º nível (Tormenta20 p. 65)
     'fixa:inventor:Encontrar Fraqueza': [{ a: 'ataque', v: 2, c: 1 }],   // Encontrar Fraqueza — inventor, 7º nível
     'fixa:lutador:Golpe Cruel': [{ a: 'margem', v: 1, e: 'ataque' }],   // Golpe Cruel — lutador, 5º nível
@@ -381,6 +401,25 @@
     'fixa:vassalo:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — vassalo, 1º nível
     'fixa:vassalo:Suserano': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Suserano — vassalo, 1º nível
     'fixa:vassalo:Marquês': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Marquês — vassalo, 13º nível
+    //  ── Ideia 45 (11/12/2026): o que soma SEMPRE e faltava aqui ─────────
+    //  Cada um está em GA_PODERES_AUTO_DESDE (lá embaixo): na ficha que já
+    //  decidiu, ele começa desligado e a faixa pergunta.
+    'dupla-prontidao': [{ a: 'pericia', k: 'percepcao', v: 2 }],   // Dupla Prontidão — Heróis de Arton p. 87
+    //  o +5 em Ladinagem para esconder itens nesses espaços fica à mão
+    'bolsoes-insanos': [{ a: 'carga', v: 2, p: 1, x: 'tormenta', cada: 1 }],   // Bolsões Insanos — Heróis de Arton p. 83
+    //  as perícias de Carisma, menos Adestramento
+    'citadino': [{ a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'jogatina', v: 2 }],   // Citadino — Heróis de Arton p. 86
+    'estirpe-arcana': [{ a: 'pm', v: 2, p: 2, x: 'patamar', cada: 1 }, { a: 'pericia', k: 'misticismo', v: 2 }],   // Estirpe Arcana — Heróis de Arton p. 87
+    //  o Carisma nos PV iniciais e em Fortitude, e +1 PV por nível do 2º em diante
+    'vitalidade-das-fadas': [{ a: 'pv', v: 0, atr: 'car' }, { a: 'pericia', k: 'fortitude', v: 0, atr: 'car' }, { a: 'pv', v: 0, p: 1, x: 'nivel', desde: 1, cada: 1 }],   // Vitalidade das Fadas — Heróis de Arton p. 91
+    //  a Força no lugar do Carisma na Diplomacia de quem se atrai fica à mão
+    'lutador--sarado': [{ a: 'pv', v: 0, atr: 'for' }, { a: 'pericia', k: 'fortitude', v: 0, atr: 'for' }],   // Sarado — Tormenta20 p. 77
+    //  +1 nas perícias de Carisma, e +1 por OUTRO poder da distinção (a CD
+    //  da Vontade contra as suas habilidades fica à mão)
+    'dist-senador-um-minotauro-de-bem': [{ a: 'pericia', k: 'adestramento', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'atuacao', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'diplomacia', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'enganacao', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'intimidacao', v: 1, p: 1, x: 'distOutros', cada: 1 }, { a: 'pericia', k: 'jogatina', v: 1, p: 1, x: 'distOutros', cada: 1 }],   // Um Minotauro de Bem — Heróis de Arton p. 209
+    //  com o traje de combate vestido (uma armadura ou um vestuário)
+    'dist-henshin-armadura-especial': [{ a: 'defesa', v: 1, c: 1 }, { a: 'penArm', v: -1, c: 1 }],   // Armadura Especial — Deuses de Arton p. 100
+    'fixa:atleta:Corpo Ideal': [{ a: 'rd', v: 10 }],   // Corpo Ideal — atleta, 20º nível
   };
 
   // ══ ⚔ USAR O PODER (10/12/2026, ideia 35) ══════════════════════════════
@@ -464,5 +503,22 @@
     //  até o fim da cena, uma de cada vez.
     'cavaleiro--postura-de-combate-muralha-intransponivel': { q: 'cena', pm: 2, postura: 1, mais: { v: 1, pm: 2 }, nota: 'com escudo; o deslocamento cai para 3m' },   // Tormenta20 p. 54: +1 a cada 2 PM a mais
     'cavaleiro--postura-de-combate-armamento-pesado': { q: 'cena', pm: 2, postura: 1, mais: { max: 3, v: 1 }, nota: 'com arma corpo a corpo de duas mãos; ataque todo turno para mantê-la' },   // Heróis de Arton p. 64: +1 por PM a mais, até +5
+  };
+
+  // ══ ⚡ A TABELA CRESCE (ideia 45, 11/12/2026) ═════════════════════════
+  //  A ficha guarda em `auto.ver` a versão da tabela que já conhece (1: os
+  //  poderes de 10/12; 2: os itens; 3: a revisão de 11/12). Aqui fica a
+  //  versão em que cada chave entrou ou mudou de número. Na ficha de versão
+  //  menor, o poder que ela já tem começa DESLIGADO e a faixa dos ✨ Poderes
+  //  pergunta, como na ficha de antes: o jogador pode ter escrito o bônus à
+  //  mão em «outros», e ele contaria duas vezes. Chave nova entra aqui com a
+  //  versão seguinte, e o VER_AUTO do js/ficha.js sobe junto (um teste confere).
+  window.GA_PODERES_AUTO_DESDE = {
+    //  o que faltava
+    'dupla-prontidao': 3, 'bolsoes-insanos': 3, 'citadino': 3, 'estirpe-arcana': 3, 'vitalidade-das-fadas': 3,
+    'lutador--sarado': 3, 'dist-senador-um-minotauro-de-bem': 3, 'dist-henshin-armadura-especial': 3,
+    'fixa:atleta:Corpo Ideal': 3,
+    //  o que somava menos que o livro (e o jogador pode ter completado à mão)
+    'dist-pistoleiro-rapido-no-gatilho': 3, 'dist-vigarista-aquele-papinho': 3,
   };
 })();

@@ -208,9 +208,9 @@ test('ficha que só sabia dos poderes (ver 1): o poder segue ligado, o item perg
 });
 
 test('melhoria nova numa ficha de antes sem nada a decidir passa a ser "de agora"', () => {
-  const { t, f } = ficha({ ataques: [ESPADA] });
+  const { api, t, f } = ficha({ ataques: [ESPADA] });
   t.autoAntesDeGanhar(f);
-  assert.equal(f.auto.ver, 2);
+  assert.equal(f.auto.ver, api.VER_AUTO, 'a versão de agora (3 desde a ideia 45)');
 });
 
 test('o normalizar varre a linha do item que saiu e da melhoria tirada', () => {

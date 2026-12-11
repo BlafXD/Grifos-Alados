@@ -167,9 +167,9 @@ test('o normalizar guarda o ligado, varre o poder que saiu e não inventa `ver`'
 });
 
 test('poder novo numa ficha de antes que não tinha nada a somar: ela vira "de agora"', () => {
-  const { t, f } = ficha({});
+  const { api, t, f } = ficha({});
   t.autoAntesDeGanhar(f);
-  assert.equal(f.auto.ver, 2, 'sem nada pendente vira a de agora, que já sabe dos itens (ideia 32)');
+  assert.equal(f.auto.ver, api.VER_AUTO, 'sem nada pendente vira a de agora, que já sabe dos itens (ideia 32) e da revisão (ideia 45)');
   const g = ficha({ poderes: [poder('esquiva', 'Esquiva')] });
   g.t.autoAntesDeGanhar(g.f);
   assert.equal(g.f.auto.ver, undefined, 'com bônus esperando a pergunta, não decide sozinha');
@@ -194,4 +194,158 @@ test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alv
       else assert.equal(typeof ef.v, 'number', k);
     }
   }
+});
+
+//  ── Revisão dos poderes (ideia 45, 11/12/2026): o que a conta errava ──
+const dist = (pid, nome, slug, mais) => poder(pid, nome, Object.assign({ grupo: 'distincao', distincao: slug }, mais || {}));
+const liga = (t, f, nome, l) => { t.gravaAuto(f, t.fontesAuto(f).find(x => x.nome === nome)).l = l; };
+//  a ficha de hoje: já conhece a versão da tabela em que cada poder entrou
+const VER_HOJE = ambiente().api.VER_AUTO;
+const deHoje = extra => ficha(Object.assign({ auto: { ver: VER_HOJE } }, extra));
+
+test('45: Rápido no Gatilho dá +2 em Iniciativa POR poder da distinção, e a marca não conta (Heróis de Arton p. 203)', () => {
+  const ini = poderes => { const { t, f } = deHoje({ poderes }); return t.valorPericia(f, 'iniciativa'); };
+  const nada = ini([]);
+  const rg = dist('dist-pistoleiro-rapido-no-gatilho', 'Rápido no Gatilho', 'pistoleiro');
+  assert.equal(ini([rg]) - nada, 2, 'só ele: +2');
+  assert.equal(ini([rg, dist('x1', 'Outro', 'pistoleiro'), dist('x2', 'Mais um', 'pistoleiro')]) - nada, 6, 'três poderes: +6 (era +2 fixo)');
+  assert.equal(ini([rg, dist('x3', 'A marca', 'pistoleiro', { marca: true })]) - nada, 2, 'a marca não é poder da distinção');
+});
+
+test('45: Aquele Papinho dá +1, e +1 por OUTRO poder da distinção (Heróis de Arton p. 213)', () => {
+  const val = poderes => { const { t, f } = deHoje({ poderes }); return ['diplomacia', 'enganacao', 'intuicao'].map(k => t.valorPericia(f, k)); };
+  const nada = val([]), dif = l => l.map((v, i) => v - nada[i]);
+  const ap = dist('dist-vigarista-aquele-papinho', 'Aquele Papinho', 'vigarista');
+  assert.deepEqual(dif(val([ap])), [1, 1, 1]);
+  assert.deepEqual(dif(val([ap, dist('y1', 'Outro', 'vigarista'), dist('y2', 'Mais um', 'vigarista')])), [3, 3, 3], 'era +1 fixo');
+});
+
+test('45: Escaramuça +2 e +1d8; com a Superior, +5 e +1d12 (não +7, nem os dois dados); de armadura pesada, nada (Tormenta20 p. 51)', () => {
+  const atq = [{ id: 'a1', nome: 'Espada curta', pericia: 'luta', dano: '1d6', critico: '19' }];
+  const cls = { grupo: 'classe', classe: 'cacador' };
+  const { t, f } = deHoje({ classes: [{ classe: 'cacador', nivel: 12 }], ataques: atq, poderes: [poder('cacador--escaramuca', 'Escaramuça', cls)] });
+  const def0 = t.defesa(f), ref0 = t.valorPericia(f, 'reflexos'), d0 = t.danoComExtras(f.ataques[0], f).expr;
+  liga(t, f, 'Escaramuça', '111');
+  assert.equal(t.defesa(f) - def0, 2);
+  assert.equal(t.valorPericia(f, 'reflexos') - ref0, 2);
+  assert.equal(t.danoComExtras(f.ataques[0], f).expr, d0 + '+1d8', 'o dado que faltava');
+  f.poderes.push(poder('cacador--escaramuca-superior', 'Escaramuça Superior', Object.assign({ preReq: 'Escaramuça, 12º nível de caçador' }, cls)));
+  assert.equal(t.defesa(f) - def0, 5, 'os bônus aumentam PARA +5');
+  assert.equal(t.valorPericia(f, 'reflexos') - ref0, 5);
+  assert.equal(t.danoComExtras(f.ataques[0], f).expr, d0 + '+1d12', 'o 1d8 vira 1d12');
+  f.equipDefesa.armadura = Object.assign({}, PESADA);
+  assert.equal(t.danoComExtras(f.ataques[0], f).expr, d0, 'de armadura pesada ela não vale');
+  const comArmadura = t.defesa(f);
+  liga(t, f, 'Escaramuça', '000');
+  assert.equal(t.defesa(f), comArmadura, 'nem na Defesa');
+});
+
+test('45: a RD do cavaleiro — Bastião e Especialização em Armadura somam; o Bastião do caminho e o poder Bastião são um só (Tormenta20 p. 54–55)', () => {
+  const cls = { grupo: 'classe', classe: 'cavaleiro' };
+  const bas = poder('cavaleiro--bastiao', 'Bastião', cls);
+  const esp = poder('cavaleiro--especializacao-em-armadura', 'Especialização em Armadura', Object.assign({ preReq: '12º nível de cavaleiro' }, cls));
+  const gue = poder('guerreiro--especializacao-em-armadura', 'Especialização em Armadura (guerreiro)', { grupo: 'classe', classe: 'guerreiro' });
+  const rd = (poderes, caminho, linha) => {
+    const { t, f } = deHoje({ classes: [{ classe: 'cavaleiro', nivel: 12 }], poderes });
+    f.equipDefesa.armadura = Object.assign({}, PESADA);
+    if (caminho) liga(t, f, 'Caminho do Cavaleiro', '100');
+    if (linha) f.reducoes = [{ peca: '', do_: 'geral', valor: String(linha) }];
+    return t.rdTotal(f).v;
+  };
+  assert.equal(rd([bas]), 5);
+  assert.equal(rd([esp]), 5);
+  assert.equal(rd([bas, esp]), 10, 'cumulativas, pelo texto das duas (valia 5)');
+  assert.equal(rd([esp], true), 10, 'o Bastião escolhido no Caminho do Cavaleiro também soma');
+  assert.equal(rd([bas, esp], true), 10, 'o poder e o caminho são o mesmo Bastião: não vira 15');
+  assert.equal(rd([bas], true), 5);
+  assert.equal(rd([bas, gue]), 5, 'a do guerreiro não diz cumulativa: vale a maior');
+  assert.equal(rd([bas, esp], false, 12), 12, 'a linha geral maior ganha da soma');
+  assert.equal(rd([bas, esp], false, 8), 10);
+});
+
+test('45: a Montaria do caminho não soma de novo quando a ficha tem o poder Montaria', () => {
+  const mon = poder('cavaleiro--montaria', 'Montaria', { grupo: 'classe', classe: 'cavaleiro' });
+  const { t, f } = deHoje({ classes: [{ classe: 'cavaleiro', nivel: 5 }], poderes: [mon] });
+  const a0 = t.valorPericia(f, 'adestramento');
+  liga(t, f, 'Montaria', '11');
+  liga(t, f, 'Caminho do Cavaleiro', '011');
+  assert.equal(t.valorPericia(f, 'adestramento') - a0, 5, 'um cavalo, um +5 (eram +10)');
+  assert.match(t.faixaAuto(f, 'fixa:cavaleiro:Caminho do Cavaleiro'), /sem o poder Montaria — não vale agora/);
+  f.poderes = [];
+  assert.equal(t.valorPericia(f, 'adestramento') - a0, 5, 'sem o poder, vale o do caminho');
+});
+
+test('45: a tabela — o que faltava e o que sobrava', () => {
+  const T = ambiente().window.GA_PODERES_AUTO;
+  const tem = (k, a, v) => assert.ok(T[k].some(ef => ef.a === a && ef.v === v), k + ': ' + a + ' ' + v);
+  tem('arsenal-das-profundezas', 'mult', 1);            // Tormenta20 p. 132
+  tem('polvora-sagrada', 'margem', 1);                  // Guia de Deuses Menores p. 21
+  tem('furia-natural', 'passo', 1);                     // Heróis de Arton p. 88
+  tem('dist-pistoleiro-rapido-no-gatilho', 'mult', 1);  // contra desprevenidos
+  assert.ok(T['raca-orc'].some(ef => ef.a === 'dano' && ef.v === 2 && ef.c), 'Feroz: +4 depois de sofrer dano (o +2 a mais)');
+  assert.equal(T['clerigo--egide-da-fe'], undefined, 'a Égide da Fé dá PV temporários, não Defesa');
+  assert.equal(T['cacador--escaramuca-superior'], undefined, 'a Superior mora na conta da Escaramuça');
+});
+
+test('45: a tabela cresce sem contar duas vezes — na ficha que já decidiu, o poder que entrou depois começa desligado e a faixa pergunta', () => {
+  const sarado = poder('lutador--sarado', 'Sarado', { grupo: 'classe', classe: 'lutador' });
+  const cls = [{ classe: 'lutador', nivel: 3 }], atributos = { for: 3, des: 2, con: 2 };
+  const sem = deHoje({ classes: cls, atributos });
+  //  a de ontem (ver 2): ela pode ter o +3 da Força escrito à mão em «outros»
+  const { t, f } = ficha({ classes: cls, atributos, poderes: [sarado], auto: { ver: 2 }, pv: { outros: 3 } });
+  const pv0 = t.pvMax(f);
+  assert.equal(pv0, sem.t.pvMax(sem.f) + 3, 'só o que está à mão: desligado, não dobra');
+  const faixa = t.avisoAuto(f, 'poderes');
+  assert.match(faixa, /Mais poderes passaram a somar sozinhos/);
+  assert.match(faixa, /Sarado/);
+  assert.match(faixa, /PV \+3 à mão/, 'e mostra o que está à mão, para o jogador tirar');
+  //  «Deixar desligados»: grava o que está, e a ficha passa a ser de hoje
+  t.fontesAuto(f).forEach(fo => t.gravaAuto(f, fo));
+  f.auto.ver = VER_HOJE;
+  assert.equal(t.pvMax(f), pv0, 'ficou desligado');
+  assert.equal(t.avisoAuto(f, 'poderes'), '', 'decidido, a faixa some');
+  //  «Ligar»: o padrão de hoje vale
+  const g = ficha({ classes: cls, atributos, poderes: [sarado], auto: { ver: 2 } });
+  const g0 = g.t.pvMax(g.f), fort0 = g.t.valorPericia(g.f, 'fortitude');
+  g.f.auto.ver = VER_HOJE;
+  assert.equal(g.t.pvMax(g.f), g0 + 3, 'a Força no PV');
+  assert.equal(g.t.valorPericia(g.f, 'fortitude'), fort0 + 3, 'e em Fortitude');
+  //  na ficha de hoje, nasce ligado; e o que mudou de número também pergunta
+  const h = deHoje({ classes: cls, atributos, poderes: [sarado] });
+  assert.equal(h.t.pvMax(h.f), sem.t.pvMax(sem.f) + 3);
+  const rg = ficha({ poderes: [dist('dist-pistoleiro-rapido-no-gatilho', 'Rápido no Gatilho', 'pistoleiro')], auto: { ver: 2 } });
+  assert.match(rg.t.avisoAuto(rg.f, 'poderes'), /Rápido no Gatilho/);
+});
+
+test('45: a versão da ficha nova cobre a tabela, e toda chave marcada existe', () => {
+  const { api, window } = ambiente();
+  const D = window.GA_PODERES_AUTO_DESDE, T = window.GA_PODERES_AUTO;
+  assert.equal(api.VER_AUTO, Math.max(2, ...Object.values(D)), 'subiu a marca, suba o VER_AUTO');
+  Object.keys(D).forEach(k => assert.ok(T[k], 'marcada e sem efeito: ' + k));
+  const n = ficha({ auto: { ver: api.VER_AUTO } });
+  assert.equal(n.f.auto.ver, api.VER_AUTO, 'o normalizar (na criação) guarda a versão');
+  assert.equal(ficha({ auto: { ver: 99 } }).f.auto.ver, api.VER_AUTO, 'e não inventa uma maior');
+});
+
+test('45: o que faltava somar — Estirpe Arcana, Vitalidade das Fadas, Bolsões Insanos, Citadino, Um Minotauro de Bem, Corpo Ideal', () => {
+  const dif = (fn, extra) => { const a = deHoje(extra), b = deHoje(Object.assign({}, extra, { poderes: [] })); return fn(a) - fn(b); };
+  //  Estirpe Arcana: +2 PM por patamar (Heróis de Arton p. 87)
+  const est = [poder('estirpe-arcana', 'Estirpe Arcana', { grupo: 'raca' })];
+  assert.deepEqual([1, 5, 11, 17].map(n => dif(h => h.t.pmMax(h.f), { classes: [{ classe: 'arcanista', nivel: n }], poderes: est })), [2, 4, 6, 8]);
+  //  Vitalidade das Fadas: o Carisma nos PV e +1 por nível do 2º em diante (p. 91)
+  const vit = [poder('vitalidade-das-fadas', 'Vitalidade das Fadas', { grupo: 'raca' })], at = { for: 0, des: 0, con: 0, car: 2 };
+  assert.deepEqual([1, 2, 5].map(n => dif(h => h.t.pvMax(h.f), { classes: [{ classe: 'guerreiro', nivel: n }], atributos: at, poderes: vit })), [2, 3, 6]);
+  //  Bolsões Insanos: +2 espaços e +1 por OUTRO poder da Tormenta (p. 83)
+  const tor = (pid, nome) => poder(pid, nome, { grupo: 'tormenta' });
+  assert.equal(dif(h => h.t.cargaMax(h.f), { poderes: [tor('bolsoes-insanos', 'Bolsões Insanos')] }), 2);
+  assert.equal(dif(h => h.t.cargaMax(h.f), { poderes: [tor('bolsoes-insanos', 'Bolsões Insanos'), tor('antenas', 'Antenas'), tor('asas-insetoides', 'Asas Insetoides')] }), 4);
+  //  Citadino: +2 nas de Carisma, menos Adestramento (p. 86)
+  const cit = { poderes: [poder('citadino', 'Citadino', { grupo: 'raca' })] };
+  assert.deepEqual(['atuacao', 'diplomacia', 'enganacao', 'intimidacao', 'jogatina', 'adestramento'].map(k => dif(h => h.t.valorPericia(h.f, k), cit)), [2, 2, 2, 2, 2, 0]);
+  //  Um Minotauro de Bem: +1, e +1 por OUTRO poder da distinção (p. 209)
+  const sen = [dist('dist-senador-um-minotauro-de-bem', 'Um Minotauro de Bem', 'senador'), dist('s1', 'Outro', 'senador')];
+  assert.equal(dif(h => h.t.valorPericia(h.f, 'adestramento'), { poderes: sen }), 2);
+  //  Corpo Ideal: RD 10 no 20º nível de atleta
+  const rdAtleta = n => { const h = deHoje({ classes: [{ classe: 'atleta', nivel: n }] }); return h.t.rdTotal(h.f).v; };
+  assert.deepEqual([rdAtleta(19), rdAtleta(20)], [0, 10]);
 });

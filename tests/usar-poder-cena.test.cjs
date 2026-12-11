@@ -292,6 +292,14 @@ test('o normalizar guarda o uso da cena; a leitura do preço entende «gastar um
   assert.equal(t.pmSugerido('', 'Você pode gastar 2 PM para invocar.').pm, 2, 'o jeito antigo continua');
   assert.equal(t.pmSugerido('', 'Gaste 2 PM para invocar.').pm, 2, 'o imperativo dos resumos das variantes');
   assert.equal(t.pmSugerido('', 'Gaste uma ação padrão e 1 PM para conversar.').pm, 1);
+  //  ideia 45 (11/12/2026): mais 36 poderes diziam o preço de outro jeito
+  assert.equal(t.pmSugerido('', 'Quando usa Forma Selvagem, você pode gastar +2 PM para assumir uma forma aberrante.').pm, 2, 'o +2 PM de quem muda outra habilidade é o preço dele');
+  assert.equal(t.pmSugerido('', 'Você pode gastar 1 minuto e 2 PM para recuperar 2d4 PM.').pm, 2);
+  assert.equal(t.pmSugerido('', 'Usar este poder gasta alguns minutos de interação e 3 PM.').pm, 3);
+  assert.equal(t.pmSugerido('', 'Você pode gastar uma ação de movimento, 1 PM e uma bala para cobrir.').pm, 1);
+  assert.equal(t.pmSugerido('', 'Pergaminhos permitem gastar +1 PM em aprimoramentos.').pm, 0, 'o que o item deixa fazer não é o preço');
+  assert.equal(t.pmSugerido('', 'Recebe +1 PM para gastar em aprimoramentos.').pm, 0);
+  assert.equal(t.pmSugerido('', 'Gaste 1 PM para receber +2. A cada quatro níveis, pode gastar +1 PM para aumentar o bônus.').pm, 1, 'a escala depois do preço');
 });
 
 test('a tabela: todo 🎬 tem efeito, o PM a mais é coerente e as correções do livro estão lá', () => {

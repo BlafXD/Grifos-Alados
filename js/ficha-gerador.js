@@ -909,7 +909,7 @@ window.GA_FichaGerador = (function () {
     f.blocos = Object.assign({}, f.blocos, { anotacoes: notas.map(x => esc(x)).join('<br>') });
     //  ⚡ (10/12/2026) ficha sorteada é "de agora": nada foi escrito à mão, e os
     //  poderes e as melhorias dos itens que valem sempre já entram somando
-    f.auto = { ver: 2 };
+    f.auto = { ver: (window.GA_Ficha && window.GA_Ficha.VER_AUTO) || 2 };
     return window.GA_Ficha.criarEabrir(f);
   }
 

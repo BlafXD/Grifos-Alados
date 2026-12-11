@@ -35,6 +35,10 @@
   const rico = html => window.GA_limparHtml ? window.GA_limparHtml(html || '') : esc(html || '');
   const D = window.GA_FichaData;
   const STORAGE_KEY = 'grifosAlados.fichasPersonagem';
+  //  ⚡ A versão da tabela dos poderes que somam sozinhos que a ficha nova já
+  //  conhece (ver `auto.ver` e o GA_PODERES_AUTO_DESDE do
+  //  js/poderes-auto-data.js): sobe junto com a maior versão de lá
+  const VER_AUTO = 3;
   //  🗡 (ideia 24) os tipos que um dano extra pode ter: os 11 do livro (p. 229),
   //  a perda de PV (não é dano: RD não reduz) e o veneno (perda de PV que a
   //  imunidade a veneno anula). 'arma' = o tipo da própria arma.
@@ -949,7 +953,7 @@
           if (Object.keys(p).length) limpo[k].p = p;
         }
       });
-      f.auto = a.ver ? { ver: a.ver >= 2 ? 2 : 1, f: limpo } : { f: limpo };
+      f.auto = a.ver ? { ver: a.ver >= VER_AUTO ? VER_AUTO : a.ver >= 2 ? 2 : 1, f: limpo } : { f: limpo };
     }
 
     // ── O MINI-LOG DE PM (29/10/2026) ──────────────────────────────
@@ -2831,7 +2835,7 @@
       const efs = p && p.pid && T[p.pid];
       //  o simbionte cuja implantação falhou não faz efeito nenhum
       if (!Array.isArray(efs) || p.implante === 'falhou') return;
-      out.push({ chave: chavePmPoder(p), tab: p.pid, nome: p.nome || '', efs: efs, classe: p.classe || '', distincao: p.distincao || '' });
+      out.push({ chave: chavePmPoder(p), tab: p.pid, nome: p.nome || '', efs: efsComReq(f, efs, chavePmPoder(p)), classe: p.classe || '', distincao: p.distincao || '' });
     });
     fixasAtivas(f).forEach(x => {
       const k = chaveFixa(x.classe, x.nome), efs = T[k];
@@ -2841,19 +2845,35 @@
     });
     return out.concat(fontesDosItens(f));
   }
+  //  O dado que cresce com o poder que o tem de pré-requisito: a Escaramuça
+  //  dá +1d8, e +1d12 com a Escaramuça Superior (Tormenta20 p. 51). Os dois
+  //  dados juntos não existem; a troca acontece aqui, e o resto da ficha só
+  //  vê o `d` (11/12/2026)
+  function efsComReq(f, efs, chave) {
+    if (!efs.some(ef => ef.dReq)) return efs;
+    return efs.map(ef => ef.dReq && contadorAuto(f, { x: 'req', req: ef.req }, { chave: chave }) > 0
+      ? Object.assign({}, ef, { d: ef.dReq }) : ef);
+  }
   function fonteAuto(f, chave) { return fontesAuto(f).find(x => x.chave === chave) || null; }
   function estadoAuto(f, chave) {
     const m = f && f.auto && f.auto.f;
     return (m && m[chave]) || null;
   }
   //  `ver` 1: a ficha já sabe dos poderes; 2: também das melhorias dos
-  //  itens (ideia 32). A fonte que a ficha ainda não conhece nasce desligada.
+  //  itens (ideia 32); 3: da revisão de 11/12/2026 (ideia 45). A fonte que
+  //  a ficha ainda não conhece nasce desligada.
   function autoLigado(f, fo, i) {
     const st = estadoAuto(f, fo.chave);
     if (st && i < st.l.length) return st.l.charAt(i) === '1';
-    return verAuto(f) >= (fo.item ? 2 : 1) && !condAuto(fo, fo.efs[i]);
+    return verAuto(f) >= (fo.item ? 2 : 1) && !autoTardia(f, fo) && !condAuto(fo, fo.efs[i]);
   }
-  function verAuto(f) { const v = f && f.auto && f.auto.ver; return v >= 2 ? 2 : v ? 1 : 0; }
+  function verAuto(f) { const v = f && f.auto && f.auto.ver; return v >= VER_AUTO ? VER_AUTO : v >= 2 ? 2 : v ? 1 : 0; }
+  //  O poder que entrou na tabela (ou mudou de número) DEPOIS da versão que
+  //  a ficha conhece: o jogador pode ter escrito o bônus à mão (ideia 45)
+  function autoTardia(f, fo) {
+    const D = window.GA_PODERES_AUTO_DESDE;
+    return !fo.item && !!D && (D[fo.tab] || 0) > verAuto(f);
+  }
   //  Nasce desligado: o condicional do livro e, na ARMA, o que ela dá a quem
   //  a empunha (a ficha não sabe qual arma está na mão).
   function condAuto(fo, ef) { return !!ef.c || (!!fo.item && fo.fam === 'arma' && !ALVO_ATQ[ef.a]); }
@@ -3074,6 +3094,9 @@
     if (q === 'semAmbidestria') return !(f.poderes || []).some(p => p && (p.pid === 'cacador--ambidestria' || p.pid === 'guerreiro--ambidestria'));
     //  e a Ambidestria de quem tem os dois: ataca pelo Estilo, que fica sem penalidade
     if (q === 'semEstiloDuas') return !(f.poderes || []).some(p => p && p.pid === 'estilo-de-duas-armas');
+    //  a Montaria do Caminho do Cavaleiro, quando o poder Montaria já dá o
+    //  mesmo cavalo (Tormenta20 p. 55; 11/12/2026)
+    if (q === 'semMontaria') return !(f.poderes || []).some(p => p && p.pid === 'cavaleiro--montaria');
     const vestida = armaduraVestida(f), pesada = vestida && armaduraPesada(f);
     return q === 'pesada' ? pesada : q === 'semPesada' ? !pesada
       : q === 'semArmadura' ? !vestida : q === 'armadura' ? vestida : true;
@@ -3676,7 +3699,7 @@
 
   //  ── O que se lê no cartão ──
   const AUTO_ALC = { cac: ' corpo a corpo', dist: ' à distância', cacArr: ' corpo a corpo e de arremesso' };
-  const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura', semAmbidestria: 'sem Ambidestria', semEstiloDuas: 'sem o Estilo de Duas Armas' };
+  const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura', semAmbidestria: 'sem Ambidestria', semEstiloDuas: 'sem o Estilo de Duas Armas', semMontaria: 'sem o poder Montaria' };
   function rotuloAuto(ef, v, escolha) {
     const s = sinal(v), alc = (ef.alc && AUTO_ALC[ef.alc]) || '';
     switch (ef.a) {
@@ -4020,12 +4043,14 @@
     return p;
   }
   //  As fontes que a ficha ainda não conhece: na de antes de 10/12/2026
-  //  (sem `ver`), todas; na que já sabia dos poderes (`ver` 1), as dos itens.
+  //  (sem `ver`), todas; na que já sabia dos poderes (`ver` 1), as dos itens;
+  //  e, em qualquer uma, o poder que entrou na tabela depois (autoTardia).
   //  Só as que têm bônus que vale sempre e que o jogador não decidiu.
   function fontesNovasAuto(f) {
     const ver = verAuto(f);
-    if (ver >= 2) return [];
-    return fontesAuto(f).filter(fo => (fo.item || !ver) && !estadoAuto(f, fo.chave) && fo.efs.some(ef => !condAuto(fo, ef)));
+    if (ver >= VER_AUTO) return [];
+    return fontesAuto(f).filter(fo => (fo.item ? ver < 2 : (!ver || autoTardia(f, fo))) &&
+      !estadoAuto(f, fo.chave) && fo.efs.some(ef => !condAuto(fo, ef)));
   }
   //  A faixa da ficha de ANTES: no topo dos ✨ Poderes quando há poder a
   //  decidir, no dos 🎒 Equipamentos quando há item (onde = 'poderes' | 'itens')
@@ -4035,11 +4060,15 @@
     const maos = maoQuePodeDobrar(f);
     const pod = fontes.filter(x => !x.item).map(x => x.nome), its = fontes.filter(x => x.item).map(x => x.nome + ' (' + x.de + ')');
     const lista = (n, um, varios) => n.length ? (n.length === 1 ? um : n.length + ' ' + varios) + ' (' + esc(n.slice(0, 6).join(', ')) + (n.length > 6 ? '…' : '') + ')' : '';
-    const tit = pod.length && its.length ? '⚡ Os poderes e as melhorias dos itens agora somam sozinhos.'
+    //  na ficha que já decidiu, os poderes pendentes são os que passaram a
+    //  somar depois (ideia 45)
+    const depois = verAuto(f) >= 1 && pod.length && !its.length;
+    const tit = depois ? '⚡ Mais poderes passaram a somar sozinhos.'
+      : pod.length && its.length ? '⚡ Os poderes e as melhorias dos itens agora somam sozinhos.'
       : pod.length ? '⚡ Os poderes agora somam sozinhos.' : '⚒ As melhorias e os encantos dos itens agora somam sozinhos.';
     return `
       <div class="fi-auto-aviso" role="note">
-        <p><strong>${tit}</strong> Esta ficha é de antes, por isso começaram <strong>desligados</strong>:
+        <p><strong>${tit}</strong> ${depois ? 'Nesta ficha, eles' : 'Esta ficha é de antes, por isso'} começaram <strong>desligados</strong>:
           ${[lista(pod, 'um poder', 'poderes'), lista(its, 'uma melhoria ou encanto', 'melhorias e encantos')].filter(Boolean).join(' e ')}
           com bônus que vale sempre.</p>
         ${maos.length ? `<p class="fi-auto-aviso-mao">Escrito à mão nesta ficha — se algum destes já é o bônus de um ${pod.length ? 'poder' : 'item'}, tire daí
@@ -4057,11 +4086,11 @@
   //  somar: não há o que contar duas vezes, então ela passa a ser "de agora"
   //  (e o que entra nasce ligado). Chamado ANTES de pôr o poder ou a melhoria.
   function autoAntesDeGanhar(f) {
-    if (!f || verAuto(f) >= 2 || fontesNovasAuto(f).length) return;
+    if (!f || verAuto(f) >= VER_AUTO || fontesNovasAuto(f).length) return;
     //  sem nada pendente, nenhum número muda ao virar 2: o que já foi
     //  decidido tem o estado gravado, e o condicional nasce desligado em
     //  qualquer ficha
-    f.auto = Object.assign({ f: {} }, f.auto, { ver: 2 });
+    f.auto = Object.assign({ f: {} }, f.auto, { ver: VER_AUTO });
     sujar(f.id, 'auto');
   }
 
@@ -9289,12 +9318,20 @@
   function rdTotal(f) {
     //  ⚡ a RD dos poderes (bárbaro, Encastelado…) é geral: entra como uma linha "geral";
     //  ⚒ a do item (adamante, Invulnerável) é da peça dele — a armadura e o escudo
+    //  ➕ a RD de poder com a marca `soma` soma com a de OUTRA marca (o Bastião
+    //  e a Especialização em Armadura do cavaleiro: cada texto diz cumulativa;
+    //  11/12/2026); a mesma marca é o mesmo benefício por dois caminhos (o
+    //  Bastião do Caminho do Cavaleiro e o poder Bastião) e vale uma vez.
+    //  Esse total disputa com as demais, como uma linha só
     let g = 0, a = 0, e = 0;
+    const gs = {};
     autoDe(f, 'rd').forEach(x => {
       if (x.fo.item && x.fo.fam === 'armadura') a = Math.max(a, x.v);
       else if (x.fo.item && x.fo.fam === 'escudo') e = Math.max(e, x.v);
+      else if (!x.fo.item && x.ef && x.ef.soma) gs[x.ef.soma] = Math.max(gs[x.ef.soma] || 0, x.v);
       else g = Math.max(g, x.v);
     });
+    g = Math.max(g, Object.keys(gs).reduce((s, k) => s + gs[k], 0));
     (f.reducoes || []).forEach(x => {
       const n = parseInt(x.valor, 10) || 0;
       if (x.peca === 'armadura') a = Math.max(a, n); else if (x.peca === 'escudo') e = Math.max(e, n);
@@ -11588,8 +11625,21 @@
     //  análises): 102 poderes e habilidades diziam o preço assim, e o 🔥
     //  não lia; e as classes variantes escrevem "Gaste 2 PM" (a Fúria do
     //  machado-de-pedra saía de graça) — 22 mais (11/12/2026)
-    m = /\b(?:gastar|gaste|pagar|pague|custa)\s+(?:uma\s+(?:a[çc][ãa]o\s+(?:de\s+movimento|padr[ãa]o|completa)|hora)\s+e\s+)?(\d+)\s*PM/i.exec(t);
-    if (m) return { pm: parseInt(m[1], 10), de: 'lido do texto' };
+    //  e também (11/12/2026) o «+2 PM» de quem muda outra habilidade («Quando
+    //  usa Forma Selvagem, pode gastar +2 PM…»), o «1 minuto e 2 PM», o «gasta
+    //  alguns minutos de interação e 3 PM» e a vírgula («uma ação de
+    //  movimento, 1 PM e uma bala»), que o 🔥 também não lia. O «+N PM» da
+    //  escala («A cada quatro níveis, pode gastar +2 PM…») é o PM a mais, não
+    //  o preço: esse fica de fora
+    //  «pergaminhos permitem gastar +1 PM em aprimoramentos» (Oficina
+    //  Esotérica) é o que o item deixa fazer, não o preço do poder
+    const antes = i => t.slice(0, i).split(/[.!?•]/).pop();
+    const re = /\b(?:gastar|gaste|gasta|pagar|pague|custa)\s+(?:(?:uma\s+(?:a[çc][ãa]o\s+(?:de\s+movimento|padr[ãa]o|completa)|hora)|(?:um|\d+)\s+minutos?|alguns\s+minutos(?:\s+de\s+[a-zçãâéêíóôõú]+)?)\s*(?:,|\s+e)\s+)?\+?(\d+)\s*PM/gi;
+    while ((m = re.exec(t))) {
+      if (/permitem?\s+$/i.test(antes(m.index))) continue;
+      if (/\+\s*\d+\s*PM$/i.test(m[0]) && /\ba cada\b/i.test(antes(m.index))) continue;
+      return { pm: parseInt(m[1], 10), de: 'lido do texto' };
+    }
     return { pm: 0, de: '' };
   }
   function chavePmPoder(p) { return 'poder:' + p.id; }
@@ -13595,7 +13645,7 @@
       //  para a gaveta da conta).
       //  ⚡ nasce "de agora": os poderes e as melhorias dos itens que valem
       //  sempre entram ligados
-      const nova = normalizar({ nome: '', auto: { ver: 2 } });
+      const nova = normalizar({ nome: '', auto: { ver: VER_AUTO } });
       dados.fichas.push(nova);
       abrirFicha(nova.id);
       salvar(); return render();
@@ -14501,7 +14551,7 @@
     //  para o que não foi mexido; «Deixar» grava tudo desligado primeiro
     'auto-ver-liga auto-ver-deixa'(e, btn, acao, f) {
       if (acao === 'auto-ver-deixa') fontesNovasAuto(f).forEach(fo => gravaAuto(f, fo));
-      f.auto = Object.assign({ f: {} }, f.auto, { ver: 2 });
+      f.auto = Object.assign({ f: {} }, f.auto, { ver: VER_AUTO });
       sujar(f.id, 'auto'); salvar(); return render();
     },
   });
@@ -17324,6 +17374,7 @@
   }
 
   window.GA_Ficha = {
+    VER_AUTO: VER_AUTO,                // ⚡ a versão da tabela da ficha nova (o gerador usa)
     bau: bauPortas,                    // 📦 o baú da base (js/bau.js)
     abertaId: () => dados.aberta || '',
     receberDaMesa: receberDaMesa,      // o banco mudou
