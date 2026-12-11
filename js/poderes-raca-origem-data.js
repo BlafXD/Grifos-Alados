@@ -1309,7 +1309,7 @@
   ] },
   { id: 'dist-corvo-ferramenta-de-morte', nome: 'Ferramenta de Morte', grupo: 'distincao', livro: 'herois', pagina: 141,
     tags: 'Cavaleiro do Corvo', distincao: 'cavaleiro-do-corvo', marca: false, deus: null, magica: false,
-    preReq: 'A Qualquer Custo, ter liderado um grupo de aventureiros em pelo menos dois combates vitoriosos (liderar = participar do combate apenas auxiliando os aliados)', custo: null, quadro: null, texto: [
+    preReq: 'A Qualquer Custo, deve ter liderado um grupo de aventureiros em pelo menos dois combates vitoriosos (para efeitos deste requisito, liderar significa participar do combate apenas auxiliando seus aliados, como com testes para ajudar ou usando habilidades que forneçam bônus aos testes deles)', custo: null, quadro: null, texto: [
     'O Cavaleiro do Corvo aprende a compartilhar seu treinamento com seus aliados.',
     'Você pode gastar uma ação de movimento e uma quantidade de PM a sua escolha (limitada pela sua Inteligência) para coordenar um ataque contra um oponente em alcance curto. Até o início do seu próximo turno, você e seus aliados recebem um bônus igual ao total de PM gastos em testes de ataque e rolagens de dano e na margem de ameaça contra esse oponente. Este poder só pode ser usado uma vez contra a mesma criatura em cada cena.',
   ] },
@@ -1630,7 +1630,8 @@
   { id: 'dist-escapista-vantagem-secreta', nome: 'Vantagem Secreta', grupo: 'distincao', livro: 'herois', pagina: 161,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
-    'Marca da distinção. O escapista transforma seus próprios defeitos em armas.',
+    //  sem frase de abertura: o livro não tem; a que estava aqui fora inventada (11/12/2026)
+    'Marca da distinção.',
     'Escolha uma de suas fontes de penalidades (como uma habilidade racial, um poder da Tormenta ou uma complicação). Você não sofre as penalidades da fonte escolhida.',
   ] },
   { id: 'dist-escapista-nao-ha-ninguem-aqui', nome: 'Não Há Ninguém Aqui', grupo: 'distincao', livro: 'herois', pagina: 161,
