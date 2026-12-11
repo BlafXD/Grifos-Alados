@@ -137,7 +137,7 @@
     'pilar-de-heredrimm': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Pilar de Heredrimm — Deuses de Arton p. 46
     'poder-da-amizade': [{ a: 'pericias', v: 2, c: 1 }],   // Poder da Amizade — Guia de Deuses Menores p. 9
     'polvora-sagrada': [{ a: 'dano', v: 2, c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
-    'revoada-de-texugos': [{ a: 'rd', v: 5, c: 1 }],   // Revoada de Texugos — Guia de Deuses Menores p. 48
+    'revoada-de-texugos': [{ a: 'dano', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Revoada de Texugos — Guia de Deuses Menores p. 48 (11/12/2026: era RD 5 fixa; a RD é de cada texugo gasto)
     'sangue-de-ferro': [{ a: 'dano', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Sangue de Ferro — Tormenta20 p. 135
     'selvageria-marcial': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Selvageria Marcial — Guia de Deuses Menores p. 26
     'talento-artistico': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: 2 }],   // Talento Artístico — Tormenta20 p. 135
@@ -225,7 +225,7 @@
     'dist-aeronauta-cabeca-nas-nuvens': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Cabeça nas Nuvens — Heróis de Arton p. 106
     'dist-algoz-lar-infernal': [{ a: 'pericias', v: 5, c: 1 }],   // Lar Infernal — Heróis de Arton p. 111
     'dist-amazona-armadura-das-amazonas': [{ a: 'defesa', v: 2, q: 'semPesada' }],   // Armadura das Amazonas — Heróis de Arton p. 113
-    'dist-amazona-predadora': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predadora — Heróis de Arton p. 113
+    'dist-amazona-predadora': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predadora — Heróis de Arton p. 114
     'dist-armadilheiro-experiente': [{ a: 'pericias', v: 2, c: 1 }],   // Armadilheiro Experiente — Heróis de Arton p. 116
     'dist-cacador-cabecas-terror-de-lamnor': [{ a: 'pericia', k: 'furtividade', v: 2 }, { a: 'margem', v: 2, c: 1 }],   // Terror de Lamnor — Heróis de Arton p. 126
     'dist-cacador-dragoes-destemor-inflamado': [{ a: 'pericias', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Destemor Inflamado — Heróis de Arton p. 128
@@ -286,7 +286,7 @@
     'barbaro--invocar-os-ancestrais': [{ a: 'dano', v: 2, c: 1 }],   // Invocar os Ancestrais — Heróis de Arton p. 56
     'bardo--celebridade-artoniana': [{ a: 'pericias', v: 5, c: 1 }],   // Celebridade Artoniana — Heróis de Arton p. 57
     'bucaneiro--bravata-imprudente': [{ a: 'ataque', v: 2, c: 1 }, { a: 'margem', v: 2, c: 1 }],   // Bravata Imprudente — Tormenta20 p. 48
-    'bucaneiro--en-garde': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // En Garde — Tormenta20 p. 48
+    'bucaneiro--en-garde': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // En Garde — Tormenta20 p. 48 (11/12/2026: faltava o +2 na Defesa)
     'bucaneiro--foliao': [{ a: 'pericias', v: 2, c: 1 }],   // Folião — Tormenta20 p. 48
     'bucaneiro--pernas-do-mar': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'atletismo', v: 2 }],   // Pernas do Mar — Tormenta20 p. 48
     'bucaneiro--pistoleiro': [{ a: 'dano', v: 2, c: 1 }],   // Pistoleiro — Tormenta20 p. 48
@@ -315,7 +315,7 @@
     'cavaleiro--montaria': [{ a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Montaria — Tormenta20 p. 55
     'cavaleiro--armas-da-cavalaria': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Armas da Cavalaria — Heróis de Arton p. 61
     'cavaleiro--grao-mestre': [{ a: 'pericia', k: 'diplomacia', v: 5 }, { a: 'pericia', k: 'nobreza', v: 5 }],   // Grão-Mestre — Heróis de Arton p. 61
-    'cavaleiro--postura-de-combate-armamento-pesado': [{ a: 'pericia', k: 'fortitude', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Postura de Combate: Armamento Pesado — Heróis de Arton p. 63
+    'cavaleiro--postura-de-combate-armamento-pesado': [{ a: 'pericia', k: 'fortitude', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Postura de Combate: Armamento Pesado — Heróis de Arton p. 64 (o dano é o da arma de duas mãos: corpo a corpo)
     'clerigo--autoridade-eclesiastica': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }],   // Autoridade Eclesiástica — Tormenta20 p. 57
     'clerigo--acolito-escudeiro': [{ a: 'pericia', k: 'religiao', v: 2 }],   // Acólito Escudeiro — Heróis de Arton p. 63
     'clerigo--egide-da-fe': [{ a: 'defesa', v: 1, c: 1 }],   // Égide da Fé — Heróis de Arton p. 64
@@ -392,6 +392,8 @@
   //           o dano dele) e some sozinho
   //           turno (⏱, 35b): vale em tudo (todo ataque, a Defesa) até o
   //           `fim`; quem tira é a ⚔ Iniciativa, quando o turno vira
+  //           cena (🎬, 35c): vale em tudo o que o poder soma até o 🧹 Fim
+  //           da cena ou o ✕ (o fim do combate não tira: a cena é do mestre)
   //    fim    no q ataque — 'turno': o pronto acaba no fim do turno
   //           (Liturgia Marcial: o próximo ataque NESSE turno)
   //           no q turno — 'turno': até o fim deste turno · 'proximo': até
@@ -399,9 +401,16 @@
   //           seu próximo turno
   //    turno  no q ataque sem PM: o atalho «↻ todo o turno» (o mesmo uso em
   //           todos os ataques até o fim do turno; decisão dele, 10/12)
-  //    mais   PM a mais por bônus a mais: até ⌊(C − desde) ÷ cada⌋ PM a
-  //           mais (C pelo x, como na escala de GA_PODERES_AUTO), cada um
-  //           somando v em cada efeito do poder
+  //    mais   PM a mais por bônus a mais: até ⌊(C − desde) ÷ cada⌋ vezes
+  //           (C pelo x, como na escala de GA_PODERES_AUTO; sem x, só o
+  //           teto), no máximo `max` vezes, cada vez custando `pm` PM (1)
+  //           e somando v em cada efeito do poder. Teto de todos: o PM do
+  //           uso inteiro não passa do nível na classe que dá a habilidade
+  //           (o de personagem nas outras fontes) — Tormenta20 p. 224
+  //    pm     o custo quando nem o texto nem o «Custo:» do poder dizem (a
+  //           postura, que cobra pela regra geral delas)
+  //    postura  uma postura de combate do cavaleiro: assumir uma tira a
+  //           outra (duas valem juntas com Mestre das Posturas)
   //    divide os efeitos são alternativas (ataque OU dano): o uso escolhe
   //           um deles, ou metade do bônus em cada
   //    nota   o que a conta NÃO faz e o jogador lembra (sai junto do uso)
@@ -425,5 +434,35 @@
     'mira-apurada': { q: 'turno', fim: 'turno' },                // Tormenta20 p. 128: até o fim do turno
     'cacador--tiro-de-abate': { q: 'turno', fim: 'turno', nota: 'a Marca da Presa multiplicada no crítico fica à mão' },   // Heróis de Arton p. 62: até o fim do turno
     'cavaleiro--torre-armada': { q: 'turno', fim: 'fimProximo', nota: 'só contra quem errou você' },   // Tormenta20 p. 55: até o fim do seu próximo turno, contra quem errou
+    //  🎬 PELA CENA (35c, 11/12/2026). O Usar paga e liga; o bônus vale em
+    //  tudo o que o poder soma (ataque, Defesa, perícia, RD) até o 🧹 Fim da
+    //  cena ou o ✕. A nota diz o que a conta não sabe: contra quem, com que
+    //  arma, a ação que custa, quando acaba antes.
+    'fixa:barbaro:Fúria': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // Tormenta20 p. 41: +1 PM a cada cinco níveis
+    'fixa:machado-de-pedra:Fúria': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // a do bárbaro
+    'furia-divina': { q: 'cena', nota: 'com a Fúria junto, ela também dura a cena' },   // Tormenta20 p. 134
+    'fixa:cavaleiro:Duelo': { q: 'cena', mais: { x: 'classe', desde: 2, cada: 5, v: 1 }, nota: 'só contra o oponente escolhido; atacar outro encerra' },   // Tormenta20 p. 53: +3 no 7º nível
+    'fixa:duelista:Duelo': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'só contra o oponente escolhido; atacar outro encerra' },   // +3 no 6º nível
+    'um-contra-um': { q: 'cena', nota: 'só contra o oponente escolhido; atacar outro encerra (com a habilidade Duelo, o livro troca este bônus por −1 PM)' },   // Guia de Deuses Menores p. 17
+    'sangue-de-ferro': { q: 'cena' },                         // Tormenta20 p. 135
+    'visco-rubro': { q: 'cena' },                             // Tormenta20 p. 137
+    'empunhadura-rubra': { q: 'cena' },                       // Tormenta20 p. 137
+    'armadura-de-ossos': { q: 'cena', nota: 'ação de movimento; a redução de corte, frio e trevas 5 fica à mão' },   // Deuses de Arton p. 42
+    'barreira-de-coral': { q: 'cena', nota: 'ação de movimento; o dano em quem ataca você corpo a corpo fica à mão' },   // Deuses de Arton p. 42
+    'raca-dahllan': { q: 'cena', nota: 'a Armadura de Allihanna, com uma ação de movimento' },   // Tormenta20 p. 21
+    'dom-da-verdade': { q: 'cena', nota: 'a Percepção contra Enganação e Furtividade fica à mão' },   // Tormenta20 p. 133
+    'fixa:inventor:Encontrar Fraqueza': { q: 'cena', nota: 'ação de movimento; só contra o inimigo analisado, se de armadura ou construto' },   // Tormenta20 p. 70
+    'dist-amazona-predadora': { q: 'cena', mais: { x: 'distOutros', v: 1 }, nota: 'ação de movimento; só contra o inimigo analisado e os do mesmo tipo' },   // Heróis de Arton p. 114: +1 PM por outro poder da distinção
+    'guerreiro--xadrez-de-batalha': { q: 'cena', nota: 'ação de movimento; só contra a criatura analisada' },   // Heróis de Arton p. 69
+    'ladino--fuga-formidavel': { q: 'cena', nota: 'ação completa; acaba se você fizer algo que não seja fugir' },   // Tormenta20 p. 73
+    'fixa:bardo:Inspiração': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'ação padrão; vale também para os aliados em alcance curto' },   // Tormenta20 p. 44: +2 PM a cada quatro níveis
+    'pilar-de-heredrimm': { q: 'cena', nota: 'o deslocamento cai à metade' },   // Deuses de Arton p. 46
+    'dist-pacificador-presenca-do-bem': { q: 'cena', nota: 'ação de movimento; vale também para os aliados adjacentes e acaba para quem causar dano letal' },   // Deuses de Arton p. 117
+    'revoada-de-texugos': { q: 'cena', nota: 'ação de movimento; a RD 5 de cada texugo gasto fica à mão' },   // Guia de Deuses Menores p. 48
+    'bucaneiro--en-garde': { q: 'cena', nota: 'ação de movimento; só com arma corpo a corpo leve ou ágil' },   // Tormenta20 p. 48
+    //  As posturas do cavaleiro (Tormenta20 p. 54): ação de movimento e 2 PM,
+    //  até o fim da cena, uma de cada vez.
+    'cavaleiro--postura-de-combate-muralha-intransponivel': { q: 'cena', pm: 2, postura: 1, mais: { v: 1, pm: 2 }, nota: 'com escudo; o deslocamento cai para 3m' },   // Tormenta20 p. 54: +1 a cada 2 PM a mais
+    'cavaleiro--postura-de-combate-armamento-pesado': { q: 'cena', pm: 2, postura: 1, mais: { max: 3, v: 1 }, nota: 'com arma corpo a corpo de duas mãos; ataque todo turno para mantê-la' },   // Heróis de Arton p. 64: +1 por PM a mais, até +5
   };
 })();

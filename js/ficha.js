@@ -3142,7 +3142,7 @@
         if (ef.e && !escolha) return;
         if (bate && !bate(ef, escolha, fo)) return;
         const v = uso ? valorComUso(f, ef, fo, uso) : valorAuto(f, ef, fo);
-        if (v || ef.a === 'danoDado') out.push({ nome: fo.nome, v: v, ef: ef, fo: fo, ic: uso ? (uso.dur ? '⏱' : '⚔') : (fo.ic || '⚡'), uso: uso || null });
+        if (v || ef.a === 'danoDado') out.push({ nome: fo.nome, v: v, ef: ef, fo: fo, ic: uso ? icUso(uso) : (fo.ic || '⚡'), uso: uso || null });
       });
     });
     return acumulaItens(out);
@@ -3235,8 +3235,26 @@
   //          turno seguinte ele já serviu e sai
   //  Rolado um ataque com o uso que dura, fica uma cópia PRESA nele (sem PM):
   //  o dano daquele ataque vale mesmo que o mestre passe a vez antes.
+  //
+  //  🎬 O USO DA CENA (35c, 11/12/2026): a Fúria, o Duelo, o Sangue de
+  //  Ferro, as posturas… valem em TUDO o que o poder soma (ataque, Defesa,
+  //  perícia, RD) até o 🧹 do «⚡ O que está me afetando agora» ou o ✕
+  //  (decisão dele, 10/12/2026). O fim do combate e a virada do turno não
+  //  tiram: quem diz que a cena acabou é a mesa.
+  //    dur   'cena', sem k (não é de turno)
+  //  O ✕ ENCERRA (o livro cobra ao ativar); só no primeiro minuto, antes de
+  //  servir num ataque, ele desfaz e devolve o PM — o clique errado. Depois
+  //  disso o ↩ do «Gastos de PM» continua desfazendo, de propósito.
   const ONDE_USO = { ataque: 'no ataque', dano: 'no dano', ambos: 'metade em cada' };
-  const DUR_USO = { turno: 'até o fim do turno', proximo: 'até o seu próximo turno', fimProximo: 'até o fim do seu próximo turno' };
+  const DUR_USO = { turno: 'até o fim do turno', proximo: 'até o seu próximo turno', fimProximo: 'até o fim do seu próximo turno', cena: 'até o fim da cena' };
+  //  o ícone de cada jeito de usar: no próximo ataque, pelo turno, pela cena
+  const IC_Q = { ataque: '⚔', turno: '⏱', cena: '🎬' };
+  function icUso(x) { return !x ? '⚡' : x.dur === 'cena' ? '🎬' : x.dur ? '⏱' : '⚔'; }
+  //  o `dur` que o Usar deste poder põe (o poder de ataque não põe nenhum)
+  function durDoPoder(U) { return U.q === 'cena' ? 'cena' : U.q === 'turno' ? (DUR_USO[U.fim] ? U.fim : 'proximo') : ''; }
+  //  🎬 o ✕ do uso da cena devolve o PM só logo depois do clique (o engano)
+  const USO_DESFAZ_MS = 60000;
+  function usoRecente(x) { return !!x && !x.serviu && Math.abs(Date.now() - Number(x.t)) < USO_DESFAZ_MS; }
   //  o que, no poder, é do DANO de um ataque (a cópia presa só nasce se houver)
   const DANO_USO = ['dano', 'danoDado', 'passo', 'passoCrit', 'danoCrit', 'mult'];
   function chaveTurnoAgora() {
@@ -3248,7 +3266,7 @@
   //  A ficha fora da lista (ou caída) não tem turno: vale o de agora.
   function chaveDoUsoNovo(f, U) {
     const K = chaveTurnoAgora(), I = window.GA_Iniciativa;
-    if (!K) return {};
+    if (!K || U.q === 'cena') return {};
     const espera = U.fim === 'turno' || (U.q === 'turno' && U.fim !== 'fimProximo') || U.turno;
     if (!espera || !I.vezDe || !I.temFicha || I.vezDe(String(f.id)) || !I.temFicha(String(f.id))) return { k: K };
     return { adiante: 1 };
@@ -3285,11 +3303,19 @@
     if (!Array.isArray(st.u)) st.u = [];
     return st;
   }
-  //  Quantos PM a mais cabem agora: ⌊(C − desde) ÷ cada⌋, C pelo x (o
-  //  Ataque Especial: um a cada quatro níveis de guerreiro, p. 65)
+  //  Quantas vezes o PM a mais cabe agora: ⌊(C − desde) ÷ cada⌋, C pelo x
+  //  (o Ataque Especial: um a cada quatro níveis de guerreiro, p. 65), até o
+  //  `max` (a Armamento Pesado vai até +5). E nunca passa do limite de PM
+  //  por uso: o nível na classe que dá a habilidade, ou o de personagem nas
+  //  outras fontes (Tormenta20 p. 224) — a Muralha Intransponível, que não
+  //  tem outro teto, para nele.
   function maisMax(f, fo) {
     const U = usoTab(fo), m = U && U.mais;
-    return m ? Math.max(0, Math.floor((contadorAuto(f, m, fo) - (m.desde || 0)) / (m.cada || 1))) : 0;
+    if (!m) return 0;
+    let n = m.x ? Math.max(0, Math.floor((contadorAuto(f, m, fo) - (m.desde || 0)) / (m.cada || 1))) : 99;
+    if (m.max != null) n = Math.min(n, Math.max(0, Number(m.max) || 0));
+    const lim = fo.classe ? nivelDaClasseAuto(f, fo.classe) : nivel(f);
+    return Math.max(0, Math.min(n, Math.floor((lim - pmDoUso(f, fo)) / (Number(m.pm) || 1))));
   }
   //  O uso que vale NESTE efeito, NESTE ataque (ou null). No dano, na
   //  margem e no crítico, o preso neste ataque vem antes do pronto: o
@@ -3302,8 +3328,8 @@
     const us = usosDe(f, fo.chave);
     if (!us.length) return null;
     const dura = us.find(u => u.dur);
-    //  ⏱ fora do ataque (a Defesa): só o uso do poder de turno
-    if (!a) return (U.q === 'turno' && dura && !ALVO_ATQ[ef.a]) ? dura : null;
+    //  ⏱🎬 fora do ataque (a Defesa, a perícia, a RD): só o uso que dura
+    if (!a) return (U.q !== 'ataque' && dura && !ALVO_ATQ[ef.a]) ? dura : null;
     if (!ALVO_ATQ[ef.a]) return null;
     const pronto = us.find(u => !u.atq && !u.dur);
     //  o teste de ataque: o que dura, ou o pronto (o preso já foi rolado);
@@ -3347,6 +3373,13 @@
     });
     return mudou;
   }
+  //  Algum efeito do poder entrou NESTE ataque: um do ataque que cabe nele,
+  //  ou o da perícia do teste (Luta, Pontaria; «testes de perícia» também)
+  function usoEntrouNoAtaque(f, fo, a) {
+    const per = a.pericia || 'luta';
+    return fo.efs.some((ef, i) => autoCondOk(f, ef.q) && (ALVO_ATQ[ef.a] ? alcanceAtq(ef, a)
+      : ef.a === 'pericias' || (ef.a === 'pericia' && (ef.e === 'pericia' ? autoEscolha(f, fo, i) : ef.k) === per)));
+  }
   //  DEPOIS de rolar o ataque, o dano ou o crítico: o uso pronto que coube
   //  neste ataque prende nele (se o poder ainda não tem um preso aqui).
   function usoPrende(f, a) {
@@ -3358,13 +3391,15 @@
       if (!st || !Array.isArray(st.u) || st.u.some(x => x.atq === a.id)) return;
       const dura = st.u.find(u => u.dur);
       if (dura) {
-        //  ⏱ o que dura fica valendo nos outros ataques; neste, deixa uma
-        //  cópia presa — se tem algo do dano que caiba nele
+        //  ⏱🎬 o que dura fica valendo nos outros ataques. Algo dele entrou
+        //  neste (o teste, o dano, a perícia do teste): já SERVIU, e o ✕ não
+        //  devolve mais o PM. Se tem algo do DANO, deixa aqui uma cópia presa.
+        if (!usoEntrouNoAtaque(f, fo, a)) return;
+        if (dura.pm && !dura.serviu) { dura.serviu = 1; mudou = true; }
         if (!fo.efs.some(ef => DANO_USO.indexOf(ef.a) >= 0 && alcanceAtq(ef, a) && autoCondOk(f, ef.q))) return;
         const c = { t: novoTUso(f), pm: 0, atq: a.id };
         if (kp) c.kp = kp;
         st.u.push(c);
-        if (dura.pm) dura.serviu = 1;
         mudou = true;
         return;
       }
@@ -3393,6 +3428,7 @@
       const n = st.u.length;
       st.u = st.u.filter(x => {
         if (x.atq) return x.kp === K;
+        if (x.dur === 'cena') return true;                  // 🎬 a cena não acaba com o turno
         //  clicado antes da vez: o turno dele começou agora
         if (x.adiante) { delete x.adiante; x.k = K; mudou = true; return true; }
         if (x.k === K) return true;
@@ -3412,7 +3448,8 @@
   //  ⏱ O FIM DE UM TURNO, de quem for: a Mira Apurada e o «todo o turno» vão
   //  até o fim do turno em que nasceram; a Torre Armada, até o fim do turno
   //  marcado. O preso FICA: o dano do último ataque ainda pode vir depois de
-  //  o mestre passar a vez (sai no começo do seu turno seguinte).
+  //  o mestre passar a vez (sai no começo do seu turno seguinte). O 'proximo'
+  //  sai no começo do turno (inicioDoTurno); o 🎬 da cena, só no 🧹 ou no ✕.
   function fimDoTurno(f, K) {
     let mudou = false;
     if (!K) return false;
@@ -3433,14 +3470,15 @@
   //  ⏱ O FIM DO COMBATE (a ⚔ Iniciativa ficou sem ninguém na vez: o 🧹 do
   //  mestre, ou a lista nova esperando as rolagens): acaba tudo o que é de
   //  turno, e os presos; o pronto fica — vale no próximo ataque, seja quando
-  //  for (a Liturgia, que é «neste turno», sai).
+  //  for (a Liturgia, que é «neste turno», sai). O 🎬 da cena fica: o
+  //  combate acabar não é a cena acabar (o 🧹 do jogador é que diz).
   function fimDoCombate(f) {
     let mudou = false;
     fontesUsaveis(f).forEach(fo => {
       const st = estadoAuto(f, fo.chave), U = usoTab(fo);
       if (!st || !Array.isArray(st.u) || !st.u.length) return;
       const n = st.u.length;
-      st.u = st.u.filter(x => !x.atq && !x.dur && U.fim !== 'turno');
+      st.u = st.u.filter(x => x.dur === 'cena' || (!x.atq && !x.dur && U.fim !== 'turno'));
       if (st.u.length !== n) mudou = true;
     });
     if (mudou) sujar(f.id, 'auto');
@@ -3476,7 +3514,13 @@
       custo = (p && p.custo) || '';
       texto = ((p && p.texto) || []).join(' ');
     }
-    return custoPm(f, fo.chave, pmSugerido(custo, texto).pm).total;
+    return custoPm(f, fo.chave, pmLidoDoPoder(fo, custo, texto).pm).total;
+  }
+  //  O PM do livro: o lido do texto, ou o da regra geral quando o texto não
+  //  diz (a postura do cavaleiro: ação de movimento e 2 PM, p. 54)
+  function pmLidoDoPoder(fo, custo, texto) {
+    const s = pmSugerido(custo, texto), U = usoTab(fo);
+    return (!s.pm && U && U.pm) ? { pm: Number(U.pm) || 0, de: U.pmDe || 'pela regra das posturas' } : s;
   }
   function custoDoUso(f, fo, mais) {
     const U = usoTab(fo);
@@ -3495,10 +3539,10 @@
   function usarPoder(f, chave) {
     const fo = fonteAuto(f, chave), U = usoTab(fo);
     if (!fo || !U) return { erro: 'este poder não se usa por aqui' };
-    const us = usosDe(f, chave), turno = U.q === 'turno';
+    const us = usosDe(f, chave), poeDur = U.q !== 'ataque';
     const dura = us.find(x => x.dur);
-    if (dura) return { erro: fo.nome + (turno ? ' já está valendo (' + DUR_USO[dura.dur] + ')' : ' já vale em todos os ataques deste turno') };
-    if (!turno && us.some(x => !x.atq)) return { erro: fo.nome + ' já está pronto para o próximo ataque' };
+    if (dura) return { erro: fo.nome + (poeDur ? ' já está valendo (' + DUR_USO[dura.dur] + ')' : ' já vale em todos os ataques deste turno') };
+    if (!poeDur && us.some(x => !x.atq)) return { erro: fo.nome + ' já está pronto para o próximo ataque' };
     if (!usoServe(f, fo)) return { erro: fo.nome + ' não muda nada agora' };
     const pr = prefUso(f, fo), pm = custoDoUso(f, fo, pr.mais), resta = pmAtual(f) + (f.pm.temp || 0);
     if (pm > resta) return { erro: 'faltam PM: ' + fo.nome + ' custa ' + pm + ' e você tem ' + resta };
@@ -3510,12 +3554,28 @@
     const st = estadoParaUso(f, chave), x = { t: t, pm: pm };
     if (pr.mais) x.mais = pr.mais;
     if (pr.onde) x.onde = pr.onde;
-    if (turno) x.dur = DUR_USO[U.fim] ? U.fim : 'proximo';
+    if (poeDur) x.dur = durDoPoder(U);
     Object.assign(x, chaveDoUsoNovo(f, U));
+    //  🎬 uma postura por vez (Tormenta20 p. 54), duas com Mestre das
+    //  Posturas (Heróis de Arton p. 63): assumir mais uma tira a mais antiga
+    //  — sem devolver, ela valeu até aqui
+    const trocou = [];
+    if (U.postura) {
+      const lim = (f.poderes || []).some(p => p && p.pid === 'cavaleiro--mestre-das-posturas') ? 2 : 1;
+      const outras = fontesUsaveis(f).filter(o => o.chave !== chave && usoTab(o).postura)
+        .map(o => ({ o: o, x: usosDe(f, o.chave).find(u => u.dur === 'cena') })).filter(y => y.x)
+        .sort((p, q) => p.x.t - q.x.t);
+      while (outras.length >= lim) {
+        const y = outras.shift();
+        tirarUso(f, y.o.chave, y.x.t, true);
+        trocou.push(y.o.nome);
+      }
+    }
     st.u.push(x);
     sujar(f.id, 'auto');
     const r = { pm: pm, nome: fo.nome };
     if (x.dur) r.dur = x.dur;
+    if (trocou.length) r.trocou = trocou;
     return r;
   }
   //  ↻ «todo o turno» (decisão dele, 10/12/2026): o poder de ataque SEM PM
@@ -3540,6 +3600,9 @@
   //  do fim da lista), não devolve nada — devolver às cegas daria PM duas vezes.
   //  ⏱ O que dura devolve o PM só no ✕ antes de servir (o clique errado);
   //  quando ele ACABA (`acabou`: o 🧹), o PM foi gasto de verdade.
+  //  🎬 O da cena: o ✕ é o fim dele (a Fúria que acabou, o Duelo contra
+  //  outro oponente) e só devolve no primeiro minuto (`ficou`: os PM que
+  //  ficaram gastos, para o recado dizer).
   function tirarUso(f, chave, t, acabou) {
     const st = estadoAuto(f, chave), fo = fonteAuto(f, chave);
     if (!st || !Array.isArray(st.u)) return null;
@@ -3547,7 +3610,12 @@
     if (i < 0) return null;
     const x = st.u.splice(i, 1)[0];
     sujar(f.id, 'auto');
-    if (x.atq || !x.pm || x.serviu || (x.dur && acabou)) return { devolveu: 0, nome: fo ? fo.nome : '', dur: x.dur || '' };
+    const fim = acabou || (x.dur === 'cena' && !usoRecente(x));
+    if (x.atq || !x.pm || x.serviu || (x.dur && fim)) {
+      const r = { devolveu: 0, nome: fo ? fo.nome : '', dur: x.dur || '' };
+      if (x.dur === 'cena' && x.pm && !acabou) r.ficou = x.pm;
+      return r;
+    }
     const nome = fo ? fo.nome : '';
     const j = (f.pmLog || []).findIndex(l => l.quando === x.t && String(l.de || '').indexOf(nome) === 0);
     if (j < 0) return { devolveu: 0, semLinha: true, nome: nome, dur: x.dur || '' };
@@ -3587,7 +3655,7 @@
       if (/^(ataque|dano|ambos)$/.test(x.onde)) y.onde = x.onde;
       if (typeof x.atq === 'string' && x.atq) y.atq = x.atq.slice(0, 60);
       //  ⏱ o que dura (35b)
-      if (!y.atq && /^(turno|proximo|fimProximo)$/.test(x.dur)) y.dur = x.dur;
+      if (!y.atq && /^(turno|proximo|fimProximo|cena)$/.test(x.dur)) y.dur = x.dur;
       if (y.dur && x.todo) y.todo = 1;
       if (!y.atq && x.adiante) y.adiante = 1;
       if (y.dur && x.serviu) y.serviu = 1;
@@ -3765,7 +3833,9 @@
     if (!por.size) return '';
     const itens = [];
     por.forEach(g => itens.push(g.uso
-      ? `<span class="fi-atq-uso">${g.uso.dur ? '⏱' : '⚔'} <strong>${esc(g.nome)}</strong> ${esc(g.partes.join(', '))} <em>${esc(quandoComNota(g.fo, g.uso))}</em>${botaoTiraUso(g.chave, g.uso, g.nome)}</span>`
+      ? `<span class="fi-atq-uso">${icUso(g.uso)} <strong>${esc(g.nome)}</strong> ${esc(g.partes.join(', '))} ${g.uso.dur === 'cena'
+          //  🎬 a cena é longa e a nota também: a linha inteira mora no «afetando agora»
+          ? `<em title="${esc(quandoComNota(g.fo, g.uso))}">pela cena</em>` : `<em>${esc(quandoComNota(g.fo, g.uso))}</em>`}${botaoTiraUso(g.chave, g.uso, g.nome)}</span>`
       : `⚡ <strong>${esc(g.nome)}</strong> ${esc(g.partes.join(', '))}`));
     return `<span class="fi-atq-auto">${itens.join(' · ')}</span>`;
   }
@@ -3780,9 +3850,12 @@
       : x.atq ? 'neste ataque' : 'pronto para o próximo ataque';
   }
   //  O ✕ de um uso: o pronto desfaz (e devolve os PM); o preso só sai; o
-  //  que dura sai (e devolve os PM se ainda não pôs dano em ataque nenhum)
+  //  que dura sai (e devolve os PM se ainda não entrou em ataque nenhum); o
+  //  🎬 da cena encerra (e só devolve logo depois do clique)
   function botaoTiraUso(chave, x, nome) {
     const dica = x.atq ? 'Encerrar ' + nome + ': sai do dano e do crítico deste ataque'
+      : x.dur === 'cena' ? (x.pm && usoRecente(x) ? 'Desfazer ' + nome + ': acabou de usar — devolve os ' + x.pm + ' PM'
+        : 'Encerrar ' + nome + ' agora' + (x.pm ? ' (os ' + x.pm + ' PM ficam gastos)' : ''))
       : x.dur ? (x.pm && !x.serviu ? 'Desfazer ' + nome + ': ainda não serviu — devolve os ' + x.pm + ' PM' : 'Tirar ' + nome + ' agora')
       : x.pm ? 'Desfazer ' + nome + ': ainda não serviu — devolve os ' + x.pm + ' PM'
       : 'Desfazer ' + nome + ': não usar no próximo ataque';
@@ -3795,16 +3868,17 @@
   //  guardadas para o próximo uso.
   //  ⏱ O poder de turno: o botão aceso enquanto o uso DURA. ↻ O poder de
   //  ataque sem PM com o atalho «todo o turno» ganha o segundo botão.
+  //  🎬 O da cena, igual ao de turno: aceso enquanto vale; clicar encerra.
   function controleUso(f, fo) {
     const U = usoTab(fo);
     if (!U || !usoServe(f, fo)) return '';
-    const us = usosDe(f, fo.chave), turno = U.q === 'turno', ic = turno ? '⏱' : '⚔';
+    const us = usosDe(f, fo.chave), poeDur = U.q !== 'ataque', cena = U.q === 'cena', ic = IC_Q[U.q] || '⚔';
     const dura = us.find(x => x.dur);
-    const pronto = turno ? dura : us.find(x => !x.atq && !x.dur);
+    const pronto = poeDur ? dura : us.find(x => !x.atq && !x.dur);
     const pr = prefUso(f, fo), mx = maisMax(f, fo), pm = pronto ? pronto.pm : custoDoUso(f, fo, pr.mais);
-    const resta = pmAtual(f) + (f.pm.temp || 0), cara = (!pronto && pm > resta) || (!turno && !!dura);
-    const quando = turno ? DUR_USO[(pronto && pronto.dur) || U.fim] || DUR_USO.proximo : '';
-    const todo = (!turno && U.turno && !custoDoUso(f, fo, 0)) ? (dura
+    const resta = pmAtual(f) + (f.pm.temp || 0), cara = (!pronto && pm > resta) || (!poeDur && !!dura);
+    const quando = poeDur ? DUR_USO[(pronto && pronto.dur) || durDoPoder(U)] : '';
+    const todo = (!poeDur && U.turno && !custoDoUso(f, fo, 0)) ? (dura
       ? `<button type="button" class="fi-sit fi-usar-btn fi-usar-todo fi-sit--on" data-acao="usar-tira" data-k="${esc(fo.chave)}" data-t="${dura.t}"
                 aria-pressed="true" title="${esc(fo.nome + ' vale em todos os ataques até o fim do turno. Clique para parar.')}">↻ todo o turno ✓</button>`
       : `<button type="button" class="fi-sit fi-usar-btn fi-usar-todo" data-acao="usar-turno" data-k="${esc(fo.chave)}"
@@ -3815,14 +3889,18 @@
     const selOnde = U.divide ? `<select class="fi-sel fi-sel--mini fi-usar-sel" data-usar-onde="${esc(fo.chave)}" aria-label="Onde vai o bônus de ${esc(fo.nome)}">
         ${Object.keys(ONDE_USO).map(k => `<option value="${k}"${k === pr.onde ? ' selected' : ''}>${esc(ONDE_USO[k])}</option>`).join('')}
       </select>` : '';
-    const dica = (pronto && turno
+    const dica = (pronto && cena
+      ? fo.nome + ' está valendo até o fim da cena, em tudo o que ele soma. Clique para encerrar' +
+        (pronto.pm && usoRecente(pronto) ? ' (acabou de usar: os ' + pronto.pm + ' PM voltam).' : pronto.pm ? ' (os ' + pronto.pm + ' PM ficam gastos).' : '.')
+      : pronto && poeDur
       ? fo.nome + ' está valendo ' + quandoUso(pronto) + ' (nos ataques e na Defesa em que cabe). Clique para tirar' +
         (pronto.pm && !pronto.serviu ? ' e devolver os ' + pronto.pm + ' PM.' : '.')
       : pronto
       ? fo.nome + ' está pronto: vale no próximo ataque em que cabe (o teste e o dano dele). Clique para desfazer' + (pronto.pm ? ' e devolver os ' + pronto.pm + ' PM.' : '.')
       : dura ? fo.nome + ' já vale em todos os ataques deste turno (↻).'
-      : (turno ? 'Usar ' + fo.nome + ': vale ' + quando + ', nos ataques e na Defesa em que cabe'
-               : 'Usar ' + fo.nome + ' no próximo ataque') +
+      : (cena ? 'Usar ' + fo.nome + ': vale até o fim da cena (o 🧹 do «⚡ O que está me afetando agora» encerra), em tudo o que ele soma'
+         : poeDur ? 'Usar ' + fo.nome + ': vale ' + quando + ', nos ataques e na Defesa em que cabe'
+         : 'Usar ' + fo.nome + ' no próximo ataque') +
         (pm ? ': gasta ' + pm + ' PM agora (o ↩ do «Gastos de PM» devolve)' : '') + '.' +
         (pm > resta ? ' Você tem ' + resta + ' PM.' : '')) + (U.nota ? ' (' + U.nota + ')' : '');
     return `<span class="fi-usar-item">
@@ -3834,7 +3912,12 @@
   function fraseTirouUso(r) {
     return r.devolveu ? '↩ ' + r.nome + ' desfeito: voltaram ' + r.devolveu + ' PM'
       : r.semLinha ? r.nome + ' desfeito, mas a linha dele já não está no «Gastos de PM»: os PM não voltaram (acerte no campo PM se for o caso)'
-      : (r.dur ? '⏱ ' : '⚔ ') + r.nome + ' saiu';
+      : r.ficou ? '🎬 ' + r.nome + ' encerrado: os ' + r.ficou + ' PM ficam gastos (se foi engano, o ↩ do «Gastos de PM» devolve)'
+      : icUso({ dur: r.dur }) + ' ' + r.nome + (r.dur === 'cena' ? ' encerrado' : ' saiu');
+  }
+  //  🎬 a postura que saiu porque outra foi assumida
+  function fraseTrocouPostura(r) {
+    return r.trocou.join(' e ') + (r.trocou.length > 1 ? ' saíram' : ' saiu') + ': ' + r.nome + ' é a postura agora (uma por vez, Tormenta20 p. 54)';
   }
   //  A escolha do próximo uso (Ataque Especial: quantos PM, onde vai o bônus)
   function escolhaDoUso(f, el) {
@@ -3887,16 +3970,26 @@
     if (x) x.focus({ preventScroll: true });
   }
   //  ⚔ A faixa do cartão Ataques (e do painel do turno): um botão por poder
-  //  que se usa num ataque.
+  //  que se usa num ataque. 🎬 Os da cena: no cartão Ataques, só os que
+  //  mexem na luta (o Dom da Verdade fica no cartão dele); no painel do
+  //  turno, todos — lá a lista 🔥 deixa de fora todo poder que se usa.
+  function cenaNaLuta(fo) {
+    return fo.efs.some(ef => ALVO_ATQ[ef.a] || /^(defesa|rd|resist|desloc|pericias)$/.test(ef.a) ||
+      (ef.a === 'pericia' && /^(luta|pontaria|reflexos|fortitude|vontade|iniciativa)$/.test(ef.k)));
+  }
   function blocoUsar(f, noTurno) {
     const fontes = fontesUsaveis(f).filter(fo => usoServe(f, fo));
     if (!fontes.length) return '';
-    const deAtq = fontes.filter(fo => usoTab(fo).q !== 'turno'), deTurno = fontes.filter(fo => usoTab(fo).q === 'turno');
+    const deAtq = fontes.filter(fo => usoTab(fo).q === 'ataque'), deTurno = fontes.filter(fo => usoTab(fo).q === 'turno');
+    const deCena = fontes.filter(fo => usoTab(fo).q === 'cena' && (noTurno || cenaNaLuta(fo)));
+    if (!deAtq.length && !deTurno.length && !deCena.length) return '';
     return `<div class="fi-usar" role="group" aria-label="Poderes que se usam no combate">
         ${deAtq.length ? `<span class="fi-usar-tit">⚔ Usar no próximo ataque <small>(o PM sai na hora; clicar de novo desfaz enquanto não serviu)</small></span>
         <span class="fi-usar-grupo">${deAtq.map(fo => controleUso(f, fo)).join('')}</span>` : ''}
         ${deTurno.length ? `<span class="fi-usar-tit">⏱ Usar pelo turno <small>(vale nos ataques e na Defesa até a ⚔ Iniciativa virar o turno; fora dela, clique de novo para tirar)</small></span>
         <span class="fi-usar-grupo">${deTurno.map(fo => controleUso(f, fo)).join('')}</span>` : ''}
+        ${deCena.length ? `<span class="fi-usar-tit">🎬 Usar pela cena <small>(o PM sai na hora; vale até o 🧹 do «⚡ O que está me afetando agora» ou até você encerrar)</small></span>
+        <span class="fi-usar-grupo">${deCena.map(fo => controleUso(f, fo)).join('')}</span>` : ''}
         ${noTurno ? '' : linhaRecadoUso(f, '', 'atq')}
       </div>`;
   }
@@ -3905,7 +3998,7 @@
     const fo = fonteAuto(f, chave);
     if (!fo) return '';
     const us = usosDe(f, chave), dura = us.find(x => x.dur);
-    if (dura) return `<span class="fi-pod-tag fi-pod-tag--auto fi-pod-tag--auto-on" title="${esc('Valendo ' + quandoUso(dura))}">⏱ valendo</span>`;
+    if (dura) return `<span class="fi-pod-tag fi-pod-tag--auto fi-pod-tag--auto-on" title="${esc('Valendo ' + quandoUso(dura))}">${icUso(dura)} valendo</span>`;
     if (us.some(x => !x.atq)) return `<span class="fi-pod-tag fi-pod-tag--auto fi-pod-tag--auto-on" title="Pronto: vale no próximo ataque em que cabe">⚔ pronto</span>`;
     const n = fo.efs.filter((ef, i) => autoLigado(f, fo, i) && autoCondOk(f, ef.q)).length;
     return `<span class="fi-pod-tag fi-pod-tag--auto${n ? ' fi-pod-tag--auto-on' : ''}"
@@ -6994,7 +7087,7 @@
   function usosNoAtaqueTurno(f, a) {
     const nomes = [];
     ['ataque', 'dano', 'danoDado', 'passo', 'margem', 'mult'].forEach(k => autoAtq(f, a, k).forEach(x => {
-      const n = x.uso ? (x.uso.dur ? '⏱ ' : '⚔ ') + x.nome : '';
+      const n = x.uso ? icUso(x.uso) + ' ' + x.nome : '';
       if (n && nomes.indexOf(n) < 0) nomes.push(n);
     }));
     return nomes.length ? '<span class="fi-turno-atq-uso">' + esc(nomes.join(', ')) + '</span>' : '';
@@ -7372,7 +7465,7 @@
         const sobra = r && r.pm ? ' — ' + r.pm + ' PM, sobraram ' + (pmAtual(f) + (f.pm.temp || 0)) : '';
         if (r && r.erro) dizer('⚠ ' + r.erro, null);
         else if (r && ac === 'usar-turno') dizer('↻ ' + r.nome + ' em todos os ataques até o fim do turno', null);
-        else if (r && ac === 'usar-poder' && r.dur) dizer('⏱ ' + r.nome + ' valendo ' + (DUR_USO[r.dur] || '') + sobra, null);
+        else if (r && ac === 'usar-poder' && r.dur) dizer(icUso(r) + ' ' + r.nome + ' valendo ' + (DUR_USO[r.dur] || '') + sobra + (r.trocou ? ' · ' + fraseTrocouPostura(r) : ''), null);
         else if (r && ac === 'usar-poder') dizer('⚔ ' + r.nome + ' pronto para o próximo ataque' + sobra, null);
         else if (r) dizer(fraseTirouUso(r), null);
         //  a ficha por baixo da caixa também muda (o botão aceso, os números
@@ -7831,11 +7924,12 @@
 
   //  ⏱ (ideia 35b) o poder em uso que DURA também está te afetando (o
   //  Combate Defensivo mexe na Defesa, longe do cartão Ataques): a linha diz
-  //  o que ele soma e até quando, com o ✕
+  //  o que ele soma e até quando, com o ✕. 🎬 (35c) O da cena também — é
+  //  aqui que o 🧹 o encerra.
   function linhasUsoEmJogo(f) {
     return usosEmJogo(f).filter(u => u.x.dur).map(u => {
       const partes = u.fo.efs.filter(ef => autoCondOk(f, ef.q)).map(ef => rotuloAuto(ef, valorComUso(f, ef, u.fo, u.x), ''));
-      return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">⏱ <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
+      return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">${icUso(u.x)} <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
           <em>${esc(quandoComNota(u.fo, u.x))}</em></span>${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
     });
   }
@@ -7856,7 +7950,7 @@
         <div class="fi-efj-botoes">
           <button type="button" class="fi-add fi-add--menor" data-acao="add-efeito">＋ Acrescentar efeito</button>
           ${(lista.some(ef => ef.duracao === 'cena') || emUso) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
-                  title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta — e os poderes em uso (⚔ ⏱). Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
+                  title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta — e os poderes em uso (⚔ ⏱ 🎬). Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
         </div>
         <p class="fi-nota">Cada efeito diz a <strong>fonte</strong>, por <strong>quanto</strong>, em <strong>quê</strong>
           (perícias, ataque e dano, Defesa, ou uma perícia) e por quanto <strong>tempo</strong>. Por padrão é só
@@ -11267,15 +11361,17 @@
   //  a mais cobraria um total diferente do botão ⚔ do mesmo cartão.
   function seloUso(f, fo, c) {
     if (!usoServe(f, fo)) return '';
-    const turno = usoTab(fo).q === 'turno', ic = turno ? '⏱' : '⚔', us = usosDe(f, fo.chave);
-    const pronto = turno ? us.find(x => x.dur) : us.find(x => !x.atq && !x.dur);
+    const U = usoTab(fo), poeDur = U.q !== 'ataque', ic = IC_Q[U.q] || '⚔', us = usosDe(f, fo.chave);
+    const pronto = poeDur ? us.find(x => x.dur) : us.find(x => !x.atq && !x.dur);
     if (pronto) return `<button type="button" class="fi-pm-selo fi-pm-selo--pronto" data-acao="usar-tira" data-k="${esc(fo.chave)}" data-t="${pronto.t}"
-            aria-pressed="true" title="${esc(turno
+            aria-pressed="true" title="${esc(pronto.dur === 'cena'
+              ? fo.nome + ' está valendo até o fim da cena. Clique para encerrar' + (pronto.pm && usoRecente(pronto) ? ' (acabou de usar: os ' + pronto.pm + ' PM voltam).' : pronto.pm ? ' (os ' + pronto.pm + ' PM ficam gastos).' : '.')
+              : poeDur
               ? fo.nome + ' está valendo ' + quandoUso(pronto) + '. Clique para tirar' + (pronto.pm && !pronto.serviu ? ' e devolver os ' + pronto.pm + ' PM.' : '.')
               : fo.nome + ' está pronto para o próximo ataque. Clique para desfazer' + (pronto.pm ? ' e devolver os ' + pronto.pm + ' PM.' : '.'))}">${ic} ✓</button>`;
     const pm = custoDoUso(f, fo, prefUso(f, fo).mais), resta = pmAtual(f) + (f.pm.temp || 0);
     return `<button type="button" class="fi-pm-selo${c.trocado ? ' fi-pm-selo--meu' : ''}${pm > resta ? ' fi-usar-btn--cara' : ''}" data-acao="usar-poder" data-k="${esc(fo.chave)}"
-            aria-pressed="false" title="${esc('Usar ' + fo.nome + (turno ? ' (' + DUR_USO[usoTab(fo).fim || 'proximo'] + ')' : ' no próximo ataque') + ': gasta ' + pm + ' PM agora e o bônus entra sozinho' + (pm > resta ? '. Você tem ' + resta + ' PM.' : ''))}">${ic} ${pm} PM</button>`;
+            aria-pressed="false" title="${esc('Usar ' + fo.nome + (poeDur ? ' (' + DUR_USO[durDoPoder(U)] + ')' : ' no próximo ataque') + ': gasta ' + pm + ' PM agora e o bônus entra sozinho' + (pm > resta ? '. Você tem ' + resta + ' PM.' : ''))}">${ic} ${pm} PM</button>`;
   }
   //  A caixinha "⚡ Custo em PM" que vai no CORPO de todo cartão que
   //  custa mana. `rotLivro` é a frase do livro quando ela não é um
@@ -11288,7 +11384,7 @@
   //  `rotHtml` é para o poder e a habilidade de classe, onde o preço do
   //  livro é LIDO do texto e o rótulo precisa dizer de onde saiu.
   function caixaCustoPm(f, chave, doLivro, rotLivro, nome, tipo, semBotao, rotHtml) {
-    const icUso = semBotao === 'usoTurno' ? '⏱' : '⚔';   // ⏱ o poder de turno (ideia 35b)
+    const icCaixa = semBotao === 'usoTurno' ? '⏱' : semBotao === 'usoCena' ? '🎬' : '⚔';   // ⏱ o de turno (35b), 🎬 o da cena (35c)
     const c = custoPm(f, chave, doLivro);
     return `
       <div class="fi-pmc">
@@ -11305,12 +11401,12 @@
                 ${c.total ? '' : 'disabled'}
                 title="Gastar os PM agora — os temporários saem primeiro">
           🔥 Gastar <strong data-pmbtn="${esc(chave)}">${c.total}</strong> PM</button>`}
-        <span class="fi-pmc-nota">${semBotao === 'uso' || semBotao === 'usoTurno' ? (c.trocado
-          ? 'o ' + icUso + ' Usar cobra <strong>' + c.meu + '</strong>, não os ' + doLivro + ' do livro'
+        <span class="fi-pmc-nota">${semBotao === 'uso' || semBotao === 'usoTurno' || semBotao === 'usoCena' ? (c.trocado
+          ? 'o ' + icCaixa + ' Usar cobra <strong>' + c.meu + '</strong>, não os ' + doLivro + ' do livro'
           : (!c.total && c.meu == null)
-            ? 'sem número no livro: o ' + icUso + ' Usar não cobra PM (escreva um se a sua mesa cobra)'
-            : 'em branco = o do livro · quem cobra é o ' + icUso + ' Usar, que põe o bônus ' +
-              (semBotao === 'usoTurno' ? 'na conta até o turno virar' : 'no próximo ataque'))
+            ? 'sem número no livro: o ' + icCaixa + ' Usar não cobra PM (escreva um se a sua mesa cobra)'
+            : 'em branco = o do livro · quem cobra é o ' + icCaixa + ' Usar, que põe o bônus ' +
+              (semBotao === 'usoTurno' ? 'na conta até o turno virar' : semBotao === 'usoCena' ? 'na conta até o fim da cena' : 'no próximo ataque'))
           : (c.trocado
           ? 'o 🔥 cobra <strong>' + c.meu + '</strong>, não os ' + doLivro + ' do livro'
           : (!c.total && c.meu == null)
@@ -11488,18 +11584,23 @@
     if (m) return { pm: parseInt(m[1], 10), de: 'do "Custo:" do livro' };
     m = /\((?:[^)]*?,\s*)?(\d+)\s*PM[^)]*\)/.exec(t);
     if (m) return { pm: parseInt(m[1], 10), de: 'lido do cabeçalho de ação' };
-    m = /\b(?:gastar|pagar|custa)\s+(\d+)\s*PM/i.exec(t);
+    //  "gastar uma ação de movimento e 2 PM" (En Garde, Inspiração, as
+    //  análises): 102 poderes e habilidades diziam o preço assim, e o 🔥
+    //  não lia; e as classes variantes escrevem "Gaste 2 PM" (a Fúria do
+    //  machado-de-pedra saía de graça) — 22 mais (11/12/2026)
+    m = /\b(?:gastar|gaste|pagar|pague|custa)\s+(?:uma\s+(?:a[çc][ãa]o\s+(?:de\s+movimento|padr[ãa]o|completa)|hora)\s+e\s+)?(\d+)\s*PM/i.exec(t);
     if (m) return { pm: parseInt(m[1], 10), de: 'lido do texto' };
     return { pm: 0, de: '' };
   }
   function chavePmPoder(p) { return 'poder:' + p.id; }
   //  A caixa de custo de um poder/habilidade, já com a leitura feita.
   function custoPmDe(f, chave, custoTxt, texto, nome, tipo) {
-    const s = pmSugerido(custoTxt, texto);
+    //  ⚔ o poder que se usa paga pelo Usar (ver seloUso); a postura lê o
+    //  preço da regra delas, como o Usar
+    const fo = fonteAuto(f, chave), U = fo && usoTab(fo);
+    const s = U ? pmLidoDoPoder(fo, custoTxt, texto) : pmSugerido(custoTxt, texto);
     const rot = s.pm ? s.pm + ' PM <em>' + esc(s.de) + '</em>' : 'o livro não diz um número';
-    //  ⚔ o poder que se usa num ataque paga pelo ⚔ Usar (ver seloUso)
-    const fo = fonteAuto(f, chave);
-    return { s: s, caixa: caixaCustoPm(f, chave, s.pm, null, nome, tipo, fo && usoTab(fo) ? (usoTab(fo).q === 'turno' ? 'usoTurno' : 'uso') : false, rot) };
+    return { s: s, caixa: caixaCustoPm(f, chave, s.pm, null, nome, tipo, U ? ({ turno: 'usoTurno', cena: 'usoCena' })[U.q] || 'uso' : false, rot) };
   }
   //  ── ROLAR A MAGIA (dano/cura) ──────────────────────────────────
   //  Acha os dados "NdM" no texto da magia e soma os aprimoramentos
@@ -13712,8 +13813,9 @@
     //  no botão aceso) desfaz o pronto e encerra o preso
     'usar-poder'(e, btn, acao, f) {
       const r = usarPoder(f, btn.dataset.k || '');
-      //  deu certo: o botão aceso já diz, e o aviso velho ("faltam PM") sai
-      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
+      //  deu certo: o botão aceso já diz, e o aviso velho ("faltam PM") sai.
+      //  🎬 a postura que saiu, sim, precisa ser dita (o botão dela apagou)
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.trocou ? '🎬 ' + fraseTrocouPostura(r) : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
       salvar(); render(); focarUso(secao, btn);
     },
     'usar-tira'(e, btn, acao, f) {
@@ -14443,7 +14545,7 @@
       const n = f.efeitosEmJogo.filter(ef => ef.duracao === 'cena').length;
       const usos = usosEmJogo(f), nomes = [];
       usos.forEach(u => { if (nomes.indexOf(u.fo.nome) < 0) nomes.push(u.fo.nome); });
-      const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);
+      const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
       if (!n && !usos.length) return;
       const partes = [];
       if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
