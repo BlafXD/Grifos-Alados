@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/iniciativa.js'), 'utf8');
 const json = value => JSON.parse(JSON.stringify(value));
 
-function ambiente(combate, { online = false, transmite = true, sala = '', mesaExtra = {}, ficha = null } = {}) {
+function ambiente(combate, { online = false, transmite = true, sala = '', mesaExtra = {}, ficha = null, vez = null } = {}) {
   const CHAVE = 'grifosAlados.iniciativaLocal' + (sala ? '@' + sala : '');
   const storage = new Map([[CHAVE, JSON.stringify(combate)]]);
   const avisos = [], subscriptions = [], panels = [];
@@ -45,6 +45,7 @@ function ambiente(combate, { online = false, transmite = true, sala = '', mesaEx
     GA_Ficha: ficha || { avisoTurno(id, rodada) { avisos.push({ id, rodada }); }, visiveis: () => [] },
     GA_Mesa: { db: () => db, aoMudar(cb) { listener = cb; cb(mesa); } },
   };
+  if (vez) window.GA_VezCriatura = vez;
   if (sala) window.GA_Sala = { id: sala, chave: k => k + '@' + sala };
   vm.runInNewContext(source, {
     window, console, confirm: () => true,
@@ -61,6 +62,8 @@ function ambiente(combate, { online = false, transmite = true, sala = '', mesaEx
       panels.at(-1).handlers.click({ preventDefault() {}, target: { closest: () => ({ dataset: { ini: acao, id } }) } });
     },
     saved() { return JSON.parse(storage.get(CHAVE)); },
+    //  outro aparelho (o mestre) escreveu na iniciativa da mesa
+    remoto(patch) { Object.assign(initial, patch); emit(); },
   };
 }
 
@@ -112,6 +115,42 @@ for (const online of [false, true]) {
     h.click('limpar');
     assert.deepEqual(ev, [['fim', '77:4:a'], ['combate']]);
     assert.equal(h.api.turnoChave(), '');
+  });
+}
+
+//  🐉 ideia 37a: a vez de uma CRIATURA abre o painel dela na tela de quem
+//  manda na lista; o jogador não recebe, e quem está 💀 não joga
+for (const online of [false, true]) {
+  test(`🐉 a vez de uma criatura chama o painel dela, com a chave do turno (${online ? 'mesa' : 'local'})`, () => {
+    const pedidos = [];
+    const vez = { aviso(id, rodada, chave) { pedidos.push([id, rodada, chave]); } };
+    const data = combate({ montadaEm: 9 });
+    data.linhas.c = { nome: 'Troll', criaturaId: 'cr-1', tipo: 'criatura', ordem: 2 };
+    data.linhas.d = { nome: 'Ogro', criaturaId: 'cr-2', tipo: 'criatura', ordem: 3, morto: true };
+    data.linhas.e = { nome: 'Lacaio 1', tipo: 'criatura', ordem: 4 };
+    const h = ambiente(data, { online, vez });
+    assert.equal(pedidos.length, 0, 'carregar não abre a vez que já estava em andamento');
+    h.api.passar();
+    assert.equal(pedidos.length, 0, 'a vez de um jogador não é da criatura');
+    h.api.passar();
+    assert.deepEqual(pedidos, [['cr-1', 3, '9:3:c']]);
+    assert.equal(h.api.vezDeCriatura('cr-1'), true);
+    assert.equal(h.api.vezDeCriatura('cr-2'), false);
+    h.api.passar();
+    assert.equal(pedidos.length, 1, 'o 💀 é pulado; a linha sem card (capanga) não tem painel');
+    assert.equal(h.api.vezDeCriatura('cr-1'), false);
+  });
+}
+for (const transmite of [false, true]) {
+  test(`🐉 a vez passada em outro aparelho: ${transmite ? 'o auxiliar recebe' : 'o jogador não recebe'} o painel da criatura`, () => {
+    const pedidos = [];
+    const data = combate();
+    data.linhas.c = { nome: 'Troll', criaturaId: 'cr-1', tipo: 'criatura', ordem: 2 };
+    data.atual = 'b';
+    const h = ambiente(data, { online: true, transmite, vez: { aviso(id) { pedidos.push(id); } } });
+    h.remoto({ atual: 'c' });
+    assert.equal(h.api.vezDeCriatura('cr-1'), true, 'os dois veem a vez andar');
+    assert.deepEqual(pedidos, transmite ? ['cr-1'] : []);
   });
 }
 

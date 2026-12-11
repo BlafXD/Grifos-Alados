@@ -565,7 +565,8 @@ test('GA_Combates: dano, cura com teto, condição que entra e sai — pelo Owlb
   const g = criatura('a', 'Goblin', ['7', '7']);
   const C = combates({ painel: ['a'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [g] }] }] });
   assert.equal(C.aplicar('a', { dano: 5, tipoDano: 'fogo' }), '−5 PV de fogo'); assert.equal(g.stats.pv.atual, '2');
-  assert.equal(C.aplicar('a', { cura: 99 }), '+99 PV'); assert.equal(g.stats.pv.atual, '7', 'a cura para no máximo');
+  assert.equal(C.aplicar('a', { cura: 99 }), '+5 PV', 'o recado diz o que entrou'); assert.equal(g.stats.pv.atual, '7', 'a cura para no máximo');
+  assert.equal(C.aplicar('a', { cura: 3 }), 'PV já no máximo'); assert.equal(g.stats.pv.atual, '7');
   assert.equal(C.aplicar('a', { condicao: 'Caído' }), 'Caído'); assert.deepEqual(json(g.condicoesAtivas), ['caido']);
   assert.equal(C.aplicar('a', { condicao: 'caido' }), '', 'de novo: nada muda');
   assert.equal(C.aplicar('a', { condicao: 'Caído', tirar: true }), 'sem Caído'); assert.deepEqual(json(g.condicoesAtivas), []);

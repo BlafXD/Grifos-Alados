@@ -934,6 +934,28 @@
       .catch(err => console.warn('[disparos] aplicar:', err && err.message));
   }
 
+  // ═══ 🐉 O GOLPE DE UMA CRIATURA NUM JOGADOR (37a, 11/12/2026) ══════
+  //  O ⚔ "e aplicar" do painel da vez da criatura acertou um jogador: a
+  //  ficha deste aparelho aplica na hora (o mestre que joga com a própria);
+  //  a de outro jogador recebe na caixa dele e confere a RD — o mesmo
+  //  caminho do ⚔ Atacar e aplicar do Owlbear. `f` é uma linha do
+  //  GA_Ficha.grupo(). Devolve o recado ('' se não deu para mandar).
+  function mandarAplicar(f, acao, lote) {
+    if (!f || !f.id || !acao) return '';
+    const F = window.GA_Ficha;
+    if (f.minha && F && F.ehDaqui && F.ehDaqui(f.id) && F.aplicarDeFora) {
+      const m = F.aplicarDeFora(f.id, acao);
+      return m ? (f.nome || 'a ficha') + ': ' + m : '';
+    }
+    const b = db();
+    if (!b || !mando() || !f.dono) return '';
+    b.ref(base() + '/' + f.dono + '/' + novoId()).set({
+      tipo: 'aplicar', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(), lote: String(lote || 'vez').slice(0, 40),
+      fichaId: String(f.id), fichaNome: String(f.nome || '').slice(0, 80), acao: acao,
+    }).catch(e => console.warn('[disparos] golpe da criatura:', e && e.message));
+    return (f.nome || 'a ficha') + ': enviado' + (acao.dano ? ' (o jogador confere o dano' + (acao.tipoDano ? ' de ' + acao.tipoDano : '') + ' e a RD)' : '');
+  }
+
   // ═══ ⭐ O XP DO MESTRE (08/12/2026, ideia 6) ══════════════════════
   //  Quem dá é o 👥 Grupo (js/grupo.js); a conta (ND × 1.000, dividido…) é
   //  dele. Aqui só o caminho: uma linha por ficha na caixa do dono, com o
@@ -1076,6 +1098,7 @@
   // ═══ INÍCIO ═══════════════════════════════════════════════════════
   window.GA_Disparos = {
     abrirControlador: abrirControlador,
+    mandarAplicar: mandarAplicar,
     darXp: darXp, xpDados: xpDados, cancelarXp: cancelarXp,
     _xp: { temXp: temXp, xpPendente: xpPendente, patchDeLimpar: patchDeLimpar },
     _teste: { passa: passa, passouNoTeste: passouNoTeste },   // para os testes: o 20/1 natural (p. 221)

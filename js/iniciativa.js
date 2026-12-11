@@ -356,6 +356,12 @@
     }
     const l = linhas[atual];
     const fid = l && l.fichaId;
+    //  🐉 (37a, 11/12/2026, decisão dele) a vez de uma CRIATURA abre o painel
+    //  dela na tela de quem manda na lista (mestre, auxiliar ou a lista local).
+    //  Só o index.html tem o painel (o GA_VezCriatura); o 🔕 é de cada aparelho.
+    if (l && l.criaturaId && !l.morto && mando() && window.GA_VezCriatura && window.GA_VezCriatura.aviso) {
+      try { window.GA_VezCriatura.aviso(String(l.criaturaId), rodada, chaveVista); } catch (e) {}
+    }
     if (fid && window.GA_Ficha && window.GA_Ficha.avisoTurno) {
       try { window.GA_Ficha.avisoTurno(String(fid), rodada, chaveVista); } catch (e) {}
       let minha = false;
@@ -1401,6 +1407,11 @@
     vezDe: function (fichaId) {
       const l = atual && linhas[atual];
       return !!(l && l.fichaId && String(l.fichaId) === String(fichaId));
+    },
+    //  🐉 é a vez desta criatura do ⚔ Combates? (o ▶ do painel 37a só passa a dela)
+    vezDeCriatura: function (criaturaId) {
+      const l = atual && linhas[atual];
+      return !!(l && l.criaturaId && String(l.criaturaId) === String(criaturaId));
     },
     temFicha: function (fichaId) {
       return Object.keys(linhas).some(function (id) {

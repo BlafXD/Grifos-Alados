@@ -3033,15 +3033,28 @@
     const dado = btn.dataset.dado, nome = btn.dataset.nome;
     const mod = parseInt(btn.dataset.mod, 10) || 0;
     if (!dado || !nome) return;
+    const r = invocarNaIniciativa(dado, nome, mod);
+    if (r.erro) alert(r.erro);
+  }
+  //  🐾 A invocação, de onde vier (o botão do card ou o painel 🐉 da vez,
+  //  37a): rola, anuncia no log e põe os capangas na Iniciativa ao vivo.
+  //  Devolve { n } ou { erro } (o card mostra num alert; o painel, no recado).
+  function invocarNaIniciativa(dado, nome, mod) {
     const ini = window.GA_Iniciativa;
     if (!ini || !ini.quantas || !ini.quantas()) {
-      alert('Abra a Iniciativa (⚔) e monte o combate antes de invocar — assim os capangas entram na lista certa, não numa lista nova.');
-      return;
+      return { erro: 'Abra a Iniciativa (⚔) e monte o combate antes de invocar — assim os capangas entram na lista certa, não numa lista nova.' };
     }
     const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(dado, nome)
             : (window.GA_Dados ? window.GA_Dados.avaliar(dado) : null);
     const qtd = r ? Math.max(0, Math.round(r.total)) : 0;
     if (qtd > 0 && ini.invocar) ini.invocar(nome, qtd, mod);
+    return { n: qtd };
+  }
+  function invocarPeloPainel(id, i) {
+    const cr = acharPorId(id), a = cr ? invocacoesDe(cr)[i | 0] : null;
+    if (!a) return { erro: 'essa invocação não está mais na ficha' };
+    const r = invocarNaIniciativa(a.dado, a.nome, a.mod);
+    return r.erro ? r : { n: r.n, msg: '🐾 ' + a.nome + ': ' + r.n + (r.n === 1 ? ' entrou' : ' entraram') + ' na Iniciativa' };
   }
 
   // ── FERRAMENTA "ARMAS NATURAIS & DESARMADO" (na ficha) ───────────
@@ -3778,7 +3791,10 @@
     // do turno o que o mestre precisa é LER
     const botaoLer = `
           <button class="mz-mover mz-ler-ficha" data-acao="ler-criatura" ${ds}
-                  title="Ler a ficha inteira em fonte grande, sem caixas (para a mesa)">📖</button>`;
+                  title="Ler a ficha inteira em fonte grande, sem caixas (para a mesa)">📖</button>
+          <button type="button" class="mz-mover mz-vez" data-acao="vez-criatura" ${ds}
+                  title="O painel da vez: o que ${esc(cr.nome || 'a criatura')} faz no turno (ataques, habilidades, magias, cura acelerada). Abre sozinho quando a ⚔ Iniciativa chega nela"
+                  aria-label="Painel da vez de ${esc(cr.nome || 'criatura')}">🐉</button>`;
     const botoesLista = painel ? '' : `
           <button class="mz-fixar ${fixada ? 'mz-fixar--ativo' : ''}" data-acao="fixar-criatura" ${ds}
                   title="${fixada ? 'Tirar do painel de combate' : 'Fixar no painel de combate'}">◫</button>
@@ -4460,6 +4476,12 @@
     if (acao === 'ler-criatura') {
       const cr = pegarCriatura(alvo);
       if (cr) abrirLeituraCriatura(cr);
+      return;
+    }
+    //  🐉 (37a, 11/12/2026) o painel da vez, aberto na mão
+    if (acao === 'vez-criatura') {
+      const cr = pegarCriatura(alvo);
+      if (cr && window.GA_VezCriatura) window.GA_VezCriatura.abrir(cr.id);
       return;
     }
 
@@ -8625,30 +8647,50 @@
       total: r.total, nat: nat, acerta: acerta, critico: !!(acerta && ameaca), falhou: falhou, danos: danos, ataque: a ? a.nome : '' };
   }
   function emCombate() {
-    return criaturasDaLuta().map(cr => {
-      const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
-      const max = numeroDoPv(pv.padrao), atual = numeroDoPv(pv.atual);
-      //  🛡 os testes de resistência, já com o que a mesa soma (o ⚡ resolver do Owlbear rola com eles)
-      const si = sessaoDaCriatura(cr.id), resist = {};
-      ['fortitude', 'reflexos', 'vontade'].forEach(k => { const m = modDoTeste(cr, si, k); if (m.ok) resist[k] = m.mod; });
-      return {
-        id: cr.id, nome: cr.nome || '(criatura sem nome)',
-        pv: { atual: atual == null ? max : atual, max: max },
-        condicoes: (cr.condicoesAtivas || []).map(ch => (COND_POR_CHAVE[ch] || {}).nome).filter(Boolean),
-        desloc: metrosDe(String(d.atual || '').trim() || d.padrao),
-        //  🦶 o de AGORA: as condições do livro mexem nele (a mesma regra da ficha)
-        deslocAgora: deslocDaCriatura(cr, metrosDe(String(d.atual || '').trim() || d.padrao)),
-        resist: resist,
-        morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
-        areas: areasDaCriatura(cr),
-        //  🦉 (08/12/2026) a ficha dela no Owlbear: Defesa, PM, testes, ataques, habilidades
-        ficha: fichaParaFora(cr, si),
-        //  🗡 (08/12/2026, ideia 1) a fila 🗡 Ataques do mestre: a Defesa de verdade
-        //  (com a Épica, se a mesa usa) e a RD que as distinções dão
-        defesaAlvo: defesaComEpica(cr, si).total,
-        rdDist: rdDaDistincao(cr),
-      };
-    });
+    return criaturasDaLuta().map(criaturaParaFora);
+  }
+  //  Uma criatura como o Owlbear e o painel 🐉 da vez a leem. `ca` e `inv`
+  //  só aparecem quando a ficha tem (o resumo do Owlbear não muda de forma).
+  function criaturaParaFora(cr) {
+    const st = cr.stats || {}, pv = st.pv || {}, d = st.deslocamento || {};
+    const max = numeroDoPv(pv.padrao), atual = numeroDoPv(pv.atual);
+    //  🛡 os testes de resistência, já com o que a mesa soma (o ⚡ resolver do Owlbear rola com eles)
+    const si = sessaoDaCriatura(cr.id), resist = {};
+    ['fortitude', 'reflexos', 'vontade'].forEach(k => { const m = modDoTeste(cr, si, k); if (m.ok) resist[k] = m.mod; });
+    const o = {
+      id: cr.id, nome: cr.nome || '(criatura sem nome)',
+      pv: { atual: atual == null ? max : atual, max: max },
+      condicoes: (cr.condicoesAtivas || []).map(ch => (COND_POR_CHAVE[ch] || {}).nome).filter(Boolean),
+      desloc: metrosDe(String(d.atual || '').trim() || d.padrao),
+      //  🦶 o de AGORA: as condições do livro mexem nele (a mesma regra da ficha)
+      deslocAgora: deslocDaCriatura(cr, metrosDe(String(d.atual || '').trim() || d.padrao)),
+      resist: resist,
+      morto: !!(cr.statusMorte && !cr.statusMorte.vivo),
+      areas: areasDaCriatura(cr),
+      //  🦉 (08/12/2026) a ficha dela no Owlbear: Defesa, PM, testes, ataques, habilidades
+      ficha: fichaParaFora(cr, si),
+      //  🗡 (08/12/2026, ideia 1) a fila 🗡 Ataques do mestre: a Defesa de verdade
+      //  (com a Épica, se a mesa usa) e a RD que as distinções dão
+      defesaAlvo: defesaComEpica(cr, si).total,
+      rdDist: rdDaDistincao(cr),
+    };
+    //  🐉 (37a, 11/12/2026) o painel da vez: a cura acelerada e o 🐾 invocar
+    const ca = curaAceleradaDe(cr), inv = invocacoesDe(cr);
+    if (ca) o.ca = ca;
+    if (inv.length) o.inv = inv;
+    return o;
+  }
+  //  ✚ CURA ACELERADA (37a, 11/12/2026): "cura acelerada 10/ácido" na linha
+  //  das defesas. Ameaças de Arton p. 14: no início do turno ela recupera
+  //  esse tanto de PV; o tipo depois da barra é o dano que ela não cura, e
+  //  perda de PV também não. Só a da linha das defesas conta: a que uma
+  //  habilidade dá ("o orc recebe cura acelerada 10" de uma mutação) depende
+  //  de algo que só o mestre sabe se aconteceu.
+  function curaAceleradaDe(cr) {
+    const t = textoDasLinhas(cr && cr.condicoes).join(' ');
+    const m = /\bcura acelerada\s+(\d+)(?:\s*\/\s*([^,;.()]+))?/i.exec(t);
+    const v = m ? Number(m[1]) : 0;
+    return v > 0 ? { v: v, exceto: m[2] ? m[2].trim().slice(0, 40) : '' } : null;
   }
   function rdDaDistincao(cr) {
     return efeitosDaCriatura(cr).filter(x => x.ef.tipo === 'rd' && x.ef.modo !== 'condicional')
@@ -8678,10 +8720,16 @@
         const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['stats.pv.atual']);
         let novo = atual;
         if (n(acao.dano)) { novo -= n(acao.dano); partes.push('−' + n(acao.dano) + ' PV' + (acao.tipoDano ? ' de ' + String(acao.tipoDano).slice(0, 30) : '')); }
-        if (n(acao.cura)) { novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura))); partes.push('+' + n(acao.cura) + ' PV'); }
+        //  o recado diz o que ENTROU (11/12/2026): a cura de 99 num goblin a 5 do
+        //  máximo devolve 5, e o eco dizia "+99" — a ficha do jogador já dizia o ganho
+        if (n(acao.cura)) {
+          const antesDaCura = novo;
+          novo = max == null ? novo + n(acao.cura) : Math.max(novo, Math.min(max, novo + n(acao.cura)));
+          partes.push(novo > antesDaCura ? '+' + (novo - antesDaCura) + ' PV' : 'PV já no máximo');
+        }
         pv.atual = String(novo);
         //  `via`: quem mandou (o 🗡 ataque de um jogador, 08/12/2026); sem ele, foi o Owlbear
-        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
+        if (antes && novo !== atual) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': ' + partes.join(' ') + (porQue ? ' (' + porQue + ')' : '') + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
       }
     }
     //  🔥 (04/12/2026) a área da criatura caiu no mapa: o PM dela sai (nunca abaixo de 0)
@@ -8692,7 +8740,7 @@
         const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['stats.pm.atual']);
         pmSt.atual = String(Math.max(0, atual - n(acao.gastaPm)));
         partes.push('−' + n(acao.gastaPm) + ' PM' + (atual < n(acao.gastaPm) ? ' ⚠ não havia PM bastante' : '') + (porQue ? ' (' + porQue + ')' : ''));
-        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': −' + n(acao.gastaPm) + ' PM — pelo Owlbear', antes, cr);
+        if (antes) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, (cr.nome || 'Criatura') + ': −' + n(acao.gastaPm) + ' PM' + (porQue ? ' (' + porQue + ')' : '') + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
       }
     }
     //  🦶 metros a mais (ou a menos) NESTA cena: vira o deslocamento "atual" do card
@@ -8718,7 +8766,7 @@
           aplicarBloqueiosImunidade(cr);       // imune não fica com a condição
           partes.push(cr.condicoesAtivas.indexOf(ch) >= 0 ? COND_POR_CHAVE[ch].nome : 'imune a ' + COND_POR_CHAVE[ch].nome);
         }
-        if (antes && partes.length) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, 'Alterou condição ' + ch + ' — pelo Owlbear', antes, cr);
+        if (antes && partes.length) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, 'Alterou condição ' + ch + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
       }
     }
     if (!partes.length) return '';
@@ -8844,6 +8892,11 @@
     aplicar: aplicarNaCriatura,
     //  🦉 o 🎯/💥/🎲 da ficha da criatura no Owlbear (08/12/2026)
     rolarDoMapa: rolarDoMapa,
+    //  🐉 o painel da vez (37a, 11/12/2026): qualquer criatura pelo id (a do
+    //  🐉 do card pode estar fora da luta) e o 🐾 invocar dela
+    daCriatura: id => { const cr = acharPorId(id); return cr && cr.stats ? criaturaParaFora(cr) : null; },
+    invocar: invocarPeloPainel,
+    _curaAcelerada: curaAceleradaDe,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
   };

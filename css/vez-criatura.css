@@ -1,0 +1,150 @@
+/* ═══ 🐉 O PAINEL DA VEZ DA CRIATURA (js/vez-criatura.js, 37a, 11/12/2026) ═══
+   A caixa que abre na vez de uma criatura, irmã do 🌀 painel do turno do
+   jogador (css/ficha_style.css, .fi-turno-*): a mesma linha da ordem, as
+   mesmas barras, o mesmo eco das rolagens. Nenhuma cor própria: tudo sai
+   das variáveis, e o modo noturno vale sem uma linha a mais. */
+.vc-modal { max-width: 34rem; }
+
+/* quem está na ordem e quem vem depois */
+.vc-cena {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--parchment2);
+  border: 1px solid var(--parchment3);
+  border-radius: var(--raio);
+}
+.vc-cena-lin { margin: 0 0 0.25rem; font-size: var(--fs-md); color: var(--text-mid); }
+.vc-cena-lin em { font-style: italic; color: var(--gold-deep); }
+.vc-fila { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.vc-fila-item {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  padding: 0.1rem 0.4rem;
+  color: var(--text-dim);
+  background: var(--parchment);
+  border: 1px solid var(--parchment3);
+  border-radius: 999px;
+}
+.vc-fila-item--vez { font-weight: 700; color: var(--ink); background: var(--gold-pale); border-color: var(--gold-deep); }
+
+/* PV e PM */
+.vc-vitais { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.25rem; }
+.vc-vital { flex: 1 1 10rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem; }
+.vc-vital-rot { font-family: var(--ga-fonte-rotulo); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim); }
+.vc-vital-num { font-size: var(--fs-lg); color: var(--ink); }
+.vc-vital-max { font-size: var(--fs-sm); color: var(--text-dim); }
+.vc-barra {
+  flex: 1 1 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  background: var(--parchment3);
+  border-radius: var(--raio);
+}
+.vc-barra > span { display: block; height: 100%; background: linear-gradient(90deg, var(--rust), var(--rust-dark)); }
+.vc-barra--pm > span { background: linear-gradient(90deg, #4a86ae, var(--azul)); }
+.vc-extras { margin: 0 0 0.25rem; font-size: var(--fs-md); color: var(--text-mid); }
+.vc-extras em { font-style: italic; color: var(--text-dim); }
+.vc-conds { margin: 0 0 0.5rem; font-size: var(--fs-md); }
+/* o mesmo selo da condição no painel do jogador (.fi-turno-cond) */
+.vc-cond {
+  display: inline-block;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  padding: 0.1rem 0.4rem;
+  color: var(--parchment);
+  background: var(--rust-dark);
+  border-radius: 999px;
+}
+
+/* o eco das rolagens feitas AQUI (a rolagem mesmo vai ao log da mesa) */
+.vc-saida:empty { display: none; }
+.vc-saida {
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--gold-pale);
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--raio);
+}
+.vc-saida-lin { margin: 0.25rem 0; font-size: var(--fs-sm); color: var(--text-dim); overflow-wrap: anywhere; }
+.vc-saida-lin--nova { font-size: var(--fs-md); color: var(--ink); }
+
+/* os blocos: começo do turno, ataques, habilidades, magias, invocar */
+.vc-bloco { margin: 0 0 0.75rem; }
+.vc-tit {
+  margin: 0 0 0.25rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rust);
+  border-bottom: 1px solid var(--parchment3);
+}
+.vc-item { padding: 0.25rem 0; }
+.vc-item-cab { font-size: var(--fs-md); color: var(--ink); }
+.vc-item-cab em { font-style: italic; color: var(--text-dim); }
+.vc-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.25rem; }
+.vc-nota { margin: 0.25rem 0; font-family: var(--ga-fonte-nota); font-size: var(--fs-sm); color: var(--text-dim); }
+.vc-feito { font-size: var(--fs-md); color: var(--verde); }
+.vc-lembra { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.vc-link {
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--azul);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* o alvo do ⚔ */
+.vc-alvo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0.5rem; font-size: var(--fs-md); color: var(--text-mid); }
+.vc-sel { flex: 1 1 12rem; min-width: 0; font-size: var(--fs-md); }
+
+/* os ataques: nome e números à esquerda, os botões à direita */
+.vc-atqs, .vc-habs { list-style: none; margin: 0; padding: 0; }
+.vc-atq, .vc-hab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dotted var(--parchment3);
+}
+.vc-atq-nome { flex: 1 1 10rem; min-width: 0; font-size: var(--fs-md); color: var(--ink); }
+.vc-atq-nome em { display: block; font-style: normal; font-size: var(--fs-sm); color: var(--text-dim); }
+.vc-b { font-size: var(--fs-sm); padding: 0.25rem 0.5rem; white-space: nowrap; }
+/* o ⚔ que manda o dano: o mesmo botão, só a tinta da ferrugem */
+.vc-b--aplicar { color: var(--rust); border-color: var(--rust); }
+
+/* as habilidades: o nome à mostra, o texto ao abrir */
+.vc-hab > details { flex: 1 1 12rem; min-width: 0; }
+.vc-hab summary { font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+.vc-hab summary em { font-style: italic; color: var(--text-dim); }
+.vc-hab-txt { margin: 0.25rem 0 0.25rem 1rem; font-size: var(--fs-md); color: var(--text-mid); white-space: pre-line; }
+/* a habilidade que custa mais PM do que ela tem: avisa, não impede */
+.vc-hab--cara summary { color: var(--text-dim); }
+.vc-selo {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  padding: 0 0.25rem;
+  color: var(--azul);
+  border: 1px solid currentColor;
+  border-radius: var(--raio);
+}
+
+.vc-pe { flex-wrap: wrap; gap: 0.5rem; }
+.vc-calar { font-size: var(--fs-sm); padding: 0.25rem 0.5rem; color: var(--text-dim); background: none; border: 1px solid var(--parchment3); border-radius: var(--raio); cursor: pointer; }
+.vc-calar:hover { color: var(--ink); }
+
+@media (max-width: 560px) {
+  /* no celular os botões crescem até o alvo de toque. O site dá flex: 1 aos
+     botões de modal nessa largura: o nome do ataque fica com a linha dele e
+     os botões dividem a de baixo; o 🔥 da habilidade fica do tamanho dele */
+  .vc-b, .vc-calar, .vc-link { min-height: 44px; }
+  .vc-atq-nome { flex-basis: 100%; }
+  .vc-hab .vc-b { flex: 0 0 auto; }
+  .vc-lembra { gap: 0 0.75rem; }
+}

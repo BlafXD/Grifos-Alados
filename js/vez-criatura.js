@@ -1,0 +1,455 @@
+// ═══════════════════════════════════════════════════════════════════
+//  VEZ-CRIATURA.JS — 🐉 o painel da vez de uma criatura (37a, 11/12/2026)
+//  O jogador já tinha o 🌀 painel do turno (js/ficha.js). A criatura não
+//  tinha nada: na vez dela, o mestre caçava o card no ⚔ Combates, rolava
+//  o ataque, lembrava (ou não) da cura acelerada, procurava a habilidade.
+//  Aqui o turno dela vem numa caixa só, montada do MESMO card:
+//   · a ordem e quem vem depois (a mesma linha do painel do jogador);
+//   · PV, PM, Defesa, deslocamento e as condições;
+//   · ✚ a cura acelerada do começo do turno, num clique (decisão dele);
+//   · os ataques: 🎯 e 💥 de sempre e, com um alvo da ⚔ Iniciativa, o
+//     ⚔ "e aplicar" (o jogador recebe na ficha e confere a RD; a criatura
+//     sofre direto) — o mesmo caminho do ⚔ Atacar e aplicar do Owlbear;
+//   · as habilidades e as magias, com o 🔥 do PM;
+//   · 🐾 invocar, quando a ficha invoca.
+//  Abre sozinho quando a vez chega numa criatura, na tela de quem manda na
+//  lista (mestre, auxiliar ou a lista local); o 🔕 é escolha deste
+//  aparelho (decisão dele, 11/12/2026). O 🐉 do card abre na mão.
+//  Nenhuma conta mora aqui: rolar, aplicar e invocar são do GA_Combates.
+// ═══════════════════════════════════════════════════════════════════
+(function () {
+  'use strict';
+  const esc = window.GA_esc;
+  const PREF = 'grifosAlados.vezCriatura';   // '0' = não abrir sozinho
+  const VIA = 'painel da vez';               // o histórico da criatura diz de onde veio
+
+  //  o painel aberto (um só: a vez da criatura seguinte troca a caixa)
+  let atual = null;          // { overlay, id, alvo, abertos:Set, saidas:[], curou:'' }
+  let ultimaChave = '';      // o turno que já abriu sozinho (repintar não reabre)
+
+  function ligado() { try { return localStorage.getItem(PREF) !== '0'; } catch (e) { return true; } }
+  function C() { return window.GA_Combates || null; }
+  function I() { return window.GA_Iniciativa || null; }
+  const sinal = n => (n < 0 ? '−' : '+') + Math.abs(n);
+
+  // ═══ O QUE A CAIXA MOSTRA (funções puras, testadas) ════════════════
+  //  As linhas da ordem, como o painel do jogador: posição, quem vem depois
+  function htmlCena(c) {
+    if (!c || !c.agora) return '';
+    const fila = c.ordem.map(o =>
+      `<span class="vc-fila-item${o.vez ? ' vc-fila-item--vez' : ''}" title="${esc(o.pos + 'º na ordem')}">${o.tipo === 'jogador' ? '🧑' : '👹'} ${esc(o.nome)}</span>`).join('');
+    return `
+      <div class="vc-cena">
+        <p class="vc-cena-lin"><strong>${c.posicao}º</strong> de ${c.quantos} na ordem${c.proximo
+          ? ' · a seguir <strong>' + esc(c.proximo.nome) + '</strong>' + (c.viraRodada ? ' <em>(e a rodada vira)</em>' : '')
+          : ''}</p>
+        <div class="vc-fila">${fila}</div>
+      </div>`;
+  }
+
+  function fatia(parte, max) {
+    if (!(max > 0)) return 0;
+    return Math.max(0, Math.min(100, Math.round(Math.max(0, parte) / max * 100)));
+  }
+  function htmlVitais(cr) {
+    const f = cr.ficha || {};
+    const barra = (qual, rot, a, m) => `
+      <div class="vc-vital">
+        <span class="vc-vital-rot">${rot}</span>
+        <strong class="vc-vital-num">${a == null ? '—' : a}</strong>
+        <span class="vc-vital-max">${m == null ? '' : '/ ' + m}</span>
+        ${m > 0 ? `<span class="vc-barra vc-barra--${qual}" aria-hidden="true"><span style="width:${fatia(a, m)}%"></span></span>` : ''}
+      </div>`;
+    const defesa = typeof cr.defesaAlvo === 'number' ? cr.defesaAlvo : f.defesa;
+    //  🦶 o de AGORA (as condições mexem: { m, notas, duasAcoes }, a regra da ficha)
+    const ag = cr.deslocAgora && typeof cr.deslocAgora === 'object' ? cr.deslocAgora : null;
+    const m = ag ? ag.m : cr.deslocAgora, metros = v => esc(String(v).replace('.', ','));
+    const mudou = m != null && cr.desloc != null && m !== cr.desloc, notas = ag && ag.notas && ag.notas.length ? ag.notas.join(' · ') : '';
+    const extras = [
+      typeof defesa === 'number' ? '🛡 Defesa <strong>' + defesa + '</strong>' : '',
+      m != null ? '🦶 ' + metros(m) + ' m' + (mudou || notas ? ' <em>(' + (mudou ? 'de ' + metros(cr.desloc) + ' m' : '') + (mudou && notas ? ': ' : '') + esc(notas) + ')</em>' : '')
+        + (ag && ag.duasAcoes === false && m > 0 ? ' <em>sem andar duas vezes</em>' : '') : '',
+      cr.morto ? '💀 <strong>morta</strong>' : '',
+    ].filter(Boolean);
+    return `
+      <div class="vc-vitais">
+        ${barra('pv', 'PV', cr.pv ? cr.pv.atual : null, cr.pv ? cr.pv.max : null)}
+        ${f.pm ? barra('pm', 'PM', f.pm.atual, f.pm.max) : ''}
+      </div>
+      ${extras.length ? `<p class="vc-extras">${extras.join(' <span aria-hidden="true">·</span> ')}</p>` : ''}
+      ${(cr.condicoes || []).length ? `<p class="vc-conds">🌀 ${cr.condicoes.map(n => '<span class="vc-cond">' + esc(n) + '</span>').join(' ')}</p>` : ''}`;
+  }
+
+  //  ⏱ O que pede atenção no começo (ou no fim) do turno dela, pelo texto
+  //  das habilidades. É lembrete, não automação: quem decide é o mestre.
+  //  As MAGIAS ficam de fora: o "início do seu próximo turno" de uma magia
+  //  (Comando) fala do efeito no alvo, não de algo que acontece sozinho.
+  const RE_TURNO = /\b(?:in[ií]cio|come[çc]o|fim|final)\s+(?:de\s+|do\s+)?(?:cada\s+)?(?:um\s+de\s+)?(?:seus?\s+)?turnos?\b/i;
+  function lembretesDoTurno(habs) {
+    return (habs || []).map((h, i) => ({ h: h, i: i })).filter(x => x.h.n && !x.h.mg && RE_TURNO.test(x.h.t || ''));
+  }
+
+  function htmlComeco(cr, curou) {
+    const ca = cr.ca, lembra = lembretesDoTurno((cr.ficha || {}).habilidades);
+    if (!ca && !lembra.length) return '';
+    let cura = '';
+    if (ca) {
+      const pv = cr.pv || {}, cheio = pv.max != null && pv.atual >= pv.max;
+      const falta = pv.max != null ? Math.max(0, pv.max - pv.atual) : ca.v;
+      const ganho = Math.min(ca.v, falta);
+      const nota = 'Ameaças de Arton p. 14: no início do turno ela recupera ' + ca.v + ' PV'
+        + (ca.exceto ? '; o dano de ' + ca.exceto + ' não volta' : '') + '; perda de PV também não.';
+      cura = `
+        <div class="vc-item">
+          <div class="vc-item-cab">✚ <strong>Cura acelerada ${ca.v}</strong>${ca.exceto ? ' <em>/' + esc(ca.exceto) + '</em>' : ''}</div>
+          <div class="vc-linha">
+            ${curou
+              ? `<span class="vc-feito">✓ curou neste turno</span>`
+              : `<button type="button" class="ga-btn-sec vc-b" data-vc="cura" ${cheio ? 'disabled' : ''}
+                  title="${esc(nota)}">${cheio ? 'PV cheio' : '✚ Curar ' + ganho + ' PV'}</button>`}
+            <span class="vc-nota">${ca.exceto ? 'não volta o dano de ' + esc(ca.exceto) + ' nem a perda de PV' : 'não volta a perda de PV'}</span>
+          </div>
+        </div>`;
+    }
+    const lista = lembra.length ? `
+      <div class="vc-item">
+        <div class="vc-item-cab">⏱ <strong>Lembrar no turno</strong></div>
+        <ul class="vc-lembra">${lembra.map(x => `<li><button type="button" class="vc-link" data-vc="ver-hab" data-i="${x.i}">${esc(x.h.n)}</button></li>`).join('')}</ul>
+      </div>` : '';
+    return `
+      <div class="vc-bloco vc-comeco">
+        <h3 class="vc-tit">Começo do turno</h3>
+        ${cura}${lista}
+      </div>`;
+  }
+
+  //  Os alvos do ⚔: quem está na Iniciativa (sem quem caiu) e tem Defesa.
+  //  `fichas`: GA_Ficha.visiveis(); `cria`: id → criatura (GA_Combates.daCriatura).
+  function alvosDaLuta(combatentes, fichas, cria, euId) {
+    const out = [];
+    (combatentes || []).forEach(l => {
+      if (!l || l.morto) return;
+      if (l.fichaId) {
+        const f = (fichas || []).find(x => x && String(x.id) === String(l.fichaId));
+        if (f && typeof f.defesa === 'number') out.push({ k: 'f:' + f.id, t: 'f', id: String(f.id), nome: l.nome || f.nome || 'jogador', defesa: f.defesa });
+        return;
+      }
+      if (l.criaturaId && String(l.criaturaId) !== String(euId)) {
+        const c = cria(String(l.criaturaId));
+        const d = c ? (typeof c.defesaAlvo === 'number' ? c.defesaAlvo : (c.ficha || {}).defesa) : null;
+        if (c && !c.morto && typeof d === 'number') out.push({ k: 'c:' + c.id, t: 'c', id: String(c.id), nome: l.nome || c.nome, defesa: d });
+      }
+    });
+    //  o mesmo alvo pode aparecer em duas linhas (a lista o repete): uma vez só
+    return out.filter((a, i) => out.findIndex(b => b.k === a.k) === i);
+  }
+
+  function htmlAtaques(cr, alvos, alvoK) {
+    const atqs = (cr.ficha || {}).ataques || [];
+    if (!atqs.length) return '';
+    const alvo = alvos.find(a => a.k === alvoK) || null;
+    const opc = [`<option value="">— sem alvo (só rolar) —</option>`].concat(alvos.map(a =>
+      `<option value="${esc(a.k)}"${a.k === (alvo && alvo.k) ? ' selected' : ''}>${a.t === 'f' ? '🧑' : '👹'} ${esc(a.nome)} · Defesa ${a.defesa}</option>`)).join('');
+    const crit = a => (a.margem && a.margem < 20 ? a.margem + '–20' : '20') + '/×' + (a.mult || 2);
+    return `
+      <div class="vc-bloco">
+        <h3 class="vc-tit">Ataques</h3>
+        ${alvos.length ? `<label class="vc-alvo">🎯 Alvo
+          <select class="vc-sel" data-vc-alvo>${opc}</select></label>` : `<p class="vc-nota">Sem alvos com Defesa na ⚔ Iniciativa: rola sem dizer se acertou.</p>`}
+        <ul class="vc-atqs">${atqs.map((a, i) => `
+          <li class="vc-atq">
+            <span class="vc-atq-nome" title="${esc(a.nome + (a.nota ? ' — ' + a.nota : ''))}"><strong>${esc(a.nome)}</strong>
+              <em>${esc(a.bonus)} · ${esc(a.dado)}${a.tipo ? ' ' + esc(a.tipo) : ''} · ${esc(crit(a))}</em></span>
+            <button type="button" class="ga-btn-sec vc-b" data-vc="atq" data-i="${i}"
+                    title="${esc(alvo ? 'Rolar o ataque contra ' + alvo.nome + ' (Defesa ' + alvo.defesa + ')' : 'Rolar o ataque')}">🎯 ${esc(a.bonus)}</button>
+            <button type="button" class="ga-btn-sec vc-b" data-vc="dano" data-i="${i}" title="Rolar só o dano">💥 ${esc(a.dado)}</button>
+            ${alvo ? `<button type="button" class="ga-btn-sec vc-b vc-b--aplicar" data-vc="aplicar" data-i="${i}"
+                    title="${esc('Rolar o ataque contra ' + alvo.nome + ' e, se acertar, rolar o dano e mandar: ' + (alvo.t === 'f' ? 'a ficha recebe e o jogador confere a RD' : 'sai do PV do card'))}">⚔ e aplicar</button>` : ''}
+          </li>`).join('')}</ul>
+      </div>`;
+  }
+
+  //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
+  function htmlHabs(cr, magias, abertos) {
+    const f = cr.ficha || {};
+    const lista = (f.habilidades || []).map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magias && (x.h.n || x.h.t));
+    if (!lista.length) return '';
+    const pmA = f.pm ? f.pm.atual : null;
+    const item = x => {
+      const h = x.h, cara = h.pm && pmA != null && h.pm > pmA;
+      //  linha sem nome (o PDF não deu): o começo do texto faz as vezes
+      const t = String(h.t || ''), nome = h.n || (t.length > 60 ? t.slice(0, 58).trim() + '…' : t);
+      return `
+        <li class="vc-hab${cara ? ' vc-hab--cara' : ''}">
+          <details data-vc-k="h${x.i}"${abertos.has('h' + x.i) ? ' open' : ''}>
+            <summary>${h.n ? '<strong>' + esc(nome) + '</strong>' : esc(nome)}${h.m ? ' <em>(' + esc(h.m) + ')</em>' : ''}${h.ar ? ' <span class="vc-selo" title="Tem área: mire no 🦉 Owlbear">📍 área</span>' : ''}</summary>
+            <p class="vc-hab-txt">${esc(t)}</p>
+          </details>
+          ${h.pm ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
+                  title="${esc((cara ? 'Ela não tem PM bastante (tem ' + pmA + '). ' : '') + 'Gastar ' + h.pm + ' PM do card: ' + (h.n || 'habilidade'))}">🔥 ${h.pm} PM</button>` : ''}
+        </li>`;
+    };
+    return `
+      <div class="vc-bloco">
+        <h3 class="vc-tit">${magias ? '✦ Magias' : 'Habilidades'}</h3>
+        ${magias && f.cab ? `<p class="vc-nota">${esc(f.cab)}</p>` : ''}
+        <ul class="vc-habs">${lista.map(item).join('')}</ul>
+      </div>`;
+  }
+
+  function htmlInvocar(cr) {
+    if (!(cr.inv || []).length) return '';
+    return `
+      <div class="vc-bloco">
+        <h3 class="vc-tit">Invocar</h3>
+        <div class="vc-linha">${cr.inv.map((a, i) => `<button type="button" class="ga-btn-sec vc-b" data-vc="invocar" data-i="${i}"
+          title="${esc('Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa')}">🐾 ${esc(a.dado)} ${esc(a.nome)}</button>`).join('')}</div>
+      </div>`;
+  }
+
+  function htmlSaidas(saidas) {
+    return `<div class="vc-saida" role="status" aria-live="polite">${(saidas || []).map((s, k) =>
+      `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s)}</p>`).join('')}</div>`;
+  }
+
+  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar }
+  function htmlPainel(o) {
+    const cr = o.cr;
+    return `
+      <div class="ga-modal-cab vc-cab">
+        <span>🐉 ${o.vez ? 'Vez de ' : ''}${esc(cr.nome)}${o.vez && o.rodada ? ' · rodada ' + o.rodada : ''}</span>
+        <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button>
+      </div>
+      ${htmlCena(o.cena)}
+      ${htmlVitais(cr)}
+      ${htmlSaidas(o.saidas)}
+      ${htmlComeco(cr, o.curou)}
+      ${htmlAtaques(cr, o.alvos, o.alvoK)}
+      ${htmlHabs(cr, false, o.abertos)}
+      ${htmlHabs(cr, true, o.abertos)}
+      ${htmlInvocar(cr)}
+      <div class="ga-modal-acoes vc-pe">
+        <button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!o.ligado}"
+                title="${o.ligado
+                  ? 'Parar de abrir esta caixa sozinha na vez das criaturas, neste aparelho. O 🐉 do card continua abrindo quando você quiser.'
+                  : 'Voltar a abrir sozinha quando a ⚔ Iniciativa chegar numa criatura'}">${o.ligado ? '🔕 não abrir sozinho' : '🔔 voltar a abrir sozinho'}</button>
+        ${o.podePassar ? `<button type="button" class="ga-btn-sec" data-vc="passar" title="Passar a vez para quem vem depois">▶ Passar o turno</button>` : ''}
+        <button type="button" class="ga-btn-principal" data-ga-fechar>Fechar</button>
+      </div>`;
+  }
+
+  // ═══ ABRIR, REPINTAR, FECHAR ═══════════════════════════════════════
+  function dados(id) {
+    const c = C();
+    return c && c.daCriatura ? c.daCriatura(id) : null;
+  }
+  function alvos(id) {
+    const ini = I(), c = C(), F = window.GA_Ficha;
+    const comb = ini && ini.combatentes ? ini.combatentes() : [];
+    let fichas = [];
+    try { fichas = F && F.visiveis ? F.visiveis() : []; } catch (e) {}
+    return alvosDaLuta(comb, fichas, x => (c && c.daCriatura ? c.daCriatura(x) : null), id);
+  }
+  function montar() {
+    if (!atual) return '';
+    const cr = dados(atual.id);
+    if (!cr) return '';
+    const ini = I();
+    const vez = !!(ini && ini.vezDeCriatura && ini.vezDeCriatura(atual.id));
+    const lista = alvos(atual.id);
+    if (atual.alvo && !lista.some(a => a.k === atual.alvo)) atual.alvo = '';
+    return htmlPainel({
+      cr: cr, cena: ini && ini.cenaAgora ? ini.cenaAgora() : null, vez: vez,
+      rodada: ini && ini.rodadaAtual ? ini.rodadaAtual() : 0,
+      alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas,
+      curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
+      podePassar: vez && !!(ini.podePassar && ini.podePassar()),
+    });
+  }
+  //  o turno em que a cura acelerada já entrou (fora de combate: o painel aberto)
+  function chaveDeAgora() {
+    const ini = I();
+    return (ini && ini.turnoChave ? ini.turnoChave() : '') || 'aberto';
+  }
+
+  function fechar() {
+    if (atual && atual.overlay && atual.overlay._fechar) atual.overlay._fechar();
+    atual = null;
+  }
+
+  function abrir(id, sozinho) {
+    if (!window.GA_abrirModal || !dados(String(id))) return false;
+    //  a mesma criatura já aberta: só repinta (o 🐉 de novo não empilha caixas)
+    if (atual && atual.overlay && atual.overlay.isConnected && atual.id === String(id)) { repintar(); return true; }
+    fechar();
+    atual = { overlay: null, id: String(id), alvo: '', abertos: new Set(), saidas: [], curou: '' };
+    const html = montar();
+    const overlay = window.GA_abrirModal(html);
+    if (!overlay) { atual = null; return false; }
+    atual.overlay = overlay;
+    overlay.querySelector('.ga-modal').classList.add('vc-modal');
+    overlay.addEventListener('click', aoClicar);
+    overlay.addEventListener('change', aoMudarCampo);
+    overlay.addEventListener('toggle', aoAbrirDetalhe, true);
+    //  aberto sozinho, o foco vai para o primeiro botão de jogo, não para o 🔕
+    if (sozinho) {
+      const b = overlay.querySelector('[data-vc="cura"]:not([disabled]), [data-vc="atq"], [data-vc-alvo]');
+      if (b) b.focus();
+    }
+    return true;
+  }
+
+  //  Repinta a caixa no lugar: o mesmo botão fica com o foco e os detalhes
+  //  abertos continuam abertos (a criatura mudou, a vez andou).
+  function repintar() {
+    if (!atual || !atual.overlay) return;
+    if (!atual.overlay.isConnected) { atual = null; return; }
+    const caixa = atual.overlay.querySelector('.ga-modal');
+    const html = montar();
+    if (!html) { fechar(); return; }       // a criatura saiu do Combates
+    const k = chaveDoFoco(caixa), rolagem = caixa.scrollTop;
+    caixa.innerHTML = html;
+    caixa.scrollTop = rolagem;
+    //  o foco estava aqui dentro: volta ao mesmo lugar; se ele sumiu (o ✚ que
+    //  virou ✓), fica na caixa — nunca cai na página de baixo
+    if (k !== null) { const v = k && caixa.querySelector(k); (v && !v.disabled ? v : caixa).focus(); }
+  }
+  //  como achar de novo o elemento com o foco depois de refazer o HTML
+  function chaveDoFoco(caixa) {
+    const ae = document.activeElement;
+    if (!ae || !caixa.contains(ae)) return null;
+    if (ae.getAttribute('data-vc')) return '[data-vc="' + ae.getAttribute('data-vc') + '"]' + (ae.hasAttribute('data-i') ? '[data-i="' + ae.getAttribute('data-i') + '"]' : '');
+    if (ae.hasAttribute('data-vc-alvo')) return '[data-vc-alvo]';
+    const d = ae.closest('[data-vc-k]');
+    if (d) return '[data-vc-k="' + d.getAttribute('data-vc-k') + '"] > summary';
+    if (ae.classList.contains('ga-modal-x')) return '.ga-modal-x';
+    return '';
+  }
+
+  function dizer(msg) {
+    if (!atual || !msg) return;
+    atual.saidas.unshift(String(msg).slice(0, 400));
+    atual.saidas = atual.saidas.slice(0, 3);
+  }
+
+  // ═══ OS CLIQUES ════════════════════════════════════════════════════
+  function aoAbrirDetalhe(e) {
+    const d = e.target;
+    if (!atual || !d || !d.matches || !d.matches('details[data-vc-k]')) return;
+    const k = d.getAttribute('data-vc-k');
+    if (d.open) atual.abertos.add(k); else atual.abertos.delete(k);
+  }
+  function aoMudarCampo(e) {
+    if (!atual || !e.target.matches('[data-vc-alvo]')) return;
+    atual.alvo = e.target.value;
+    repintar();
+  }
+  function aoClicar(e) {
+    const b = e.target.closest && e.target.closest('[data-vc]');
+    if (!b || !atual || b.disabled) return;
+    const c = C(), id = atual.id, acao = b.getAttribute('data-vc'), i = parseInt(b.getAttribute('data-i'), 10) || 0;
+    if (!c) return;
+    const cr = dados(id);
+    if (!cr) { fechar(); return; }
+    if (acao === 'calar') {
+      window.GA_guardar(PREF, ligado() ? '0' : '1');
+      return repintar();
+    }
+    if (acao === 'passar') {
+      const ini = I();
+      if (ini && ini.podePassar && ini.podePassar() && ini.vezDeCriatura && ini.vezDeCriatura(id)) { fechar(); ini.passar(); }
+      return;
+    }
+    if (acao === 'ver-hab') {
+      atual.abertos.add('h' + i);
+      repintar();
+      const s = atual.overlay.querySelector('[data-vc-k="h' + i + '"] > summary');
+      if (s) { s.focus(); if (s.scrollIntoView) s.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
+    if (acao === 'cura') {
+      if (!cr.ca) return;
+      const m = c.aplicar(id, { cura: cr.ca.v, porQue: 'cura acelerada', via: VIA });
+      atual.curou = chaveDeAgora();
+      dizer(m ? '✚ ' + cr.nome + ': ' + m + ' (cura acelerada)' : '✚ ' + cr.nome + ': o PV já estava cheio');
+      return repintar();
+    }
+    if (acao === 'pm') {
+      const h = ((cr.ficha || {}).habilidades || [])[i];
+      if (!h || !h.pm) return;
+      const m = c.aplicar(id, { gastaPm: h.pm, porQue: String(h.n || 'habilidade').slice(0, 60), via: VIA });
+      dizer(m ? '🔥 ' + cr.nome + ': ' + m : '🔥 ' + cr.nome + ': a ficha não tem PM para descontar');
+      return repintar();
+    }
+    if (acao === 'invocar') {
+      const r = c.invocar ? c.invocar(id, i) : null;
+      dizer(r ? (r.erro || r.msg) : '');
+      return repintar();
+    }
+    if (acao === 'atq' || acao === 'dano' || acao === 'aplicar') {
+      const alvo = acao === 'dano' ? null : alvos(id).find(a => a.k === atual.alvo) || null;
+      const contra = alvo ? { nome: String(alvo.nome).slice(0, 60), defesa: alvo.defesa } : null;
+      const r = c.rolarDoMapa(id, { k: acao === 'dano' ? 'dano' : 'atq', i: i, contra: contra, aplicar: acao === 'aplicar' && !!contra });
+      if (!r) { dizer(cr.nome + ': não deu para rolar (a ficha mudou?)'); return repintar(); }
+      let msg = r.msg;
+      if (acao === 'aplicar' && r.danos && alvo) {
+        const feitos = entregar(alvo, r, cr);
+        if (feitos.length) msg += ' · ' + feitos.join(' · ');
+      }
+      dizer(msg);
+      return repintar();
+    }
+  }
+
+  //  💥 o golpe acertou: um valor por tipo de dano (a RD de cada tipo é
+  //  outra conta), cada um ao alvo — a ficha pelo disparo, o card direto.
+  function entregar(alvo, r, cr) {
+    const c = C(), porQue = (String(cr.nome).slice(0, 30) + ' · ' + String(r.ataque || 'ataque').slice(0, 28)).slice(0, 60);
+    return r.danos.filter(d => d.valor > 0).map(d => {
+      const acao = { porQue: porQue, dano: d.valor };
+      if (d.tipo) acao.tipoDano = String(d.tipo).slice(0, 30);
+      if (alvo.t === 'f') {
+        const G = window.GA_Disparos, F = window.GA_Ficha;
+        const f = ((F && F.visiveis ? F.visiveis() : []) || []).find(x => String(x.id) === alvo.id);
+        if (!f) return alvo.nome + ': a ficha não está à vista';
+        const linha = { id: f.id, dono: f.dono, nome: f.nome || alvo.nome, minha: !!(F.ehDaqui && F.ehDaqui(f.id)) };
+        //  fora da mesa, só a ficha deste aparelho recebe (não há caixa de jogador)
+        const m = G && G.mandarAplicar ? G.mandarAplicar(linha, acao, 'vez') : '';
+        return m || alvo.nome + ': ' + d.valor + (d.tipo ? ' de ' + d.tipo : '') + ' — aplique à mão (sem mesa ao vivo)';
+      }
+      const m = c.aplicar(alvo.id, Object.assign({ via: VIA }, acao));
+      return m ? alvo.nome + ': ' + m : '';
+    }).filter(Boolean);
+  }
+
+  // ═══ A VEZ CHEGOU NUMA CRIATURA (js/iniciativa.js) ═════════════════
+  function aviso(id, rodada, chave) {
+    if (!ligado()) return false;
+    const k = String(chave || '') || String(id) + ':' + (rodada || 0);
+    if (k === ultimaChave) return false;
+    ultimaChave = k;
+    //  a caixa de outra criatura (a vez andou): sai, entra a nova. A mesma
+    //  criatura de novo (a rodada virou com a caixa aberta): o eco das
+    //  rolagens do turno passado sai
+    if (atual && atual.id !== String(id)) fechar();
+    else if (atual) atual.saidas = [];
+    return abrir(String(id), true);
+  }
+
+  //  a criatura mudou (PV, PM, condição) ou a vez andou: repinta o que está aberto
+  function ouvir() {
+    const c = C(), ini = I();
+    if (c && c.aoMudar) c.aoMudar(() => { if (atual) repintar(); });
+    if (ini && ini.aoMudar) ini.aoMudar(() => { if (atual) repintar(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ouvir);
+  else ouvir();
+
+  window.GA_VezCriatura = {
+    aviso: aviso,
+    abrir: id => abrir(String(id), false),
+    ligado: ligado,
+    //  as peças puras (tests/vez-criatura.test.cjs)
+    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia,
+  };
+})();
