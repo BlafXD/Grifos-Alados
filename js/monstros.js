@@ -367,6 +367,7 @@
         c.perigos.forEach(normalizarPerigo);
         c.ambientes = normalizarAmbientes(c.ambientes);
         normalizarMasmorra(c);
+        if (c.capangas != null && !Array.isArray(c.capangas)) delete c.capangas;   // 🐾 37d
       });
     });
     jaCarregou = true;
@@ -500,8 +501,12 @@
     const copia = JSON.parse(JSON.stringify(c));
     copia.id = uid('c');
     copia.aberto = true;
+    //  🐾 (37d) os capangas apontam para linhas da Iniciativa: na cópia, o 🧹
+    //  dela tiraria os da cena de verdade. E as marcas de uso (⟳ 37c) são da
+    //  luta que está acontecendo, não da cena copiada.
+    delete copia.capangas;
     (Array.isArray(copia.criaturas) ? copia.criaturas : []).forEach(cr => {
-      cr.id = uid('cr'); normalizarCriatura(cr);
+      cr.id = uid('cr'); delete cr.usos; normalizarCriatura(cr);
     });
     (Array.isArray(copia.perigos) ? copia.perigos : []).forEach(pg => {
       pg.id = uid('pg'); normalizarPerigo(pg);
@@ -1837,6 +1842,7 @@
           ${campoNotas(c, 'notas-cena', `data-s="${si}" data-c="${ci}"`)}
           ${critHtml}
           ${perigosHtml}
+          ${blocoCapangas(c, si, ci)}
           <div class="mz-cena-acoes">
             <button class="mz-add mz-add--criatura" data-acao="add-criatura"
                     data-s="${si}" data-c="${ci}">＋ Adicionar criatura</button>
@@ -1847,9 +1853,9 @@
                     title="Os bestiários, as galerias de NPCs e as ameaças que você criou ou modificou — busque e insira aqui mesmo">📕 Fichas prontas</button>
             <button class="mz-add mz-add--importar" data-acao="importar-ficha"
                     data-s="${si}" data-c="${ci}">📋 Importar do livro</button>
-            ${marcasDaCena(c).length ? `<button class="mz-add mz-add--fim" data-acao="fim-da-cena"
+            ${marcasDaCena(c).length || (c.capangas || []).length ? `<button class="mz-add mz-add--fim" data-acao="fim-da-cena"
                     data-s="${si}" data-c="${ci}"
-                    title="Fim da cena: libera o que as criaturas desta cena usaram (o «uma vez por cena», o «por rodada») e recarrega as habilidades de Recarga. O «uma vez por dia» fica.">🧹 Fim da cena</button>` : ''}
+                    title="Fim da cena: libera o que as criaturas desta cena usaram (o «uma vez por cena», o «por rodada»), recarrega as habilidades de Recarga e dispensa os capangas invocados (o grupo sai da cena e as linhas, da Iniciativa). O «uma vez por dia» fica.">🧹 Fim da cena</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -2985,11 +2991,43 @@
     return n.trim();
   }
 
+  //  🐾 O CAPANGA POR INTEIRO (37d, 11/12/2026). As fichas que invocam
+  //  capangas de 1 PV seguem um molde: quantos, quando começam a agir, a ação
+  //  padrão que causa dano numa criatura adjacente (sem rolar ataque), o
+  //  deslocamento, "For X, Des Y, Defesa Z e 1 PV", falham em todo teste
+  //  oposto ou de resistência e, quase sempre, somem quando morrem ou no fim
+  //  da cena. Daqui sai o card do grupo ("Kobolds ×7"). Lê só a linha da
+  //  própria habilidade (a seguinte é de outra). Quem não dá dano por ação
+  //  (a Kobold-Mãe) dá pela habilidade enxame; quem não dá nenhum (os
+  //  trolloides, que obedecem a comandos) fica sem o 💥.
+  function capangaDoTexto(linha) {
+    const t = String(linha || '').replace(/\s+/g, ' '), o = {};
+    //  "For N, Des N, Defesa N": a linha de atributos de quem invoca é
+    //  "For, Des, Con…", sem Defesa no meio, e não casa aqui
+    const st = /\bFor\s+([–-]?)\s*(\d+)\s*,\s*Des\s+[–-]?\s*\d+\s*,\s*Defesa\s+(\d+)/i.exec(t);
+    const antes = st ? t.slice(0, st.index) : t, depois = st ? t.slice(st.index) : '';
+    if (st) { o.for = (st[1] ? -1 : 1) * parseInt(st[2], 10); o.defesa = parseInt(st[3], 10); }
+    if (/^[^.]*?\b1\s*PV\b/i.test(depois)) o.pv = 1;
+    const dado = '(\\d+d\\d+(?:\\s*[+\\-–]\\s*\\d+)?)';
+    const dn = new RegExp('\\bcausar\\s+' + dado + '\\s+pontos?\\s+de\\s+dano\\s+de\\s+([a-zà-úç]+)', 'i').exec(antes);
+    const ex = dn ? null : new RegExp('\\benxame\\s*\\(\\s*' + dado + '\\s*,\\s*([a-zà-úç]+)\\s*\\)', 'i').exec(antes);
+    const d = dn || ex;
+    if (d) { o.dano = d[1].replace(/–/g, '-').replace(/\s+/g, ''); o.tipo = d[2].toLowerCase(); if (ex) o.enxame = true; }
+    const dl = /\bdeslocamento\s+(\d+(?:,\d+)?)\s*m\b/i.exec(antes);
+    if (dl) o.desloc = parseFloat(dl[1].replace(',', '.'));
+    if (/\bfalham\s+automaticamente\s+em\s+qualquer\s+teste/i.test(depois)) o.falham = true;
+    if (/\bdesaparecem\s+quando\s+(?:mort|morre)/i.test(depois)) o.somem = true;
+    const im = /\bs[ãa]o\s+imunes\s+a\s+([^,.;]+(?:,\s*exceto\s+[^,.;]+)?)/i.exec(depois);
+    if (im) o.imune = im[1].trim().slice(0, 60);
+    return o;
+  }
+
   function invocacoesDe(cr) {
     const texto = (typeof htmlParaTexto === 'function') ? htmlParaTexto(cr.ataques || '') : '';
     if (!texto) return [];
     const achados = [];
     const vistos = {};
+    let habs = null;
     // quantidade + nome, até "em espaços desocupados/vazios", até "em
     // alcance curto/médio/longo" (com ou sem o "que surgem" na frente)
     // ou até o fim da frase. "[in|con]voca[r]" porque o poder concedido
@@ -3011,7 +3049,14 @@
       const chave = dado + '|' + nome.toLowerCase();
       if (vistos[chave]) continue;
       vistos[chave] = 1;
-      achados.push({ dado: dado, nome: nome, mod: mod });
+      //  🐾 (37d) o capanga por inteiro, lido só da linha desta habilidade, e
+      //  o nome dela (o painel 🐾 mostra o texto)
+      const fimL = texto.indexOf('\n', m.index);
+      const a = Object.assign({ dado: dado, nome: nome, mod: mod }, capangaDoTexto(texto.slice(m.index, fimL < 0 ? texto.length : fimL)));
+      if (!habs) habs = habilidadesDaCriatura(cr);
+      const trecho = m[0].replace(/\s+/g, ' ').slice(0, 40), h = habs.find(x => x.n && String(x.t || '').replace(/\s+/g, ' ').indexOf(trecho) >= 0);
+      if (h) a.hab = String(h.n).slice(0, 60);
+      achados.push(a);
     }
     return achados;
   }
@@ -3020,10 +3065,10 @@
     if (!achados.length) return '';
     return `
           <div class="mz-invocar">
-            ${achados.map(a => `
-              <button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds}
+            ${achados.map((a, k) => `
+              <button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
                       data-dado="${esc(a.dado)}" data-nome="${esc(a.nome)}" data-mod="${a.mod}"
-                      title="Rola ${esc(a.dado)} e acrescenta essa quantidade de «${esc(a.nome)}» na Iniciativa que já está em andamento (Des ${a.mod >= 0 ? '+' : ''}${a.mod})">
+                      title="Rola ${esc(a.dado)} e acrescenta essa quantidade de «${esc(a.nome)}» na Iniciativa que já está em andamento (Des ${a.mod >= 0 ? '+' : ''}${a.mod})${a.defesa != null ? '. O grupo aparece no pé da cena, com a Defesa, o dano e o 💀 −1' : ''}">
                 🐾 Invocar ${esc(a.nome)} (${esc(a.dado)})</button>`).join('')}
           </div>`;
   }
@@ -3033,31 +3078,187 @@
   // andamento: a habilidade é "ação completa" DENTRO de um combate, e
   // criar uma lista do nada a partir de um texto seria silencioso demais.
   function invocarCapangas(btn) {
-    const dado = btn.dataset.dado, nome = btn.dataset.nome;
-    const mod = parseInt(btn.dataset.mod, 10) || 0;
-    if (!dado || !nome) return;
-    const r = invocarNaIniciativa(dado, nome, mod);
+    //  🐾 (37d) a invocação é achada de novo na ficha (o card do grupo precisa
+    //  dela inteira); sem a ficha, vale o que o botão traz, como antes
+    const cr = btn.dataset.cr != null ? pegarCriatura(btn) : null, k = parseInt(btn.dataset.inv, 10);
+    const a = (cr && !isNaN(k) && invocacoesDe(cr)[k]) || { dado: btn.dataset.dado, nome: btn.dataset.nome, mod: parseInt(btn.dataset.mod, 10) || 0 };
+    if (!a.dado || !a.nome) return;
+    const r = invocarNaIniciativa(a, cr);
     if (r.erro) alert(r.erro);
+    else render();
   }
   //  🐾 A invocação, de onde vier (o botão do card ou o painel 🐉 da vez,
-  //  37a): rola, anuncia no log e põe os capangas na Iniciativa ao vivo.
+  //  37a): rola, anuncia no log e põe os capangas na Iniciativa ao vivo — e,
+  //  desde a 37d, monta o grupo deles na cena de quem invocou.
   //  Devolve { n } ou { erro } (o card mostra num alert; o painel, no recado).
-  function invocarNaIniciativa(dado, nome, mod) {
+  function invocarNaIniciativa(a, cr) {
     const ini = window.GA_Iniciativa;
     if (!ini || !ini.quantas || !ini.quantas()) {
       return { erro: 'Abra a Iniciativa (⚔) e monte o combate antes de invocar — assim os capangas entram na lista certa, não numa lista nova.' };
     }
-    const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(dado, nome)
-            : (window.GA_Dados ? window.GA_Dados.avaliar(dado) : null);
+    const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
+            : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
     const qtd = r ? Math.max(0, Math.round(r.total)) : 0;
-    if (qtd > 0 && ini.invocar) ini.invocar(nome, qtd, mod);
+    const ids = qtd > 0 && ini.invocar ? ini.invocar(a.nome, qtd, a.mod) : null;
+    if (cr && Array.isArray(ids) && ids.length) criarGrupo(cr, a, ids, ini);
     return { n: qtd };
   }
   function invocarPeloPainel(id, i) {
     const cr = acharPorId(id), a = cr ? invocacoesDe(cr)[i | 0] : null;
     if (!a) return { erro: 'essa invocação não está mais na ficha' };
-    const r = invocarNaIniciativa(a.dado, a.nome, a.mod);
-    return r.erro ? r : { n: r.n, msg: '🐾 ' + a.nome + ': ' + r.n + (r.n === 1 ? ' entrou' : ' entraram') + ' na Iniciativa' };
+    const r = invocarNaIniciativa(a, cr);
+    if (r.erro) return r;
+    render();
+    return { n: r.n, msg: '🐾 ' + a.nome + ': ' + r.n + (r.n === 1 ? ' entrou' : ' entraram') + ' na Iniciativa' };
+  }
+
+  // ── 🐾 O GRUPO DE CAPANGAS (37d, 11/12/2026, decisão dele) ─────────
+  //  Invocar punha só nomes na ⚔ Iniciativa ("Kobolds 1…7"); a Defesa, o
+  //  dano e quem já caiu ficavam na cabeça do mestre. Agora a invocação vira
+  //  também um GRUPO na cena de quem invocou — "Kobolds ×7", com a Defesa, a
+  //  ação de dano e o 💀 −1 — e cada capanga continua com a linha dele na
+  //  Iniciativa (a vez dele abre o painel 🐾). O contador sai das linhas: o
+  //  💀 da própria Iniciativa conta igual. Todos somem no 🧹 Fim da cena.
+  //  `c.capangas` = [{ id, de, deNome, hab, nome, n, linhas: [ids da
+  //  Iniciativa], rodada, des, for, defesa, pv, desloc, dano, tipo, enxame,
+  //  falham, somem, imune }]. Mora no JSON do Combates (este aparelho).
+  const CAMPOS_DO_CAPANGA = ['hab', 'for', 'defesa', 'pv', 'desloc', 'dano', 'tipo', 'enxame', 'falham', 'somem', 'imune'];
+  function cenaDaCriatura(id) {
+    for (const s of dados.sessoes) for (const c of (s.cenas || [])) if ((c.criaturas || []).some(x => x.id === id)) return c;
+    return null;
+  }
+  function criarGrupo(cr, a, ids, ini) {
+    const c = cenaDaCriatura(cr.id);
+    if (!c) return null;
+    let rodada = 0;
+    try { rodada = ini && ini.rodadaAtual ? Number(ini.rodadaAtual()) || 0 : 0; } catch (e) {}
+    const g = { id: uid('cg'), de: cr.id, deNome: String(cr.nome || '').slice(0, 60), nome: String(a.nome).slice(0, 60),
+      n: ids.length, linhas: ids.map(String), rodada: rodada, des: a.mod || 0 };
+    CAMPOS_DO_CAPANGA.forEach(k => { if (a[k] != null && a[k] !== false && a[k] !== '') g[k] = a[k]; });
+    if (!Array.isArray(c.capangas)) c.capangas = [];
+    c.capangas.push(g);
+    salvar();
+    return g;
+  }
+  function combatentesAgora() {
+    const I = window.GA_Iniciativa;
+    try { return I && I.combatentes ? I.combatentes() : []; } catch (e) { return []; }
+  }
+  //  o grupo como a tela o lê: quem continua de pé, pelas linhas da Iniciativa
+  //  (na ordem em que foram invocados: "Kobolds 1, 2, 3…")
+  function vistaDoGrupo(g, comb) {
+    const porId = {};
+    (comb || []).forEach(l => { porId[l.id] = l; });
+    const agora = (g.linhas || []).filter(id => porId[id]).map(id => ({ id: id, nome: porId[id].nome, morto: !!porId[id].morto }));
+    return Object.assign({}, g, { agora: agora, vivos: agora.filter(l => !l.morto).length, naLuta: agora.length > 0 });
+  }
+  function grupoPorId(gid) {
+    for (const s of dados.sessoes) for (const c of (s.cenas || [])) {
+      const g = (c.capangas || []).find(x => x.id === gid);
+      if (g) return { g: g, c: c };
+    }
+    return null;
+  }
+  //  os grupos que esta criatura invocou (o painel 🐉 dela lista)
+  function capangasDe(id) {
+    const c = cenaDaCriatura(id);
+    if (!c || !Array.isArray(c.capangas)) return [];
+    const comb = combatentesAgora();
+    return c.capangas.filter(g => g.de === id).map(g => vistaDoGrupo(g, comb));
+  }
+  //  a linha da Iniciativa é de um capanga? { g (a vista), linha, texto, habM } | null
+  function grupoDaLinha(linhaId) {
+    const id = String(linhaId || '');
+    if (!id) return null;
+    for (const s of dados.sessoes) for (const c of (s.cenas || [])) {
+      const g = (c.capangas || []).find(x => (x.linhas || []).indexOf(id) >= 0);
+      if (!g) continue;
+      const v = vistaDoGrupo(g, combatentesAgora());
+      const quem = (c.criaturas || []).find(x => x.id === g.de) || null;
+      const h = quem && g.hab ? habilidadesDaCriatura(quem).find(x => x.n === g.hab) : null;
+      return { g: v, linha: v.agora.find(l => l.id === id) || null, texto: h ? String(h.t || '') : '', habM: h ? String(h.m || '') : '' };
+    }
+    return null;
+  }
+  //  💥 o dano do capanga: rola e anuncia no log, como o 🎯/💥 do card. O
+  //  livro não pede ataque (a ação padrão causa o dano num adjacente).
+  function danoDoCapanga(gid, quem, em) {
+    const achado = grupoPorId(gid), D = window.GA_Dados, R = window.GA_Rolagens;
+    if (!achado || !achado.g.dano || !D || !D.avaliar) return null;
+    const g = achado.g, r = D.avaliar(g.dano);
+    const rot = String(quem || g.nome) + (g.enxame ? ' (enxame)' : ' (dano)');
+    if (R && R.publicar) R.publicar({ criatura: '💥 ' + rot, pericia: g.dano + (g.tipo ? ' de ' + g.tipo : '') + (em ? ' · em ' + em : ''), formula: r.detalhe, tipo: 'chat' });
+    try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rot, g.dano); } catch (e) {}
+    const v = Math.max(0, Math.round(r.total) || 0);
+    return { msg: '💥 ' + rot + ': ' + v + (g.tipo ? ' de ' + g.tipo : ''), danos: [{ valor: v, tipo: g.tipo || '' }], ataque: g.enxame ? 'enxame' : 'dano' };
+  }
+  //  💀 este capanga caiu (ou voltou): a marca é a da Iniciativa
+  function capangaCaiu(linhaId, sim) {
+    const I = window.GA_Iniciativa;
+    return !!(I && I.marcarMorto && I.marcarMorto(String(linhaId), sim !== false));
+  }
+  //  💀 −1 do card do grupo: o último de pé, na ordem em que foram invocados
+  //  (para escolher qual, o 💀 da linha na Iniciativa)
+  function menosUmCapanga(gid) {
+    const achado = grupoPorId(gid);
+    if (!achado) return '';
+    const v = vistaDoGrupo(achado.g, combatentesAgora()), vivos = v.agora.filter(l => !l.morto);
+    if (!vivos.length) return v.naLuta ? '💀 ' + v.nome + ': já caíram todos' : '';
+    const ultimo = vivos[vivos.length - 1];
+    if (!capangaCaiu(ultimo.id, true)) return '';
+    return '💀 ' + ultimo.nome + ' caiu (' + (vivos.length - 1) + ' de pé)';
+  }
+  //  o bloco "🐾 Capangas" da cena (só aparece quando há grupo)
+  function blocoCapangas(c, si, ci) {
+    const grupos = Array.isArray(c.capangas) ? c.capangas : [];
+    if (!grupos.length) return '';
+    const comb = combatentesAgora();
+    return `
+          <div class="mz-capangas" data-s="${si}" data-c="${ci}">${mioloCapangas(grupos, comb, si, ci)}</div>`;
+  }
+  function mioloCapangas(grupos, comb, si, ci) {
+    return `
+            <div class="mz-capangas-titulo">🐾 Capangas <span class="mz-capangas-dica">· somem no 🧹 Fim da cena</span></div>
+            ${grupos.map(g => htmlGrupoCapangas(vistaDoGrupo(g, comb), si, ci)).join('')}`;
+  }
+  function htmlGrupoCapangas(v, si, ci) {
+    const ds = `data-s="${si}" data-c="${ci}" data-g="${esc(v.id)}"`;
+    const fatos = [
+      v.defesa != null ? '🛡 Defesa <strong>' + v.defesa + '</strong>' : '',
+      v.pv ? '1 PV' : '',
+      v.desloc ? '🦶 ' + esc(String(v.desloc).replace('.', ',')) + ' m' : '',
+      v.dano ? '💥 ' + esc(v.dano) + (v.tipo ? ' de ' + esc(v.tipo) : '') + (v.enxame ? ' (enxame)' : ' (ação padrão, num adjacente, sem ataque)') : '',
+    ].filter(Boolean);
+    const notas = [v.falham ? 'falham em todo teste oposto ou de resistência' : '', v.imune ? 'imunes a ' + esc(v.imune) : '', v.somem ? 'somem quando morrem' : ''].filter(Boolean);
+    const conta = v.naLuta ? (v.vivos === v.n ? '' : '(de ' + v.n + ') · ') : '· fora da ⚔ Iniciativa · ';
+    return `
+            <div class="mz-cap${v.naLuta && !v.vivos ? ' mz-cap--caidos' : ''}">
+              <div class="mz-cap-cab"><strong>${esc(v.nome)}</strong> <span class="mz-cap-n">×${v.naLuta ? v.vivos : v.n}</span>
+                <span class="mz-cap-de">${conta}invocados por ${esc(v.deNome || '?')}${v.hab ? ' (' + esc(v.hab) + ')' : ''}${v.rodada ? ' na rodada ' + v.rodada : ''}</span></div>
+              ${fatos.length ? `<p class="mz-cap-lin">${fatos.join(' · ')}</p>` : ''}
+              ${notas.length ? `<p class="mz-cap-nota">${notas.join(' · ')}</p>` : ''}
+              <div class="mz-cap-acoes">
+                ${v.dano ? `<button type="button" class="mz-cap-b" data-acao="cap-dano" ${ds}
+                        title="${esc('Rolar o dano de um ' + v.nome + ' (' + v.dano + (v.tipo ? ' de ' + v.tipo : '') + ') e anunciar no log. Para aplicar num alvo, use o painel 🐾 da vez dele.')}">💥 ${esc(v.dano)}</button>` : ''}
+                <button type="button" class="mz-cap-b mz-cap-b--menos" data-acao="cap-menos" ${ds} ${v.vivos ? '' : 'disabled'}
+                        aria-label="${esc('Um ' + v.nome + ' caiu: marcar 💀 na Iniciativa')}"
+                        title="Um caiu: o 💀 vai no último de pé da lista. Para escolher qual, use o 💀 da linha dele na ⚔ Iniciativa.">💀 −1</button>
+              </div>
+            </div>`;
+  }
+  //  a Iniciativa mudou (um 💀, uma linha a menos): só os blocos 🐾 se
+  //  refazem, no lugar — o resto da página (e o cursor de quem escreve) fica
+  function repintarCapangas() {
+    const blocos = document.querySelectorAll('.mz-capangas[data-s][data-c]');
+    if (!blocos.length) return;
+    const comb = combatentesAgora();
+    blocos.forEach(el => {
+      const s = dados.sessoes[+el.dataset.s], c = s && s.cenas[+el.dataset.c];
+      if (!c || !Array.isArray(c.capangas) || !c.capangas.length) return;
+      const ae = document.activeElement, foco = ae && el.contains(ae) && ae.dataset ? '[data-acao="' + ae.dataset.acao + '"][data-g="' + ae.dataset.g + '"]' : '';
+      el.innerHTML = mioloCapangas(c.capangas, comb, +el.dataset.s, +el.dataset.c);
+      if (foco) { const b = el.querySelector(foco); (b && !b.disabled ? b : el).focus && (b && !b.disabled ? b : el).focus(); }
+    });
   }
 
   // ── FERRAMENTA "ARMAS NATURAIS & DESARMADO" (na ficha) ───────────
@@ -4101,7 +4302,10 @@
       dados.sessoes.splice(i + 1, 0, copia);
       salvar(); render(); return;
     }
-    //  🧹 (37c) as marcas de uso das criaturas da cena
+    //  🐾 (37d) o card do grupo de capangas
+    if (acao === 'cap-dano') { danoDoCapanga(alvo.dataset.g); return; }
+    if (acao === 'cap-menos') { menosUmCapanga(alvo.dataset.g); repintarCapangas(); return; }
+    //  🧹 (37c) as marcas de uso das criaturas da cena (e, 37d, os capangas)
     if (acao === 'fim-da-cena') {
       const s = pegarSessao(alvo), c = s && s.cenas[+alvo.dataset.c];
       if (!c) return;
@@ -8660,6 +8864,16 @@
       Object.keys(cr.usos).forEach(k => { if (!dia.has(k)) { delete cr.usos[k]; n++; } });
       if (!Object.keys(cr.usos).length) delete cr.usos;
     });
+    //  🐾 (37d) os capangas somem no fim da cena (decisão dele): o grupo sai
+    //  da cena e as linhas dele, da Iniciativa, numa escrita só
+    if (c && Array.isArray(c.capangas) && c.capangas.length) {
+      const ids = [];
+      c.capangas.forEach(g => (g.linhas || []).forEach(id => ids.push(String(id))));
+      const I = window.GA_Iniciativa;
+      if (ids.length && I && I.tirar) { try { I.tirar(ids); } catch (e) {} }
+      n += c.capangas.length;
+      delete c.capangas;
+    }
     return n;
   }
 
@@ -9159,6 +9373,10 @@
     _testeDaHabilidade: testeDaHabilidade,
     //  ⟳ os usos (37c): o painel 🐉 marca, recarrega e lê
     usosDe: usosDe, usar: usarHabilidade, recarregar: recarregarHabilidade,
+    //  🐾 o grupo de capangas (37d): o painel da vez do capanga e o do invocador
+    capangasDe: capangasDe, grupoDaLinha: grupoDaLinha, danoDoCapanga: danoDoCapanga,
+    capangaCaiu: capangaCaiu, menosUmCapanga: menosUmCapanga,
+    _capangaDoTexto: capangaDoTexto, _invocacoesDe: invocacoesDe, _blocoCapangas: blocoCapangas, _fimDaCenaDasCriaturas: fimDaCenaDasCriaturas, _clonarCena: clonarCena,
     _limite: limiteDaHabilidade, _estadoDoUso: estadoDoUso, _fimDaCena: fimDaCenaDasCriaturas, _marcasDaCena: marcasDaCena,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
@@ -9238,6 +9456,9 @@
         render();
       });
     }
+    //  🐾 (37d) o 💀 de um capanga na Iniciativa (ou a linha que saiu): o
+    //  contador do grupo acompanha, sem redesenhar a página
+    if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar) window.GA_Iniciativa.aoMudar(repintarCapangas);
     //  📦 a base de poderes chega depois da página (pacote "regras" do
     //  GA_Pacotes, 09/12/2026, ideia 26), e as distinções das criaturas (o
     //  bloco 🎖, os bônus nos botões, as imunidades) saem dela: redesenha

@@ -362,6 +362,11 @@
     if (l && l.criaturaId && !l.morto && mando() && window.GA_VezCriatura && window.GA_VezCriatura.aviso) {
       try { window.GA_VezCriatura.aviso(String(l.criaturaId), rodada, chaveVista); } catch (e) {}
     }
+    //  🐾 (37d) a linha sem card e sem ficha pode ser um capanga invocado: o
+    //  painel pergunta ao ⚔ Combates se ela é de um grupo (se não for, nada abre)
+    else if (l && !l.criaturaId && !l.fichaId && l.tipo !== 'jogador' && !l.morto && mando() && window.GA_VezCriatura && window.GA_VezCriatura.avisoLinha) {
+      try { window.GA_VezCriatura.avisoLinha(String(atual), rodada, chaveVista); } catch (e) {}
+    }
     if (fid && window.GA_Ficha && window.GA_Ficha.avisoTurno) {
       try { window.GA_Ficha.avisoTurno(String(fid), rodada, chaveVista); } catch (e) {}
       let minha = false;
@@ -922,14 +927,18 @@
   // já confere isso antes. Cada um rola o próprio 1d20+mod — o "mod" é a
   // Destreza simplificada que o livro dá a esses capangas — em vez de
   // entrar sem valor como os jogadores "que faltaram".
+  //  🐾 (37d, 11/12/2026) devolve os ids das linhas novas: o grupo de capangas
+  //  do ⚔ Combates guarda quais linhas são dele (o contador, o 💀 −1 e o 🧹
+  //  do fim da cena). O "_" separa do id que o gravarLista inventa sozinho.
   function invocar(nomeBase, quantidade, mod) {
-    if (!mando() || !quantas()) return;
+    if (!mando() || !quantas()) return [];
     const n = Math.max(0, Math.min(30, parseInt(quantidade, 10) || 0));
-    if (!n) return;
-    const novas = [];
+    if (!n) return [];
+    const novas = [], base = 'l' + Date.now().toString(36) + '_';
     for (let i = 1; i <= n; i++) {
       const d = window.GA_Dados ? window.GA_Dados.rolar(20) : 0;
       novas.push({
+        id: base + i.toString(36),
         nome: String(nomeBase || 'criatura').trim() + (n > 1 ? ' ' + i : ''),
         tipo: 'criatura', valor: d + (mod || 0), mod: mod || 0,
       });
@@ -941,6 +950,51 @@
     visivel = true; guardar(VISIVEL_KEY, '1');
     aberto  = true; guardar(ABERTO_KEY,  '1');
     piscar();
+    return novas.map(l => l.id);
+  }
+
+  //  💀 fora de combate (ou de volta): a linha afunda para o fim e o turno a pula
+  function alternarMorto(id) {
+    if (!mando()) return;
+    const al = linhas[id]; if (!al) return;
+    if (esperando()) {
+      //  ⏳ tirar da luta o último que faltava também começa o combate
+      const lista = listaAtual().map(l => (l.id === id ? Object.assign(l, { morto: !al.morto }) : l));
+      if (todosRolaram(lista)) return comecar(lista);
+      const semValor = !(valores[id] && valores[id].valor != null);
+      return gravar({ ['linhas/' + id + '/morto']: !al.morto, ['linhas/' + id + '/espera']: !al.morto || !semValor ? null : true });
+    }
+    return gravar({ ['linhas/' + id + '/morto']: !al.morto });
+  }
+  function marcarMorto(id, sim) {
+    const al = linhas[id];
+    if (!mando() || !al) return false;
+    if (!!al.morto !== !!sim) alternarMorto(id);
+    return true;
+  }
+
+  //  🐾 (37d) tirar várias linhas numa escrita só (o 🧹 Fim da cena dispensa
+  //  os capangas). Quem está com a vez e sai passa a vez ao próximo vivo que
+  //  fica — a mesma regra do ✕ de uma linha.
+  function tirarVarias(ids) {
+    if (!mando()) return 0;
+    const fora = new Set((ids || []).map(String).filter(id => linhas[id]));
+    if (!fora.size) return 0;
+    const lista = listaAtual().filter(l => !fora.has(l.id));
+    if (!lista.length) { limpar(); return fora.size; }
+    const opc = { manterAtual: true, preservar: true };
+    if (atual && fora.has(atual)) {
+      const ordem = emOrdemDeTurno(), i = ordem.findIndex(l => l.id === atual), rod = rodada || 1;
+      for (let k = 1; k <= ordem.length; k++) {
+        const cand = ordem[(i + k) % ordem.length], virou = (i + k) >= ordem.length;
+        if (fora.has(cand.id) || cand.morto || (cand.surpreso && (virou ? rod + 1 : rod) === 1)) continue;
+        opc.atual = cand.id;
+        if (virou) opc.rodada = rod + 1;
+        break;
+      }
+    }
+    gravarLista(lista, opc);
+    return fora.size;
   }
 
   function limpar() {
@@ -1062,17 +1116,7 @@
     if (acao === 'limpar')  return limpar();
     if (acao === 'sobe')    return mover(id, -1);
     if (acao === 'desce')   return mover(id, 1);
-    if (acao === 'morto') {
-      const al = linhas[id]; if (!al) return;
-      if (esperando()) {
-        //  ⏳ tirar da luta o último que faltava também começa o combate
-        const lista = listaAtual().map(l => (l.id === id ? Object.assign(l, { morto: !al.morto }) : l));
-        if (todosRolaram(lista)) return comecar(lista);
-        const semValor = !(valores[id] && valores[id].valor != null);
-        return gravar({ ['linhas/' + id + '/morto']: !al.morto, ['linhas/' + id + '/espera']: !al.morto || !semValor ? null : true });
-      }
-      return gravar({ ['linhas/' + id + '/morto']: !al.morto });
-    }
+    if (acao === 'morto') return alternarMorto(id);
     if (acao === 'surpreso') {
       const al = linhas[id]; if (!al) return;
       const patch = { ['linhas/' + id + '/surpreso']: al.surpreso ? null : true };
@@ -1399,6 +1443,10 @@
 
     quantas: quantas,
     invocar: invocar,
+    //  🐾 (37d) o grupo de capangas: 💀 numa linha, tirar várias, de quem é a vez
+    marcarMorto: marcarMorto,
+    tirar: tirarVarias,
+    linhaDaVez: function () { return atual || ''; },
     rodadaAtual: function () { return rodada; },
     //  ⏱ a chave do turno de agora ('' sem combate): ver chaveDoTurno
     turnoChave: function () { return chaveVista; },

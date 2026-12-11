@@ -169,7 +169,7 @@ test('🐉 daCriatura e o emCombate: `ca` e `inv` só quando a ficha tem (o Owlb
   const lista = j(C.emCombate());
   assert.deepEqual(lista[0].ca, { v: 10, exceto: 'ácido ou fogo' });
   assert.equal('inv' in lista[0], false);
-  assert.deepEqual(lista[1].inv, [{ dado: '1d4+1', nome: 'lacaios', mod: 3 }]);
+  assert.deepEqual(lista[1].inv, [{ dado: '1d4+1', nome: 'lacaios', mod: 3, hab: 'Chamar Lacaios' }], '🐾 37d: o nome da habilidade vai junto');
   assert.equal('ca' in lista[2], false); assert.equal('inv' in lista[2], false);
   assert.deepEqual(j(C.daCriatura('t')), lista[0], 'o 🐉 do card lê igual ao Owlbear');
   assert.equal(C.daCriatura('nenhuma'), null);
@@ -578,4 +578,173 @@ test('🧹 o botão do Fim da cena só aparece com marca que vale agora; os bot�
   assert.match(h, /aria-label="Bote: já usada nesta rodada; tirar a marca"/);
   assert.match(V._htmlPainel(opcoes({ cr: cr({ ficha: { defesa: 17, ataques: [], habilidades: [{ n: 'Bote', m: '', t: '…', li: { k: 'vezes', n: 2, por: 'rodada' } }] } }), usos: [{ i: 0, livre: true, usadas: 1 }] })),
     /aria-label="Marcar uso de Bote \(2 vezes por rodada, já 1\)"/);
+});
+
+
+// ═══ 🐾 37d: O GRUPO DE CAPANGAS ═══════════════════════════════════
+//  Fichas inventadas, no molde das que invocam capangas (não copiadas do livro).
+const RATAZANAS = 'Chamar Ratazanas (Completa, 2 PM) O feiticeiro invoca 1d4+2 ratazanas em espaços desocupados em alcance curto. '
+  + 'Elas agem a partir da próxima rodada dele, têm deslocamento 9m e podem gastar uma ação padrão para causar 1d4+1 pontos de dano de perfuração '
+  + 'em uma criatura adjacente. As ratazanas têm For -2, Des 3, Defesa 14 e 1 PV, falham automaticamente em qualquer teste oposto ou de resistência '
+  + 'e desaparecem quando mortas ou ao fim da cena.';
+
+test('🐾 o capanga por inteiro: Defesa, dano, deslocamento e as notas do molde', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const cap = s => j(C._capangaDoTexto(s));
+  assert.deepEqual(cap(RATAZANAS), { for: -2, defesa: 14, pv: 1, dano: '1d4+1', tipo: 'perfuração', desloc: 9, falham: true, somem: true });
+  //  o enxame no lugar da ação; deslocamento com vírgula
+  assert.deepEqual(cap('A rainha invoca 1d6 nuvens de vespas. Elas têm deslocamento 4,5m e a habilidade enxame (2d6+3, perfuração). '
+    + 'As nuvens têm For -3, Des 5, Defesa 20 e 1 PV.'), { for: -3, defesa: 20, pv: 1, dano: '2d6+3', tipo: 'perfuração', enxame: true, desloc: 4.5 });
+  //  sem dano por ação (obedecem a comandos) e com imunidade
+  assert.deepEqual(cap('O mago invoca 2d4 golens de barro. Os golens têm deslocamento 6m, For 4, Des 1, Defesa 22, 1 PV, são imunes a dano, exceto de fogo, '
+    + 'e falham automaticamente em qualquer teste de resistência ou oposto. Eles desaparecem quando morrem.'),
+    { for: 4, defesa: 22, pv: 1, desloc: 6, falham: true, somem: true, imune: 'dano, exceto de fogo' });
+  //  a linha de atributos de quem invoca ("For, Des, Con") não é a do capanga
+  assert.deepEqual(cap('For 3, Des 2, Con 4, Int 1, Sab 2, Car 0'), {});
+});
+
+function cenaComFeiticeiro(extra) {
+  const fei = criatura('f', 'Feiticeiro', ['30', '30'], { ataques: 'Cajado +5 (1d6).<br>' + RATAZANAS });
+  const cena = { nome: 'Esgoto', criaturas: [fei] };
+  const ini = { linhas: [], mortos: new Set(), rodada: 2, tirou: null,
+    quantas: () => 4, rodadaAtual: () => ini.rodada,
+    invocar(nome, n) { const ids = Array.from({ length: n }, (_, k) => 'r' + (k + 1)); ids.forEach((id, k) => ini.linhas.push({ id, nome: nome + ' ' + (k + 1) })); return ids; },
+    combatentes: () => ini.linhas.map(l => ({ id: l.id, nome: l.nome, tipo: 'criatura', fichaId: '', uid: '', criaturaId: '', morto: ini.mortos.has(l.id) })),
+    marcarMorto(id, sim) { if (!ini.linhas.some(l => l.id === id)) return false; if (sim) ini.mortos.add(id); else ini.mortos.delete(id); return true; },
+    tirar(ids) { ini.tirou = ids.slice(); ini.linhas = ini.linhas.filter(l => ids.indexOf(l.id) < 0); return ids.length; },
+  };
+  const publicadas = [];
+  const C = combates({ painel: ['f'], sessoes: [{ mesa: '', cenas: [cena] }] }, Object.assign({
+    GA_Iniciativa: ini,
+    GA_Rolagens: { rolarEPublicar: () => ({ total: 4 }), publicar: p => publicadas.push(p) },
+    GA_Dados: { rolar: () => 11, avaliar: () => ({ total: 3, detalhe: '1d4+1 = 3' }) },
+  }, extra || {}));
+  return { C, cena, ini, publicadas };
+}
+
+test('🐾 invocar pelo painel monta o grupo na cena de quem invocou; o contador sai das linhas', () => {
+  const { C, cena, ini } = cenaComFeiticeiro();
+  const inv = j(C.daCriatura('f').inv);
+  assert.equal(inv[0].hab, 'Chamar Ratazanas');
+  assert.equal(inv[0].defesa, 14);
+  assert.match(C.invocar('f', 0).msg, /ratazanas: 4 entraram na Iniciativa/);
+  assert.equal(cena.capangas.length, 1);
+  const g = j(cena.capangas[0]);
+  assert.match(g.id, /^cg/);
+  delete g.id;
+  assert.deepEqual(g, { de: 'f', deNome: 'Feiticeiro', nome: 'ratazanas', n: 4, linhas: ['r1', 'r2', 'r3', 'r4'], rodada: 2, des: 3,
+    hab: 'Chamar Ratazanas', for: -2, defesa: 14, pv: 1, desloc: 9, dano: '1d4+1', tipo: 'perfuração', falham: true, somem: true });
+  let v = j(C.capangasDe('f'))[0];
+  assert.deepEqual([v.vivos, v.naLuta, v.agora.length], [4, true, 4]);
+  //  o 💀 da própria Iniciativa conta igual
+  ini.mortos.add('r2');
+  v = j(C.capangasDe('f'))[0];
+  assert.equal(v.vivos, 3);
+  //  💀 −1: o último de pé, na ordem da invocação
+  assert.equal(C.menosUmCapanga(cena.capangas[0].id), '💀 ratazanas 4 caiu (2 de pé)');
+  assert.equal(C.menosUmCapanga(cena.capangas[0].id), '💀 ratazanas 3 caiu (1 de pé)');
+  assert.deepEqual([...ini.mortos].sort(), ['r2', 'r3', 'r4']);
+  //  sem Iniciativa montada, não invoca nem monta grupo
+  ini.quantas = () => 0;
+  assert.match(C.invocar('f', 0).erro, /monte o combate/);
+  assert.equal(cena.capangas.length, 1);
+});
+
+test('🐾 a linha da Iniciativa diz de que grupo é; o 💥 rola e anuncia; o 💀 deste vai e volta', () => {
+  const { C, cena, ini, publicadas } = cenaComFeiticeiro();
+  C.invocar('f', 0);
+  const gl = j(C.grupoDaLinha('r3'));
+  assert.equal(gl.g.nome, 'ratazanas');
+  assert.deepEqual(gl.linha, { id: 'r3', nome: 'ratazanas 3', morto: false });
+  assert.match(gl.texto, /^O feiticeiro invoca 1d4\+2 ratazanas/);
+  assert.equal(gl.habM, 'Completa, 2 PM');
+  assert.equal(C.grupoDaLinha('outra'), null);
+  const r = j(C.danoDoCapanga(cena.capangas[0].id, 'ratazanas 3', 'Aria'));
+  assert.deepEqual(r, { msg: '💥 ratazanas 3 (dano): 3 de perfuração', danos: [{ valor: 3, tipo: 'perfuração' }], ataque: 'dano' });
+  assert.equal(publicadas.length, 1);
+  assert.match(publicadas[0].pericia, /^1d4\+1 de perfuração · em Aria$/);
+  assert.equal(C.capangaCaiu('r3', true), true);
+  assert.equal(j(C.grupoDaLinha('r3')).linha.morto, true);
+  C.capangaCaiu('r3', false);
+  assert.equal(j(C.grupoDaLinha('r3')).linha.morto, false);
+  //  a linha que saiu da Iniciativa: o grupo ainda é achado, a linha não
+  ini.linhas = ini.linhas.filter(l => l.id !== 'r1');
+  assert.equal(j(C.grupoDaLinha('r1')).linha, null);
+});
+
+test('🧹 o Fim da cena dispensa os capangas (numa escrita só); a cópia da cena nasce sem grupo e sem marcas de uso', () => {
+  //  o clonarCena normaliza a criatura com o GA_nl2br do script.js
+  const { C, cena, ini } = cenaComFeiticeiro({ GA_nl2br: s => String(s ?? '') });
+  C.invocar('f', 0);
+  cena.criaturas[0].usos = { 'n:sopro': { d: 1, r: 2 } };
+  const copia = j(C._clonarCena(cena));
+  assert.equal('capangas' in copia, false, 'o 🧹 da cópia tiraria os da cena de verdade');
+  assert.equal('usos' in copia.criaturas[0], false);
+  assert.equal(cena.capangas.length, 1, 'a original fica como estava');
+  assert.equal(C._fimDaCenaDasCriaturas(cena), 2, 'a marca de uso e o grupo');
+  assert.deepEqual(j(ini.tirou), ['r1', 'r2', 'r3', 'r4']);
+  assert.equal('capangas' in cena, false);
+  assert.equal(C.grupoDaLinha('r1'), null);
+});
+
+test('🐾 a caixa da vez do capanga: Defesa, 1 PV, o dano com alvo, o aviso de quem chegou e o 💀', () => {
+  const g = { id: 'cg1', nome: 'ratazanas', n: 4, vivos: 3, rodada: 2, deNome: 'Feiticeiro', hab: 'Chamar Ratazanas', defesa: 14, pv: 1, desloc: 9,
+    dano: '1d4+1', tipo: 'perfuração', falham: true, somem: true, agora: [], naLuta: true };
+  const base = { gl: { g, linha: { id: 'r3', nome: 'ratazanas 3', morto: false }, texto: 'O feiticeiro invoca…', habM: 'Completa, 2 PM' },
+    cena: null, vez: true, rodada: 2, alvos: [{ k: 'f:a', t: 'f', id: 'a', nome: 'Aria', defesa: 18 }], alvoK: '', abertos: new Set(), saidas: [], ligado: true, podePassar: true };
+  let h = V._htmlCapanga(base);
+  assert.match(h, /🐾 Vez de ratazanas 3 · rodada 2/);
+  assert.match(h, /<strong>ratazanas<\/strong> ×3 de pé \(de 4\) · invocados por Feiticeiro na rodada 2/);
+  assert.match(h, /🛡 Defesa <strong>14<\/strong>.*<strong>1 PV<\/strong>.*🦶 9 m/);
+  assert.match(h, /Falham em todo teste oposto ou de resistência\. Somem quando morrem ou no fim da cena\./);
+  assert.match(h, /⏳ Chegaram nesta rodada: o texto diz que agem a partir da próxima rodada de Feiticeiro\./);
+  assert.match(h, /Causa 1d4\+1 de perfuração numa criatura adjacente, sem rolar ataque\./);
+  assert.match(h, /data-vc="cap-dano"[^>]*>💥 1d4\+1 perfuração<\/button>/);
+  assert.doesNotMatch(h, /cap-aplicar/, 'sem alvo escolhido, só rolar');
+  assert.match(h, /data-vc="cap-caiu" aria-pressed="false"[\s\S]*?>💀 Caiu<\/button>/);
+  assert.match(h, /data-vc="passar"/);
+  assert.match(h, /<details data-vc-k="hab">\s*<summary><strong>Chamar Ratazanas<\/strong> <em>\(Completa, 2 PM\)<\/em>/);
+  h = V._htmlCapanga(Object.assign({}, base, { rodada: 3, alvoK: 'f:a', gl: Object.assign({}, base.gl, { linha: { id: 'r3', nome: 'ratazanas 3', morto: true } }) }));
+  assert.doesNotMatch(h, /Chegaram nesta rodada/, 'na rodada seguinte, já agem');
+  assert.match(h, /data-vc="cap-aplicar"[\s\S]*?>💥 e aplicar em Aria<\/button>/);
+  assert.match(h, /💀 ratazanas 3 caiu \(marcado na ⚔ Iniciativa\)\./);
+  assert.match(h, /aria-pressed="true"[\s\S]*?>↺ Voltou à luta<\/button>/);
+  //  sem dano no texto (obedecem a comandos): nada de 💥, o texto da habilidade fica
+  h = V._htmlCapanga(Object.assign({}, base, { gl: Object.assign({}, base.gl, { g: Object.assign({}, g, { dano: undefined, tipo: undefined, imune: 'dano, exceto de fogo' }) }) }));
+  assert.doesNotMatch(h, /cap-dano/);
+  assert.match(h, /Imunes a dano, exceto de fogo\./);
+  assert.match(h, /data-vc-k="hab"/);
+  //  o enxame no lugar da ação padrão
+  h = V._htmlCapanga(Object.assign({}, base, { gl: Object.assign({}, base.gl, { g: Object.assign({}, g, { enxame: true }) }) }));
+  assert.match(h, /<h3 class="vc-tit">Enxame<\/h3>/);
+});
+
+test('🐾 o painel de quem invocou lista os grupos em campo (só os que estão na Iniciativa)', () => {
+  const base = cr({ inv: [{ dado: '1d4+2', nome: 'ratazanas', mod: 3, defesa: 14 }] });
+  const h = V._htmlPainel(opcoes({ cr: base, capangas: [
+    { nome: 'ratazanas', n: 4, vivos: 3, defesa: 14, naLuta: true }, { nome: 'velhas', n: 2, vivos: 0, naLuta: false }] }));
+  assert.match(h, /🐾 <strong>ratazanas<\/strong> ×3 de pé \(de 4\) · Defesa 14/);
+  assert.doesNotMatch(h, /velhas/, 'o grupo fora da Iniciativa não aparece aqui');
+  assert.match(h, /o grupo aparece na cena, no ⚔ Combates/);
+});
+
+test('🐾 o bloco da cena: um card por grupo, com o contador, a Defesa, o dano e o 💀 −1', () => {
+  const { C, cena, ini } = cenaComFeiticeiro();
+  assert.equal(C._blocoCapangas(cena, 0, 0), '', 'sem grupo, nada');
+  C.invocar('f', 0);
+  let h = C._blocoCapangas(cena, 0, 0);
+  assert.match(h, /<div class="mz-capangas" data-s="0" data-c="0">/);
+  assert.match(h, /<strong>ratazanas<\/strong> <span class="mz-cap-n">×4<\/span>\s*<span class="mz-cap-de">invocados por Feiticeiro \(Chamar Ratazanas\) na rodada 2<\/span>/);
+  assert.match(h, /🛡 Defesa <strong>14<\/strong> · 1 PV · 🦶 9 m · 💥 1d4\+1 de perfuração \(ação padrão, num adjacente, sem ataque\)/);
+  assert.match(h, /falham em todo teste oposto ou de resistência · somem quando morrem/);
+  assert.match(h, /data-acao="cap-dano" data-s="0" data-c="0" data-g="cg[^"]+"/);
+  assert.match(h, /data-acao="cap-menos"[^>]*\s+aria-label="Um ratazanas caiu: marcar 💀 na Iniciativa"/);
+  ini.mortos.add('r4'); ini.mortos.add('r1');
+  assert.match(C._blocoCapangas(cena, 0, 0), /×2<\/span>\s*<span class="mz-cap-de">\(de 4\) · invocados/);
+  ['r2', 'r3'].forEach(id => ini.mortos.add(id));
+  h = C._blocoCapangas(cena, 0, 0);
+  assert.match(h, /<div class="mz-cap mz-cap--caidos">/);
+  assert.match(h, /data-acao="cap-menos"[^>]* disabled/, 'todos caídos: o −1 apaga');
+  ini.linhas = [];
+  assert.match(C._blocoCapangas(cena, 0, 0), /×4<\/span>\s*<span class="mz-cap-de">· fora da ⚔ Iniciativa · invocados/);
 });

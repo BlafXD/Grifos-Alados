@@ -654,6 +654,49 @@
 }
 .mz-invocar-btn:hover { background: var(--gold-pale); }
 
+/* ── 🐾 O GRUPO DE CAPANGAS (37d, 11/12/2026) ─────────────────────── */
+/* o bloco da cena, como o dos perigos: um card enxuto por grupo — "Kobolds
+   ×5" — com a Defesa, o dano e o 💀 −1; somem no 🧹 Fim da cena */
+.mz-capangas { margin-top: 0.5rem; padding-top: 0.5rem; }
+.mz-capangas-titulo {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  color: var(--rust-dark);
+  margin-bottom: 0.5rem;
+}
+.mz-capangas-dica { letter-spacing: 0.04em; color: var(--text-dim); }
+.mz-cap {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--parchment2);
+  border: 1px solid var(--gold-deep);
+  border-left: 3px solid var(--rust);
+  border-radius: var(--raio);
+}
+.mz-cap--caidos { opacity: 0.75; border-left-color: var(--text-dim); }
+.mz-cap-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; font-size: var(--fs-base); }
+.mz-cap-n { font-family: var(--ga-fonte-rotulo); font-weight: 700; color: var(--rust-dark); }
+.mz-cap-de { min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.mz-cap-lin { margin: 0.25rem 0 0; font-size: var(--fs-md); }
+.mz-cap-nota { margin: 0.25rem 0 0; font-size: var(--fs-sm); color: var(--text-dim); font-style: italic; }
+.mz-cap-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.mz-cap-b {
+  padding: 0.25rem 0.75rem;
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--raio);
+}
+.mz-cap-b:hover:not([disabled]) { background: var(--gold-pale); }
+.mz-cap-b[disabled] { opacity: 0.5; cursor: default; }
+@media (max-width: 560px) {
+  .mz-cap-b { min-height: 44px; }
+}
+
 /* ── VARIANTE DE MORTE (fim de combate) ──────────────────────────── */
 .mz-morte-papel {
   padding: 0.25rem 0.4rem;

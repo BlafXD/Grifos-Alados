@@ -279,3 +279,58 @@ test('marcar surpreso quem está com a vez passa a vez adiante', () => {
   assert.equal(h.saved().atual, 'b');
   assert.equal(h.saved().linhas.a.surpreso, true);
 });
+
+// ═══ 🐾 37d: O GRUPO DE CAPANGAS ═══════════════════════════════════
+test('🐾 invocar devolve os ids das linhas novas (o grupo do Combates guarda quais são dele)', () => {
+  const h = ambiente(quatro('a'));
+  const ids = h.api.invocar('Kobolds', 3, 4);
+  assert.equal(ids.length, 3);
+  assert.deepEqual(json(ids.map(id => h.saved().linhas[id].nome)), ['Kobolds 1', 'Kobolds 2', 'Kobolds 3']);
+  assert.ok(ids.every(id => /^l[0-9a-z]+_[0-9a-z]+$/.test(id)), 'o "_" separa do id que o gravarLista inventa');
+  assert.deepEqual(json(h.api.invocar('Nada', 0, 1)), [], 'zero não cria nada');
+  assert.equal(h.api.linhaDaVez(), 'a');
+});
+
+test('🐾 marcarMorto põe e tira o 💀 (e não alterna à toa)', () => {
+  const h = ambiente(quatro('a'));
+  assert.equal(h.api.marcarMorto('b', true), true);
+  assert.equal(h.saved().linhas.b.morto, true);
+  h.api.marcarMorto('b', true);
+  assert.equal(h.saved().linhas.b.morto, true, 'pedir de novo não revive');
+  h.api.marcarMorto('b', false);
+  assert.ok(!h.saved().linhas.b.morto);
+  assert.equal(h.api.marcarMorto('zz', true), false, 'linha que não existe');
+});
+
+test('🐾 tirar várias numa escrita só: a vez de quem sai passa ao próximo que fica (e vira a rodada no fim)', () => {
+  const h = ambiente(quatro('b'));
+  assert.equal(h.api.tirar(['b', 'c', 'zz']), 2, 'só as que existem contam');
+  assert.deepEqual(Object.values(h.saved().linhas).map(l => l.nome).sort(), ['Anão', 'Dragão']);
+  assert.equal(h.saved().linhas[h.saved().atual].nome, 'Dragão', 'pulou a Clériga, que também saiu');
+  assert.equal(h.saved().rodada, 1);
+  const h2 = ambiente(quatro('c'));
+  h2.api.tirar(['c', 'd']);
+  assert.deepEqual([h2.saved().linhas[h2.saved().atual].nome, h2.saved().rodada], ['Anão', 2], 'deu a volta: a rodada vira');
+  const h3 = ambiente(quatro('a'));
+  h3.api.tirar(['b']);
+  assert.equal(h3.saved().atual, 'a', 'quem estava com a vez e fica, fica');
+});
+
+for (const online of [false, true]) {
+  test(`🐾 a vez de uma linha sem card nem ficha pergunta ao painel se é capanga (${online ? 'mesa' : 'local'})`, () => {
+    const linhas = [], criaturas = [];
+    const vez = { aviso(id) { criaturas.push(id); }, avisoLinha(id, rodada, chave) { linhas.push([id, rodada, chave]); } };
+    const data = combate({ montadaEm: 9 });
+    data.linhas.c = { nome: 'Kobolds 1', tipo: 'criatura', ordem: 2 };
+    data.linhas.d = { nome: 'Kobolds 2', tipo: 'criatura', ordem: 3, morto: true };
+    data.linhas.e = { nome: 'Troll', criaturaId: 'cr-1', tipo: 'criatura', ordem: 4 };
+    const h = ambiente(data, { online, vez });
+    h.api.passar();
+    assert.deepEqual(linhas, [], 'a vez de um jogador não pergunta');
+    h.api.passar();
+    assert.deepEqual(linhas, [['c', 3, '9:3:c']]);
+    assert.equal(h.api.linhaDaVez(), 'c');
+    h.api.passar();
+    assert.deepEqual([linhas.length, criaturas], [1, ['cr-1']], 'o 💀 é pulado; a criatura com card vai pelo aviso de sempre');
+  });
+}

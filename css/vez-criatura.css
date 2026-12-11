@@ -154,6 +154,17 @@
 .vc-hab--gasta summary { color: var(--text-dim); }
 .vc-gastas li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 
+/* 🐾 a caixa do capanga (37d): a linha do grupo e os avisos de chegada/queda */
+.vc-cap-grupo { margin: 0 0 0.25rem; font-size: var(--fs-md); }
+.vc-cap-aviso {
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fs-sm);
+  border-left: 3px solid var(--rust);
+  background: var(--parchment2);
+}
+.vc-grupos { font-size: var(--fs-md); }
+
 .vc-pe { flex-wrap: wrap; gap: 0.5rem; }
 .vc-calar { font-size: var(--fs-sm); padding: 0.25rem 0.5rem; color: var(--text-dim); background: none; border: 1px solid var(--parchment3); border-radius: var(--raio); cursor: pointer; }
 .vc-calar:hover { color: var(--ink); }

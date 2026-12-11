@@ -11,7 +11,9 @@
 //     ⚔ "e aplicar" (o jogador recebe na ficha e confere a RD; a criatura
 //     sofre direto) — o mesmo caminho do ⚔ Atacar e aplicar do Owlbear;
 //   · as habilidades e as magias, com o 🔥 do PM;
-//   · 🐾 invocar, quando a ficha invoca.
+//   · 🐾 invocar, quando a ficha invoca, e os grupos que estão em campo.
+//  E a vez de um CAPANGA invocado (37d) abre a caixa do grupo dele: a
+//  Defesa, o dano automático no alvo e o 💀 deste.
 //  Abre sozinho quando a vez chega numa criatura, na tela de quem manda na
 //  lista (mestre, auxiliar ou a lista local); o 🔕 é escolha deste
 //  aparelho (decisão dele, 11/12/2026). O 🐉 do card abre na mão.
@@ -24,7 +26,7 @@
   const VIA = 'painel da vez';               // o histórico da criatura diz de onde veio
 
   //  o painel aberto (um só: a vez da criatura seguinte troca a caixa)
-  let atual = null;          // { overlay, id, alvo, abertos:Set, saidas:[], curou:'' }
+  let atual = null;          // { overlay, id, linha, alvo, abertos:Set, saidas:[], curou:'' } (linha: a vez de um capanga, 37d)
   let ultimaChave = '';      // o turno que já abriu sozinho (repintar não reabre)
 
   function ligado() { try { return localStorage.getItem(PREF) !== '0'; } catch (e) { return true; } }
@@ -287,14 +289,82 @@
       </div>`;
   }
 
-  function htmlInvocar(cr) {
-    if (!(cr.inv || []).length) return '';
+  function htmlInvocar(cr, grupos) {
+    const inv = cr.inv || [], gs = (grupos || []).filter(g => g.naLuta);
+    if (!inv.length && !gs.length) return '';
     return `
       <div class="vc-bloco">
         <h3 class="vc-tit">Invocar</h3>
-        <div class="vc-linha">${cr.inv.map((a, i) => `<button type="button" class="ga-btn-sec vc-b" data-vc="invocar" data-i="${i}"
-          title="${esc('Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa')}">🐾 ${esc(a.dado)} ${esc(a.nome)}</button>`).join('')}</div>
+        ${inv.length ? `<div class="vc-linha">${inv.map((a, i) => `<button type="button" class="ga-btn-sec vc-b" data-vc="invocar" data-i="${i}"
+          title="${esc('Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa' + (a.defesa != null ? ' (o grupo aparece na cena, no ⚔ Combates)' : ''))}">🐾 ${esc(a.dado)} ${esc(a.nome)}</button>`).join('')}</div>` : ''}
+        ${gs.length ? `<ul class="vc-lembra vc-grupos">${gs.map(g => `<li>🐾 <strong>${esc(g.nome)}</strong> ×${g.vivos} de pé${g.vivos < g.n ? ' (de ' + g.n + ')' : ''}${g.defesa != null ? ' · Defesa ' + g.defesa : ''}</li>`).join('')}</ul>` : ''}
       </div>`;
+  }
+
+  //  🐾 A VEZ DE UM CAPANGA (37d, 11/12/2026): a caixa do grupo dele. O livro
+  //  não pede ataque: a ação padrão causa o dano numa criatura adjacente — o
+  //  💥 rola e, com um alvo, manda (o jogador recebe na ficha e confere a RD;
+  //  a criatura sofre direto, como no ⚔ e aplicar). Quem chegou nesta rodada
+  //  ganha o lembrete de quando começa a agir (lembra, não pula a vez).
+  //  `o`: { gl: { g, linha, texto, habM }, cena, vez, rodada, alvos, alvoK, abertos, saidas, ligado, podePassar }
+  function htmlCapanga(o) {
+    const g = o.gl.g, l = o.gl.linha || { nome: g.nome, morto: false };
+    const alvo = (o.alvos || []).find(a => a.k === o.alvoK) || null;
+    const chegou = !!(g.rodada && o.rodada && o.rodada === g.rodada);
+    const opc = [`<option value="">— sem alvo (só rolar) —</option>`].concat((o.alvos || []).map(a =>
+      `<option value="${esc(a.k)}"${a.k === (alvo && alvo.k) ? ' selected' : ''}>${a.t === 'f' ? '🧑' : '👹'} ${esc(a.nome)}</option>`)).join('');
+    const fatos = [
+      g.defesa != null ? '🛡 Defesa <strong>' + g.defesa + '</strong>' : '',
+      g.pv ? '<strong>1 PV</strong>' : '',
+      g.desloc ? '🦶 ' + esc(String(g.desloc).replace('.', ',')) + ' m' : '',
+    ].filter(Boolean);
+    const notas = [g.falham ? 'Falham em todo teste oposto ou de resistência.' : '', g.imune ? 'Imunes a ' + esc(g.imune) + '.' : '',
+      g.somem ? 'Somem quando morrem ou no fim da cena.' : ''].filter(Boolean);
+    const tipo = g.tipo ? ' de ' + g.tipo : '';
+    return `
+      <div class="ga-modal-cab vc-cab">
+        <span>🐾 ${o.vez ? 'Vez de ' : ''}${esc(l.nome)}${o.vez && o.rodada ? ' · rodada ' + o.rodada : ''}</span>
+        <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button>
+      </div>
+      ${htmlCena(o.cena)}
+      <p class="vc-cap-grupo">🐾 <strong>${esc(g.nome)}</strong> ×${g.vivos} de pé${g.vivos < g.n ? ' (de ' + g.n + ')' : ''} · invocados por ${esc(g.deNome || '?')}${g.rodada ? ' na rodada ' + g.rodada : ''}</p>
+      ${fatos.length ? `<p class="vc-extras">${fatos.join(' <span aria-hidden="true">·</span> ')}</p>` : ''}
+      ${notas.length ? `<p class="vc-nota">${notas.join(' ')}</p>` : ''}
+      ${chegou ? `<p class="vc-cap-aviso">⏳ Chegaram nesta rodada: o texto diz que agem a partir da próxima rodada de ${esc(g.deNome || 'quem invocou')}.</p>` : ''}
+      ${l.morto ? `<p class="vc-cap-aviso">💀 ${esc(l.nome)} caiu (marcado na ⚔ Iniciativa).</p>` : ''}
+      ${htmlSaidas(o.saidas)}
+      ${g.dano ? `
+      <div class="vc-bloco">
+        <h3 class="vc-tit">${g.enxame ? 'Enxame' : 'Ação padrão'}</h3>
+        <p class="vc-nota">${g.enxame ? 'O dano da habilidade enxame: ' + esc(g.dano + tipo) + '.' : 'Causa ' + esc(g.dano + tipo) + ' numa criatura adjacente, sem rolar ataque.'}</p>
+        ${(o.alvos || []).length ? `<label class="vc-alvo">🎯 Alvo
+          <select class="vc-sel" data-vc-alvo>${opc}</select></label>` : ''}
+        <div class="vc-linha">
+          <button type="button" class="ga-btn-sec vc-b" data-vc="cap-dano" title="Rolar o dano e anunciar no log">💥 ${esc(g.dano)}${g.tipo ? ' ' + esc(g.tipo) : ''}</button>
+          ${alvo ? `<button type="button" class="ga-btn-sec vc-b vc-b--aplicar" data-vc="cap-aplicar"
+                  title="${esc('Rolar o dano e mandar para ' + alvo.nome + ': ' + (alvo.t === 'f' ? 'a ficha recebe e o jogador confere a RD' : 'sai do PV do card'))}">💥 e aplicar em ${esc(alvo.nome)}</button>` : ''}
+        </div>
+      </div>` : ''}
+      ${o.gl.texto ? `
+      <div class="vc-bloco">
+        <details data-vc-k="hab"${o.abertos && o.abertos.has('hab') ? ' open' : ''}>
+          <summary><strong>${esc(g.hab || 'A habilidade')}</strong>${o.gl.habM ? ' <em>(' + esc(o.gl.habM) + ')</em>' : ''} <span class="vc-nota">· o texto de ${esc(g.deNome || 'quem invocou')}</span></summary>
+          <p class="vc-hab-txt">${esc(o.gl.texto)}</p>
+        </details>
+      </div>` : ''}
+      <div class="ga-modal-acoes vc-pe">
+        ${htmlCalar(o.ligado)}
+        <button type="button" class="ga-btn-sec" data-vc="cap-caiu" aria-pressed="${!!l.morto}"
+                title="${l.morto ? 'Voltou: tira a marca 💀 da linha dele na ⚔ Iniciativa' : 'Este caiu: marca 💀 na linha dele da ⚔ Iniciativa (o turno passa a pulá-lo)'}">${l.morto ? '↺ Voltou à luta' : '💀 Caiu'}</button>
+        ${o.podePassar ? `<button type="button" class="ga-btn-sec" data-vc="passar" title="Passar a vez para quem vem depois">▶ Passar o turno</button>` : ''}
+        <button type="button" class="ga-btn-principal" data-ga-fechar>Fechar</button>
+      </div>`;
+  }
+  function htmlCalar(ligadoAgora) {
+    return `<button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!ligadoAgora}"
+                title="${ligadoAgora
+                  ? 'Parar de abrir esta caixa sozinha na vez das criaturas, neste aparelho. O 🐉 do card continua abrindo quando você quiser.'
+                  : 'Voltar a abrir sozinha quando a ⚔ Iniciativa chegar numa criatura'}">${ligadoAgora ? '🔕 não abrir sozinho' : '🔔 voltar a abrir sozinho'}</button>`;
   }
 
   function htmlSaidas(saidas) {
@@ -302,7 +372,7 @@
       `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s)}</p>`).join('')}</div>`;
   }
 
-  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste, usos }
+  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste, usos, capangas }
   function htmlPainel(o) {
     const cr = o.cr;
     return `
@@ -317,12 +387,9 @@
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
       ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos)}
       ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
-      ${htmlInvocar(cr)}
+      ${htmlInvocar(cr, o.capangas)}
       <div class="ga-modal-acoes vc-pe">
-        <button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!o.ligado}"
-                title="${o.ligado
-                  ? 'Parar de abrir esta caixa sozinha na vez das criaturas, neste aparelho. O 🐉 do card continua abrindo quando você quiser.'
-                  : 'Voltar a abrir sozinha quando a ⚔ Iniciativa chegar numa criatura'}">${o.ligado ? '🔕 não abrir sozinho' : '🔔 voltar a abrir sozinho'}</button>
+        ${htmlCalar(o.ligado)}
         ${o.podePassar ? `<button type="button" class="ga-btn-sec" data-vc="passar" title="Passar a vez para quem vem depois">▶ Passar o turno</button>` : ''}
         <button type="button" class="ga-btn-principal" data-ga-fechar>Fechar</button>
       </div>`;
@@ -342,6 +409,7 @@
   }
   function montar() {
     if (!atual) return '';
+    if (atual.linha) return montarCapanga();
     const cr = dados(atual.id);
     if (!cr) return '';
     const ini = I(), c = C();
@@ -356,6 +424,22 @@
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
       podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
       usos: c && c.usosDe ? c.usosDe(atual.id) : [],
+      capangas: c && c.capangasDe ? c.capangasDe(atual.id) : [],
+    });
+  }
+  //  🐾 (37d) a caixa da vez de um capanga
+  function montarCapanga() {
+    const c = C(), ini = I();
+    const gl = c && c.grupoDaLinha ? c.grupoDaLinha(atual.linha) : null;
+    if (!gl) return '';
+    const lista = alvos('');
+    if (atual.alvo && !lista.some(a => a.k === atual.alvo)) atual.alvo = '';
+    const vez = !!(ini && ini.linhaDaVez && ini.linhaDaVez() === atual.linha);
+    return htmlCapanga({
+      gl: gl, cena: ini && ini.cenaAgora ? ini.cenaAgora() : null, vez: vez,
+      rodada: ini && ini.rodadaAtual ? ini.rodadaAtual() : 0,
+      alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas, ligado: ligado(),
+      podePassar: vez && !!(ini.podePassar && ini.podePassar()),
     });
   }
   //  o turno em que a cura acelerada já entrou (fora de combate: o painel aberto)
@@ -372,9 +456,19 @@
   function abrir(id, sozinho) {
     if (!window.GA_abrirModal || !dados(String(id))) return false;
     //  a mesma criatura já aberta: só repinta (o 🐉 de novo não empilha caixas)
-    if (atual && atual.overlay && atual.overlay.isConnected && atual.id === String(id)) { repintar(); return true; }
+    if (atual && atual.overlay && atual.overlay.isConnected && !atual.linha && atual.id === String(id)) { repintar(); return true; }
+    return abrirCaixa({ id: String(id), linha: '' }, sozinho);
+  }
+  //  🐾 (37d) a caixa da vez de um capanga (a linha da Iniciativa)
+  function abrirLinha(linha, sozinho) {
+    const c = C();
+    if (!window.GA_abrirModal || !c || !c.grupoDaLinha || !c.grupoDaLinha(linha)) return false;
+    if (atual && atual.overlay && atual.overlay.isConnected && atual.linha === linha) { repintar(); return true; }
+    return abrirCaixa({ id: '', linha: linha }, sozinho);
+  }
+  function abrirCaixa(qual, sozinho) {
     fechar();
-    atual = { overlay: null, id: String(id), alvo: '', abertos: new Set(), saidas: [], curou: '' };
+    atual = Object.assign({ overlay: null, alvo: '', abertos: new Set(), saidas: [], curou: '' }, qual);
     const html = montar();
     const overlay = window.GA_abrirModal(html);
     if (!overlay) { atual = null; return false; }
@@ -385,7 +479,7 @@
     overlay.addEventListener('toggle', aoAbrirDetalhe, true);
     //  aberto sozinho, o foco vai para o primeiro botão de jogo, não para o 🔕
     if (sozinho) {
-      const b = overlay.querySelector('[data-vc="cura"]:not([disabled]), [data-vc="atq"], [data-vc-alvo]');
+      const b = overlay.querySelector('[data-vc="cura"]:not([disabled]), [data-vc="atq"], [data-vc-alvo], [data-vc="cap-dano"]');
       if (b) b.focus();
     }
     return true;
@@ -398,7 +492,7 @@
     if (!atual.overlay.isConnected) { atual = null; return; }
     const caixa = atual.overlay.querySelector('.ga-modal');
     const html = montar();
-    if (!html) { fechar(); return; }       // a criatura saiu do Combates
+    if (!html) { fechar(); return; }       // a criatura (ou o grupo 🐾) saiu do Combates
     const k = chaveDoFoco(caixa), rolagem = caixa.scrollTop;
     caixa.innerHTML = html;
     caixa.scrollTop = rolagem;
@@ -441,12 +535,13 @@
     if (!b || !atual || b.disabled) return;
     const c = C(), id = atual.id, acao = b.getAttribute('data-vc'), i = parseInt(b.getAttribute('data-i'), 10) || 0;
     if (!c) return;
-    const cr = dados(id);
-    if (!cr) { fechar(); return; }
     if (acao === 'calar') {
       window.GA_guardar(PREF, ligado() ? '0' : '1');
       return repintar();
     }
+    if (atual.linha) return aoClicarCapanga(acao, c);
+    const cr = dados(id);
+    if (!cr) { fechar(); return; }
     if (acao === 'passar') {
       const ini = I();
       if (ini && ini.podePassar && ini.podePassar() && ini.vezDeCriatura && ini.vezDeCriatura(id)) { fechar(); ini.passar(); }
@@ -508,6 +603,35 @@
     }
   }
 
+  //  🐾 (37d) os cliques da caixa do capanga
+  function aoClicarCapanga(acao, c) {
+    const gl = c.grupoDaLinha ? c.grupoDaLinha(atual.linha) : null;
+    if (!gl) { fechar(); return; }
+    const g = gl.g, l = gl.linha || { id: atual.linha, nome: g.nome, morto: false };
+    if (acao === 'passar') {
+      const ini = I();
+      if (ini && ini.podePassar && ini.podePassar() && ini.linhaDaVez && ini.linhaDaVez() === atual.linha) { fechar(); ini.passar(); }
+      return;
+    }
+    if (acao === 'cap-caiu') {
+      if (!gl.linha) { dizer(l.nome + ' não está mais na ⚔ Iniciativa'); return repintar(); }
+      if (c.capangaCaiu && c.capangaCaiu(atual.linha, !l.morto)) dizer(l.morto ? '↺ ' + l.nome + ' voltou à luta' : '💀 ' + l.nome + ' caiu');
+      return repintar();
+    }
+    if (acao === 'cap-dano' || acao === 'cap-aplicar') {
+      const alvo = acao === 'cap-aplicar' ? alvos('').find(a => a.k === atual.alvo) || null : null;
+      const r = c.danoDoCapanga ? c.danoDoCapanga(g.id, l.nome, alvo ? String(alvo.nome).slice(0, 60) : '') : null;
+      if (!r) { dizer(l.nome + ': não deu para rolar (o grupo mudou?)'); return repintar(); }
+      let msg = r.msg;
+      if (alvo) {
+        const feitos = entregar(alvo, r, { nome: l.nome });
+        if (feitos.length) msg += ' · ' + feitos.join(' · ');
+      }
+      dizer(msg);
+      return repintar();
+    }
+  }
+
   //  ⟳ o 🔥 e o 🎯 da habilidade contam como uso (37c). Se ela já estava gasta,
   //  avisa e deixa (marca e lembra: quem decide é o mestre)
   function marcarUso(c, id, i, h) {
@@ -552,6 +676,19 @@
     return abrir(String(id), true);
   }
 
+  //  🐾 (37d) a vez chegou numa linha sem card: se for de um grupo de capangas,
+  //  abre a caixa dele (a mesma regra do 🔕 e da chave do turno)
+  function avisoLinha(linha, rodada, chave) {
+    const c = C();
+    if (!ligado() || !c || !c.grupoDaLinha || !c.grupoDaLinha(String(linha))) return false;
+    const k = String(chave || '') || 'L' + linha + ':' + (rodada || 0);
+    if (k === ultimaChave) return false;
+    ultimaChave = k;
+    if (atual && atual.linha !== String(linha)) fechar();
+    else if (atual) atual.saidas = [];
+    return abrirLinha(String(linha), true);
+  }
+
   //  a criatura mudou (PV, PM, condição) ou a vez andou: repinta o que está aberto
   function ouvir() {
     const c = C(), ini = I();
@@ -563,9 +700,11 @@
 
   window.GA_VezCriatura = {
     aviso: aviso,
+    avisoLinha: avisoLinha,
     abrir: id => abrir(String(id), false),
+    abrirLinha: linha => abrirLinha(String(linha), false),
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
-    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso,
+    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,
   };
 })();
