@@ -1847,6 +1847,9 @@
                     title="Os bestiários, as galerias de NPCs e as ameaças que você criou ou modificou — busque e insira aqui mesmo">📕 Fichas prontas</button>
             <button class="mz-add mz-add--importar" data-acao="importar-ficha"
                     data-s="${si}" data-c="${ci}">📋 Importar do livro</button>
+            ${marcasDaCena(c).length ? `<button class="mz-add mz-add--fim" data-acao="fim-da-cena"
+                    data-s="${si}" data-c="${ci}"
+                    title="Fim da cena: libera o que as criaturas desta cena usaram (o «uma vez por cena», o «por rodada») e recarrega as habilidades de Recarga. O «uma vez por dia» fica.">🧹 Fim da cena</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -4096,6 +4099,13 @@
       const copia = clonarSessao(s);
       copia.nome = nomeCopia(s.nome);
       dados.sessoes.splice(i + 1, 0, copia);
+      salvar(); render(); return;
+    }
+    //  🧹 (37c) as marcas de uso das criaturas da cena
+    if (acao === 'fim-da-cena') {
+      const s = pegarSessao(alvo), c = s && s.cenas[+alvo.dataset.c];
+      if (!c) return;
+      fimDaCenaDasCriaturas(c);
       salvar(); render(); return;
     }
     if (acao === 'dup-cena') {
@@ -8501,6 +8511,158 @@
     if (co) { const k = CONDICAO_DO_TEXTO.find(y => new RegExp('^' + y[0], 'i').test(co[1])); if (k) o.co = k[1]; }
     return o;
   }
+  //  ⟳ O LIMITE DE USO (37c, 11/12/2026). Tormenta20 p. 284: a habilidade que
+  //  termina em "recarga" e um tipo de ação precisa dessa ação para recarregar
+  //  antes de ser usada de novo. Nas 571 fichas: Recarga (movimento) 95,
+  //  (padrão) 3, (1d4 rodadas) 3 e uns 10 com uma condição ("matar uma
+  //  criatura", "jogue um dado; recarrega com um resultado par"). E o "N vez(es)
+  //  por rodada/turno/cena/dia" da PRÓPRIA criatura: no começo de uma frase
+  //  ("Uma vez por rodada, o chefe…", 183 no começo do texto), entre vírgulas
+  //  ("…e, uma vez por rodada, quando sofre…") ou dito do uso ("Esta habilidade
+  //  só pode ser usada uma vez por cena"). Fica de fora o que limita o ALVO ("uma
+  //  criatura só pode ser alvo desta habilidade uma vez por cena", "(apenas uma
+  //  vez por cena)" depois de uma condição) ou conta por alvo ("contra cada
+  //  criatura"): marcar isso na criatura estaria errado.
+  //  Devolve { k: 'recarga', acao, obs? } | { k: 'rodadas', dado } |
+  //  { k: 'cond', txt } | { k: 'vezes', n, por } | null.
+  const VEZES_DO_TEXTO = { uma: 1, duas: 2, tres: 3, 'três': 3 };
+  function limiteDaHabilidade(h) {
+    const t = String((h && h.t) || '');
+    if (!t) return null;
+    const rc = /\bRecarga\s*\(([^)]*)\)/i.exec(t);
+    if (rc) {
+      const x = rc[1].replace(/\s+/g, ' ').trim();
+      const ac = /^(movimento|padr[ãa]o|completa)\b\s*[,;]?\s*(.*)$/i.exec(x);
+      if (ac) {
+        const o = { k: 'recarga', acao: ac[1].toLowerCase().replace('padrao', 'padrão') };
+        if (ac[2]) o.obs = ac[2].slice(0, 60);
+        return o;
+      }
+      const rd = /^(\d+d\d+|\d+)\s+rodadas?$/i.exec(x);
+      if (rd) return { k: 'rodadas', dado: rd[1].toLowerCase() };
+      if (x) return { k: 'cond', txt: x.slice(0, 90) };
+    }
+    const re = /\b(uma|duas|tr[êe]s|\d+)\s+vez(?:es)?\s+por\s+(rodada|turno|cena|dia)\b/gi;
+    let m;
+    while ((m = re.exec(t))) {
+      //  a frase em volta: do último ". " ou "; " até o próximo
+      const antes = t.slice(0, m.index), ini = Math.max(antes.lastIndexOf('. '), antes.lastIndexOf('; '));
+      const pre = antes.slice(ini + 1).toLowerCase();
+      //  dentro de um parêntese ainda aberto ("…atordoada (apenas uma vez por cena)"): fala do alvo
+      if ((pre.match(/\(/g) || []).length > (pre.match(/\)/g) || []).length) continue;
+      const resto = t.slice(m.index), fimRel = resto.search(/[.;)](?:\s|$)/);
+      const frase = pre + (fimRel >= 0 ? resto.slice(0, fimRel) : resto).toLowerCase();
+      if (/\b(?:por|contra cada|contra uma mesma|contra a mesma)\s+(?:criatura|personagem|alvo)\b|\bpara a mesma\b|\bs[óo] pode (?:ser (?!usad)|ficar|sofrer)|\bpode ser (?:alvo|afetad)/.test(frase)) continue;
+      const noComeco = /^\s*(?:al[ée]m disso,\s*)?(?:apenas\s+)?$/.test(pre);
+      const entreVirgulas = /,\s*$/.test(pre) && /^\s*,/.test(resto.slice(m[0].length));
+      //  "…e pode lançar Cólera de Azgher uma vez por rodada": o que ELA pode fazer
+      const doUso = /\bpode usar (?:esta|essa) habilidade\b|\b(?:esta|essa) habilidade (?:s[óo] )?pode ser usada\b/.test(frase) || /\bpode (?:lan[çc]ar|usar|gastar|fazer)\b/.test(pre);
+      if (!noComeco && !entreVirgulas && !doUso) continue;
+      const w = m[1].toLowerCase(), n = VEZES_DO_TEXTO[w] || Number(w) || 1;
+      return { k: 'vezes', n: n, por: m[2].toLowerCase() };
+    }
+    return null;
+  }
+
+  //  ⟳ O USO MARCADO (37c): `cr.usos[chave]` = { n: quantas vezes já usou (o
+  //  "N vezes por"), d: 1 (descarregada), r: a rodada da marca, t: o turno da
+  //  marca, ate: a rodada em que a "Recarga (1d4 rodadas)" volta }. Mora na
+  //  criatura (vai no JSON do Combates; o resumo do Owlbear não leva). O "por
+  //  rodada" e o "por turno" voltam sozinhos na rodada/no turno seguinte; o
+  //  "por cena" e as recargas, no 🧹 Fim da cena; o "por dia", só na mão.
+  //  Marca e lembra — nunca impede (decisão dele, 11/12/2026).
+  function chaveDoUso(h, i) { const n = String((h && h.n) || '').trim().toLowerCase().slice(0, 40); return n ? 'n:' + n : 'h' + i; }
+  function agoraDaLuta() {
+    const I = window.GA_Iniciativa;
+    let rodada = 0, turno = '';
+    try { rodada = I && I.rodadaAtual ? Number(I.rodadaAtual()) || 0 : 0; turno = I && I.turnoChave ? String(I.turnoChave() || '') : ''; } catch (e) {}
+    return { rodada: rodada, turno: turno };
+  }
+  //  o estado de agora, sem mexer em nada: { livre, usadas?, ate? }
+  function estadoDoUso(li, m, agora) {
+    if (!li) return null;
+    m = m || {};
+    if (li.k === 'vezes') {
+      let usadas = Math.max(0, Number(m.n) || 0);
+      if (li.por === 'rodada' && m.r !== agora.rodada) usadas = 0;
+      if (li.por === 'turno' && m.t !== agora.turno) usadas = 0;
+      return { livre: usadas < li.n, usadas: usadas };
+    }
+    if (!m.d) return { livre: true };
+    if (li.k === 'rodadas' && m.ate && agora.rodada >= m.ate) return { livre: true };
+    return m.ate ? { livre: false, ate: m.ate } : { livre: false };
+  }
+  //  os usos de uma criatura, para o painel 🐉: [{ i, livre, usadas?, ate? }] só das que têm limite
+  function usosDe(id) {
+    const cr = acharPorId(id);
+    if (!cr) return [];
+    const agora = agoraDaLuta(), marcas = cr.usos || {};
+    return habilidadesDaCriatura(cr).map((h, i) => h.li ? Object.assign({ i: i }, estadoDoUso(h.li, marcas[chaveDoUso(h, i)], agora)) : null).filter(Boolean);
+  }
+  const POR_NA = { rodada: 'nesta rodada', turno: 'neste turno', cena: 'nesta cena', dia: 'hoje' };
+  function usarHabilidade(id, i) {
+    const cr = acharPorId(id), h = cr ? habilidadesDaCriatura(cr)[i | 0] : null;
+    if (!h || !h.li) return null;
+    const k = chaveDoUso(h, i | 0), agora = agoraDaLuta(), nome = h.n || 'a habilidade';
+    const usos = cr.usos && typeof cr.usos === 'object' ? cr.usos : (cr.usos = {});
+    const e = estadoDoUso(h.li, usos[k], agora);
+    let msg;
+    if (h.li.k === 'vezes') {
+      const n = Math.min(h.li.n, e.usadas + 1);
+      usos[k] = { n: n, r: agora.rodada, t: agora.turno };
+      msg = '✓ ' + nome + ': ' + (h.li.n === 1 ? 'usada ' : n + ' de ' + h.li.n + ' ') + POR_NA[h.li.por];
+    } else if (!e.livre) {
+      return '⟳ ' + nome + ' já estava descarregada';
+    } else if (h.li.k === 'rodadas') {
+      let v = 1;
+      try { v = Math.max(1, Math.round(window.GA_Dados.avaliar(h.li.dado).total)); } catch (er) {}
+      usos[k] = { d: 1, r: agora.rodada, ate: agora.rodada + v };
+      msg = '⟳ ' + nome + ': volta em ' + h.li.dado + ' = ' + v + (v === 1 ? ' rodada' : ' rodadas') + (agora.rodada ? ' (na rodada ' + (agora.rodada + v) + ')' : '');
+    } else {
+      usos[k] = { d: 1, r: agora.rodada };
+      msg = '⟳ ' + nome + ': descarregada — ' + (h.li.k === 'recarga' ? 'recarregar gasta uma ação de ' + h.li.acao : 'recarrega quando: ' + h.li.txt);
+    }
+    salvar();
+    return msg;
+  }
+  //  recarregar (ou, no "N vezes por", desfazer as marcas)
+  function recarregarHabilidade(id, i) {
+    const cr = acharPorId(id), h = cr ? habilidadesDaCriatura(cr)[i | 0] : null;
+    if (!h || !h.li || !cr.usos) return null;
+    const k = chaveDoUso(h, i | 0);
+    if (!cr.usos[k]) return null;
+    delete cr.usos[k];
+    if (!Object.keys(cr.usos).length) delete cr.usos;
+    salvar();
+    const nome = h.n || 'a habilidade';
+    return h.li.k === 'vezes' ? '↺ ' + nome + ': a marca saiu' : '⟳ ' + nome + ': recarregada' + (h.li.k === 'recarga' ? ' (a ação de ' + h.li.acao + ')' : '');
+  }
+  //  🧹 O FIM DA CENA das criaturas (37c): sai a marca de tudo, menos do "por dia"
+  //  só conta a marca que vale AGORA e que o 🧹 tira (o "por rodada" de
+  //  rodadas atrás e a "1d4 rodadas" que já voltou não pedem 🧹; o "por dia"
+  //  o 🧹 não tira, e o botão ficaria preso na tela)
+  function marcasDaCena(c) {
+    const agora = agoraDaLuta();
+    return ((c && c.criaturas) || []).filter(cr => {
+      if (!cr || !cr.usos || !Object.keys(cr.usos).length) return false;
+      return habilidadesDaCriatura(cr).some((h, i) => {
+        const m = h.li && !(h.li.k === 'vezes' && h.li.por === 'dia') && cr.usos[chaveDoUso(h, i)];
+        if (!m) return false;
+        const e = estadoDoUso(h.li, m, agora);
+        return !e.livre || e.usadas > 0;
+      });
+    });
+  }
+  function fimDaCenaDasCriaturas(c) {
+    let n = 0;
+    ((c && c.criaturas) || []).filter(cr => cr && cr.usos).forEach(cr => {
+      const dia = new Set(habilidadesDaCriatura(cr).map((h, i) => h.li && h.li.k === 'vezes' && h.li.por === 'dia' ? chaveDoUso(h, i) : '').filter(Boolean));
+      Object.keys(cr.usos).forEach(k => { if (!dia.has(k)) { delete cr.usos[k]; n++; } });
+      if (!Object.keys(cr.usos).length) delete cr.usos;
+    });
+    return n;
+  }
+
   function areasDaCriatura(cr) {
     if (!cr) return [];
     const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
@@ -8597,6 +8759,10 @@
       const magia = /^[•·]/.test(l), s = l.replace(/^[•·\-–]\s*/, '');
       const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s), ponto = /^([^.(]{2,50})\.\s+(.+)$/.exec(s);
       const ant = out[out.length - 1];
+      //  ⟳ "Recarga (movimento), veneno." (Golem de Ferro) e "Recarga (movimento,
+      //  apenas com sobrecarga 0)." (Kishinauros) fecham a habilidade de cima: o
+      //  "(movimento)" fazia a linha parecer uma habilidade nova (37c, 11/12/2026)
+      if (!magia && ant && /^Recarga\s*\(/i.test(s)) { ant.t = (ant.t + ' ' + s).slice(0, 700); return; }
       let n = '', m = '', t = '';
       if (cab && cab[3].replace(/[.\s]/g, '')) { n = cab[1].trim(); m = cab[2].trim(); t = cab[3].trim(); }
       else if (ponto) { n = ponto[1].trim(); t = ponto[2].trim(); }
@@ -8616,7 +8782,10 @@
       out.push({ n: n, m: m, t: t, mg: magia, pm: pm ? Number(pm) : 0, ar: comArea.has('h' + k) ? 'h' + k : '' });
     });
     //  🎯 o teste que ela pede (37b) — no fim, porque a linha solta ainda entra no texto
-    out.forEach((h, i) => { const te = testeDaHabilidade(h, cr.magiasCab, maes[i][0], maes[i][1]); if (te) h.te = te; });
+    out.forEach((h, i) => {
+      const te = testeDaHabilidade(h, cr.magiasCab, maes[i][0], maes[i][1]); if (te) h.te = te;
+      const li = limiteDaHabilidade(h); if (li) h.li = li;    // ⟳ 37c
+    });
     return out;
   }
   function fichaParaFora(cr, si) {
@@ -8988,6 +9157,9 @@
     invocar: invocarPeloPainel,
     _curaAcelerada: curaAceleradaDe,
     _testeDaHabilidade: testeDaHabilidade,
+    //  ⟳ os usos (37c): o painel 🐉 marca, recarrega e lê
+    usosDe: usosDe, usar: usarHabilidade, recarregar: recarregarHabilidade,
+    _limite: limiteDaHabilidade, _estadoDoUso: estadoDoUso, _fimDaCena: fimDaCenaDasCriaturas, _marcasDaCena: marcasDaCena,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
   };

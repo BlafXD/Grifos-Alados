@@ -411,3 +411,171 @@ test('🎯 o item com marcador herda a CD da linha que abre a lista (e a lista d
   const C2 = combates({ painel: ['m'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [mago] }] }] });
   assert.deepEqual(j(C2.daCriatura('m').ficha.habilidades).map(h => [h.n, h.te.cd]), [['Bola de Fogo*', 26], ['Raio', 24]]);
 });
+
+// ═══ ⟳ 37c: RECARGA E USOS LIMITADOS ═══════════════════════════════
+//  Textos escritos aqui, no formato do livro (não copiados dele).
+test('⟳ o limite: as formas da Recarga e do "N vez(es) por" da própria criatura', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const li = t => j(C._limite({ n: 'X', t }));
+  assert.deepEqual(li('Cospe ácido num cone (Ref CD 20 reduz à metade). Recarga (movimento).'), { k: 'recarga', acao: 'movimento' });
+  assert.deepEqual(li('Golpe que racha o chão. Recarga (padrão).'), { k: 'recarga', acao: 'padrão' });
+  assert.deepEqual(li('Dispara a bombarda. Recarga (movimento, apenas com a fornalha fria).'), { k: 'recarga', acao: 'movimento', obs: 'apenas com a fornalha fria' });
+  assert.deepEqual(li('Chama 1d4 guardas. Recarga (1d4 rodadas).'), { k: 'rodadas', dado: '1d4' });
+  assert.deepEqual(li('Uiva e os aliados avançam. Recarga (derrubar um inimigo).'), { k: 'cond', txt: 'derrubar um inimigo' });
+  assert.deepEqual(li('Uma vez por rodada, o bandido causa +2d6 pontos de dano.'), { k: 'vezes', n: 1, por: 'rodada' });
+  assert.deepEqual(li('O mago ganha +2 na Defesa e, duas vezes por rodada, quando sofre um ataque, rebate o golpe.'), { k: 'vezes', n: 2, por: 'rodada' }, 'entre vírgulas');
+  assert.deepEqual(li('Abençoa os aliados em alcance curto. Esta habilidade só pode ser usada uma vez por cena.'), { k: 'vezes', n: 1, por: 'cena' }, 'dito do uso');
+  assert.deepEqual(li('Lança magias como um clérigo (CD 30, limite 10 PM) e pode lançar Chama Sagrada uma vez por rodada como ação livre.'), { k: 'vezes', n: 1, por: 'rodada' }, 'o parêntese já fechou');
+  assert.deepEqual(li('Uma nuvem cobre a área. Além disso, uma vez por turno, ele pode gastar uma ação de movimento para trovejar.'), { k: 'vezes', n: 1, por: 'turno' });
+  assert.deepEqual(li('Uma vez por dia, o ente desperta uma árvore.'), { k: 'vezes', n: 1, por: 'dia' });
+  //  o que limita o ALVO, ou conta por alvo: não é da criatura
+  assert.equal(li('O alvo fica atordoado (Fort CD 20 evita). Uma criatura só pode ser alvo desta habilidade uma vez por cena.'), null);
+  assert.equal(li('Uma criatura fica atordoada por 1 rodada (apenas uma vez por cena; Fort CD 19 evita).'), null);
+  assert.equal(li('O golem pode usar esta habilidade uma vez por rodada contra cada criatura.'), null);
+  assert.equal(li('Passa por cima de todos, causando 10d6 pontos de dano (uma vez por rodada por criatura, Ref CD 30 reduz à metade).'), null);
+  assert.equal(li('Recebe +2 em Fortitude e já salvou o dono mais de uma vez.'), null);
+});
+
+test('⟳ a linha "Recarga (…)" fecha a habilidade de cima (não vira uma habilidade "Recarga")', () => {
+  const golem = criatura('g', 'Golem', ['90', '90'], { ataques: [
+    'Corpo a Corpo Pancada +20 (2d10+12).',
+    'Sopro Tóxico (Padrão) Uma nuvem de gás em um cubo de 3m: quem está dentro perde 6d12 PV (Fort CD 30 reduz à metade).',
+    'Recarga (movimento), veneno.',
+    'Imunidade a Magia O golem ignora magias que permitem resistência.',
+  ].join('<br>') });
+  const C = combates({ painel: ['g'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [golem] }] }] });
+  const habs = j(C.daCriatura('g').ficha.habilidades);
+  assert.deepEqual(habs.map(h => h.n), ['Sopro Tóxico', 'Imunidade a Magia']);
+  assert.match(habs[0].t, /reduz à metade\)\. Recarga \(movimento\), veneno\.$/);
+  assert.deepEqual(habs[0].li, { k: 'recarga', acao: 'movimento' });
+});
+
+test('⟳ usar, recarregar e o estado ao longo das rodadas; o 🧹 Fim da cena tira tudo menos o "por dia"', () => {
+  const luta = { rodada: 2, turno: '9:2:a' };
+  const ser = criatura('s', 'Serpe', ['80', '80'], { ataques: [
+    'Sopro (Padrão) Um cone de fogo (Ref CD 25 reduz à metade). Recarga (movimento).',
+    'Chamar Ninhada (Padrão) Chama 1d4 filhotes. Recarga (1d4 rodadas).',
+    'Bote Uma vez por rodada, a serpe morde de novo quem errou o ataque nela.',
+    'Escamas Ágeis O couro desvia golpes e, duas vezes por rodada, quando sofre um ataque, ela rola de novo a Defesa.',
+    'Rugido Ancestral (Padrão) Os aliados recebem +2 nos ataques. Esta habilidade só pode ser usada uma vez por cena.',
+    'Despertar (Completa) O vulcão acorda. Uma vez por dia, a serpe abre uma fenda de lava.',
+    'Fúria Faminta (Livre) A serpe ataca duas vezes. Recarga (matar uma criatura).',
+  ].join('<br>') });
+  const cena = { nome: 'c', criaturas: [ser] };
+  const C = combates({ painel: ['s'], sessoes: [{ mesa: '', cenas: [cena] }] },
+    { GA_Iniciativa: { rodadaAtual: () => luta.rodada, turnoChave: () => luta.turno }, GA_Dados: { avaliar: () => ({ total: 3 }) } });
+  const est = () => Object.fromEntries(j(C.usosDe('s')).map(u => [u.i, u]));
+  assert.deepEqual(j(C.usosDe('s')).map(u => [u.i, u.livre]), [[0, true], [1, true], [2, true], [3, true], [4, true], [5, true], [6, true]]);
+  //  Recarga (ação): descarrega e só volta no ⟳
+  assert.equal(C.usar('s', 0), '⟳ Sopro: descarregada — recarregar gasta uma ação de movimento');
+  assert.equal(est()[0].livre, false);
+  assert.equal(C.usar('s', 0), '⟳ Sopro já estava descarregada');
+  assert.equal(C.recarregar('s', 0), '⟳ Sopro: recarregada (a ação de movimento)');
+  assert.equal(est()[0].livre, true);
+  //  Recarga (1d4 rodadas): rola e volta sozinha na rodada certa
+  assert.equal(C.usar('s', 1), '⟳ Chamar Ninhada: volta em 1d4 = 3 rodadas (na rodada 5)');
+  assert.deepEqual(est()[1], { i: 1, livre: false, ate: 5 });
+  luta.rodada = 4; assert.equal(est()[1].livre, false);
+  luta.rodada = 5; assert.equal(est()[1].livre, true);
+  //  uma vez por rodada: volta sozinha na rodada seguinte
+  assert.equal(C.usar('s', 2), '✓ Bote: usada nesta rodada');
+  assert.deepEqual(est()[2], { i: 2, livre: false, usadas: 1 });
+  luta.rodada = 6; assert.deepEqual(est()[2], { i: 2, livre: true, usadas: 0 });
+  //  duas vezes por rodada: conta
+  assert.equal(C.usar('s', 3), '✓ Escamas Ágeis: 1 de 2 nesta rodada');
+  assert.deepEqual(est()[3], { i: 3, livre: true, usadas: 1 });
+  assert.equal(C.usar('s', 3), '✓ Escamas Ágeis: 2 de 2 nesta rodada');
+  assert.equal(est()[3].livre, false);
+  //  por cena e por dia: ficam
+  assert.equal(C.usar('s', 4), '✓ Rugido Ancestral: usada nesta cena');
+  assert.equal(C.usar('s', 5), '✓ Despertar: usada hoje');
+  assert.equal(C.usar('s', 6), '⟳ Fúria Faminta: descarregada — recarrega quando: matar uma criatura');
+  luta.rodada = 9;
+  assert.deepEqual([4, 5, 6].map(i => est()[i].livre), [false, false, false]);
+  //  🧹 o fim da cena
+  C._fimDaCena(cena);
+  assert.deepEqual(Object.keys(ser.usos), ['n:despertar'], 'só o "por dia" fica');
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => est()[i].livre), [true, true, true, true, true, false, true]);
+  assert.equal(C.recarregar('s', 5), '↺ Despertar: a marca saiu');
+  assert.equal(ser.usos, undefined, 'sem marca, o campo some');
+  assert.equal(C.recarregar('s', 5), null);
+});
+
+test('⟳ o painel: o selo de uso em cada estado, o tom de gasta e as descarregadas no começo do turno', () => {
+  const habs = [
+    { n: 'Sopro', m: 'Padrão', t: '…', li: { k: 'recarga', acao: 'movimento' } },
+    { n: 'Chamar', m: 'Padrão', t: '…', li: { k: 'rodadas', dado: '1d4' } },
+    { n: 'Bote', m: '', t: '…', li: { k: 'vezes', n: 1, por: 'rodada' } },
+    { n: 'Escamas', m: '', t: '…', li: { k: 'vezes', n: 2, por: 'rodada' } },
+    { n: 'Rugido', m: '', t: '…', li: { k: 'vezes', n: 1, por: 'cena' } },
+    { n: 'Fúria', m: '', t: '…', li: { k: 'cond', txt: 'matar uma criatura' } },
+  ];
+  const base = cr({ ficha: { defesa: 17, ataques: [], habilidades: habs } });
+  let h = V._htmlPainel(opcoes({ cr: base, usos: [] }));
+  assert.match(h, /data-vc="usar" data-i="0"[\s\S]*?>⟳ recarga: movimento<\/button>/);
+  assert.match(h, /data-vc="usar" data-i="1"[\s\S]*?>⟳ recarga: 1d4 rodadas<\/button>/);
+  assert.match(h, /data-vc="usar" data-i="2" aria-pressed="false"[\s\S]*?>○ 1×\/rodada<\/button>/);
+  assert.match(h, /data-vc="usar" data-i="5"[\s\S]*?Recarga: matar uma criatura\.[\s\S]*?>⟳ recarga<\/button>/);
+  assert.doesNotMatch(h, /Descarregadas/);
+  h = V._htmlPainel(opcoes({ cr: base, usos: [
+    { i: 0, livre: false }, { i: 1, livre: false, ate: 5 }, { i: 2, livre: false, usadas: 1 },
+    { i: 3, livre: true, usadas: 1 }, { i: 4, livre: false, usadas: 1 }, { i: 5, livre: false } ] }));
+  assert.match(h, /<li class="vc-hab vc-hab--gasta">[\s\S]*?Sopro/);
+  assert.match(h, /data-vc="recarregar" data-i="0"[\s\S]*?>⟳ Recarregar \(movimento\)<\/button>/);
+  assert.match(h, /data-vc="recarregar" data-i="1"[\s\S]*?Clique para recarregar agora\.[\s\S]*?>⟳ volta na rodada 5<\/button>/);
+  assert.match(h, /data-vc="recarregar" data-i="2" aria-pressed="true"[\s\S]*?Na próxima rodada ela volta sozinha\.[\s\S]*?>✓ 1×\/rodada<\/button>/);
+  assert.match(h, /data-vc="usar" data-i="3" aria-pressed="false"[\s\S]*?já foram 1 de 2[\s\S]*?>◐ 1\/2 rodada<\/button>/);
+  assert.match(h, /data-vc="recarregar" data-i="4" aria-pressed="true"[\s\S]*?O 🧹 Fim da cena \(no pé da cena, no Combates\) libera\./);
+  //  o começo do turno lembra só as de Recarga (o "por rodada/cena" não pede nada)
+  const comeco = h.slice(h.indexOf('Começo do turno'), h.indexOf('<h3 class="vc-tit">Habilidades'));
+  assert.match(comeco, /⟳ <strong>Descarregadas<\/strong>/);
+  assert.deepEqual([...comeco.matchAll(/data-vc="ver-hab" data-i="(\d)"/g)].map(m => m[1]), ['0', '1', '5']);
+});
+
+test('⟳ o 🎯 marca o uso quando o teste SAI (uma vez por Controlador aberto), não ao abrir', () => {
+  const agora = Date.now();
+  const M = disparos({ mestre: true, dados: { 'mesas/m/disparos': { ana: { d1: { tipo: 'rolagem', lote: 'L1', em: agora, fichaId: 'f-a', fichaNome: 'Aria', alvo: { rotulo: 'Reflexos' }, motivo: 'x' } } } } });
+  const campo = (id, v) => ({ id, value: v, hidden: true, textContent: '', checked: false, focus() {} });
+  const f = { '#gdTeste': Object.assign(campo('gdTeste', ''), { options: [{ value: 'pericia:reflexos' }] }), '#gdCd': campo('gdCd', ''),
+    '#gdMotivo': campo('gdMotivo', ''), '#gdRecado': campo('gdRecado', ''), '#gdRevelar': campo('gdRevelar', ''), '#gdPedir': campo('gdPedir', '') };
+  const cbs = [Object.assign(campo('cb-a', 'f-a'), { dataset: { uid: 'ana', nome: 'Aria' } })];
+  const ov = { querySelector: s => s === '[data-gd-alvo]:checked' ? cbs.find(c => c.checked) || null : s === '[data-gd-alvo]' ? cbs[0] : f[s] || null,
+    querySelectorAll: s => s === '[data-gd-alvo]:checked' ? cbs.filter(c => c.checked) : s === '[data-gd-alvo]' ? cbs : [] };
+  let marcou = 0;
+  M.D._preencher(ov, { teste: 'pericia:reflexos', cd: 20, motivo: 'Serpe — Sopro', de: 'Serpe — Sopro', alvos: ['f-a'], sugestao: { dano: '6d6' }, aoPedir: () => { marcou++; } });
+  assert.equal(marcou, 0, 'abrir não conta');
+  M.D._pedir(ov); M.D._pedir(ov);
+  assert.equal(marcou, 1, 'o segundo grupo no mesmo sopro é o mesmo uso');
+});
+
+test('🧹 o botão do Fim da cena só aparece com marca que vale agora; os botões de uso dizem de qual habilidade são', () => {
+  const luta = { rodada: 2, turno: 't2' };
+  const ser = criatura('s', 'Serpe', ['80', '80'], { ataques: [
+    'Sopro (Padrão) Um cone de fogo (Ref CD 25 reduz à metade). Recarga (movimento).',
+    'Bote Uma vez por rodada, a serpe morde de novo quem errou o ataque nela.',
+    'Despertar (Completa) O vulcão acorda. Uma vez por dia, a serpe abre uma fenda de lava.',
+  ].join('<br>') });
+  const cena = { nome: 'c', criaturas: [ser, criatura('k', 'Kobold', ['5', '5'])] };
+  const C = combates({ painel: ['s'], sessoes: [{ mesa: '', cenas: [cena] }] }, { GA_Iniciativa: { rodadaAtual: () => luta.rodada, turnoChave: () => luta.turno } });
+  const marcadas = () => j(C._marcasDaCena(cena).map(x => x.id));
+  assert.deepEqual(marcadas(), []);
+  C.usar('s', 1);
+  assert.deepEqual(marcadas(), ['s']);
+  luta.rodada = 3;
+  assert.deepEqual(marcadas(), [], 'o "por rodada" da rodada passada já voltou');
+  C.usar('s', 0);
+  assert.deepEqual(marcadas(), ['s']);
+  C.recarregar('s', 0);
+  assert.deepEqual(marcadas(), []);
+  C.usar('s', 2);
+  assert.deepEqual(marcadas(), [], 'o "por dia" o 🧹 não tira: o botão não aparece por ele');
+  assert.ok(ser.usos['n:despertar'], 'mas a marca está lá');
+  //  o aria-label leva o nome (o "○ 1×/rodada" sozinho não diz de quem é)
+  const h = V._htmlPainel(opcoes({ cr: cr({ ficha: { defesa: 17, ataques: [], habilidades: [
+    { n: 'Sopro', m: 'Padrão', t: '…', li: { k: 'recarga', acao: 'movimento' } }, { n: 'Bote', m: '', t: '…', li: { k: 'vezes', n: 1, por: 'rodada' } }] } }),
+    usos: [{ i: 0, livre: false }, { i: 1, livre: false, usadas: 1 }] }));
+  assert.match(h, /aria-label="Recarregar Sopro \(ação de movimento\)"/);
+  assert.match(h, /aria-label="Bote: já usada nesta rodada; tirar a marca"/);
+  assert.match(V._htmlPainel(opcoes({ cr: cr({ ficha: { defesa: 17, ataques: [], habilidades: [{ n: 'Bote', m: '', t: '…', li: { k: 'vezes', n: 2, por: 'rodada' } }] } }), usos: [{ i: 0, livre: true, usadas: 1 }] })),
+    /aria-label="Marcar uso de Bote \(2 vezes por rodada, já 1\)"/);
+});

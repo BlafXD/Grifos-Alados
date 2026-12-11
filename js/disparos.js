@@ -760,7 +760,8 @@
     if (mo && pre.motivo) mo.value = String(pre.motivo).slice(0, 120);
     const ids = (pre.alvos || []).map(String);
     overlay.querySelectorAll('[data-gd-alvo]').forEach(cb => { if (ids.indexOf(cb.value) >= 0) cb.checked = true; });
-    overlay._sugestao = pre.sugestao ? { motivo: mo ? mo.value.trim().slice(0, 120) : '', campos: pre.sugestao, de: String(pre.de || pre.motivo || '').slice(0, 80) } : null;
+    overlay._sugestao = pre.sugestao ? { motivo: mo ? mo.value.trim().slice(0, 120) : '', campos: pre.sugestao, de: String(pre.de || pre.motivo || '').slice(0, 80),
+      aoPedir: typeof pre.aoPedir === 'function' ? pre.aoPedir : null } : null;
     const rec = overlay.querySelector('#gdRecado');
     if (rec && pre.nota) { rec.hidden = false; rec.textContent = String(pre.nota).slice(0, 300); }
     const alvo = (cd && !cd.value && cd) || (!overlay.querySelector('[data-gd-alvo]:checked') && overlay.querySelector('[data-gd-alvo]')) || overlay.querySelector('#gdPedir');
@@ -912,7 +913,13 @@
     const b = db(); if (!b) return dizer('Sem conexão com a mesa.');
     const lote = novoId();
     const sg = overlay._sugestao;
-    if (sg && motivo === sg.motivo) sugestoes[lote] = Object.assign({}, sg.campos, { de: sg.de });
+    if (sg && motivo === sg.motivo) {
+      sugestoes[lote] = Object.assign({}, sg.campos, { de: sg.de });
+      //  ⟳ (37c) o painel da vez marca o uso da habilidade quando o teste sai —
+      //  uma vez só: o segundo pedido (outro grupo no mesmo sopro) é o mesmo uso
+      const ao = sg.aoPedir; sg.aoPedir = null;
+      if (typeof ao === 'function') { try { ao(); } catch (e) {} }
+    }
     const patch = {};
     marcados.forEach(cb => {
       const id = novoId();

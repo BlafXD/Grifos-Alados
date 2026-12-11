@@ -135,6 +135,25 @@
   border-radius: var(--raio);
 }
 
+/* ⟳ o uso (37c): um selo que se clica — sutil enquanto livre, apagado quando
+   gasto; a Recarga descarregada vira um botão de verdade, na tinta da ferrugem */
+.vc-uso {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  padding: 0.25rem 0.5rem;
+  color: var(--azul);
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--raio);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vc-uso:hover { background: var(--parchment2); }
+.vc-uso--feito { color: var(--text-dim); border-style: dashed; }
+.vc-b--recarga { color: var(--rust); border-color: var(--rust); }
+.vc-hab--gasta summary { color: var(--text-dim); }
+.vc-gastas li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+
 .vc-pe { flex-wrap: wrap; gap: 0.5rem; }
 .vc-calar { font-size: var(--fs-sm); padding: 0.25rem 0.5rem; color: var(--text-dim); background: none; border: 1px solid var(--parchment3); border-radius: var(--raio); cursor: pointer; }
 .vc-calar:hover { color: var(--ink); }
@@ -143,8 +162,8 @@
   /* no celular os botões crescem até o alvo de toque. O site dá flex: 1 aos
      botões de modal nessa largura: o nome do ataque fica com a linha dele e
      os botões dividem a de baixo; o 🔥 da habilidade fica do tamanho dele */
-  .vc-b, .vc-calar, .vc-link { min-height: 44px; }
+  .vc-b, .vc-calar, .vc-link, .vc-uso { min-height: 44px; }
   .vc-atq-nome { flex-basis: 100%; }
-  .vc-hab .vc-b { flex: 0 0 auto; }
+  .vc-hab .vc-b, .vc-hab .vc-uso { flex: 0 0 auto; }
   .vc-lembra { gap: 0 0.75rem; }
 }

@@ -89,9 +89,9 @@
     return (habs || []).map((h, i) => ({ h: h, i: i })).filter(x => x.h.n && !x.h.mg && RE_TURNO.test(x.h.t || ''));
   }
 
-  function htmlComeco(cr, curou) {
-    const ca = cr.ca, lembra = lembretesDoTurno((cr.ficha || {}).habilidades);
-    if (!ca && !lembra.length) return '';
+  function htmlComeco(cr, curou, usos) {
+    const ca = cr.ca, lembra = lembretesDoTurno((cr.ficha || {}).habilidades), gastas = descarregadas(cr, usos);
+    if (!ca && !lembra.length && !gastas.length) return '';
     let cura = '';
     if (ca) {
       const pv = cr.pv || {}, cheio = pv.max != null && pv.atual >= pv.max;
@@ -116,10 +116,15 @@
         <div class="vc-item-cab">⏱ <strong>Lembrar no turno</strong></div>
         <ul class="vc-lembra">${lembra.map(x => `<li><button type="button" class="vc-link" data-vc="ver-hab" data-i="${x.i}">${esc(x.h.n)}</button></li>`).join('')}</ul>
       </div>` : '';
+    const recargas = gastas.length ? `
+      <div class="vc-item">
+        <div class="vc-item-cab">⟳ <strong>Descarregadas</strong></div>
+        <ul class="vc-lembra vc-gastas">${gastas.map(x => `<li><button type="button" class="vc-link" data-vc="ver-hab" data-i="${x.i}">${esc(x.h.n || 'habilidade')}</button> ${htmlUso(x.h, x.i, x.u)}</li>`).join('')}</ul>
+      </div>` : '';
     return `
       <div class="vc-bloco vc-comeco">
         <h3 class="vc-tit">Começo do turno</h3>
-        ${cura}${lista}
+        ${cura}${recargas}${lista}
       </div>`;
   }
 
@@ -198,18 +203,69 @@
     return TESTE_NOME[te.s] + (te.cd == null ? ' (o livro não dá a CD)' : ' CD ' + te.cd) + (te.r ? ' — ' + te.r : '') + (vem.length ? ' · quem falha: ' + vem.join(' e ') : '');
   }
 
+  //  ⟳ O USO (37c, 11/12/2026): marca e lembra, nunca impede (decisão dele).
+  //  `h.li` é o limite que o monstros.js leu (Recarga, "uma vez por cena"…);
+  //  `u` é o estado de agora (GA_Combates.usosDe): { i, livre, usadas?, ate? }.
+  const POR_NA = { rodada: 'nesta rodada', turno: 'neste turno', cena: 'nesta cena', dia: 'hoje' };
+  const VOLTA = { rodada: 'Na próxima rodada ela volta sozinha.', turno: 'No próximo turno ela volta sozinha.',
+    cena: 'O 🧹 Fim da cena (no pé da cena, no Combates) libera.', dia: 'O 🧹 Fim da cena não libera: tire a marca quando o dia virar.' };
+  function rotuloLimite(li) {
+    if (li.k === 'recarga') return 'recarga: ' + li.acao;
+    if (li.k === 'rodadas') return 'recarga: ' + li.dado + ' rodadas';
+    if (li.k === 'cond') return 'recarga';
+    return (li.n === 1 ? '1×' : li.n + '×') + '/' + li.por;
+  }
+  function tituloLimite(li) {
+    if (li.k === 'recarga') return 'Recarga (' + li.acao + (li.obs ? ', ' + li.obs : '') + '): depois de usar, ela gasta uma ação de ' + li.acao + ' para recarregar antes de usar de novo (Tormenta20 p. 284).';
+    if (li.k === 'rodadas') return 'Recarga (' + li.dado + ' rodadas): depois de usar, ela volta em ' + li.dado + ' rodadas (o painel rola).';
+    if (li.k === 'cond') return 'Recarga: ' + li.txt + '.';
+    return (li.n === 1 ? 'Uma vez' : li.n + ' vezes') + ' por ' + li.por + '.';
+  }
+  function htmlUso(h, i, u) {
+    const li = h.li;
+    if (!li) return '';
+    u = u || { livre: true, usadas: 0 };
+    const nome = h.n || 'a habilidade', LIM = { rodada: 'por rodada', turno: 'por turno', cena: 'por cena', dia: 'por dia' };
+    if (li.k === 'vezes') {
+      const usadas = u.usadas || 0;
+      if (usadas >= li.n) {
+        return `<button type="button" class="vc-uso vc-uso--feito" data-vc="recarregar" data-i="${i}" aria-pressed="true"
+          aria-label="${esc(nome + ': já usada ' + POR_NA[li.por] + '; tirar a marca')}"
+          title="${esc(tituloLimite(li) + ' Já ' + (li.n === 1 ? 'usada' : 'usou as ' + li.n) + ' ' + POR_NA[li.por] + '. ' + VOLTA[li.por] + ' Clique para tirar a marca.')}">✓ ${esc(rotuloLimite(li))}</button>`;
+      }
+      return `<button type="button" class="vc-uso" data-vc="usar" data-i="${i}" aria-pressed="false"
+        aria-label="${esc('Marcar uso de ' + nome + ' (' + (li.n === 1 ? 'uma vez' : li.n + ' vezes') + ' ' + LIM[li.por] + (usadas ? ', já ' + usadas : '') + ')')}"
+        title="${esc(tituloLimite(li) + ' Usou? Clique para marcar' + (usadas ? ' (já foram ' + usadas + ' de ' + li.n + ')' : '') + '.')}">${usadas ? '◐ ' + usadas + '/' + li.n + ' ' + esc(li.por) : '○ ' + esc(rotuloLimite(li))}</button>`;
+    }
+    if (u.livre) {
+      return `<button type="button" class="vc-uso" data-vc="usar" data-i="${i}"
+        aria-label="${esc('Marcar uso de ' + nome + ' (' + rotuloLimite(li) + ')')}"
+        title="${esc(tituloLimite(li) + ' Usou sem o 🎯 ou o 🔥? Clique para marcar.')}">⟳ ${esc(rotuloLimite(li))}</button>`;
+    }
+    const lab = li.k === 'recarga' ? '⟳ Recarregar (' + li.acao + ')' : li.k === 'rodadas' && u.ate ? '⟳ volta na rodada ' + u.ate : '⟳ Recarregar';
+    return `<button type="button" class="ga-btn-sec vc-b vc-b--recarga" data-vc="recarregar" data-i="${i}"
+      aria-label="${esc('Recarregar ' + nome + (li.k === 'recarga' ? ' (ação de ' + li.acao + ')' : li.k === 'rodadas' && u.ate ? ' (volta na rodada ' + u.ate + ')' : ''))}"
+      title="${esc(tituloLimite(li) + (li.k === 'rodadas' ? ' Clique para recarregar agora.' : ' Clique quando ela recarregar.'))}">${esc(lab)}</button>`;
+  }
+  //  as descarregadas (Recarga), para o começo do turno
+  function descarregadas(cr, usos) {
+    const habs = (cr.ficha || {}).habilidades || [];
+    return (usos || []).filter(u => !u.livre && habs[u.i] && habs[u.i].li && habs[u.i].li.k !== 'vezes').map(u => ({ h: habs[u.i], i: u.i, u: u }));
+  }
+
   //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
-  function htmlHabs(cr, magias, abertos, podeTeste) {
+  function htmlHabs(cr, magias, abertos, podeTeste, usos) {
     const f = cr.ficha || {};
     const lista = (f.habilidades || []).map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magias && (x.h.n || x.h.t));
     if (!lista.length) return '';
     const pmA = f.pm ? f.pm.atual : null;
     const item = x => {
       const h = x.h, cara = h.pm && pmA != null && h.pm > pmA;
+      const u = (usos || []).find(y => y.i === x.i), gasta = !!(h.li && u && !u.livre);
       //  linha sem nome (o PDF não deu): o começo do texto faz as vezes
       const t = String(h.t || ''), nome = h.n || (t.length > 60 ? t.slice(0, 58).trim() + '…' : t);
       return `
-        <li class="vc-hab${cara ? ' vc-hab--cara' : ''}">
+        <li class="vc-hab${cara ? ' vc-hab--cara' : ''}${gasta ? ' vc-hab--gasta' : ''}">
           <details data-vc-k="h${x.i}"${abertos.has('h' + x.i) ? ' open' : ''}>
             <summary>${h.n ? '<strong>' + esc(nome) + '</strong>' : esc(nome)}${h.m ? ' <em>(' + esc(h.m) + ')</em>' : ''}${h.ar ? ' <span class="vc-selo" title="Tem área: mire no 🦉 Owlbear">📍 área</span>' : ''}</summary>
             <p class="vc-hab-txt">${esc(t)}</p>
@@ -220,6 +276,7 @@
             : `<span class="vc-selo vc-selo--teste" title="${esc(tituloTeste(h) + '. O 🎯 Controlador pede o teste numa mesa ao vivo.')}">🎯 ${esc(rotuloTeste(h.te))}</span>`) : ''}
           ${h.pm ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
                   title="${esc((cara ? 'Ela não tem PM bastante (tem ' + pmA + '). ' : '') + 'Gastar ' + h.pm + ' PM do card: ' + (h.n || 'habilidade'))}">🔥 ${h.pm} PM</button>` : ''}
+          ${htmlUso(h, x.i, u)}
         </li>`;
     };
     return `
@@ -245,7 +302,7 @@
       `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s)}</p>`).join('')}</div>`;
   }
 
-  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste }
+  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste, usos }
   function htmlPainel(o) {
     const cr = o.cr;
     return `
@@ -256,10 +313,10 @@
       ${htmlCena(o.cena)}
       ${htmlVitais(cr)}
       ${htmlSaidas(o.saidas)}
-      ${htmlComeco(cr, o.curou)}
+      ${htmlComeco(cr, o.curou, o.usos)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
-      ${htmlHabs(cr, false, o.abertos, o.podeTeste)}
-      ${htmlHabs(cr, true, o.abertos, o.podeTeste)}
+      ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos)}
+      ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
       ${htmlInvocar(cr)}
       <div class="ga-modal-acoes vc-pe">
         <button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!o.ligado}"
@@ -287,7 +344,7 @@
     if (!atual) return '';
     const cr = dados(atual.id);
     if (!cr) return '';
-    const ini = I();
+    const ini = I(), c = C();
     const vez = !!(ini && ini.vezDeCriatura && ini.vezDeCriatura(atual.id));
     const lista = alvos(atual.id);
     if (atual.alvo && !lista.some(a => a.k === atual.alvo)) atual.alvo = '';
@@ -298,6 +355,7 @@
       curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
       podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
+      usos: c && c.usosDe ? c.usosDe(atual.id) : [],
     });
   }
   //  o turno em que a cura acelerada já entrou (fora de combate: o painel aberto)
@@ -408,17 +466,26 @@
       dizer(m ? '✚ ' + cr.nome + ': ' + m + ' (cura acelerada)' : '✚ ' + cr.nome + ': o PV já estava cheio');
       return repintar();
     }
+    if (acao === 'usar' || acao === 'recarregar') {
+      const m = acao === 'usar' ? (c.usar ? c.usar(id, i) : null) : (c.recarregar ? c.recarregar(id, i) : null);
+      if (m) dizer(cr.nome + ' · ' + m);
+      return repintar();
+    }
     if (acao === 'pm') {
       const h = ((cr.ficha || {}).habilidades || [])[i];
       if (!h || !h.pm) return;
       const m = c.aplicar(id, { gastaPm: h.pm, porQue: String(h.n || 'habilidade').slice(0, 60), via: VIA });
-      dizer(m ? '🔥 ' + cr.nome + ': ' + m : '🔥 ' + cr.nome + ': a ficha não tem PM para descontar');
+      const mu = marcarUso(c, id, i, h);
+      dizer((m ? '🔥 ' + cr.nome + ': ' + m : '🔥 ' + cr.nome + ': a ficha não tem PM para descontar') + (mu ? ' · ' + mu : ''));
       return repintar();
     }
     if (acao === 'teste') {
       const h = ((cr.ficha || {}).habilidades || [])[i], G = window.GA_Disparos;
       if (!h || !h.te || !G || !G.abrirControlador) return;
-      G.abrirControlador(pedidoDoTeste(cr, h, alvos(id).find(a => a.k === atual.alvo) || null));
+      //  ⟳ o uso conta quando o teste é PEDIDO (o 🎲 Pedir), não ao abrir o Controlador
+      const pre = pedidoDoTeste(cr, h, alvos(id).find(a => a.k === atual.alvo) || null);
+      if (h.li) pre.aoPedir = () => { const mu = marcarUso(c, id, i, h); if (mu && atual && atual.id === id) { dizer('🎯 ' + cr.nome + ' · ' + mu); repintar(); } };
+      G.abrirControlador(pre);
       return;
     }
     if (acao === 'invocar') {
@@ -439,6 +506,15 @@
       dizer(msg);
       return repintar();
     }
+  }
+
+  //  ⟳ o 🔥 e o 🎯 da habilidade contam como uso (37c). Se ela já estava gasta,
+  //  avisa e deixa (marca e lembra: quem decide é o mestre)
+  function marcarUso(c, id, i, h) {
+    if (!h || !h.li || !c.usar) return '';
+    const u = (c.usosDe ? c.usosDe(id) : []).find(x => x.i === i);
+    if (u && !u.livre) return h.li.k === 'vezes' ? '⚠ ' + (h.n || 'ela') + ' já tinha ' + (h.li.n === 1 ? 'sido usada ' : 'as ' + h.li.n + ' marcas ') + POR_NA[h.li.por] : '⚠ ' + (h.n || 'ela') + ' estava descarregada';
+    return c.usar(id, i) || '';
   }
 
   //  💥 o golpe acertou: um valor por tipo de dano (a RD de cada tipo é
@@ -490,6 +566,6 @@
     abrir: id => abrir(String(id), false),
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
-    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste,
+    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso,
   };
 })();
