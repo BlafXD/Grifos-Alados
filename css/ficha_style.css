@@ -6195,6 +6195,13 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-atq-uso em { color: var(--text-dim); }
 .fi-uso-x { margin-left: 0.25rem; }
 .fi-turno-atq-uso { width: 100%; font-size: var(--fs-sm); color: var(--gold-deep); }
+/* ⏱ (ideia 35b) o segundo grupo da faixa (os poderes de turno) desgruda do primeiro */
+.fi-usar-grupo + .fi-usar-tit { margin-top: 0.25rem; }
+/* o que acabou no começo do turno, no alto do painel do turno */
+.fi-turno-saiu { margin: 0.25rem 0 0.5rem; font-size: var(--fs-md); color: var(--text-mid); }
+/* o poder de turno em uso no «⚡ O que está me afetando agora» */
+.fi-efj-uso-txt { flex: 1 1 12rem; min-width: 0; }
+.fi-efj-uso-txt em { color: var(--text-dim); }
 @media (pointer: coarse) {
   .fi-usar .fi-usar-btn,
   .fi-usar .fi-usar-sel,

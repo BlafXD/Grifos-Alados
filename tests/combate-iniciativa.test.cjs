@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/iniciativa.js'), 'utf8');
 const json = value => JSON.parse(JSON.stringify(value));
 
-function ambiente(combate, { online = false, transmite = true, sala = '', mesaExtra = {} } = {}) {
+function ambiente(combate, { online = false, transmite = true, sala = '', mesaExtra = {}, ficha = null } = {}) {
   const CHAVE = 'grifosAlados.iniciativaLocal' + (sala ? '@' + sala : '');
   const storage = new Map([[CHAVE, JSON.stringify(combate)]]);
   const avisos = [], subscriptions = [], panels = [];
@@ -28,7 +28,12 @@ function ambiente(combate, { online = false, transmite = true, sala = '', mesaEx
   const db = { ref(p) { return {
     on(event, cb) { subscriptions.push({ path: p, cb, active: true }); cb({ val: () => snapshotAt(p) }); return cb; },
     off(event, cb) { const s = subscriptions.find(s => s.cb === cb); if (s) s.active = false; },
-    update(patch) { Object.assign(initial, patch); emit(); return Promise.resolve(); },
+    update(patch) {
+      //  o 🧹 do mestre apaga o nó inteiro (a escrita é na mesa, não na iniciativa)
+      if (patch.iniciativa === null) Object.keys(initial).forEach(k => delete initial[k]);
+      else Object.assign(initial, patch);
+      emit(); return Promise.resolve();
+    },
   }; } };
   function emit() {
     for (const s of subscriptions.filter(s => s.active && !s.path.endsWith('iniciativaValores'))) {
@@ -37,7 +42,7 @@ function ambiente(combate, { online = false, transmite = true, sala = '', mesaEx
   }
   const window = {
     GA_esc: s => String(s ?? ''),
-    GA_Ficha: { avisoTurno(id, rodada) { avisos.push({ id, rodada }); }, visiveis: () => [] },
+    GA_Ficha: ficha || { avisoTurno(id, rodada) { avisos.push({ id, rodada }); }, visiveis: () => [] },
     GA_Mesa: { db: () => db, aoMudar(cb) { listener = cb; cb(mesa); } },
   };
   if (sala) window.GA_Sala = { id: sala, chave: k => k + '@' + sala };
@@ -82,6 +87,31 @@ for (const online of [false, true]) {
     h.api.passar();
     h.api.passar();
     assert.deepEqual(h.avisos, [{ id: 'f-a', rodada: 4 }, { id: 'f-a', rodada: 5 }]);
+  });
+}
+
+//  ⏱ ideia 35b: a ficha tira o poder "até o seu próximo turno" no começo do
+//  turno (com a chave dele) e o "até o fim do turno" quando ele acaba
+for (const online of [false, true]) {
+  test(`⏱ a chave do turno vai no começo, e o fim do turno e o do combate avisam a ficha (${online ? 'mesa' : 'local'})`, () => {
+    const ev = [];
+    const ficha = {
+      avisoTurno(id, rodada, chave) { ev.push(['começo', id, chave]); },
+      fimTurno(chave) { ev.push(['fim', chave]); },
+      fimCombate() { ev.push(['combate']); },
+      visiveis: () => [],
+    };
+    const h = ambiente(combate({ montadaEm: 77 }), { online, ficha });
+    assert.equal(h.api.turnoChave(), '77:3:a', 'carregar registra a chave do turno em andamento');
+    assert.equal(ev.length, 0, 'carregar não acaba nem começa turno');
+    h.api.passar();
+    assert.deepEqual(ev, [['fim', '77:3:a'], ['começo', 'f-b', '77:3:b']]);
+    h.api.passar();
+    assert.deepEqual(ev.slice(2), [['fim', '77:3:b'], ['começo', 'f-a', '77:4:a']], 'a rodada nova muda a chave');
+    ev.length = 0;
+    h.click('limpar');
+    assert.deepEqual(ev, [['fim', '77:4:a'], ['combate']]);
+    assert.equal(h.api.turnoChave(), '');
   });
 }
 

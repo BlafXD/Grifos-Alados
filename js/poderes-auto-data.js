@@ -42,7 +42,9 @@
 //          poderes da ficha que têm `req` como pré-requisito: Encouraçado)
 //    atr   soma também este atributo (o CRU, como o PV soma a Constituição)
 //    q     condição que a ficha MEDE sozinha: pesada (armadura pesada
-//          vestida) · semPesada · semArmadura · armadura (alguma vestida)
+//          vestida) · semPesada · semArmadura · armadura (alguma vestida) ·
+//          semAmbidestria (a ficha não tem o poder Ambidestria) ·
+//          semEstiloDuas (a ficha não tem o poder Estilo de Duas Armas)
 //    e     escolha do jogador no cartão: ataque (qual arma) · pericia (qual)
 //    c     condicional: depende do que acontece na mesa, nasce DESLIGADO
 // ════════════════════════════════════════════════════════════════════
@@ -64,7 +66,7 @@
     'esquiva': [{ a: 'defesa', v: 2 }, { a: 'pericia', k: 'reflexos', v: 2 }],   // Esquiva — Tormenta20 p. 125
     'estilo-de-arma-longa': [{ a: 'ataque', v: 2, c: 1 }],   // Estilo de Arma Longa — Tormenta20 p. 125
     'estilo-de-arremesso': [{ a: 'dano', v: 2, c: 1 }, { a: 'ataque', v: 2, c: 1 }],   // Estilo de Arremesso — Tormenta20 p. 125
-    'estilo-de-duas-armas': [{ a: 'ataque', v: -2, c: 1 }],   // Estilo de Duas Armas — Tormenta20 p. 125
+    'estilo-de-duas-armas': [{ a: 'ataque', v: -2, c: 1, q: 'semAmbidestria' }],   // Estilo de Duas Armas — Tormenta20 p. 125 (com Ambidestria, sem penalidade)
     'estilo-de-duas-maos': [{ a: 'dano', alc: 'cac', v: 5, c: 1 }],   // Estilo de Duas Mãos — Tormenta20 p. 128
     'estilo-de-uma-arma': [{ a: 'defesa', v: 2, c: 1 }, { a: 'ataque', alc: 'cac', v: 2, e: 'ataque', c: 1 }],   // Estilo de Uma Arma — Tormenta20 p. 128
     'estudar-o-adversario': [{ a: 'ataque', v: 2, c: 1 }],   // Estudar o Adversário — Heróis de Arton p. 79
@@ -292,7 +294,7 @@
     'bucaneiro--cortejo-de-espadas': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Cortejo de Espadas — Heróis de Arton p. 58
     'bucaneiro--pirouette': [{ a: 'defesa', v: 5, c: 1 }],   // Pirouette — Heróis de Arton p. 59
     'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 2, c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
-    'cacador--ambidestria': [{ a: 'ataque', v: -2, c: 1 }],   // Ambidestria — Tormenta20 p. 50
+    'cacador--ambidestria': [{ a: 'ataque', v: -2, c: 1, q: 'semEstiloDuas' }],   // Ambidestria — Tormenta20 p. 50 (quem tem também o Estilo de Duas Armas ataca por ele, sem penalidade: p. 125)
     'cacador--escaramuca': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Escaramuça — Tormenta20 p. 51
     'cacador--escaramuca-superior': [{ a: 'defesa', v: 5, c: 1 }, { a: 'pericia', k: 'reflexos', v: 5, c: 1 }],   // Escaramuça Superior — Tormenta20 p. 51
     'cacador--espreitar': [{ a: 'pericias', v: 1, c: 1 }],   // Espreitar — Tormenta20 p. 51
@@ -301,7 +303,7 @@
     'cacador--laminas-guardias': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Lâminas Guardiãs — Heróis de Arton p. 60
     'cacador--lanceiro': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Lanceiro — Heróis de Arton p. 60
     'cacador--primeiro-sangue': [{ a: 'ataque', v: 2, c: 1 }],   // Primeiro Sangue — Heróis de Arton p. 61
-    'cacador--tiro-de-abate': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Tiro de Abate — Heróis de Arton p. 61
+    'cacador--tiro-de-abate': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Tiro de Abate — Heróis de Arton p. 62 (o site cita a 61, onde a lista do caçador começa)
     'cavaleiro--desprezar-os-covardes': [{ a: 'rd', v: 5, c: 1 }],   // Desprezar os Covardes — Tormenta20 p. 54
     'cavaleiro--escudeiro': [{ a: 'dano', v: 1 }, { a: 'defesa', v: 1, q: 'armadura' }],   // Escudeiro — Tormenta20 p. 54
     'cavaleiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada' }],   // Especialização em Armadura — Tormenta20 p. 54
@@ -324,7 +326,7 @@
     'druida--tranquilidade-dos-lagos': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Tranquilidade dos Lagos — Tormenta20 p. 63
     'druida--banquete-selvagem': [{ a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Banquete Selvagem — Heróis de Arton p. 65
     'druida--xama-mistico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Xamã Místico — Heróis de Arton p. 66
-    'guerreiro--ambidestria': [{ a: 'ataque', v: -2, c: 1 }],   // Ambidestria — Tormenta20 p. 65
+    'guerreiro--ambidestria': [{ a: 'ataque', v: -2, c: 1, q: 'semEstiloDuas' }],   // Ambidestria — Tormenta20 p. 65 (quem tem também o Estilo de Duas Armas ataca por ele, sem penalidade: p. 125)
     'guerreiro--especializacao-em-arma': [{ a: 'dano', v: 2, e: 'ataque' }],   // Especialização em Arma — Tormenta20 p. 65
     'guerreiro--especializacao-em-armadura': [{ a: 'rd', v: 5, q: 'pesada' }],   // Especialização em Armadura — Tormenta20 p. 65
     'guerreiro--valentao': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Valentão — Tormenta20 p. 66
@@ -386,23 +388,42 @@
   //  botão ⚔ Usar, em vez de o jogador ligar o interruptor e lembrar de
   //  desligar. Os efeitos são os de GA_PODERES_AUTO, pela mesma chave; aqui
   //  mora só QUANDO o uso acaba e o que ele deixa escolher.
-  //    q      quando acaba: ataque (vale no PRÓXIMO ataque em que o efeito
-  //           cabe — o teste e o dano dele — e some sozinho)
-  //    fim    'turno': acaba também no fim do turno (Liturgia Marcial: o
-  //           próximo ataque NESSE turno)
+  //    q      ataque: vale no PRÓXIMO ataque em que o efeito cabe (o teste e
+  //           o dano dele) e some sozinho
+  //           turno (⏱, 35b): vale em tudo (todo ataque, a Defesa) até o
+  //           `fim`; quem tira é a ⚔ Iniciativa, quando o turno vira
+  //    fim    no q ataque — 'turno': o pronto acaba no fim do turno
+  //           (Liturgia Marcial: o próximo ataque NESSE turno)
+  //           no q turno — 'turno': até o fim deste turno · 'proximo': até
+  //           o (começo do) seu próximo turno · 'fimProximo': até o FIM do
+  //           seu próximo turno
+  //    turno  no q ataque sem PM: o atalho «↻ todo o turno» (o mesmo uso em
+  //           todos os ataques até o fim do turno; decisão dele, 10/12)
   //    mais   PM a mais por bônus a mais: até ⌊(C − desde) ÷ cada⌋ PM a
   //           mais (C pelo x, como na escala de GA_PODERES_AUTO), cada um
   //           somando v em cada efeito do poder
   //    divide os efeitos são alternativas (ataque OU dano): o uso escolhe
   //           um deles, ou metade do bônus em cada
+  //    nota   o que a conta NÃO faz e o jogador lembra (sai junto do uso)
   //  O custo em PM é o do livro (lido do texto, como o 🔥 do cartão) ou o
   //  que o jogador escreveu no «⚡ Custo em PM» do cartão.
   window.GA_PODERES_USO = {
-    'ataque-poderoso': { q: 'ataque' },                     // Tormenta20 p. 124: em cada ataque corpo a corpo
+    'ataque-poderoso': { q: 'ataque', turno: 1 },           // Tormenta20 p. 124: em cada ataque corpo a corpo
     'fixa:guerreiro:Ataque Especial': { q: 'ataque', mais: { x: 'classe', desde: 1, cada: 4, v: 4 }, divide: 1 },   // Tormenta20 p. 65
     'bucaneiro--touche': { q: 'ataque' },                   // Tormenta20 p. 48: neste ataque
     'dist-cav-khalmyr-vitoria-da-ordem': { q: 'ataque' },   // Deuses de Arton p. 78
     'dist-chapeu-bala-nas-costas': { q: 'ataque' },         // Heróis de Arton p. 147: o primeiro ataque contra cada oponente na cena
     'clerigo--liturgia-marcial': { q: 'ataque', fim: 'turno' },   // Heróis de Arton p. 65: o próximo ataque corpo a corpo nesse turno
+    //  ⏱ POR TURNO (35b). Os sem PM são a escolha do jogador ao agir (agredir
+    //  com duas armas, mirar, movimentar-se); a Torre Armada é reação.
+    'combate-defensivo': { q: 'turno', fim: 'proximo' },         // Tormenta20 p. 125: até o seu próximo turno
+    'disparo-rapido': { q: 'turno', fim: 'proximo' },            // Tormenta20 p. 125: até o seu próximo turno
+    'estilo-de-duas-armas': { q: 'turno', fim: 'proximo' },      // Tormenta20 p. 125: até o seu próximo turno
+    'cacador--ambidestria': { q: 'turno', fim: 'proximo' },      // Tormenta20 p. 50: até o seu próximo turno
+    'guerreiro--ambidestria': { q: 'turno', fim: 'proximo' },    // Tormenta20 p. 65: até o seu próximo turno
+    'mobilidade': { q: 'turno', fim: 'proximo' },                // Heróis de Arton p. 79: até o início do seu próximo turno
+    'mira-apurada': { q: 'turno', fim: 'turno' },                // Tormenta20 p. 128: até o fim do turno
+    'cacador--tiro-de-abate': { q: 'turno', fim: 'turno', nota: 'a Marca da Presa multiplicada no crítico fica à mão' },   // Heróis de Arton p. 62: até o fim do turno
+    'cavaleiro--torre-armada': { q: 'turno', fim: 'fimProximo', nota: 'só contra quem errou você' },   // Tormenta20 p. 55: até o fim do seu próximo turno, contra quem errou
   };
 })();

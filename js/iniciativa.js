@@ -49,6 +49,7 @@
   let quando = 0;             // última mexida na lista (para o "⏸ parado desde…")
   const PARADO_MS = 6 * 60 * 60 * 1000;   // seis horas sem mexer = combate parado
   let turnoVisto;             // combatente + rodada já vistos: não repete o aviso de turno
+  let chaveVista = '';        // ⏱ a chave desse turno (ver chaveDoTurno)
   let refs = [], salaLigada = '';
   let recado = '';            // aviso de uma vez só, no lugar da lista vazia
   //  ⏳ quando a lista foi MONTADA (02/12/2026): a Iniciativa rolada na ficha
@@ -95,7 +96,7 @@
   function baseVal() { return 'mesas/' + mesa.mesaId + '/iniciativaValores'; }
 
   // ── A LISTA DESTE NAVEGADOR ──────────────────────────────────────
-  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; montadaEm = 0; estados = {}; estadoOn = false; }
+  function zerar() { linhas = {}; valores = {}; atual = null; rodada = 1; quando = 0; turnoVisto = undefined; chaveVista = ''; montadaEm = 0; estados = {}; estadoOn = false; }
   //  O carimbo vai com cada escrita: o do servidor na mesa, o do relógio aqui fora.
   function carimbo() {
     return (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue)
@@ -331,16 +332,32 @@
   //  DESTE aparelho, abre o aviso de início de turno (Sangrando, Em Chamas,
   //  sustentadas, Outros). A 1ª sincronização só registra — não abre sozinho
   //  ao carregar. O GA_Ficha.avisoTurno devolve false se a ficha não é daqui.
+  //  ⏱ A CHAVE DO TURNO (ideia 35b, 10/12/2026): o combate (montadaEm), a
+  //  rodada e quem joga. A ficha marca com ela o poder usado "até o seu
+  //  próximo turno" e o tira quando o turno vira; o que nasceu NESTE turno
+  //  fica, mesmo que outro aparelho do jogador veja o começo dele depois.
+  //  Ela é tirada UMA vez, quando o turno é registrado, e é essa que sai
+  //  pelo turnoChave(): o carimbo do servidor (montadaEm) chega primeiro
+  //  estimado e depois o de verdade, e a chave não pode mudar no meio do turno.
+  function chaveDoTurno() { return atual ? (montadaEm || 0) + ':' + rodada + ':' + atual : ''; }
   function aoMudarAtual() {
     const turno = (atual || '') + '|' + rodada;
-    if (turnoVisto === undefined) { turnoVisto = turno; return; }
+    if (turnoVisto === undefined) { turnoVisto = turno; chaveVista = chaveDoTurno(); return; }
     if (turno === turnoVisto) return;
     turnoVisto = turno;
-    if (!atual) return;
+    //  ⏱ acabou o turno que estava (de quem for: a Mira Apurada e o «todo o
+    //  turno» vão até o fim DELE) e, sem ninguém na vez, acabou o combate
+    const acabou = chaveVista;
+    chaveVista = chaveDoTurno();
+    if (acabou && window.GA_Ficha && window.GA_Ficha.fimTurno) { try { window.GA_Ficha.fimTurno(acabou); } catch (e) {} }
+    if (!atual) {
+      if (acabou && window.GA_Ficha && window.GA_Ficha.fimCombate) { try { window.GA_Ficha.fimCombate(); } catch (e) {} }
+      return;
+    }
     const l = linhas[atual];
     const fid = l && l.fichaId;
     if (fid && window.GA_Ficha && window.GA_Ficha.avisoTurno) {
-      try { window.GA_Ficha.avisoTurno(String(fid), rodada); } catch (e) {}
+      try { window.GA_Ficha.avisoTurno(String(fid), rodada, chaveVista); } catch (e) {}
       let minha = false;
       try { minha = !!(window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(String(fid))); } catch (e) {}
       if (minha) suaVez(l.nome);
@@ -923,6 +940,9 @@
   function limpar() {
     if (!mando()) return;
     if (local()) {
+      //  ⏱ (ideia 35b) o turno de quem estava e o combate acabam: a ficha tira
+      //  o que valia até ali (na mesa, quem vê é o ouvinte, com a lista vazia)
+      atual = null; aoMudarAtual();
       zerar(); recado = '';
       try { localStorage.removeItem(LOCAL_KEY); } catch (e) {}
       return render();
@@ -1374,6 +1394,20 @@
     quantas: quantas,
     invocar: invocar,
     rodadaAtual: function () { return rodada; },
+    //  ⏱ a chave do turno de agora ('' sem combate): ver chaveDoTurno
+    turnoChave: function () { return chaveVista; },
+    //  ⏱ é a vez desta ficha? ela luta (está na lista, sem 💀)? Só o elo com
+    //  a ficha sai daqui, nada do valor rolado (ideia 35b)
+    vezDe: function (fichaId) {
+      const l = atual && linhas[atual];
+      return !!(l && l.fichaId && String(l.fichaId) === String(fichaId));
+    },
+    temFicha: function (fichaId) {
+      return Object.keys(linhas).some(function (id) {
+        const l = linhas[id];
+        return !!(l && !l.morto && l.fichaId && String(l.fichaId) === String(fichaId));
+      });
+    },
     //  ── O QUE O AVISO DE TURNO PRECISA SABER (29/10/2026) ─────────
     //  O pop-up de início de turno da ficha mostra a vizinhança do
     //  combate: quem está jogando, quem vem depois, em que posição da
