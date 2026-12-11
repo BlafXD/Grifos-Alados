@@ -27,7 +27,9 @@
 //    a     alvo: pericia (com k) · pericias (todas) · resist (Fortitude,
 //          Reflexos e Vontade) · ataque · dano · margem (de ameaça) · mult
 //          (multiplicador de crítico) · defesa · pv · pm · desloc (metros)
-//          · rd · carga (espaços) · penArm (penalidade de armadura)
+//          · rd · carga (espaços) · penArm (penalidade de armadura) ·
+//          passo (passos no dado de dano, Tabela 3-2) · danoDado (dados
+//          extras no dano, com d: '1d8'; não multiplicam no crítico)
 //    alc   só para ataque/dano/margem/mult: cac (corpo a corpo, Luta) ·
 //          dist (à distância, Pontaria) · cacArr (corpo a corpo e de
 //          arremesso)
@@ -231,7 +233,7 @@
     'dist-corvo-tomada-furtiva': [{ a: 'ataque', alc: 'dist', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }, { a: 'dano', alc: 'dist', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }],   // Postura de Combate: Tomada Furtiva — Heróis de Arton p. 141
     'dist-chapeu-esse-maldito-chapeu': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'pericia', k: 'adestramento', v: -2 }, { a: 'pericia', k: 'atuacao', v: -2 }, { a: 'pericia', k: 'diplomacia', v: -2 }],   // Esse Maldito Chapéu — Heróis de Arton p. 146
     'dist-chapeu-coracao-duro': [{ a: 'dano', v: 2, c: 1 }],   // Coração Duro — Heróis de Arton p. 146
-    'dist-chapeu-bala-nas-costas': [{ a: 'margem', v: 10, c: 1 }],   // Bala nas Costas — Heróis de Arton p. 146
+    'dist-chapeu-bala-nas-costas': [{ a: 'margem', v: 10, c: 1 }],   // Bala nas Costas — Heróis de Arton p. 147 (o site cita a 146, onde a distinção começa)
     'dist-chapeu-rapido-ou-morto': [{ a: 'pericia', k: 'iniciativa', v: 2 }, { a: 'desloc', v: 3 }],   // Rápido ou Morto — Heróis de Arton p. 147
     'dist-dracomante-dracomancia': [{ a: 'rd', v: 5, c: 1 }],   // Dracomancia — Heróis de Arton p. 152
     'dist-drogadora-perfume-intoxicante': [{ a: 'pericia', k: 'adestramento', v: 2 }, { a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'ataque', alc: 'cac', v: 2, c: 1 }],   // Perfume Intoxicante — Heróis de Arton p. 155
@@ -254,7 +256,7 @@
     'dist-bufao-chapeu-do-bobo': [{ a: 'pericia', k: 'atuacao', v: 2 }, { a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'diplomacia', v: -2 }, { a: 'pericia', k: 'intimidacao', v: -2 }],   // Chapéu do Bobo — Deuses de Arton p. 71
     'dist-bufao-quem-ri-por-ultimo': [{ a: 'pericias', v: 1, c: 1 }],   // Quem Ri Por Último… — Deuses de Arton p. 72
     'dist-cav-khalmyr-seguir-a-norma': [{ a: 'pericia', k: 'fortitude', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Seguir a Norma — Deuses de Arton p. 78
-    'dist-cav-khalmyr-vitoria-da-ordem': [{ a: 'ataque', v: 2, c: 1 }],   // Vitória da Ordem — Deuses de Arton p. 78
+    'dist-cav-khalmyr-vitoria-da-ordem': [{ a: 'ataque', alc: 'cac', v: 0, atr: 'sab', c: 1 }, { a: 'danoDado', alc: 'cac', d: '1d8', c: 1 }],   // Vitória da Ordem — Deuses de Arton p. 78
     'dist-colecionador-atraves-da-selvageria': [{ a: 'mult', v: 1, c: 1 }],   // Através da Selvageria — Deuses de Arton p. 80
     'dist-colecionador-predacao-monstruosa': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predação Monstruosa — Deuses de Arton p. 81
     'dist-dancarina-transe-dancante': [{ a: 'resist', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Transe Dançante — Deuses de Arton p. 84
@@ -286,7 +288,7 @@
     'bucaneiro--foliao': [{ a: 'pericias', v: 2, c: 1 }],   // Folião — Tormenta20 p. 48
     'bucaneiro--pernas-do-mar': [{ a: 'pericia', k: 'acrobacia', v: 2 }, { a: 'pericia', k: 'atletismo', v: 2 }],   // Pernas do Mar — Tormenta20 p. 48
     'bucaneiro--pistoleiro': [{ a: 'dano', v: 2, c: 1 }],   // Pistoleiro — Tormenta20 p. 48
-    'bucaneiro--touche': [{ a: 'margem', alc: 'cac', v: 5, c: 1 }],   // Touché — Tormenta20 p. 48
+    'bucaneiro--touche': [{ a: 'margem', alc: 'cac', v: 5, c: 1 }, { a: 'passo', alc: 'cac', v: 1, c: 1 }],   // Touché — Tormenta20 p. 48
     'bucaneiro--cortejo-de-espadas': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Cortejo de Espadas — Heróis de Arton p. 58
     'bucaneiro--pirouette': [{ a: 'defesa', v: 5, c: 1 }],   // Pirouette — Heróis de Arton p. 59
     'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 2, c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
@@ -315,7 +317,7 @@
     'clerigo--autoridade-eclesiastica': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }],   // Autoridade Eclesiástica — Tormenta20 p. 57
     'clerigo--acolito-escudeiro': [{ a: 'pericia', k: 'religiao', v: 2 }],   // Acólito Escudeiro — Heróis de Arton p. 63
     'clerigo--egide-da-fe': [{ a: 'defesa', v: 1, c: 1 }],   // Égide da Fé — Heróis de Arton p. 64
-    'clerigo--liturgia-marcial': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Liturgia Marcial — Heróis de Arton p. 64
+    'clerigo--liturgia-marcial': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Liturgia Marcial — Heróis de Arton p. 65 (o site cita a 64, onde a lista do clérigo começa)
     'druida--forca-dos-penhascos': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Força dos Penhascos — Tormenta20 p. 62
     'druida--liberdade-da-pradaria': [{ a: 'pericia', k: 'reflexos', v: 2 }],   // Liberdade da Pradaria — Tormenta20 p. 62
     'druida--presas-afiadas': [{ a: 'margem', v: 2, e: 'ataque' }],   // Presas Afiadas — Tormenta20 p. 63
@@ -359,7 +361,7 @@
     'fixa:cavaleiro:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — cavaleiro, 1º nível
     'fixa:cavaleiro:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — cavaleiro, 2º nível
     'fixa:cavaleiro:Caminho do Cavaleiro': [{ a: 'rd', v: 5, q: 'pesada', c: 1 }, { a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Caminho do Cavaleiro — cavaleiro, 5º nível
-    'fixa:guerreiro:Ataque Especial': [{ a: 'ataque', v: 4, c: 1 }],   // Ataque Especial — guerreiro, 1º nível
+    'fixa:guerreiro:Ataque Especial': [{ a: 'ataque', v: 4, c: 1 }, { a: 'dano', v: 4, c: 1 }],   // Ataque Especial — guerreiro, 1º nível (Tormenta20 p. 65)
     'fixa:inventor:Encontrar Fraqueza': [{ a: 'ataque', v: 2, c: 1 }],   // Encontrar Fraqueza — inventor, 7º nível
     'fixa:lutador:Golpe Cruel': [{ a: 'margem', v: 1, e: 'ataque' }],   // Golpe Cruel — lutador, 5º nível
     'fixa:atleta:Mais Alto e Mais Rápido': [{ a: 'desloc', v: 3 }],   // Mais Alto e Mais Rápido — atleta, 5º nível
@@ -377,5 +379,30 @@
     'fixa:vassalo:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — vassalo, 1º nível
     'fixa:vassalo:Suserano': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Suserano — vassalo, 1º nível
     'fixa:vassalo:Marquês': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Marquês — vassalo, 13º nível
+  };
+
+  // ══ ⚔ USAR O PODER (10/12/2026, ideia 35) ══════════════════════════════
+  //  Pedido dele: o poder que se USA (paga o PM, escolhe a hora) ganha um
+  //  botão ⚔ Usar, em vez de o jogador ligar o interruptor e lembrar de
+  //  desligar. Os efeitos são os de GA_PODERES_AUTO, pela mesma chave; aqui
+  //  mora só QUANDO o uso acaba e o que ele deixa escolher.
+  //    q      quando acaba: ataque (vale no PRÓXIMO ataque em que o efeito
+  //           cabe — o teste e o dano dele — e some sozinho)
+  //    fim    'turno': acaba também no fim do turno (Liturgia Marcial: o
+  //           próximo ataque NESSE turno)
+  //    mais   PM a mais por bônus a mais: até ⌊(C − desde) ÷ cada⌋ PM a
+  //           mais (C pelo x, como na escala de GA_PODERES_AUTO), cada um
+  //           somando v em cada efeito do poder
+  //    divide os efeitos são alternativas (ataque OU dano): o uso escolhe
+  //           um deles, ou metade do bônus em cada
+  //  O custo em PM é o do livro (lido do texto, como o 🔥 do cartão) ou o
+  //  que o jogador escreveu no «⚡ Custo em PM» do cartão.
+  window.GA_PODERES_USO = {
+    'ataque-poderoso': { q: 'ataque' },                     // Tormenta20 p. 124: em cada ataque corpo a corpo
+    'fixa:guerreiro:Ataque Especial': { q: 'ataque', mais: { x: 'classe', desde: 1, cada: 4, v: 4 }, divide: 1 },   // Tormenta20 p. 65
+    'bucaneiro--touche': { q: 'ataque' },                   // Tormenta20 p. 48: neste ataque
+    'dist-cav-khalmyr-vitoria-da-ordem': { q: 'ataque' },   // Deuses de Arton p. 78
+    'dist-chapeu-bala-nas-costas': { q: 'ataque' },         // Heróis de Arton p. 147: o primeiro ataque contra cada oponente na cena
+    'clerigo--liturgia-marcial': { q: 'ataque', fim: 'turno' },   // Heróis de Arton p. 65: o próximo ataque corpo a corpo nesse turno
   };
 })();

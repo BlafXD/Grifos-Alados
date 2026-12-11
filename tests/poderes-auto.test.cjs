@@ -178,7 +178,7 @@ test('poder novo numa ficha de antes que não tinha nada a somar: ela vira "de a
 test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alvo é conhecido', () => {
   const { window } = ambiente();
   const T = window.GA_PODERES_AUTO, H = window.GA_HABILIDADES_CLASSE, D = window.GA_FichaData;
-  const ALVOS = ['pericia', 'pericias', 'resist', 'ataque', 'dano', 'margem', 'mult', 'defesa', 'pv', 'pm', 'desloc', 'rd', 'carga', 'penArm'];
+  const ALVOS = ['pericia', 'pericias', 'resist', 'ataque', 'dano', 'margem', 'mult', 'defesa', 'pv', 'pm', 'desloc', 'rd', 'carga', 'penArm', 'passo', 'danoDado'];
   const pericias = new Set(D.PERICIAS.map(p => p.chave));
   for (const [k, efs] of Object.entries(T)) {
     if (k.startsWith('fixa:')) {
@@ -189,7 +189,9 @@ test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alv
     for (const ef of efs) {
       assert.ok(ALVOS.includes(ef.a), k + ': alvo ' + ef.a);
       if (ef.a === 'pericia' && !ef.e) assert.ok(pericias.has(ef.k), k + ': perícia ' + ef.k);
-      assert.equal(typeof ef.v, 'number', k);
+      //  o dano extra é um dado (Vitória da Ordem: +1d8), não um número
+      if (ef.a === 'danoDado') assert.match(ef.d, /^\d+d\d+$/, k + ': dado');
+      else assert.equal(typeof ef.v, 'number', k);
     }
   }
 });

@@ -6164,3 +6164,42 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-auto-linha { gap: 0.5rem; font-family: var(--ga-fonte-corpo); }
 .fi-auto-linha em { color: var(--text-dim); font-size: var(--fs-md); }
 
+/* ⚔ USAR O PODER (10/12/2026, ideia 35)
+   A faixa do cartão Ataques e do painel do turno: um botão por poder que se
+   usa num ataque — o mesmo chip da 🎯 Situação, logo acima; aceso (a faixa
+   escura) é PRONTO para o próximo ataque. Na linha do ataque, o uso vem com
+   o estado e o ✕; no cartão do poder, o botão fica ao lado dos ⚡. */
+.fi-usar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--parchment3);
+  border-radius: var(--raio);
+}
+.fi-usar-tit { width: 100%; font-weight: 700; font-size: var(--fs-md); }
+.fi-usar-tit small { font-weight: 400; color: var(--text-dim); }
+.fi-usar-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
+.fi-usar-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-usar-btn--cara { opacity: 0.6; }
+.fi-usar-sel { max-width: 10rem; min-width: 0; }
+.fi-usar-recado { width: 100%; margin: 0; font-size: var(--fs-md); color: var(--text-mid); }
+.fi-usar-recado--erro { color: var(--carmim); }
+/* o recado no cartão DOBRADO (quem clicou foi o selo ⚔ do cabeçalho) ocupa a linha inteira da grade */
+.fi-pod > .fi-usar-recado { grid-column: 1 / -1; }
+/* o selo ⚔ do cabeçalho aceso enquanto o uso está pronto: o mesmo aceso da faixa ⚔ */
+.fi-pm-selo--pronto { background: var(--faixa); border-color: var(--faixa); color: var(--faixa-tinta); }
+.fi-auto-usar { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; min-width: 0; }
+.fi-atq-uso em { color: var(--text-dim); }
+.fi-uso-x { margin-left: 0.25rem; }
+.fi-turno-atq-uso { width: 100%; font-size: var(--fs-sm); color: var(--gold-deep); }
+@media (pointer: coarse) {
+  .fi-usar .fi-usar-btn,
+  .fi-usar .fi-usar-sel,
+  .fi-auto-usar .fi-usar-btn,
+  .fi-auto-usar .fi-usar-sel { min-height: max(2.75rem, 44px); }
+  #ficha-content .fi-uso-x { min-width: max(2.75rem, 44px); min-height: max(2.75rem, 44px); }
+}
+
