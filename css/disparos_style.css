@@ -44,6 +44,8 @@
   background: var(--parchment2); border-radius: var(--raio, 4px); padding: 0.4rem 0.5rem; }
 .gd-aplicar label { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.88rem; color: var(--text-mid); }
 .gd-aplicar-tit { font-weight: 700; font-size: 0.88rem; }
+/* 🐉 de onde veio o que já está preenchido (37b, o painel da vez da criatura) */
+.gd-sugestao { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); }
 .gd-in-curto { width: 7.5rem; }
 
 /* ── os botões ── */

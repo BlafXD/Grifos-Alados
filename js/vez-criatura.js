@@ -169,8 +169,37 @@
       </div>`;
   }
 
+  //  🎯 O TESTE DA HABILIDADE (37b, 11/12/2026): o que o monstros.js leu do
+  //  texto (`h.te`: o teste, a CD, o que passar faz, o dano e a condição) vira o
+  //  pedido pronto do 🎯 Controlador. Quem rola: o alvo escolhido no ⚔, se for
+  //  um jogador e a habilidade não tiver área (na área, o mestre marca quem
+  //  está dentro). O passo 3 do Controlador nasce com o dano e a condição.
+  const TESTE_NOME = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+  const TESTE_CURTO = { fortitude: 'Fort', reflexos: 'Ref', vontade: 'Von' };
+  function rotuloTeste(te) { return TESTE_CURTO[te.s] + ' CD ' + (te.cd == null ? '?' : te.cd); }
+  function pedidoDoTeste(cr, h, alvo) {
+    const te = h.te, nome = h.n || 'habilidade', de = (String(cr.nome || 'Criatura') + ' — ' + nome).slice(0, 80);
+    //  quem passa: "evita" não sofre nada; "metade", metade; sem dizer, metade do dano (o padrão do Controlador)
+    const passou = te.c === 'evita' ? '0' : te.c === 'metade' || te.d ? '0.5' : '0';
+    const vem = [te.d ? te.d + (te.ti ? ' de ' + te.ti : '') : '', te.co || ''].filter(Boolean);
+    return {
+      teste: 'pericia:' + te.s, cd: te.cd, motivo: de, de: de,
+      alvos: alvo && alvo.t === 'f' && !h.ar ? [alvo.id] : [],
+      sugestao: { dano: te.d || '', tipo: te.ti || '', falhou: '1', passou: passou, cond: te.co || '', condQuem: 'falhou' },
+      nota: '🐉 ' + nome + ': ' + TESTE_NOME[te.s] + (te.cd == null ? ' — o livro não dá a CD, escreva' : ' CD ' + te.cd)
+        + (te.r ? ' (' + te.r + ')' : '') + '. '
+        + (h.ar ? 'Tem área: marque quem está dentro (o 🦉 Owlbear mostra). ' : '')
+        + (vem.length ? 'Quando rolarem, o passo 3 já vem com ' + vem.join(' e ') + (te.d ? ', e quem passa sofre ' + (passou === '0' ? 'nada' : 'metade') : '') + '. Confira antes de aplicar.'
+          : 'Quando rolarem, o passo 3 aplica o que for.'),
+    };
+  }
+  function tituloTeste(h) {
+    const te = h.te, vem = [te.d ? te.d + (te.ti ? ' de ' + te.ti : '') : '', te.co || ''].filter(Boolean);
+    return TESTE_NOME[te.s] + (te.cd == null ? ' (o livro não dá a CD)' : ' CD ' + te.cd) + (te.r ? ' — ' + te.r : '') + (vem.length ? ' · quem falha: ' + vem.join(' e ') : '');
+  }
+
   //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
-  function htmlHabs(cr, magias, abertos) {
+  function htmlHabs(cr, magias, abertos, podeTeste) {
     const f = cr.ficha || {};
     const lista = (f.habilidades || []).map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magias && (x.h.n || x.h.t));
     if (!lista.length) return '';
@@ -185,6 +214,10 @@
             <summary>${h.n ? '<strong>' + esc(nome) + '</strong>' : esc(nome)}${h.m ? ' <em>(' + esc(h.m) + ')</em>' : ''}${h.ar ? ' <span class="vc-selo" title="Tem área: mire no 🦉 Owlbear">📍 área</span>' : ''}</summary>
             <p class="vc-hab-txt">${esc(t)}</p>
           </details>
+          ${h.te ? (podeTeste
+            ? `<button type="button" class="ga-btn-sec vc-b vc-b--teste" data-vc="teste" data-i="${x.i}"
+                  title="${esc('Pedir o teste pelo 🎯 Controlador: ' + tituloTeste(h))}">🎯 ${esc(rotuloTeste(h.te))}</button>`
+            : `<span class="vc-selo vc-selo--teste" title="${esc(tituloTeste(h) + '. O 🎯 Controlador pede o teste numa mesa ao vivo.')}">🎯 ${esc(rotuloTeste(h.te))}</span>`) : ''}
           ${h.pm ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
                   title="${esc((cara ? 'Ela não tem PM bastante (tem ' + pmA + '). ' : '') + 'Gastar ' + h.pm + ' PM do card: ' + (h.n || 'habilidade'))}">🔥 ${h.pm} PM</button>` : ''}
         </li>`;
@@ -212,7 +245,7 @@
       `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s)}</p>`).join('')}</div>`;
   }
 
-  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar }
+  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste }
   function htmlPainel(o) {
     const cr = o.cr;
     return `
@@ -225,8 +258,8 @@
       ${htmlSaidas(o.saidas)}
       ${htmlComeco(cr, o.curou)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
-      ${htmlHabs(cr, false, o.abertos)}
-      ${htmlHabs(cr, true, o.abertos)}
+      ${htmlHabs(cr, false, o.abertos, o.podeTeste)}
+      ${htmlHabs(cr, true, o.abertos, o.podeTeste)}
       ${htmlInvocar(cr)}
       <div class="ga-modal-acoes vc-pe">
         <button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!o.ligado}"
@@ -264,6 +297,7 @@
       alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas,
       curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
+      podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
     });
   }
   //  o turno em que a cura acelerada já entrou (fora de combate: o painel aberto)
@@ -381,6 +415,12 @@
       dizer(m ? '🔥 ' + cr.nome + ': ' + m : '🔥 ' + cr.nome + ': a ficha não tem PM para descontar');
       return repintar();
     }
+    if (acao === 'teste') {
+      const h = ((cr.ficha || {}).habilidades || [])[i], G = window.GA_Disparos;
+      if (!h || !h.te || !G || !G.abrirControlador) return;
+      G.abrirControlador(pedidoDoTeste(cr, h, alvos(id).find(a => a.k === atual.alvo) || null));
+      return;
+    }
     if (acao === 'invocar') {
       const r = c.invocar ? c.invocar(id, i) : null;
       dizer(r ? (r.erro || r.msg) : '');
@@ -450,6 +490,6 @@
     abrir: id => abrir(String(id), false),
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
-    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia,
+    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste,
   };
 })();

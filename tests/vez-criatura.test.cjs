@@ -141,6 +141,8 @@ function combates(dados, extra) {
   const fonte = fs.readFileSync(path.join(raiz, 'js/monstros.js'), 'utf8');
   vm.runInContext(fonte.replace('window.GA_Monstros = {', 'window.__por = d => { dados = d; }; window.GA_Monstros = {'), ctx, { filename: 'monstros.js' });
   window.__por(dados);
+  //  o leitor de fichas (GA_Monstros.lerFicha), para os testes do cabeçalho das magias
+  Object.defineProperty(window.GA_Combates, '__monstros', { value: window.GA_Monstros });
   return window.GA_Combates;
 }
 const criatura = (id, nome, pv, extra = {}) => Object.assign({ id, nome, nd: '1', situacao: {}, distincoes: [], distincoesAtivos: [], condicoesAtivas: [], statusMorte: null,
@@ -205,23 +207,25 @@ test('🐾 invocar pelo painel: rola, põe na Iniciativa e devolve o recado (sem
 });
 
 // ═══ O GOLPE NUM JOGADOR (js/disparos.js) ══════════════════════════
-function banco() {
-  const dados = {}, escritas = [];
+function banco(inicial = {}) {
+  const dados = inicial, escritas = [];
   return { dados, escritas, ref(p) { return {
-    on(ev, cb) { cb({ val: () => null }); return cb; }, off() {},
+    on(ev, cb) { cb({ val: () => (dados[p] === undefined ? null : j(dados[p])) }); return cb; }, off() {},
     set(v) { escritas.push([p, j(v)]); return Promise.resolve(); },
     update(v) { escritas.push([p, j(v)]); return Promise.resolve(); },
   }; } };
 }
-function disparos({ mestre, aqui = [] }) {
+function disparos({ mestre, aqui = [], dados = {} }) {
   let aoMesa = null;
-  const db = banco(), aplicadas = [];
+  const db = banco(dados), aplicadas = [];
   const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, addEventListener() {},
     appendChild() {}, insertBefore() {}, querySelector: () => null, querySelectorAll: () => [], remove() {}, innerHTML: '' });
   const window = {
     GA_esc: s => String(s ?? ''),
     GA_Mesa: { aoMudar: cb => { aoMesa = cb; }, db: () => db },
     GA_Ficha: { ehDaqui: id => aqui.includes(id), aplicarDeFora: (id, acao) => { aplicadas.push([id, j(acao)]); return '−' + acao.dano + ' PV'; }, aoMudar() {} },
+    GA_FichaData: { PERICIAS: [{ chave: 'reflexos', nome: 'Reflexos' }, { chave: 'vontade', nome: 'Vontade' }], ATRIBUTOS: [] },
+    GA_CONDICOES: { LISTA: [{ nome: 'Abalado' }, { nome: 'Em Chamas' }], TIPOS: [] },
   };
   vm.runInNewContext(fs.readFileSync(path.join(raiz, 'js/disparos.js'), 'utf8'), {
     window, console, Promise, Date, Math, JSON, Object, Number, String, Set,
@@ -249,4 +253,161 @@ test('⚔ o golpe da criatura no jogador: a caixa do dono, como o ⚔ do Owlbear
   assert.equal(J.D.mandarAplicar({ id: 'f-a', dono: 'ana', nome: 'Aria' }, acao, 'vez'), '');
   assert.equal(J.db.escritas.length, 0);
   assert.equal(M.D.mandarAplicar({ id: 'f-a', dono: '', nome: 'Aria' }, acao), '', 'sem dono, sem caixa');
+});
+
+// ═══ 🎯 37b: O TESTE QUE A HABILIDADE PEDE ═════════════════════════
+//  Textos de teste escritos aqui (no formato do livro, não copiados dele).
+test('🎯 a leitura do teste: as quatro formas do livro, as abreviações e a CD do cabeçalho das magias', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const te = (t, extra = {}, cab) => j(C._testeDaHabilidade(Object.assign({ n: 'Golpe', t }, extra), cab));
+  assert.deepEqual(te('Cospe fogo num cone: 6d6 pontos de dano de fogo e o alvo fica em chamas (Ref CD 19 reduz à metade).'),
+    { s: 'reflexos', cd: 19, c: 'metade', r: 'reduz à metade', d: '6d6', ti: 'fogo', co: 'Em Chamas' });
+  assert.deepEqual(te('O alvo fica abalado (Von 21 evita).'), { s: 'vontade', cd: 21, c: 'evita', r: 'evita', co: 'Abalado' }, '"Von 21" sem a palavra CD');
+  assert.equal(te('Distrai um inimigo, que fica pasmo (Vont CD 16 evita e não pode ser alvo de novo).').cd, 16, '"Vont"');
+  assert.deepEqual(te('A vítima é lançada e fica caída (Reflexo CD 24 reduz à metade e evita a condição caído). Sofre 2d6 pontos de dano de impacto.'),
+    { s: 'reflexos', cd: 24, c: 'metade', r: 'reduz à metade e evita a condição caído', d: '2d6', ti: 'impacto', co: 'Caído' }, '"Reflexo" no singular');
+  assert.deepEqual(te('Uma criatura fica atordoada por uma rodada (só uma vez por cena; Fort CD 26 evita).'),
+    { s: 'fortitude', cd: 26, c: 'evita', r: 'evita', co: 'Atordoado' }, 'no meio de um parêntese maior');
+  assert.deepEqual(te('Quem a vê precisa de um teste de Vontade (CD 29) ou fica fascinado.'), { s: 'vontade', cd: 29, c: '', r: 'ou fica fascinado', co: 'Fascinado' }, '"teste de X (CD n)"');
+  assert.deepEqual(te('Seres a até 9m ficam apavorados, Vontade CD 31 evita.'), { s: 'vontade', cd: 31, c: 'evita', r: 'evita', co: 'Apavorado' });
+  assert.equal(te('Recebe +2 em Reflexos, Fortitude e Vontade.'), null, 'bônus em resistência não é teste');
+  assert.equal(te('Quando sofre um efeito que permite um teste de Reflexos para reduzir o dano à metade, não sofre nada.'), null, 'a Evasão só descreve');
+  assert.equal(te('Ganha (Fortitude +5) contra venenos.'), null);
+  assert.equal(te('Causa 3d6 pontos de dano de veneno ácido (Fort CD 15 evita).').ti, undefined, 'tipo fora da lista não entra');
+});
+
+test('🎯 a CD das magias: o cabeçalho, a segunda CD das marcadas com * e o "+2 na CD de"', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  //  no bloco das magias (o quarto argumento): sem linha própria, vale o cabeçalho
+  const mg = (n, t, cab) => j(C._testeDaHabilidade({ n, t, mg: true }, cab, '', true));
+  assert.equal(mg('Raio', 'Causa 4d8 pontos de dano de frio (Fortitude reduz à metade).', 'Lança magias como um mago de 7º nível (CD 26, 28 para necromancia*)').cd, 26);
+  assert.equal(mg('Toque Sombrio*', 'Causa 5d6 pontos de dano de trevas (Fortitude reduz à metade).', 'Lança magias como um mago de 7º nível (CD 26, 28 para necromancia*)').cd, 28);
+  assert.equal(mg('Medo*', 'Ficam apavorados (Von reduz para abalado).', 'Como uma bruxa de 9º nível (CD 24). Foco: +2 na CD de encantamento* e necromancia*').cd, 26);
+  assert.equal(mg('Medo', 'Ficam apavorados (Von reduz para abalado).', 'Como uma bruxa de 9º nível (CD 24). Foco: +2 na CD de encantamento*').cd, 24, 'sem *, a CD de base');
+  assert.deepEqual(mg('Fantoche*', 'Controla o corpo de um alvo; ele faz um teste de Fortitude no início dos turnos dele.', 'CD 20'), { s: 'fortitude', cd: 20, c: '' }, 'a magia que diz "teste de X" sem CD');
+  assert.deepEqual(mg('Enfraquecer', 'Os alvos ficam exaustos (Fort reduz para fatigado).', ''), { s: 'fortitude', cd: null, c: '', r: 'reduz para fatigado', co: 'Exausto' }, 'sem cabeçalho: a CD fica para o mestre');
+  assert.equal(j(C._testeDaHabilidade({ n: 'Teia', t: 'Ficam enredados (Ref evita).' }, 'CD 30')).cd, null, 'habilidade comum não pega a CD das magias');
+});
+
+test('🎯 habilidadesDaCriatura leva o teste junto (o Owlbear escolhe os campos e não o recebe)', () => {
+  const cr = criatura('m', 'Mantícora', ['40', '40'], { ataques: 'Corpo a Corpo Garras +14 (2d6+6).<br>Cauda Farpada (Padrão) Dispara espinhos: 4d6 pontos de dano de perfuração em uma criatura em alcance curto (Ref CD 21 reduz à metade).<br>Faro Apurado O bicho sente o cheiro de presas a até trinta metros.' });
+  const C = combates({ painel: ['m'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [cr] }] }] });
+  const habs = j(C.daCriatura('m').ficha.habilidades);
+  assert.deepEqual(habs.map(h => [h.n, h.te || null]), [
+    ['Cauda Farpada', { s: 'reflexos', cd: 21, c: 'metade', r: 'reduz à metade', d: '4d6', ti: 'perfuração' }],
+    ['Faro Apurado', null],
+  ]);
+});
+
+test('🐉 o pedido do teste: quem rola, o que o passo 3 traz e a nota', () => {
+  const cr = { nome: 'Mantícora' };
+  const h = { n: 'Cauda Farpada', te: { s: 'reflexos', cd: 21, c: 'metade', r: 'reduz à metade', d: '4d6', ti: 'perfuração' } };
+  const jogador = { k: 'f:f-a', t: 'f', id: 'f-a', nome: 'Aria', defesa: 18 };
+  let p = j(V._pedidoDoTeste(cr, h, jogador));
+  assert.deepEqual([p.teste, p.cd, p.motivo, p.alvos], ['pericia:reflexos', 21, 'Mantícora — Cauda Farpada', ['f-a']]);
+  assert.deepEqual(p.sugestao, { dano: '4d6', tipo: 'perfuração', falhou: '1', passou: '0.5', cond: '', condQuem: 'falhou' });
+  assert.match(p.nota, /Reflexos CD 21 \(reduz à metade\)\. Quando rolarem, o passo 3 já vem com 4d6 de perfuração, e quem passa sofre metade/);
+  const area = j(V._pedidoDoTeste(cr, Object.assign({}, h, { ar: 'h1' }), jogador));
+  assert.deepEqual(area.alvos, [], 'na área, o mestre marca quem está dentro');
+  assert.match(area.nota, /\. Tem área: marque quem está dentro \(o 🦉 Owlbear mostra\)\. Quando rolarem/);
+  assert.doesNotMatch(p.nota, /Tem área/);
+  assert.deepEqual(j(V._pedidoDoTeste(cr, h, { k: 'c:x', t: 'c', id: 'x' })).alvos, [], 'criatura não rola pelo Controlador');
+  p = j(V._pedidoDoTeste(cr, { n: 'Olhar', te: { s: 'vontade', cd: null, c: 'evita', co: 'Abalado' } }, null));
+  assert.equal(p.sugestao.passou, '0'); assert.equal(p.sugestao.cond, 'Abalado');
+  assert.match(p.nota, /Vontade — o livro não dá a CD, escreva/);
+  assert.equal(j(V._pedidoDoTeste(cr, { n: 'Grito', te: { s: 'vontade', cd: 15, c: '', r: 'reduz para abalado', co: 'Apavorado' } }, null)).sugestao.passou, '0', 'sem dano, quem passa não sofre nada');
+});
+
+test('🐉 o 🎯 da habilidade: botão numa mesa ao vivo, selo fora dela', () => {
+  const base = cr({ ficha: { defesa: 17, ataques: [], habilidades: [{ n: 'Cauda Farpada', m: 'Padrão', t: '…', te: { s: 'reflexos', cd: 21, c: 'metade', d: '4d6', ti: 'perfuração' } }] } });
+  assert.match(V._htmlPainel(opcoes({ cr: base, podeTeste: true })), /<button[^>]*data-vc="teste" data-i="0"[\s\S]*?title="Pedir o teste pelo 🎯 Controlador: Reflexos CD 21 · quem falha: 4d6 de perfuração">🎯 Ref CD 21<\/button>/);
+  const fora = V._htmlPainel(opcoes({ cr: base, podeTeste: false }));
+  assert.doesNotMatch(fora, /data-vc="teste"/);
+  assert.match(fora, /<span class="vc-selo vc-selo--teste"[^>]*>🎯 Ref CD 21<\/span>/);
+});
+
+test('🎯 o Controlador preenchido: o passo 2, e o passo 3 do lote novo com a sugestão (e com o que o mestre digitar)', () => {
+  const agora = Date.now();
+  const M = disparos({ mestre: true, dados: { 'mesas/m/disparos': { ana: { d1: { tipo: 'rolagem', lote: 'L1', em: agora, fichaId: 'f-a', fichaNome: 'Aria', alvo: { rotulo: 'Reflexos' }, motivo: 'x' } } } } });
+  //  um controlador de mentira: só os campos que o preencher e o pedir leem
+  const foco = [];
+  const campo = (id, v) => ({ id, value: v, hidden: true, textContent: '', checked: false, focus() { foco.push(id); } });
+  const f = { '#gdTeste': Object.assign(campo('gdTeste', 'pericia:vontade'), { options: [{ value: 'pericia:reflexos' }, { value: 'pericia:vontade' }] }),
+    '#gdCd': campo('gdCd', ''), '#gdMotivo': campo('gdMotivo', ''), '#gdRecado': campo('gdRecado', ''), '#gdRevelar': campo('gdRevelar', ''), '#gdPedir': campo('gdPedir', '') };
+  const cbs = [Object.assign(campo('cb-a', 'f-a'), { dataset: { uid: 'ana', nome: 'Aria' } }), Object.assign(campo('cb-b', 'f-b'), { dataset: { uid: 'bia', nome: 'Bia' } })];
+  const ov = { querySelector: s => s === '[data-gd-alvo]:checked' ? cbs.find(c => c.checked) || null : s === '[data-gd-alvo]' ? cbs[0] : f[s] || null,
+    querySelectorAll: s => s === '[data-gd-alvo]:checked' ? cbs.filter(c => c.checked) : s === '[data-gd-alvo]' ? cbs : [] };
+  const pre = { teste: 'pericia:reflexos', cd: 21, motivo: 'Mantícora — Cauda Farpada', de: 'Mantícora — Cauda Farpada', alvos: ['f-b'], nota: '🐉 nota',
+    sugestao: { dano: '4d6', tipo: 'perfuração', falhou: '1', passou: '0', cond: 'Em Chamas', condQuem: 'falhou' } };
+  M.D._preencher(ov, pre);
+  assert.deepEqual([f['#gdTeste'].value, f['#gdCd'].value, f['#gdMotivo'].value, cbs.map(c => c.checked), f['#gdRecado'].textContent, f['#gdRecado'].hidden],
+    ['pericia:reflexos', '21', 'Mantícora — Cauda Farpada', [false, true], '🐉 nota', false]);
+  assert.deepEqual(foco, ['gdPedir'], 'tudo pronto: o foco no 🎲 Pedir');
+  M.D._pedir(ov);
+  const [caminho, patch] = M.db.escritas.at(-1);
+  assert.equal(caminho, 'mesas/m');
+  const lote = Object.values(patch).find(x => x && x.lote).lote;
+  assert.deepEqual(j(M.D._sugestoes[lote]), { dano: '4d6', tipo: 'perfuração', falhou: '1', passou: '0', cond: 'Em Chamas', condQuem: 'falhou', de: 'Mantícora — Cauda Farpada' });
+  //  o passo 3 do lote que já existe (L1), com uma sugestão guardada
+  M.D._sugestoes.L1 = { de: 'Mantícora — Cauda Farpada', dano: '4d6', tipo: 'perfuração', falhou: '1', passou: '0', cond: 'Em Chamas', condQuem: 'todos', turnoDado: '1d6', turnos: '2' };
+  const h = M.D._htmlRespostas();
+  assert.match(h, /🐉 Sugerido por Mantícora — Cauda Farpada: confira antes de aplicar/);
+  assert.match(h, /data-gd-dano[^>]*value="4d6"/);
+  assert.match(h, /<option selected>perfuração<\/option>/);
+  assert.match(h, /data-gd-passou[^>]*><option value="0.5">metade<\/option><option value="0" selected>nada<\/option>/);
+  assert.match(h, /<option value="Em Chamas" selected>Em Chamas<\/option>/);
+  assert.match(h, /<option value="todos" selected>todos que rolaram<\/option>/);
+  assert.match(h, /data-gd-turno-dado[^>]*value="1d6"/);
+  assert.match(h, /data-gd-turnos[^>]*value="2"/);
+  //  o mestre trocou o motivo: o pedido novo já não é a habilidade, e vai sem sugestão
+  f['#gdMotivo'].value = 'outra coisa'; M.D._pedir(ov);
+  const lote2 = Object.values(M.db.escritas.at(-1)[1]).find(x => x && x.lote).lote;
+  assert.equal(M.D._sugestoes[lote2], undefined);
+});
+
+//  Uma ficha inventada, no formato do livro (texto nosso, não do livro).
+const FICHA_MAGO = [
+  'Mago de Batalha de Teste ND 6',
+  'Humanoide (humano) Médio',
+  'Iniciativa +5, Percepção +3',
+  'Defesa 20, Fort +5, Ref +7, Von +10',
+  'Pontos de Vida 60',
+  'Deslocamento 9m (6q)',
+  'Pontos de Mana 40',
+  'Corpo a Corpo Cajado +9 (1d6+2).',
+  'Magias Ampliadas As magias do mago que causam dano rolam um dado a mais (já contado).',
+  'Magias Como um mago de 9º nível (CD 24).',
+  '• Bola de Fogo (Padrão, 6 PM) Uma explosão numa esfera de 6m causa 7d6 pontos de dano de fogo (Ref reduz à metade).',
+  '• Escudo Arcano (Reação, 1 PM) O mago recebe +5 na Defesa contra um ataque.',
+  'For 0, Des 2, Con 1, Int 5, Sab 1, Car 0',
+  'Perícias Misticismo +14.',
+  'Tesouro Padrão.',
+].join('\n');
+
+test('📜 o cabeçalho das magias é o último "Magias" antes da lista (a habilidade "Magias Ampliadas" não é cabeçalho)', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const cr = C.__monstros.lerFicha(FICHA_MAGO).cr;
+  assert.equal(cr.magiasCab, 'Como um mago de 9º nível (CD 24)');
+  assert.match(String(cr.ataques), /Magias Ampliadas As magias do mago/, 'a habilidade fica com as habilidades');
+  assert.doesNotMatch(String(cr.magias), /Magias Ampliadas|Como um mago/);
+  assert.match(String(cr.magias), /^• Bola de Fogo/);
+});
+
+test('🎯 o item com marcador herda a CD da linha que abre a lista (e a lista de armas não pega a CD das magias)', () => {
+  const lista = criatura('k', 'Colosso', ['900', '900'], { magiasCab: 'Como um clérigo de 10º nível (CD 30)', ataques: [
+    'Truques Ninjas O colosso pode lançar as magias simuladas a seguir como um conjurador de 12º nível (CD 37).',
+    '• Teia (Padrão, 4 PM) Um cubo de 6m de terreno difícil em alcance curto; quem está dentro fica enredado (Ref evita).',
+    'Arsenal A cada rodada, o colosso escolhe uma das armas a seguir.',
+    '• Canhão (mosquete, 4d12+20). Quem está perto da explosão sofre 6d6 pontos de dano de fogo (Ref reduz à metade).',
+    'Recarga (movimento).',
+    '• Martelo (martelo de guerra, 6d6+30). Quem é atingido fica caído (Fort evita).',
+  ].join('<br>') });
+  const C = combates({ painel: ['k'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [lista] }] }] });
+  const te = Object.fromEntries(j(C.daCriatura('k').ficha.habilidades).filter(h => h.te).map(h => [h.n, h.te.cd]));
+  assert.deepEqual(te, { Teia: 37, Canhão: null, Martelo: null }, 'a "Recarga" solta não troca a mãe; o Arsenal não fala de magia');
+  //  o mesmo, no bloco das magias: sem linha própria, vale o cabeçalho
+  const mago = criatura('m', 'Mago', ['60', '60'], { magiasCab: 'Como um mago de 9º nível (CD 24, 26 para evocação*)', magiasAtivo: true,
+    magias: '• Bola de Fogo* (Padrão, 6 PM) Causa 7d6 pontos de dano de fogo numa esfera (Ref reduz à metade).<br>• Raio (Padrão, 3 PM) Causa 4d6 pontos de dano de eletricidade numa linha (Ref reduz à metade).' });
+  const C2 = combates({ painel: ['m'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [mago] }] }] });
+  assert.deepEqual(j(C2.daCriatura('m').ficha.habilidades).map(h => [h.n, h.te.cd]), [['Bola de Fogo*', 26], ['Raio', 24]]);
 });

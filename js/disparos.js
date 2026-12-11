@@ -452,10 +452,29 @@
       '<optgroup label="Perícias">' + c.pericias.map(op).join('') + '</optgroup>' +
       '<optgroup label="Atributos (1d20 + atributo)">' + c.atributos.map(op).join('') + '</optgroup>';
   }
-  function opcoesCondicao() {
+  function opcoesCondicao(sel) {
     const L = (window.GA_CONDICOES && window.GA_CONDICOES.LISTA) || [];
     const T = {}; ((window.GA_CONDICOES && window.GA_CONDICOES.TIPOS) || []).forEach(t => { T[t.chave] = t.nome; });
-    return '<option value="">— nenhuma —</option>' + L.map(x => `<option value="${esc(x.nome)}">${esc(x.nome)}${T[x.tipo] ? ' — ' + esc(T[x.tipo]) : ''}</option>`).join('');
+    return '<option value="">— nenhuma —</option>' + L.map(x => `<option value="${esc(x.nome)}"${x.nome === sel ? ' selected' : ''}>${esc(x.nome)}${T[x.tipo] ? ' — ' + esc(T[x.tipo]) : ''}</option>`).join('');
+  }
+  //  as opções de um <select> pequeno, com a escolhida marcada
+  function opcoes(lista, sel) { return lista.map(o => `<option value="${esc(o[0])}"${o[0] === sel ? ' selected' : ''}>${esc(o[1])}</option>`).join(''); }
+
+  //  🐉 O PEDIDO QUE VEM PRONTO (37b, 11/12/2026): o painel da vez da criatura
+  //  abre o controlador com o teste da habilidade (quem, o teste, a CD, o
+  //  motivo) e a SUGESTÃO do passo 3 (o dano, o tipo, o que passar faz, a
+  //  condição). A sugestão fica com o lote que o 🎲 Pedir criar, e os campos do
+  //  "Aplicar" nascem preenchidos — o mestre confere e muda o que quiser.
+  //  O que ele digitar ali também fica guardado aqui: o passo 3 se redesenha
+  //  quando chega uma resposta, e antes disso o que estava escrito sumia.
+  //  Só na memória desta aba (um F5 volta aos campos vazios, como antes).
+  const sugestoes = {};   // lote → { dano, tipo, falhou, passou, cond, condQuem, turnoDado, turnos }
+  function guardarRascunho(loteEl) {
+    const id = loteEl && loteEl.getAttribute('data-gd-lote');
+    if (!id) return;
+    const v = sel => { const x = loteEl.querySelector(sel); return x ? String(x.value) : ''; };
+    sugestoes[id] = { de: (sugestoes[id] || {}).de || '', dano: v('[data-gd-dano]'), tipo: v('[data-gd-tipo]'), falhou: v('[data-gd-falhou]'), passou: v('[data-gd-passou]'),
+      cond: v('[data-gd-cond]'), condQuem: v('[data-gd-cond-quem]'), turnoDado: v('[data-gd-turno-dado]'), turnos: v('[data-gd-turnos]') };
   }
 
   //  Os pedidos agrupados por LOTE (um "🎲 Pedir" = um lote), do mais novo.
@@ -489,6 +508,7 @@
     return ls.map(l => {
       const primeiro = l.itens[0] || {};
       const cd = cdDe(primeiro);
+      const sg = sugestoes[l.id] || {};
       //  ⚡ o teste que já traz a consequência (área do 🦉 mapa): a ficha aplica
       //  sozinha ao rolar — o "Aplicar" daqui daria o dano duas vezes
       const auto = l.itens.some(d => d.seFalhar || d.sePassar);
@@ -524,16 +544,17 @@
           ${resumo}
           ${auto ? `<p class="gd-mini">⚡ Este teste veio do 🦉 Owlbear com a consequência pronta: a ficha de cada um aplica sozinha ao rolar (o dano chega como sugestão).</p>` : `
           <div class="gd-aplicar">
+            ${sg.de ? `<p class="gd-mini gd-sugestao">🐉 Sugerido por ${esc(sg.de)}: confira antes de aplicar.</p>` : ''}
             <span class="gd-aplicar-tit">💥 Dano</span>
-            <input type="text" class="gd-in-curto" data-gd-dano placeholder="ex.: 6d6 ou 21" aria-label="Dano (número ou dado)">
-            <select data-gd-tipo aria-label="Tipo de dano"><option value="">sem tipo</option>${TIPOS_DANO.map(t => `<option>${esc(t)}</option>`).join('')}</select>
-            <label>quem falhou <select data-gd-falhou aria-label="Quem falhou recebe"><option value="1">total</option><option value="0.5">metade</option><option value="0">nada</option></select></label>
-            <label>quem passou <select data-gd-passou aria-label="Quem passou recebe"><option value="0.5">metade</option><option value="0">nada</option><option value="1">total</option></select></label>
+            <input type="text" class="gd-in-curto" data-gd-dano placeholder="ex.: 6d6 ou 21" aria-label="Dano (número ou dado)" value="${esc(sg.dano || '')}">
+            <select data-gd-tipo aria-label="Tipo de dano"><option value="">sem tipo</option>${TIPOS_DANO.map(t => `<option${t === sg.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+            <label>quem falhou <select data-gd-falhou aria-label="Quem falhou recebe">${opcoes([['1', 'total'], ['0.5', 'metade'], ['0', 'nada']], sg.falhou || '1')}</select></label>
+            <label>quem passou <select data-gd-passou aria-label="Quem passou recebe">${opcoes([['0.5', 'metade'], ['0', 'nada'], ['1', 'total']], sg.passou || '0.5')}</select></label>
             <span class="gd-aplicar-tit">🌀 Condição</span>
-            <select data-gd-cond aria-label="Condição">${opcoesCondicao()}</select>
-            <label>para <select data-gd-cond-quem aria-label="Quem recebe a condição"><option value="falhou">quem falhou</option><option value="todos">todos que rolaram</option></select></label>
-            <label>dano por turno <input type="text" class="gd-in-curto" data-gd-turno-dado placeholder="ex.: 1d12" aria-label="Dano por turno da condição"></label>
-            <label>por <input type="number" min="0" step="1" class="gd-in-mini" data-gd-turnos placeholder="turnos" aria-label="Quantos turnos"> turnos</label>
+            <select data-gd-cond aria-label="Condição">${opcoesCondicao(sg.cond || '')}</select>
+            <label>para <select data-gd-cond-quem aria-label="Quem recebe a condição">${opcoes([['falhou', 'quem falhou'], ['todos', 'todos que rolaram']], sg.condQuem || 'falhou')}</select></label>
+            <label>dano por turno <input type="text" class="gd-in-curto" data-gd-turno-dado placeholder="ex.: 1d12" aria-label="Dano por turno da condição" value="${esc(sg.turnoDado || '')}"></label>
+            <label>por <input type="number" min="0" step="1" class="gd-in-mini" data-gd-turnos placeholder="turnos" aria-label="Quantos turnos" value="${esc(sg.turnos || '')}"> turnos</label>
             <span class="gd-mini">O dano vai como sugestão: o jogador confere RD e magias antes de aplicar.</span>
             <button type="button" class="gd-btn gd-btn--forte" data-gd-aplicar="${esc(l.id)}">Aplicar</button>
           </div>`}
@@ -730,8 +751,27 @@
       .catch(err => dizer('O banco recusou: ' + (err && err.message)));
   }
 
+  //  🐉 o pedido pronto do painel da vez (37b): o passo 2 preenchido; o foco
+  //  vai para o que falta (a CD que o livro não deu, ou quem rola)
+  function preencher(overlay, pre) {
+    const sel = overlay.querySelector('#gdTeste'), cd = overlay.querySelector('#gdCd'), mo = overlay.querySelector('#gdMotivo');
+    if (sel && pre.teste && Array.from(sel.options).some(o => o.value === pre.teste)) sel.value = pre.teste;
+    if (cd && typeof pre.cd === 'number' && pre.cd >= 0) cd.value = String(pre.cd);
+    if (mo && pre.motivo) mo.value = String(pre.motivo).slice(0, 120);
+    const ids = (pre.alvos || []).map(String);
+    overlay.querySelectorAll('[data-gd-alvo]').forEach(cb => { if (ids.indexOf(cb.value) >= 0) cb.checked = true; });
+    overlay._sugestao = pre.sugestao ? { motivo: mo ? mo.value.trim().slice(0, 120) : '', campos: pre.sugestao, de: String(pre.de || pre.motivo || '').slice(0, 80) } : null;
+    const rec = overlay.querySelector('#gdRecado');
+    if (rec && pre.nota) { rec.hidden = false; rec.textContent = String(pre.nota).slice(0, 300); }
+    const alvo = (cd && !cd.value && cd) || (!overlay.querySelector('[data-gd-alvo]:checked') && overlay.querySelector('[data-gd-alvo]')) || overlay.querySelector('#gdPedir');
+    if (alvo) { alvo.focus(); if (alvo.scrollIntoView) alvo.scrollIntoView({ block: 'nearest' }); }
+  }
+
   //  Os cliques do controlador, onde quer que ele esteja desenhado (hoje: o modal).
   function ligarControlador(el) {
+    const rascunho = e => { const l = e.target.closest && e.target.closest('.gd-lote'); if (l && e.target.matches('.gd-aplicar input, .gd-aplicar select')) guardarRascunho(l); };
+    el.addEventListener('input', rascunho);
+    el.addEventListener('change', rascunho);
     el.addEventListener('click', e => {
       const todos = e.target.closest('[data-gd-todos]');
       if (todos) { el.querySelectorAll('[data-gd-alvo]').forEach(cb => { cb.checked = !!todos.dataset.gdTodos; }); return; }
@@ -789,8 +829,12 @@
   }
   ouvintes.push(pintarPainel);
 
-  function abrirControlador() {
+  //  `pre` (37b): { teste: 'pericia:reflexos', cd, motivo, alvos: [fichaId], nota,
+  //  de: 'Mantícora — Espinhos', sugestao: { dano, tipo, falhou, passou, cond, condQuem } }.
+  //  O clique da abinha da coluna também chega aqui (com o evento): esse não conta.
+  function abrirControlador(pre) {
     if (!window.GA_abrirModal) return;
+    if (pre && (pre.target || pre.type || typeof pre !== 'object')) pre = null;
     if (!mando()) {
       window.GA_abrirModal(`<div class="ga-modal-cab"><span>🎯 Controlador do mestre</span>
         <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>
@@ -808,6 +852,7 @@
     const caixaModal = overlay.querySelector('.ga-modal');
     if (caixaModal) caixaModal.classList.add('gd-modal');
     ligarControlador(overlay);
+    if (pre) preencher(overlay, pre);
 
     //  as respostas e os 🌡 chegam sozinhos (o modal fica aberto enquanto os
     //  jogadores rolam); a lista de quem rola, se uma ficha nova chegar,
@@ -866,6 +911,8 @@
     const motivo = overlay.querySelector('#gdMotivo').value.trim().slice(0, 120);
     const b = db(); if (!b) return dizer('Sem conexão com a mesa.');
     const lote = novoId();
+    const sg = overlay._sugestao;
+    if (sg && motivo === sg.motivo) sugestoes[lote] = Object.assign({}, sg.campos, { de: sg.de });
     const patch = {};
     marcados.forEach(cb => {
       const id = novoId();
@@ -1109,6 +1156,7 @@
     aoMudar: fn => { if (typeof fn === 'function') ouvintes.push(fn); },
     //  para testes: o que o mestre vê agora
     _lotes: lotes,
+    _sugestoes: sugestoes, _htmlRespostas: () => htmlRespostas(), _preencher: preencher, _pedir: pedir,
     //  🎲 para ver o pop-up de teste sem mesa (26/11/2026): GA_Disparos.demo() no console.
     //  Não grava nada no banco nem no log — só desenha o cartão e rola o dado.
     //  o quadro de dano + condição, só para ver (não grava nada; o 🛡 da

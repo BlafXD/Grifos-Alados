@@ -5990,6 +5990,13 @@
     const linhas = String(texto || '').split('\n');
     const temBullet = (arr) => arr.some(l => /^\s*•/.test(l));
     let i = linhas.findIndex(l => RE_CAB_MAGIAS.test(l.trim()));
+    //  uma HABILIDADE que começa com "Magias" ("Magias Devastadoras As magias
+    //  do arcano…") vem antes do cabeçalho de verdade ("Magias Como um mago…
+    //  (CD 33)"): vale o último "Magias" antes do primeiro marcador (11/12/2026)
+    if (i >= 0) {
+      const b = linhas.findIndex((l, k) => k > i && /^\s*•/.test(l));
+      for (let k = i + 1; k < b; k++) if (RE_CAB_MAGIAS.test(linhas[k].trim())) i = k;
+    }
     let antes = '';
     if (i < 0 || !temBullet(linhas.slice(i + 1))) {
       // sem "Magias": procura a linha de conjuração imediatamente anterior
@@ -8418,6 +8425,82 @@
     else { const r = /\bpor (\d+) rodadas?\b/i.exec(corpo); if (r && /\bárea\b/i.test(corpo)) o.du = r[1] + ' rodadas'; }
     return o;
   }
+  //  🎯 O TESTE QUE A HABILIDADE PEDE (37b, 11/12/2026): para o painel da vez
+  //  abrir o 🎯 Controlador já preenchido. Medido nas 571 fichas prontas: 598
+  //  das 2.137 habilidades pedem teste, em quatro formas — "(Ref CD 22 reduz à
+  //  metade)"; o teste no meio de um parêntese maior ("…; Fort CD 26 evita)");
+  //  "teste de Vontade (CD 29)" ou "Vontade CD 31" soltos; e a magia sem CD na
+  //  linha, que usa a da linha que abre a lista ou a do cabeçalho ("CD 26, 28
+  //  para necromancia*" dá a segunda às magias com *). Só 2 ficam sem CD (a do
+  //  efeito de clima, que o mestre escreve). Sem CD e sem "evita/metade" não é
+  //  teste: "+2 em Reflexos, Fortitude e Vontade" e a Evasão (que só DESCREVE
+  //  um teste) ficam de fora. Devolve { s, cd, c, r?, d?, ti?, co? } ou null —
+  //  s: o teste; c: o que passar faz ('metade' | 'evita' | ''); r: a frase do
+  //  livro sobre isso; d/ti: o primeiro dano do texto; co: a primeira condição
+  //  de quem falha. É sugestão: quem confere é o mestre.
+  const CONDICAO_DO_TEXTO = [['abalad', 'Abalado'], ['agarrad', 'Agarrado'], ['alquebrad', 'Alquebrado'], ['apavorad', 'Apavorado'],
+    ['atordoad', 'Atordoado'], ['ca[íi]d', 'Caído'], ['ceg[ao]', 'Cego'], ['confus', 'Confuso'], ['debilitad', 'Debilitado'],
+    ['desprevenid', 'Desprevenido'], ['doente', 'Doente'], ['em chamas', 'Em Chamas'], ['enfeiti[çc]ad', 'Enfeitiçado'],
+    ['enjoad', 'Enjoado'], ['enredad', 'Enredado'], ['envenenad', 'Envenenado'], ['esmorecid', 'Esmorecido'], ['exaust', 'Exausto'],
+    ['fascinad', 'Fascinado'], ['fatigad', 'Fatigado'], ['frac[ao]', 'Fraco'], ['frustrad', 'Frustrado'], ['im[óo]ve', 'Imóvel'],
+    ['inconscient', 'Inconsciente'], ['indefes', 'Indefeso'], ['lent[ao]', 'Lento'], ['ofuscad', 'Ofuscado'], ['paralisad', 'Paralisado'],
+    ['pasm[ao]', 'Pasmo'], ['petrificad', 'Petrificado'], ['sangrando', 'Sangrando'], ['surd[ao]', 'Surdo'], ['vulner[áa]ve', 'Vulnerável']];
+  const RE_CONDICAO = new RegExp('\\bfi(?:ca|cam|que|quem|car)\\s+(?:[a-zà-ú]+\\s+){0,2}?(' + CONDICAO_DO_TEXTO.map(x => x[0]).join('|') + ')', 'i');
+  const TIPOS_DO_DANO = ['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas'];
+  //  a CD das magias, pelo cabeçalho: "(CD 26, 28 para necromancia*)" dá a
+  //  segunda às magias com *; "(CD 33) … +2 na CD de encantamento*" soma
+  function cdDoCabecalho(cab, nome) {
+    const c = String(cab || ''), m = /\bCD\s*(\d+)(?:\s*,\s*(\d+)\s+para\s+[^)*]*\*)?/i.exec(c);
+    if (!m) return null;
+    const asterisco = /\*\s*$/.test(String(nome || ''));
+    if (asterisco && m[2]) return Number(m[2]);
+    const mais = asterisco && /\+\s*(\d+)\s+na\s+CD\s+de\s+[^)]*\*/i.exec(c);
+    return Number(m[1]) + (mais ? Number(mais[1]) : 0);
+  }
+  //  `mae` (37b): a linha que abre a lista do item com marcador ("Truques
+  //  Ninjas O kaijin pode lançar as seguintes magias… (CD 37)"); `naMagia`: o
+  //  item está no bloco das magias (lá, sem linha própria, vale o cabeçalho)
+  function testeDaHabilidade(h, cab, mae, naMagia) {
+    const t = String((h && h.t) || '');
+    if (!t) return null;
+    const qual = w => { const k = String(w).toLowerCase(); return k.indexOf('ref') === 0 ? 'reflexos' : k.indexOf('fort') === 0 ? 'fortitude' : 'vontade'; };
+    //  as abreviações do livro: Ref, Reflexo(s), Fort, Fortitude, Von, Vont, Vontade
+    const T = '(Ref(?:lexos?)?|Fort(?:itude)?|Von(?:t(?:ade)?)?)(?![a-zà-ú])';
+    let s = '', cd = null, resto = '', x;
+    //  ① "(Ref CD 22 …)", "(Von 32 evita)", "(Fortitude reduz à metade)"
+    if ((x = new RegExp('\\(' + T + '\\.?\\s*(?:CD\\s*(\\d+)|(\\d+)(?=\\s))?\\s*([^)]*)\\)', 'i').exec(t))) {
+      s = qual(x[1]); cd = x[2] || x[3] ? Number(x[2] || x[3]) : null; resto = x[4];
+    //  ② no meio de um parêntese maior: "(…; Fort CD 26 evita)" — com CD, sempre
+    } else if ((x = new RegExp('[;,]\\s*' + T + '\\.?\\s*CD\\s*(\\d+)\\s*([^);]*)', 'i').exec(t))) {
+      s = qual(x[1]); cd = Number(x[2]); resto = x[3];
+    //  ③ "teste de Vontade (CD 29)", "Vontade CD 31" — com CD, sempre
+    } else if ((x = /\b(Reflexos?|Fortitude|Vontade)\s*\(?\s*CD\s*(\d+)\s*\)?\s*([^);.]*)/i.exec(t))) {
+      s = qual(x[1]); cd = Number(x[2]); resto = x[3];
+    //  ④ a magia: "a vítima faz um teste de Fortitude" (a CD é a do cabeçalho)
+    } else if (h.mg && (x = /\bteste de (Reflexos|Fortitude|Vontade)\b/i.exec(t))) {
+      s = qual(x[1]);
+    }
+    if (!s) return null;
+    //  só a primeira frase ("…, Vontade CD 31 evita. Uma vez por cena…")
+    const r = resto.split(/\.(?=\s|$)/)[0].replace(/\s+/g, ' ').trim().toLowerCase();
+    const c = /metade/.test(r) ? 'metade' : /\b(?:evita|anula|nega)\b/.test(r) ? 'evita' : '';
+    //  o item com marcador sem CD própria: a da linha que abre a lista; se ela
+    //  não tiver, a do cabeçalho das magias — mas só se for uma lista de magias
+    //  (a lista de armas do Kishinauros não pega a CD das magias de ninguém)
+    if (cd == null && h.mg) {
+      cd = mae ? cdDoCabecalho(mae, h.n) : null;
+      if (cd == null && (naMagia || /\bmagias?\b/i.test(mae || ''))) cd = cdDoCabecalho(cab, h.n);
+    }
+    //  sem CD e sem dizer o que passar faz, não é um teste (é a regra contada)
+    if (cd == null && !c && !(h.mg && r)) return null;
+    const o = { s: s, cd: cd, c: c };
+    if (r) o.r = r.slice(0, 60);
+    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+pontos de dano(?: de ([a-zà-ú]+))?/i.exec(t);
+    if (dn) { o.d = dn[1].replace(/\s+/g, '').replace('−', '-'); if (dn[2] && TIPOS_DO_DANO.indexOf(dn[2].toLowerCase()) >= 0) o.ti = dn[2].toLowerCase(); }
+    const co = RE_CONDICAO.exec(t) || /\bevita a condi[çc][ãa]o\s+([a-zà-ú]+)/i.exec(t);
+    if (co) { const k = CONDICAO_DO_TEXTO.find(y => new RegExp('^' + y[0], 'i').test(co[1])); if (k) o.co = k[1]; }
+    return o;
+  }
   function areasDaCriatura(cr) {
     if (!cr) return [];
     const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
@@ -8506,8 +8589,10 @@
     if (!cr) return [];
     const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
     const comArea = new Set(areasDaCriatura(cr).map(a => a.i));
-    const out = [];
+    const out = [], maes = [];
+    let mae = '';   // a última linha sem marcador, na mesma seção: a que abre a lista
     hab.concat(mag).forEach((l, k) => {
+      if (k === hab.length) mae = '';
       if (k < hab.length && /^(Corpo a Corpo|À Dist[âa]ncia|A Dist[âa]ncia)\b/i.test(l)) return;
       const magia = /^[•·]/.test(l), s = l.replace(/^[•·\-–]\s*/, '');
       const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s), ponto = /^([^.(]{2,50})\.\s+(.+)$/.exec(s);
@@ -8516,7 +8601,8 @@
       if (cab && cab[3].replace(/[.\s]/g, '')) { n = cab[1].trim(); m = cab[2].trim(); t = cab[3].trim(); }
       else if (ponto) { n = ponto[1].trim(); t = ponto[2].trim(); }
       //  linha curta e solta logo depois de uma habilidade ("Recarga (movimento)."): é dela
-      else if (ant && s.length <= 40) { ant.t = (ant.t + ' ' + s).slice(0, 700); return; }
+      //  (e não abre lista, a não ser que traga a CD: "Magias Como um mago de 9º nível (CD 33).")
+      else if (ant && s.length <= 40) { ant.t = (ant.t + ' ' + s).slice(0, 700); if (!magia && /\bCD\s*\d/i.test(s)) mae = s; return; }
       //  o PDF perde o ponto depois do nome ("Frenesi O goblin recebe…", "Fluxo de
       //  Mana O necrodraco…"): o nome são as palavras com maiúscula do começo,
       //  até a que abre a frase (O, A, Caso, Vontade…) ou um número
@@ -8525,8 +8611,12 @@
         if (nm) { n = nm; t = s.slice(nm.length).trim(); } else t = s;
       }
       const pm = (/(\d+)\s*PM\b/.exec(m) || [])[1];
+      if (!magia) mae = s;
+      maes.push([magia ? mae : '', k >= hab.length]);
       out.push({ n: n, m: m, t: t, mg: magia, pm: pm ? Number(pm) : 0, ar: comArea.has('h' + k) ? 'h' + k : '' });
     });
+    //  🎯 o teste que ela pede (37b) — no fim, porque a linha solta ainda entra no texto
+    out.forEach((h, i) => { const te = testeDaHabilidade(h, cr.magiasCab, maes[i][0], maes[i][1]); if (te) h.te = te; });
     return out;
   }
   function fichaParaFora(cr, si) {
@@ -8897,6 +8987,7 @@
     daCriatura: id => { const cr = acharPorId(id); return cr && cr.stats ? criaturaParaFora(cr) : null; },
     invocar: invocarPeloPainel,
     _curaAcelerada: curaAceleradaDe,
+    _testeDaHabilidade: testeDaHabilidade,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },
   };
