@@ -532,6 +532,21 @@ test('⟳ o painel: o selo de uso em cada estado, o tom de gasta e as descarrega
   assert.deepEqual([...comeco.matchAll(/data-vc="ver-hab" data-i="(\d)"/g)].map(m => m[1]), ['0', '1', '5']);
 });
 
+test('⟳ o mesmo nome, uma linha no Descarregadas: o quadro comum do grupo repete o «Sopro» da ficha (as duas dividem a marca)', () => {
+  const habs = [
+    { n: 'Sopro', m: 'Padrão', t: 'o da ficha', li: { k: 'recarga', acao: 'movimento' } },
+    { n: 'Aura', m: '', t: '…' },
+    { n: 'Sopro', m: 'Padrão', t: 'o do quadro comum', li: { k: 'recarga', acao: 'movimento' } },
+  ];
+  const h = V._htmlPainel(opcoes({ cr: cr({ ficha: { defesa: 17, ataques: [], habilidades: habs } }), usos: [{ i: 0, livre: false }, { i: 2, livre: false }] }));
+  const comeco = h.slice(h.indexOf('Começo do turno'), h.indexOf('<h3 class="vc-tit">Habilidades'));
+  assert.deepEqual([...comeco.matchAll(/data-vc="ver-hab" data-i="(\d)"/g)].map(m => m[1]), ['0'], 'fica a da própria ficha (a primeira)');
+  assert.equal([...comeco.matchAll(/data-vc="recarregar"/g)].length, 1);
+  //  na lista, cada uma continua com o seu botão (a marca é a mesma)
+  const lista = h.slice(h.indexOf('<h3 class="vc-tit">Habilidades'));
+  assert.deepEqual([...lista.matchAll(/data-vc="recarregar" data-i="(\d)"/g)].map(m => m[1]), ['0', '2']);
+});
+
 test('⟳ o 🎯 marca o uso quando o teste SAI (uma vez por Controlador aberto), não ao abrir', () => {
   const agora = Date.now();
   const M = disparos({ mestre: true, dados: { 'mesas/m/disparos': { ana: { d1: { tipo: 'rolagem', lote: 'L1', em: agora, fichaId: 'f-a', fichaNome: 'Aria', alvo: { rotulo: 'Reflexos' }, motivo: 'x' } } } } });
@@ -852,7 +867,7 @@ test('🐾 o 🐉 do reforço: o aviso de quem chegou nesta rodada e o "age no t
   h = V._htmlPainel(opcoes({ rodada: 4, cr: cr({ reforco: { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: false, proxima: true } }) }));
   assert.doesNotMatch(h, /Chegou nesta rodada|Chamado por/);
   h = V._htmlPainel(opcoes({ rodada: 5, cr: cr({ reforco: { de: 'Finntroll', deId: 'f1', rodada: 3, turno: true, proxima: true } }) }));
-  assert.match(h, /🐾 Chamado por Finntroll: age no turno de Finntroll, sem vez própria na ⚔ Iniciativa\./);
+  assert.match(h, /🐾 Chamado por Finntroll: age no turno de quem chamou, sem vez própria na ⚔ Iniciativa\./);
   assert.match(h, /<button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="f1" aria-label="Voltar ao painel de Finntroll">↩ Finntroll<\/button>/);
   assert.doesNotMatch(V._htmlPainel(opcoes({ rodada: 5, cr: cr({ reforco: { de: 'Finntroll', deId: '', rodada: 3, turno: true } }) })), /data-vc="ver"/, 'quem chamou saiu: sem o ↩');
   //  o 🐉 de quem chamou: os que agem no turno dele, cada um com o seu 🐉 (o caído e o de vez própria não)

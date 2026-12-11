@@ -249,10 +249,19 @@
       aria-label="${esc('Recarregar ' + nome + (li.k === 'recarga' ? ' (ação de ' + li.acao + ')' : li.k === 'rodadas' && u.ate ? ' (volta na rodada ' + u.ate + ')' : ''))}"
       title="${esc(tituloLimite(li) + (li.k === 'rodadas' ? ' Clique para recarregar agora.' : ' Clique quando ela recarregar.'))}">${esc(lab)}</button>`;
   }
-  //  as descarregadas (Recarga), para o começo do turno
+  //  as descarregadas (Recarga), para o começo do turno. Uma linha por marca
+  //  (11/12/2026, visto no navegador): o quadro comum do grupo que o 📕 anexa
+  //  (o «Sopro» das Habilidades Dracônicas) repete o nome da habilidade da
+  //  ficha, e as duas dividem a marca — a chave é o nome, como no chaveDoUso
+  //  do monstros.js. Fica a primeira, a da própria ficha.
   function descarregadas(cr, usos) {
-    const habs = (cr.ficha || {}).habilidades || [];
-    return (usos || []).filter(u => !u.livre && habs[u.i] && habs[u.i].li && habs[u.i].li.k !== 'vezes').map(u => ({ h: habs[u.i], i: u.i, u: u }));
+    const habs = (cr.ficha || {}).habilidades || [], vistas = {};
+    return (usos || []).filter(u => !u.livre && habs[u.i] && habs[u.i].li && habs[u.i].li.k !== 'vezes').filter(u => {
+      const k = String(habs[u.i].n || '').trim().toLowerCase().slice(0, 40) || 'h' + u.i;
+      if (vistas[k]) return false;
+      vistas[k] = 1;
+      return true;
+    }).map(u => ({ h: habs[u.i], i: u.i, u: u }));
   }
 
   //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
@@ -373,7 +382,7 @@
     const chegou = !!(r.proxima && r.rodada && rodada && rodada === r.rodada);
     if (!r.turno && !chegou) return '';
     const volta = r.turno && r.deId ? ` <button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="${esc(r.deId)}" aria-label="${esc('Voltar ao painel de ' + r.de)}">↩ ${esc(r.de)}</button>` : '';
-    return `<p class="vc-cap-aviso">${r.turno ? '🐾 Chamado por ' + esc(r.de) + ': age no turno de ' + esc(r.de) + ', sem vez própria na ⚔ Iniciativa.' : ''}${r.turno && chegou ? ' ' : ''}${chegou ? '⏳ Chegou nesta rodada: o texto diz que age a partir da próxima rodada' + (r.turno ? '' : ' de ' + esc(r.de)) + '.' : ''}${volta}</p>`;
+    return `<p class="vc-cap-aviso">${r.turno ? '🐾 Chamado por ' + esc(r.de) + ': age no turno de quem chamou, sem vez própria na ⚔ Iniciativa.' : ''}${r.turno && chegou ? ' ' : ''}${chegou ? '⏳ Chegou nesta rodada: o texto diz que age a partir da próxima rodada' + (r.turno ? '' : ' de ' + esc(r.de)) + '.' : ''}${volta}</p>`;
   }
   function htmlCalar(ligadoAgora) {
     return `<button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!ligadoAgora}"
