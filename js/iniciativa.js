@@ -930,18 +930,23 @@
   //  🐾 (37d, 11/12/2026) devolve os ids das linhas novas: o grupo de capangas
   //  do ⚔ Combates guarda quais linhas são dele (o contador, o 💀 −1 e o 🧹
   //  do fim da cena). O "_" separa do id que o gravarLista inventa sozinho.
-  function invocar(nomeBase, quantidade, mod) {
+  //  `elos` (37e): [{ criaturaId, nome }] — o reforço com ficha própria entra
+  //  com o elo de cada criatura (a vez dele abre o 🐉, como no ⚔ Montar)
+  function invocar(nomeBase, quantidade, mod, elos) {
     if (!mando() || !quantas()) return [];
     const n = Math.max(0, Math.min(30, parseInt(quantidade, 10) || 0));
     if (!n) return [];
     const novas = [], base = 'l' + Date.now().toString(36) + '_';
     for (let i = 1; i <= n; i++) {
       const d = window.GA_Dados ? window.GA_Dados.rolar(20) : 0;
-      novas.push({
+      const e = Array.isArray(elos) && elos[i - 1] ? elos[i - 1] : null;
+      const l = {
         id: base + i.toString(36),
-        nome: String(nomeBase || 'criatura').trim() + (n > 1 ? ' ' + i : ''),
+        nome: e && e.nome ? String(e.nome).trim() : String(nomeBase || 'criatura').trim() + (n > 1 ? ' ' + i : ''),
         tipo: 'criatura', valor: d + (mod || 0), mod: mod || 0,
-      });
+      };
+      if (e && e.criaturaId) l.criaturaId = String(e.criaturaId);
+      novas.push(l);
     }
     recado = '';
     gravarLista(encaixar(listaAtual(), novas), { manterAtual: true, preservar: true });

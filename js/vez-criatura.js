@@ -289,15 +289,21 @@
       </div>`;
   }
 
-  function htmlInvocar(cr, grupos) {
+  //  `chamados` (37e): os reforços com ficha própria; os que agem no turno
+  //  dela (sem vez própria) aparecem aqui, cada um com o seu 🐉
+  function htmlInvocar(cr, grupos, chamados) {
     const inv = cr.inv || [], gs = (grupos || []).filter(g => g.naLuta);
-    if (!inv.length && !gs.length) return '';
+    const ch = (chamados || []).filter(x => x.turno && !x.morto);
+    if (!inv.length && !gs.length && !ch.length) return '';
     return `
       <div class="vc-bloco">
         <h3 class="vc-tit">Invocar</h3>
         ${inv.length ? `<div class="vc-linha">${inv.map((a, i) => `<button type="button" class="ga-btn-sec vc-b" data-vc="invocar" data-i="${i}"
-          title="${esc('Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa' + (a.defesa != null ? ' (o grupo aparece na cena, no ⚔ Combates)' : ''))}">🐾 ${esc(a.dado)} ${esc(a.nome)}</button>`).join('')}</div>` : ''}
+          title="${esc(a.ficha ? 'Rolar ' + a.dado + ' e pôr essa quantidade de ' + a.ficha + ' (a ficha inteira) na cena' + (a.noTurno ? ': agem no turno dela, sem vez própria' : ' e na ⚔ Iniciativa')
+            : 'Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa' + (a.defesa != null ? ' (o grupo aparece na cena, no ⚔ Combates)' : ''))}">🐾 ${esc(a.dado)} ${esc(a.nome)}${a.ficha ? ' · ficha própria' : ''}</button>`).join('')}</div>` : ''}
         ${gs.length ? `<ul class="vc-lembra vc-grupos">${gs.map(g => `<li>🐾 <strong>${esc(g.nome)}</strong> ×${g.vivos} de pé${g.vivos < g.n ? ' (de ' + g.n + ')' : ''}${g.defesa != null ? ' · Defesa ' + g.defesa : ''}</li>`).join('')}</ul>` : ''}
+        ${ch.length ? `<p class="vc-nota">🐾 Agem neste turno, sem vez própria:</p>
+        <div class="vc-linha">${ch.map(x => `<button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="${esc(x.id)}" aria-label="${esc('Abrir o painel de ' + x.nome)}">🐉 ${esc(x.nome)}</button>`).join('')}</div>` : ''}
       </div>`;
   }
 
@@ -360,6 +366,15 @@
         <button type="button" class="ga-btn-principal" data-ga-fechar>Fechar</button>
       </div>`;
   }
+  //  🐾 (37e) chamado por outra criatura (o reforço com ficha própria)
+  function htmlReforco(cr, rodada) {
+    const r = cr.reforco;
+    if (!r || !r.de) return '';
+    const chegou = !!(r.proxima && r.rodada && rodada && rodada === r.rodada);
+    if (!r.turno && !chegou) return '';
+    const volta = r.turno && r.deId ? ` <button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="${esc(r.deId)}" aria-label="${esc('Voltar ao painel de ' + r.de)}">↩ ${esc(r.de)}</button>` : '';
+    return `<p class="vc-cap-aviso">${r.turno ? '🐾 Chamado por ' + esc(r.de) + ': age no turno de ' + esc(r.de) + ', sem vez própria na ⚔ Iniciativa.' : ''}${r.turno && chegou ? ' ' : ''}${chegou ? '⏳ Chegou nesta rodada: o texto diz que age a partir da próxima rodada' + (r.turno ? '' : ' de ' + esc(r.de)) + '.' : ''}${volta}</p>`;
+  }
   function htmlCalar(ligadoAgora) {
     return `<button type="button" class="vc-calar" data-vc="calar" aria-pressed="${!ligadoAgora}"
                 title="${ligadoAgora
@@ -382,12 +397,13 @@
       </div>
       ${htmlCena(o.cena)}
       ${htmlVitais(cr)}
+      ${htmlReforco(cr, o.rodada)}
       ${htmlSaidas(o.saidas)}
       ${htmlComeco(cr, o.curou, o.usos)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
       ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos)}
       ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
-      ${htmlInvocar(cr, o.capangas)}
+      ${htmlInvocar(cr, o.capangas, o.chamados)}
       <div class="ga-modal-acoes vc-pe">
         ${htmlCalar(o.ligado)}
         ${o.podePassar ? `<button type="button" class="ga-btn-sec" data-vc="passar" title="Passar a vez para quem vem depois">▶ Passar o turno</button>` : ''}
@@ -425,6 +441,7 @@
       podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
       usos: c && c.usosDe ? c.usosDe(atual.id) : [],
       capangas: c && c.capangasDe ? c.capangasDe(atual.id) : [],
+      chamados: c && c.chamadosDe ? c.chamadosDe(atual.id) : [],
     });
   }
   //  🐾 (37d) a caixa da vez de um capanga
@@ -539,6 +556,8 @@
       window.GA_guardar(PREF, ligado() ? '0' : '1');
       return repintar();
     }
+    //  🐾 (37e) de quem chamou para o chamado e de volta
+    if (acao === 'ver') { abrir(String(b.getAttribute('data-id') || ''), false); return; }
     if (atual.linha) return aoClicarCapanga(acao, c);
     const cr = dados(id);
     if (!cr) { fechar(); return; }

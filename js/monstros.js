@@ -505,8 +505,16 @@
     //  dela tiraria os da cena de verdade. E as marcas de uso (⟳ 37c) são da
     //  luta que está acontecendo, não da cena copiada.
     delete copia.capangas;
+    const novoId = {};
     (Array.isArray(copia.criaturas) ? copia.criaturas : []).forEach(cr => {
+      const velho = cr.id;
       cr.id = uid('cr'); delete cr.usos; normalizarCriatura(cr);
+      novoId[velho] = cr.id;
+    });
+    //  🐾 (37e) o reforço da cópia é chamado pela CÓPIA de quem chamou (o elo
+    //  de antes apontaria para a cena original), e a chegada fica para trás
+    (Array.isArray(copia.criaturas) ? copia.criaturas : []).forEach(cr => {
+      if (cr.reforco) { cr.reforco.deId = novoId[cr.reforco.deId] || ''; cr.reforco.rodada = 0; }
     });
     (Array.isArray(copia.perigos) ? copia.perigos : []).forEach(pg => {
       pg.id = uid('pg'); normalizarPerigo(pg);
@@ -593,6 +601,7 @@
     if (['lacaio', 'solo', 'especial'].indexOf(cr.papel) < 0) cr.papel = 'lacaio';
     cr.statusMorte = (cr.statusMorte && typeof cr.statusMorte === 'object')
       ? { vivo: !!cr.statusMorte.vivo, detalhe: String(cr.statusMorte.detalhe || '') } : null;
+    if (cr.reforco != null && (typeof cr.reforco !== 'object' || Array.isArray(cr.reforco))) delete cr.reforco;   // 🐾 37e
     // rolador de críticos (efeitos & falhas)
     const _CR = window.GA_CRITICOS;
     if (!_CR || !_CR.TABELA[cr.critTipo]) cr.critTipo = 'corte';
@@ -2984,7 +2993,7 @@
   //  O nome do capanga como ele deve aparecer na linha da Iniciativa.
   function nomeDoCapanga(bruto) {
     let n = String(bruto || '').replace(/\s+/g, ' ').trim();
-    n = n.replace(/\s*\([^)]*\)\s*$/, '');      // "(veja a ficha Guarda Palaciano)"
+    n = n.replace(/\s*\([^)]*\)[\s,;]*$/, '');  // "(veja a ficha Guarda Palaciano)", com ou sem a vírgula depois (37e)
     n = n.replace(/\s*\([^)]*$/, '');           // parêntese que o ponto final cortou no meio
     n = n.replace(/,[\s\S]*$/, '');             // "…, que saem de becos, bueiros…"
     n = n.replace(/\s+(?:que\s+)?surgem$/i, ''); // sobra do "… e surgem em espaços…"
@@ -3022,6 +3031,27 @@
     return o;
   }
 
+  //  🐾 O REFORÇO COM FICHA PRÓPRIA (37e, 11/12/2026): "invoca 1d4 guardas
+  //  palacianos (veja a ficha Guarda Palaciano)" — quem chega é uma criatura
+  //  inteira, de outra ficha, e não um capanga de 1 PV. São três no site: o
+  //  Alcaide de Valkaria (Patrulheiro de Valkaria), o Castelão (Guarda
+  //  Palaciano) e o Finntroll Senhor de Estábulo ("trolls", com a página do
+  //  Tormenta20 — e esses agem no turno dele, sem vez própria).
+  //  `bruto`: o nome como o texto deu, com o parêntese. { ficha, livro?, noTurno?, proxima? } | null
+  function reforcoDoTexto(bruto, nome, linha) {
+    const b = String(bruto || ''), o = {};
+    //  o nome da ficha começa em maiúscula ("veja a ficha deles na página ao lado" não é ficha)
+    const vf = /\(\s*veja\s+a\s+ficha\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^)]*?)\s*\)/.exec(b);
+    if (vf) o.ficha = vf[1].trim().slice(0, 60);
+    else if (/\(\s*veja\s+Tormenta\s*20\b/i.test(b)) { o.ficha = String(nome || '').trim().slice(0, 60); o.livro = 't20'; }
+    else return null;
+    if (!o.ficha) return null;
+    if (/\bagem\s+no\s+turno\s+d(?:ele|ela)\b/i.test(String(linha || ''))) o.noTurno = true;
+    //  quando começam a agir: o ⏳ do 🐉 só lembra o que o texto diz (os três dizem)
+    if (/\ba\s+partir\s+d[ao]\s+(?:pr[oó]xima\s+rodada|rodada\s+seguinte)/i.test(String(linha || ''))) o.proxima = true;
+    return o;
+  }
+
   function invocacoesDe(cr) {
     const texto = (typeof htmlParaTexto === 'function') ? htmlParaTexto(cr.ataques || '') : '';
     if (!texto) return [];
@@ -3045,14 +3075,16 @@
       // numa janela depois do achado, nunca antes (senão pegaria o Des de
       // OUTRA criatura, de uma habilidade anterior no mesmo texto)
       const mod = desDoCapanga(texto.slice(m.index, m.index + 500));
-      if (mod === null) continue;
+      const fimL = texto.indexOf('\n', m.index), linha = texto.slice(m.index, fimL < 0 ? texto.length : fimL);
+      //  🐾 (37e) sem o Des do capanga, pode ser um reforço com ficha própria
+      const ref = mod === null ? reforcoDoTexto(m[2], nome, linha) : null;
+      if (mod === null && !ref) continue;
       const chave = dado + '|' + nome.toLowerCase();
       if (vistos[chave]) continue;
       vistos[chave] = 1;
       //  🐾 (37d) o capanga por inteiro, lido só da linha desta habilidade, e
       //  o nome dela (o painel 🐾 mostra o texto)
-      const fimL = texto.indexOf('\n', m.index);
-      const a = Object.assign({ dado: dado, nome: nome, mod: mod }, capangaDoTexto(texto.slice(m.index, fimL < 0 ? texto.length : fimL)));
+      const a = ref ? Object.assign({ dado: dado, nome: nome }, ref) : Object.assign({ dado: dado, nome: nome, mod: mod }, capangaDoTexto(linha));
       if (!habs) habs = habilidadesDaCriatura(cr);
       const trecho = m[0].replace(/\s+/g, ' ').slice(0, 40), h = habs.find(x => x.n && String(x.t || '').replace(/\s+/g, ' ').indexOf(trecho) >= 0);
       if (h) a.hab = String(h.n).slice(0, 60);
@@ -3066,10 +3098,13 @@
     return `
           <div class="mz-invocar">
             ${achados.map((a, k) => `
-              <button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
-                      data-dado="${esc(a.dado)}" data-nome="${esc(a.nome)}" data-mod="${a.mod}"
+              ${a.ficha ? `<button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
+                      title="${esc('Rola ' + a.dado + ' e põe essa quantidade de ' + a.ficha + ' (a ficha inteira) nesta cena' + (a.noTurno ? ': agem no turno de quem chamou, sem vez própria na Iniciativa' : ' e na Iniciativa que já está em andamento, cada um com o seu 1d20'))}">
+                🐾 Chamar ${esc(a.nome)} (${esc(a.dado)}) · ficha própria</button>`
+              : `<button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
+                      data-dado="${esc(a.dado)}" data-nome="${esc(a.nome)}" data-mod="${a.mod || 0}"
                       title="Rola ${esc(a.dado)} e acrescenta essa quantidade de «${esc(a.nome)}» na Iniciativa que já está em andamento (Des ${a.mod >= 0 ? '+' : ''}${a.mod})${a.defesa != null ? '. O grupo aparece no pé da cena, com a Defesa, o dano e o 💀 −1' : ''}">
-                🐾 Invocar ${esc(a.nome)} (${esc(a.dado)})</button>`).join('')}
+                🐾 Invocar ${esc(a.nome)} (${esc(a.dado)})</button>`}`).join('')}
           </div>`;
   }
   // Clique no botão acima: rola na hora, anuncia no log da mesa (a mesma
@@ -3096,6 +3131,11 @@
     if (!ini || !ini.quantas || !ini.quantas()) {
       return { erro: 'Abra a Iniciativa (⚔) e monte o combate antes de invocar — assim os capangas entram na lista certa, não numa lista nova.' };
     }
+    const escreve = !(a.ficha && a.noTurno);
+    if (escreve && ini.mando && !ini.mando()) {
+      return { erro: 'Só quem comanda a ⚔ Iniciativa (o mestre ou o auxiliar, no aparelho que transmite) põe linhas nela.' };
+    }
+    if (a.ficha) return chamarReforcos(a, cr, ini);
     const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
             : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
     const qtd = r ? Math.max(0, Math.round(r.total)) : 0;
@@ -3109,7 +3149,77 @@
     const r = invocarNaIniciativa(a, cr);
     if (r.erro) return r;
     render();
-    return { n: r.n, msg: '🐾 ' + a.nome + ': ' + r.n + (r.n === 1 ? ' entrou' : ' entraram') + ' na Iniciativa' };
+    return { n: r.n, msg: r.msg || '🐾 ' + a.nome + ': ' + r.n + (r.n === 1 ? ' entrou' : ' entraram') + ' na Iniciativa' };
+  }
+
+  //  🐾 (37e) o reforço: rola, põe as cópias da ficha na cena de quem chamou
+  //  (o mesmo caminho do 📕 Fichas prontas) e, se eles têm vez própria, na
+  //  Iniciativa — cada linha com o elo da sua criatura, como no ⚔ Montar
+  //  (a vez de cada um abre o 🐉 dele). Não somem no 🧹: são criaturas
+  //  inteiras, e o texto não diz que somem.
+  function chaveSemAcento(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase().trim(); }
+  //  a ficha nos livros do site: { livro, chave, nome } | null. Com a página
+  //  do Tormenta20, o nome vem do texto no plural ("trolls" → "Troll").
+  function fichaDoReforco(a) {
+    const B = _bibl();
+    if (!B || !B.todas || !a || !a.ficha) return null;
+    const alvo = chaveSemAcento(a.ficha), cands = [alvo];
+    if (a.livro) { if (/es$/.test(alvo)) cands.push(alvo.slice(0, -2)); if (/s$/.test(alvo)) cands.push(alvo.slice(0, -1)); }
+    const todas = B.todas().filter(x => x && x.def && (!a.livro || (x.livro && x.livro.chave === a.livro)));
+    for (const c of cands) {
+      const f = todas.find(x => chaveSemAcento(x.def.nome) === c);
+      if (f) return { livro: f.livro.chave, chave: f.def.chave, nome: f.def.nome };
+    }
+    return null;
+  }
+  function ondeEsta(id) {
+    for (let si = 0; si < dados.sessoes.length; si++) {
+      const cenas = dados.sessoes[si].cenas || [];
+      for (let ci = 0; ci < cenas.length; ci++) if ((cenas[ci].criaturas || []).some(x => x.id === id)) return { si: si, ci: ci };
+    }
+    return null;
+  }
+  //  [{ id, nome, turno, morto }] os chamados por `id` que estão na cena dele
+  function chamadosDe(id) {
+    const onde = ondeEsta(String(id || ''));
+    if (!onde) return [];
+    return (dados.sessoes[onde.si].cenas[onde.ci].criaturas || [])
+      .filter(x => x.reforco && x.reforco.deId && x.reforco.deId === String(id))
+      .map(x => ({ id: x.id, nome: String(x.nome || ''), turno: !!x.reforco.turno, morto: !!(x.statusMorte && !x.statusMorte.vivo) }));
+  }
+  function chamarReforcos(a, cr, ini) {
+    const P = window.GA_Pacotes;
+    const ref = fichaDoReforco(a), onde = cr ? ondeEsta(cr.id) : null;
+    if (!ref && P && P.pronto && !P.pronto('bestiario')) {
+      if (P.carregar) P.carregar('bestiario').catch(() => {});
+      return { erro: 'O bestiário ainda está chegando (a ficha de ' + a.ficha + ' pode morar nele): tente de novo num instante.' };
+    }
+    if (!ref) return { erro: 'A ficha «' + a.ficha + '» não está nos livros do site: ponha à mão pelo 📕 Fichas prontas.' };
+    if (!onde) return { erro: 'quem chama não está numa cena do Combates' };
+    const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
+            : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
+    const qtd = Math.min(12, r ? Math.max(0, Math.round(r.total)) : 0);
+    if (!qtd) return { n: 0, msg: '🐾 ' + a.nome + ': o dado deu 0' };
+    let rodada = 0;
+    try { rodada = ini && ini.rodadaAtual ? Number(ini.rodadaAtual()) || 0 : 0; } catch (e) {}
+    const novas = [];
+    for (let k = 0; k < qtd; k++) {
+      const x = inserirFichaNaCena(ref.livro, ref.chave, onde.si, onde.ci, {});
+      if (x && x.cr) {
+        //  quem chamou e quando (o 🐉 dele lembra a chegada e o "no turno de")
+        x.cr.reforco = { de: String(cr.nome || '').slice(0, 60), deId: String(cr.id || ''), rodada: rodada };
+        if (a.noTurno) x.cr.reforco.turno = 1;
+        if (a.proxima) x.cr.reforco.proxima = 1;
+        novas.push(x.cr);
+      }
+    }
+    if (!novas.length) return { erro: 'não deu para pôr «' + ref.nome + '» na cena' };
+    salvar();
+    const quem = novas.length + ' ' + (novas.length === 1 ? ref.nome : a.nome);
+    if (a.noTurno) return { n: novas.length, msg: '🐾 ' + quem + ' na cena: agem no turno de ' + (cr.nome || 'quem chamou') + ', sem vez própria' };
+    const mod = parseInt(((novas[0].stats || {}).iniciativa || {}).padrao, 10) || 0;
+    if (ini.invocar) ini.invocar(ref.nome, novas.length, mod, novas.map(x => ({ criaturaId: x.id, nome: x.nome })));
+    return { n: novas.length, msg: '🐾 ' + quem + ' na cena e na Iniciativa (ficha própria)' };
   }
 
   // ── 🐾 O GRUPO DE CAPANGAS (37d, 11/12/2026, decisão dele) ─────────
@@ -8874,6 +8984,11 @@
       n += c.capangas.length;
       delete c.capangas;
     }
+    //  🐾 (37e) o reforço com ficha própria fica (é criatura inteira), mas a
+    //  chegada dele fica para trás: num combate novo, a rodada do mesmo
+    //  número não é a dele (o ⏳ do 🐉 compara só o número). Não conta no n:
+    //  sozinha, ela não pede o botão.
+    ((c && c.criaturas) || []).forEach(cr => { if (cr && cr.reforco && cr.reforco.rodada) cr.reforco.rodada = 0; });
     return n;
   }
 
@@ -9147,6 +9262,11 @@
       defesaAlvo: defesaComEpica(cr, si).total,
       rdDist: rdDaDistincao(cr),
     };
+    //  🐾 (37e) chamado por outra criatura: só quando há (o resumo do Owlbear não muda de forma)
+    if (cr.reforco && typeof cr.reforco === 'object') {
+      const de = cr.reforco.deId && acharPorId(cr.reforco.deId);
+      o.reforco = { de: String((de && de.nome) || cr.reforco.de || ''), deId: de ? String(de.id) : '', rodada: Number(cr.reforco.rodada) || 0, turno: !!cr.reforco.turno, proxima: !!cr.reforco.proxima };
+    }
     //  🐉 (37a, 11/12/2026) o painel da vez: a cura acelerada e o 🐾 invocar
     const ca = curaAceleradaDe(cr), inv = invocacoesDe(cr);
     if (ca) o.ca = ca;
@@ -9374,9 +9494,9 @@
     //  ⟳ os usos (37c): o painel 🐉 marca, recarrega e lê
     usosDe: usosDe, usar: usarHabilidade, recarregar: recarregarHabilidade,
     //  🐾 o grupo de capangas (37d): o painel da vez do capanga e o do invocador
-    capangasDe: capangasDe, grupoDaLinha: grupoDaLinha, danoDoCapanga: danoDoCapanga,
+    capangasDe: capangasDe, chamadosDe: chamadosDe, grupoDaLinha: grupoDaLinha, danoDoCapanga: danoDoCapanga,
     capangaCaiu: capangaCaiu, menosUmCapanga: menosUmCapanga,
-    _capangaDoTexto: capangaDoTexto, _invocacoesDe: invocacoesDe, _blocoCapangas: blocoCapangas, _fimDaCenaDasCriaturas: fimDaCenaDasCriaturas, _clonarCena: clonarCena,
+    _capangaDoTexto: capangaDoTexto, _invocacoesDe: invocacoesDe, _blocoCapangas: blocoCapangas, _reforcoDoTexto: reforcoDoTexto, _fichaDoReforco: fichaDoReforco, _fimDaCenaDasCriaturas: fimDaCenaDasCriaturas, _clonarCena: clonarCena,
     _limite: limiteDaHabilidade, _estadoDoUso: estadoDoUso, _fimDaCena: fimDaCenaDasCriaturas, _marcasDaCena: marcasDaCena,
     condicoes: () => CONDICOES.filter(c => c.cat !== 'item').map(c => ({ chave: c.chave, nome: c.nome })),
     aoMudar: fn => { if (typeof fn === 'function') ouvintesLuta.push(fn); },

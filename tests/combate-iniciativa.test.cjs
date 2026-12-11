@@ -334,3 +334,9 @@ for (const online of [false, true]) {
     assert.deepEqual([linhas.length, criaturas], [1, ['cr-1']], 'o 💀 é pulado; a criatura com card vai pelo aviso de sempre');
   });
 }
+
+test('🐾 o reforço com ficha própria entra com o elo de cada criatura (o nome dela, não "X 1, X 2")', () => {
+  const h = ambiente(quatro('a'));
+  const ids = h.api.invocar('Guarda', 2, 3, [{ criaturaId: 'cr-9', nome: 'Guarda' }, { criaturaId: 'cr-10', nome: 'Guarda 2' }]);
+  assert.deepEqual(json(ids.map(id => [h.saved().linhas[id].nome, h.saved().linhas[id].criaturaId])), [['Guarda', 'cr-9'], ['Guarda 2', 'cr-10']]);
+});

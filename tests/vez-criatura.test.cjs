@@ -748,3 +748,118 @@ test('🐾 o bloco da cena: um card por grupo, com o contador, a Defesa, o dano 
   ini.linhas = [];
   assert.match(C._blocoCapangas(cena, 0, 0), /×4<\/span>\s*<span class="mz-cap-de">· fora da ⚔ Iniciativa · invocados/);
 });
+
+// ═══ 🐾 37e: O REFORÇO COM FICHA PRÓPRIA ("veja a ficha X") ═══════════
+test('🐾 o reforço: "(veja a ficha X)" e a página do Tormenta20; "no turno dele" sem vez própria', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const ref = (b, n, l) => j(C._reforcoDoTexto(b, n, l));
+  assert.deepEqual(ref('aprendizes (veja a ficha Mago de Batalha de Teste)', 'aprendizes', ''), { ficha: 'Mago de Batalha de Teste' });
+  assert.deepEqual(ref('ogros (veja Tormenta20, p', 'ogros', 'O chefe convoca 1d2 ogros (veja Tormenta20, p. 300). Os ogros agem no turno dele.'),
+    { ficha: 'ogros', livro: 't20', noTurno: true });
+  assert.deepEqual(ref('ogros (veja Tormenta20, p', 'ogros', 'O chefe convoca 1d2 ogros (veja Tormenta20, p. 300). Os ogros agem no turno dele a partir da rodada seguinte.'),
+    { ficha: 'ogros', livro: 't20', noTurno: true, proxima: true }, 'o ⏳ só quando o texto diz quando começam');
+  assert.equal(ref('guardas (veja a ficha deles na página ao lado)', 'guardas', ''), null, 'o nome da ficha começa em maiúscula');
+  assert.equal(ref('lacaios', 'lacaios', ''), null);
+  //  o invocacoesDe põe o reforço na mesma lista do 🐾 (sem o Des de capanga)
+  const chefe = criatura('h', 'Chefe da Guarda', ['40', '40'], { ataques: 'Espada +9 (1d8+5).<br>Chamar Ajuda (Padrão) O chefe invoca 1d3 aprendizes (veja a ficha Mago de Batalha de Teste) que surgem em espaços desocupados em alcance curto. Eles agem a partir da próxima rodada do chefe.' });
+  assert.deepEqual(j(C._invocacoesDe(chefe)), [{ dado: '1d3', nome: 'aprendizes', ficha: 'Mago de Batalha de Teste', proxima: true, hab: 'Chamar Ajuda' }]);
+});
+
+function cenaComChefe(texto, extra) {
+  const chefe = criatura('h', 'Chefe da Guarda', ['40', '40'], { ataques: 'Espada +9 (1d8+5).<br>' + texto });
+  const cena = { nome: 'Portão', criaturas: [chefe] };
+  const chamadas = [];
+  const ini = { rodada: 3, quantas: () => 2, rodadaAtual: () => ini.rodada, combatentes: () => [],
+    invocar(nome, n, mod, elos) { chamadas.push({ nome, n, mod, elos: j(elos) }); return elos.map((e, k) => 'x' + k); } };
+  const livro = { chave: 'ameacasArton', nome: 'Livro de teste' }, cat = { nome: 'Magos', fichas: [{ chave: 'magoTeste', nome: 'Mago de Batalha de Teste', texto: FICHA_MAGO }] };
+  const carregou = [];
+  const C = combates({ painel: ['h'], sessoes: [{ mesa: '', cenas: [cena] }] }, Object.assign({
+    //  o caminho do 📕 Fichas prontas usa estes dois do script.js
+    GA_nl2br: s => String(s ?? ''), GA_limparHtml: s => String(s ?? ''),
+    GA_Iniciativa: ini,
+    GA_Rolagens: { rolarEPublicar: () => ({ total: 2 }), publicar() {} },
+    GA_FichasProntas: { todas: () => [{ livro, cat, def: cat.fichas[0] }], ficha: (l, k) => (l === 'ameacasArton' && k === 'magoTeste' ? { livro, cat, def: cat.fichas[0] } : null), comunsDe: () => null },
+    GA_Pacotes: { pronto: () => true, carregar: n => { carregou.push(n); return Promise.resolve(); } },
+  }, extra || {}));
+  return { C, cena, chamadas, ini, carregou };
+}
+
+test('🐾 chamar o reforço: as cópias da ficha entram na cena e na Iniciativa, cada linha com o elo da sua criatura', () => {
+  const { C, cena, chamadas } = cenaComChefe('Chamar Ajuda (Padrão) O chefe invoca 1d3 aprendizes (veja a ficha Mago de Batalha de Teste) que surgem em espaços desocupados em alcance curto.');
+  const r = j(C.invocar('h', 0));
+  assert.deepEqual(r, { n: 2, msg: '🐾 2 aprendizes na cena e na Iniciativa (ficha própria)' });
+  const novos = cena.criaturas.slice(1);
+  assert.deepEqual(novos.map(x => x.nome), ['Mago de Batalha de Teste', 'Mago de Batalha de Teste 2']);
+  assert.deepEqual(j(novos[0].reforco), { de: 'Chefe da Guarda', deId: 'h', rodada: 3 });
+  assert.equal(chamadas.length, 1);
+  assert.deepEqual(chamadas[0], { nome: 'Mago de Batalha de Teste', n: 2, mod: 5, elos: novos.map(x => ({ criaturaId: x.id, nome: x.nome })) });
+  assert.deepEqual(j(C.daCriatura(novos[0].id).reforco), { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: false, proxima: false });
+  assert.equal('capangas' in cena, false, 'reforço não é grupo de capanga: não some no 🧹');
+  assert.deepEqual(j(C.chamadosDe('h')), novos.map(x => ({ id: x.id, nome: x.nome, turno: false, morto: false })));
+  //  quem chamou saiu da cena: o elo do 🐉 se desfaz (o "↩" não fica morto)
+  cena.criaturas.shift();
+  assert.deepEqual(j(C.daCriatura(novos[0].id).reforco), { de: 'Chefe da Guarda', deId: '', rodada: 3, turno: false, proxima: false });
+});
+
+test('🐾 quem não comanda a ⚔ Iniciativa ouve ANTES do dado (antes rolava, a Iniciativa recusava calada e o recado dizia "entraram")', () => {
+  const rolou = [];
+  const x = cenaComChefe('Chamar Ajuda (Padrão) O chefe invoca 1d3 aprendizes (veja a ficha Mago de Batalha de Teste) que surgem em espaços desocupados.',
+    { GA_Rolagens: { rolarEPublicar: e => { rolou.push(e); return { total: 2 }; }, publicar() {} } });
+  x.ini.mando = () => false;
+  assert.match(x.C.invocar('h', 0).erro, /Só quem comanda a ⚔ Iniciativa/);
+  assert.deepEqual(rolou, []);
+  assert.equal(x.cena.criaturas.length, 1);
+  //  o capanga também (o caminho do 37d)
+  const C = combates({ painel: ['x'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [criatura('x', 'Xamã', ['20', '20'], { ataques: 'Chamar Lacaios (Padrão) O xamã invoca 1d4+1 lacaios em espaços desocupados em alcance curto. Os lacaios têm Des 3 e 1 PV.' })] }] }] },
+    { GA_Iniciativa: { quantas: () => 2, mando: () => false, invocar: () => { throw new Error('não devia chamar'); } }, GA_Rolagens: { rolarEPublicar: e => { rolou.push(e); return { total: 2 }; } } });
+  assert.match(C.invocar('x', 0).erro, /Só quem comanda/);
+  assert.deepEqual(rolou, []);
+});
+
+test('🐾 a cópia da cena: o reforço passa a ser chamado pela CÓPIA de quem chamou, e a chegada fica para trás', () => {
+  const { C, cena } = cenaComChefe('Abrir a Jaula (Completa) O chefe convoca 1d3 aprendizes (veja a ficha Mago de Batalha de Teste). Os aprendizes agem no turno dele a partir da rodada seguinte.');
+  C.invocar('h', 0);
+  const copia = C._clonarCena(cena);
+  const chefe = copia.criaturas[0], ap = copia.criaturas[1];
+  assert.notEqual(chefe.id, 'h');
+  assert.deepEqual(j(ap.reforco), { de: 'Chefe da Guarda', deId: chefe.id, rodada: 0, turno: 1, proxima: 1 });
+  assert.deepEqual(j(cena.criaturas[1].reforco).deId, 'h', 'a original não muda');
+  //  o 🧹: o reforço fica na cena, a chegada fica para trás
+  assert.equal(C._fimDaCena(cena), 0, 'sozinha, a chegada não conta como marca');
+  assert.equal(cena.criaturas.length, 3);
+  assert.deepEqual(j(cena.criaturas[1].reforco), { de: 'Chefe da Guarda', deId: 'h', rodada: 0, turno: 1, proxima: 1 });
+});
+
+test('🐾 o reforço que age no turno de quem chamou não ganha linha; ficha que falta e bestiário que não chegou avisam', () => {
+  let x = cenaComChefe('Abrir a Jaula (Completa) O chefe convoca 1d3 aprendizes (veja a ficha Mago de Batalha de Teste), que surgem em espaços desocupados. Os aprendizes agem no turno dele a partir da rodada seguinte.');
+  assert.deepEqual(j(x.C.invocar('h', 0)), { n: 2, msg: '🐾 2 aprendizes na cena: agem no turno de Chefe da Guarda, sem vez própria' });
+  assert.equal(x.chamadas.length, 0);
+  assert.deepEqual(j(x.cena.criaturas[1].reforco), { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: 1, proxima: 1 });
+  assert.deepEqual(j(x.C.chamadosDe('h')).map(c => [c.nome, c.turno]), [['Mago de Batalha de Teste', true], ['Mago de Batalha de Teste 2', true]]);
+  x = cenaComChefe('Chamar Ajuda (Padrão) O chefe invoca 1d3 aprendizes (veja a ficha Ninguém Conhecido) que surgem em espaços desocupados.');
+  assert.match(x.C.invocar('h', 0).erro, /A ficha «Ninguém Conhecido» não está nos livros do site/);
+  assert.equal(x.cena.criaturas.length, 1);
+  x = cenaComChefe('Abrir os Canis (Completa) O chefe convoca 1d3 cães (veja Tormenta20, p. 300), que surgem em espaços desocupados.', { GA_Pacotes: { pronto: () => false, carregar: () => Promise.resolve() } });
+  assert.match(x.C.invocar('h', 0).erro, /O bestiário ainda está chegando/);
+});
+
+test('🐾 o 🐉 do reforço: o aviso de quem chegou nesta rodada e o "age no turno de"', () => {
+  let h = V._htmlPainel(opcoes({ rodada: 3, cr: cr({ reforco: { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: false, proxima: true } }) }));
+  assert.match(h, /⏳ Chegou nesta rodada: o texto diz que age a partir da próxima rodada de Chefe da Guarda\./);
+  assert.doesNotMatch(h, /data-vc="ver"/, 'com vez própria, sem o ↩');
+  h = V._htmlPainel(opcoes({ rodada: 3, cr: cr({ reforco: { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: false, proxima: false } }) }));
+  assert.doesNotMatch(h, /Chegou nesta rodada/, 'o texto não diz quando começam: sem o ⏳');
+  h = V._htmlPainel(opcoes({ rodada: 4, cr: cr({ reforco: { de: 'Chefe da Guarda', deId: 'h', rodada: 3, turno: false, proxima: true } }) }));
+  assert.doesNotMatch(h, /Chegou nesta rodada|Chamado por/);
+  h = V._htmlPainel(opcoes({ rodada: 5, cr: cr({ reforco: { de: 'Finntroll', deId: 'f1', rodada: 3, turno: true, proxima: true } }) }));
+  assert.match(h, /🐾 Chamado por Finntroll: age no turno de Finntroll, sem vez própria na ⚔ Iniciativa\./);
+  assert.match(h, /<button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="f1" aria-label="Voltar ao painel de Finntroll">↩ Finntroll<\/button>/);
+  assert.doesNotMatch(V._htmlPainel(opcoes({ rodada: 5, cr: cr({ reforco: { de: 'Finntroll', deId: '', rodada: 3, turno: true } }) })), /data-vc="ver"/, 'quem chamou saiu: sem o ↩');
+  //  o 🐉 de quem chamou: os que agem no turno dele, cada um com o seu 🐉 (o caído e o de vez própria não)
+  h = V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '1d3+1', nome: 'trolls', ficha: 'trolls', livro: 't20', noTurno: true }] }),
+    chamados: [{ id: 't1', nome: 'Troll', turno: true, morto: false }, { id: 't2', nome: 'Troll 2', turno: true, morto: true }, { id: 'g1', nome: 'Guarda', turno: false, morto: false }] }));
+  assert.match(h, /🐾 Agem neste turno, sem vez própria:/);
+  assert.match(h, /data-vc="ver" data-id="t1" aria-label="Abrir o painel de Troll">🐉 Troll<\/button>/);
+  assert.doesNotMatch(h, /data-id="t2"|data-id="g1"/);
+  assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '1d4', nome: 'guardas', ficha: 'Guarda de Teste' }] }) })), /🐾 1d4 guardas · ficha própria<\/button>/);
+});
