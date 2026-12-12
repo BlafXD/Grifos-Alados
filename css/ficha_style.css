@@ -3772,6 +3772,15 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .fi-pod-esc-conta { display: block; font-size: 0.82rem; color: var(--text-dim); }
 .fi-pod-esc-falta { display: block; font-size: 0.84rem; color: var(--rust-dark); }
 .fi-pod-aviso { margin: 0.4rem 0 0; font-size: 0.9rem; color: var(--carmim); }
+/* o cartão do poder que saiu da lista (ideia 45, 11/12/2026): onde a escolha
+   mora agora. Nota, não erro: o fio de ouro das faixas do cartão */
+.fi-pod-saiu {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 2px solid var(--gold-deep);
+  font-size: var(--fs-md);
+  color: var(--ink-faded);
+}
 
 /* ── a busca: os filtros de grupo (as sub-árvores) ─────────────── */
 .fi-pod-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.5rem; }

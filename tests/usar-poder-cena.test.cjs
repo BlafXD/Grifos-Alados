@@ -320,3 +320,24 @@ test('a tabela: todo 🎬 tem efeito, o PM a mais é coerente e as correções d
   //  Revoada de Texugos: o +2 é no dano corpo a corpo e na Defesa; a RD é de cada texugo gasto (Deuses Menores p. 48)
   assert.deepEqual(json(A['revoada-de-texugos']), [{ a: 'dano', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }]);
 });
+
+test('45c: a Tomada Furtiva segue a regra das posturas (decisão dele) — 2 PM, a cena, e uma postura por vez com as do cavaleiro', () => {
+  const corvo = { grupo: 'distincao', distincao: 'cavaleiro-do-corvo' };
+  const tf = poder('dist-corvo-tomada-furtiva', 'Postura de Combate: Tomada Furtiva', corvo);
+  const outro = poder('dist-corvo-outro', 'Outro do Corvo', corvo);
+  const muralha = poder('cavaleiro--postura-de-combate-muralha-intransponivel', 'Postura de Combate: Muralha Intransponível', { classe: 'cavaleiro' });
+  const kT = 'poder:' + tf.id, kM = 'poder:' + muralha.id;
+  const { t, f } = ficha([{ classe: 'cavaleiro', nivel: 6 }], [tf, outro, muralha], 30);
+  assert.equal(t.custoDoUso(f, t.fonteAuto(f, kT), 0), 2);
+  assert.match(t.custoPmDe(f, kT, '', tf.texto.join(' '), tf.nome, 'poder').caixa, /2 PM <em>pela regra das posturas<\/em>/);
+  const xa0 = extraDano(t, f, f.ataques[1]), xe0 = extraDano(t, f, f.ataques[0]), pm0 = t.pmAtual(f);
+  assert.equal(t.usarPoder(f, kT).pm, 2);
+  assert.equal(t.pmAtual(f), pm0 - 2);
+  //  +2 à distância, e +1 a cada dois OUTROS poderes da distinção: com um só, ainda +2 (Heróis de Arton p. 141)
+  assert.equal(extraDano(t, f, f.ataques[1]), xa0 + 2, 'o arco ganha');
+  assert.equal(extraDano(t, f, f.ataques[0]), xe0, 'a espada não');
+  //  assumir a Muralha tira a Tomada Furtiva (uma postura por vez, Tormenta20 p. 54)
+  assert.deepEqual(json(t.usarPoder(f, kM).trocou), ['Postura de Combate: Tomada Furtiva']);
+  assert.equal(usos(f, kT).length, 0);
+  assert.equal(extraDano(t, f, f.ataques[1]), xa0);
+});

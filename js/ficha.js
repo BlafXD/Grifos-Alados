@@ -10349,6 +10349,13 @@
       </div>`;
   }
 
+  //  🧹 O que a lista de poderes tinha e o livro não chama de poder (ideia 45,
+  //  11/12/2026): saiu da lista, e a ficha que já tem continua somando (a
+  //  tabela do ⚡ ficou). O cartão diz onde a escolha mora de verdade.
+  const PODER_QUE_NAO_E = {
+    'cavaleiro--bastiao': 'Saiu da lista de poderes: no livro, o Bastião é uma das duas escolhas do Caminho do Cavaleiro (5º nível, Tormenta20 p. 55). A redução de dano dele se liga no ⚡ do Caminho do Cavaleiro, nas habilidades da classe; depois, tire este cartão.',
+    'cavaleiro--montaria': 'Saiu da lista de poderes: no livro, a Montaria é uma das duas escolhas do Caminho do Cavaleiro (5º nível, Tormenta20 p. 55). Os bônus dela se ligam no ⚡ do Caminho do Cavaleiro, nas habilidades da classe; depois, tire este cartão.',
+  };
   //  O cartão de um poder. O nome inteiro é o botão que recolhe e abre —
   //  uma ficha de nível alto tem poder demais para deixar tudo aberto.
   //  `pos`/`quantos` são o lugar DENTRO da gaveta em que o cartão está
@@ -10475,13 +10482,14 @@
         ${fechado ? linhaRecadoUso(f, kPm, 'cartao') : `
         <div class="fi-pod-corpo">
           ${fonte ? `<p class="fi-pod-fonte">${esc(fonte)}</p>` : ''}
+          ${PODER_QUE_NAO_E[p.pid] ? `<p class="fi-pod-saiu" role="note">${esc(PODER_QUE_NAO_E[p.pid])}</p>` : ''}
           <div class="fi-pod-desc">${textoDoPoder(p)}</div>
           ${p.preReq ? `<p class="fi-pod-req"><strong>Pré-requisito:</strong> ${esc(p.preReq)}</p>` : ''}
           ${p.custo ? `<p class="fi-pod-req"><strong>Custo:</strong> ${esc(p.custo)}</p>` : ''}
           <p class="fi-pod-magica-linha">
             <button type="button" class="fi-mini${p.magicaMao ? ' fi-mini--on' : ''}" data-acao="poder-magica" data-i="${i}"
                     title="Para poder em que a magia depende da sua escolha, ou escrito à mão">${magica ? '✦ tirar a marca de mágica' : '✦ marcar como mágica'}</button>
-            <small>${base ? (magicaLivro ? 'o livro imprime o ✦ neste poder' : 'o livro não imprime o ✦ neste poder') : 'poder escrito à mão'}${p.magicaMao ? ' · <strong>marcado à mão</strong> (clique de novo para voltar ao livro)' : ''}</small>
+            <small>${base ? (magicaLivro ? 'o livro imprime o ✦ neste poder' : 'o livro não imprime o ✦ neste poder') : PODER_QUE_NAO_E[p.pid] ? 'saiu da lista de poderes' : 'poder escrito à mão'}${p.magicaMao ? ' · <strong>marcado à mão</strong> (clique de novo para voltar ao livro)' : ''}</small>
           </p>
           ${simbionte ? blocoImplante(f, p, i) : ''}
           ${SIMB_PECA[p.pid] && p.implante !== 'falhou' ? blocoPecaSimbionte(f, p.pid) : ''}

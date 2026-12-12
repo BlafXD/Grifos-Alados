@@ -10,7 +10,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const INTERNAS = 'defesa, valorPericia, valorAtaque, pvMax, pmMax, rdTotal, cargaMax, deslocamento, ' +
   'penalidadeArmadura, danoComExtras, danoCriticoExpr, margemAtq, multAtq, fontesAuto, autoLigado, ' +
   'gravaAuto, avisoAuto, faixaAuto, etiquetaAuto, autoAntesDeGanhar, partesBreakdown, contaDefesa, contaPv, ' +
-  'linhaAutoAtq, valorAuto';
+  'linhaAutoAtq, valorAuto, cartaoPoder';
 function ambiente() {
   const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -348,4 +348,21 @@ test('45: o que faltava somar — Estirpe Arcana, Vitalidade das Fadas, Bolsões
   //  Corpo Ideal: RD 10 no 20º nível de atleta
   const rdAtleta = n => { const h = deHoje({ classes: [{ classe: 'atleta', nivel: n }] }); return h.t.rdTotal(h.f).v; };
   assert.deepEqual([rdAtleta(19), rdAtleta(20)], [0, 10]);
+});
+
+test('45c: Bastião e Montaria saíram da lista de poderes — no livro são as escolhas do Caminho do Cavaleiro (Tormenta20 p. 55)', () => {
+  const w = {};
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/poderes-classe-data.js'), 'utf8'), vm.createContext({ window: w, console }));
+  const ids = w.GA_PODERES_CLASSE.map(p => p.id);
+  assert.ok(ids.includes('cavaleiro--torre-armada'), 'a lista do cavaleiro continua lá');
+  assert.ok(!ids.includes('cavaleiro--bastiao') && !ids.includes('cavaleiro--montaria'), 'as duas escolhas não são poder');
+  //  a ficha que já tem o cartão continua somando (a tabela ficou), sem dobrar o Caminho, e o cartão diz onde a escolha mora
+  const cls = { grupo: 'classe', classe: 'cavaleiro' };
+  const bas = poder('cavaleiro--bastiao', 'Bastião', cls);
+  const { t: tt, f } = deHoje({ classes: [{ classe: 'cavaleiro', nivel: 6 }], poderes: [bas],
+    armadura: { nome: 'Armadura completa', bonus: 10, penalidade: 5, pesada: true } });
+  assert.ok(tt.fontesAuto(f).some(x => x.nome === 'Bastião'));
+  assert.match(tt.cartaoPoder(f, f.poderes[0], 0, 0, 1), /Saiu da lista de poderes: no livro, o Bastião é uma das duas escolhas do Caminho do Cavaleiro/);
+  const outro = deHoje({ poderes: [poder('cavaleiro--torre-armada', 'Torre Armada', cls)] });
+  assert.doesNotMatch(outro.t.cartaoPoder(outro.f, outro.f.poderes[0], 0, 0, 1), /Saiu da lista/, 'o aviso é só deles');
 });

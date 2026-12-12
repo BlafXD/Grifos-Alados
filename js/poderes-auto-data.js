@@ -327,6 +327,10 @@
     'cavaleiro--pajem': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Pajem — Tormenta20 p. 54
     'cavaleiro--postura-de-combate-muralha-intransponivel': [{ a: 'defesa', v: 1, c: 1 }, { a: 'pericia', k: 'reflexos', v: 1, c: 1 }],   // Postura de Combate: Muralha Intransponível — Tormenta20 p. 54
     'cavaleiro--torre-armada': [{ a: 'dano', v: 5, c: 1 }],   // Torre Armada — Tormenta20 p. 55
+    //  Bastião e Montaria SAÍRAM da lista de poderes (11/12/2026, ideia 45): no
+    //  livro são as duas escolhas do Caminho do Cavaleiro (5º nível), que já
+    //  soma pela habilidade fixa. Ficam aqui para a ficha que já os tem não
+    //  perder o número calada; o cartão dela diz onde a escolha mora.
     'cavaleiro--bastiao': [{ a: 'rd', v: 5, q: 'pesada', soma: 'bastiao' }],   // Bastião — Tormenta20 p. 55
     'cavaleiro--montaria': [{ a: 'pericia', k: 'adestramento', v: 5, c: 1 }, { a: 'pericia', k: 'cavalgar', v: 5, c: 1 }],   // Montaria — Tormenta20 p. 55
     'cavaleiro--armas-da-cavalaria': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Armas da Cavalaria — Heróis de Arton p. 61
@@ -503,6 +507,10 @@
     //  até o fim da cena, uma de cada vez.
     'cavaleiro--postura-de-combate-muralha-intransponivel': { q: 'cena', pm: 2, postura: 1, mais: { v: 1, pm: 2 }, nota: 'com escudo; o deslocamento cai para 3m' },   // Tormenta20 p. 54: +1 a cada 2 PM a mais
     'cavaleiro--postura-de-combate-armamento-pesado': { q: 'cena', pm: 2, postura: 1, mais: { max: 3, v: 1 }, nota: 'com arma corpo a corpo de duas mãos; ataque todo turno para mantê-la' },   // Heróis de Arton p. 64: +1 por PM a mais, até +5
+    //  A Tomada Furtiva é postura de uma distinção, e o texto dela não diz
+    //  preço nem duração: segue a regra geral das posturas (Tormenta20 p. 54),
+    //  decisão dele em 11/12/2026 (ideia 45)
+    'dist-corvo-tomada-furtiva': { q: 'cena', pm: 2, postura: 1, nota: 'ação de movimento; o mirar como ação livre e a Furtividade sem penalidade ao se mover ficam à mão' },   // Heróis de Arton p. 141
   };
 
   // ══ ⚡ A TABELA CRESCE (ideia 45, 11/12/2026) ═════════════════════════
