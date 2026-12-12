@@ -952,6 +952,10 @@
           if (/^(ataque|dano|ambos)$/.test(x.p.onde)) p.onde = x.p.onde;
           if (Object.keys(p).length) limpo[k].p = p;
         }
+        //  ×N (ideia 45): o contador, de 0 a 20, e o turno em que contou
+        const n = parseInt(x.n, 10);
+        if (n >= 0) limpo[k].n = Math.min(20, n);
+        if (limpo[k].n != null && typeof x.nk === 'string' && x.nk) limpo[k].nk = x.nk.slice(0, 80);
       });
       f.auto = a.ver ? { ver: a.ver >= VER_AUTO ? VER_AUTO : a.ver >= 2 ? 2 : 1, f: limpo } : { f: limpo };
     }
@@ -3065,6 +3069,16 @@
   function rotFonteAuto(x, comItem) {
     return (x.ic || '⚡') + ' ' + x.nome + (comItem && x.fo && x.fo.item ? ' (' + x.fo.de + ')' : '');
   }
+  //  Grava onde vale o efeito i. O poder de uma arma só soma em duas coisas
+  //  (o Arsenal: dano e crítico): a primeira escolha vale também para a
+  //  outra que está vazia — a mesma arma, sem escolher duas vezes (ideia
+  //  45, 11/12/2026). A que já tem escolha fica como está.
+  function escolheAuto(f, fo, i, valor) {
+    const st = gravaAuto(f, fo);
+    if (valor) st.e['i' + i] = valor; else delete st.e['i' + i];
+    if (valor && fo.efs[i].e === 'ataque') fo.efs.forEach((ef, j) => { if (j !== i && ef.e === 'ataque' && !st.e['i' + j]) st.e['i' + j] = valor; });
+    return st;
+  }
   function autoEscolha(f, fo, i) {
     const st = estadoAuto(f, fo.chave);
     return (st && st.e && st.e['i' + i]) || '';
@@ -3080,6 +3094,9 @@
     //  ⚔ o uso de agora e a escolha dele (ideia 35) ficam onde estão
     if (Array.isArray(velho.u) && velho.u.length) novo.u = velho.u;
     if (velho.p && typeof velho.p === 'object') novo.p = velho.p;
+    //  ×N (ideia 45) o contador e o turno em que contou
+    if (typeof velho.n === 'number') novo.n = velho.n;
+    if (velho.nk) novo.nk = velho.nk;
     return (f.auto.f[fo.chave] = novo);
   }
   //  A condição que a ficha MEDE sozinha: a armadura vestida (o ✓ da peça,
@@ -3122,6 +3139,7 @@
       case 'distOutros': return Math.max(0, nDistincao(f, fo.distincao) - 1);
       case 'patamar':    return Math.max(0, ['iniciante', 'veterano', 'campeão', 'lenda'].indexOf(patamar(n)));
       case 'impar':      return Math.ceil(n / 2);
+      case 'pilha':      return pilhaN(f, fo);                     // ×N (ideia 45)
       //  "para cada outro poder que você possua que tenha Encouraçado como
       //  pré-requisito": o pré-requisito copiado em cada poder da ficha, item a
       //  item ("Conjurador Encouraçado" é outro poder e não conta)
@@ -3133,11 +3151,79 @@
     }
     return 0;
   }
+  //  ×N (ideia 45, 11/12/2026, pedido dele): o bônus que cresce a cada vez
+  //  na mesa — o Sanguinário, o Estudar o Adversário, o Exército de Um Grupo
+  //  Só (por aliado)… O jogador conta no − / + do cartão; o N mora na linha
+  //  da fonte (`n`, e `nk` é o turno em que contou). Sem N guardado vale o
+  //  começo da tabela: 1, porque ligar o interruptor é a primeira vez — e o
+  //  número de quem já tinha ligado não muda.
+  function pilhaDe(fo) {
+    const P = window.GA_PODERES_PILHA;
+    return (P && fo && !fo.item && P[fo.tab]) || null;
+  }
+  function pilhaN(f, fo) {
+    const st = estadoAuto(f, fo.chave), P = pilhaDe(fo);
+    if (st && typeof st.n === 'number') return st.n;
+    return P && P.n0 != null ? P.n0 : 1;
+  }
+  //  O teto: um número, o nível do personagem ou o atributo de agora. O
+  //  «limitado pela sua Força» limita o BÔNUS (como o «soma sua Força na
+  //  Defesa, limitado pelo seu nível»), e com Força 0 o bônus é 0.
+  function tetoAuto(f, m) {
+    return typeof m === 'number' ? m : m === 'nivel' ? nivel(f) : atr(f, m);
+  }
+  function textoTeto(m) {
+    return typeof m === 'number' ? String(m) : m === 'nivel' ? 'o seu nível' : (m === 'car' ? 'o seu ' : 'a sua ') + nomeAtr(m);
+  }
+  //  Até onde o + vai: o N que o livro dá (os ancestrais), ou aquele em que
+  //  todo efeito chegou no teto (com Força 3, o Sanguinário para no ×3)
+  function pilhaMax(f, fo) {
+    const P = pilhaDe(fo), efs = fo.efs.filter(ef => ef.x === 'pilha');
+    let max = (P && P.ate) || 20;
+    if (efs.length && efs.every(ef => ef.max != null && ef.p > 0))
+      max = Math.min(max, Math.max(1, ...efs.map(ef => Math.ceil((tetoAuto(f, ef.max) - (Number(ef.v) || 0)) / ef.p))));
+    return max;
+  }
+  //  Valendo: um interruptor do ×N ligado, ou o uso que dura (⚔ Usar)
+  function pilhaValendo(f, fo) {
+    return fo.efs.some((ef, i) => ef.x === 'pilha' && autoLigado(f, fo, i)) || usosDe(f, fo.chave).some(x => x.dur);
+  }
+  //  Contando: valendo, ou com um N guardado (o que se paga conta à parte)
+  function pilhaContando(f, fo) {
+    const st = estadoAuto(f, fo.chave);
+    return pilhaValendo(f, fo) || !!(st && typeof st.n === 'number');
+  }
+  //  O número do cartão: o poder que se paga (⚔ Usar) mostra sempre o N; o
+  //  de interruptor mostra 0 desligado — o + liga, e o − do 1 desliga
+  function pilhaMostra(f, fo) { return usoTab(fo) || pilhaValendo(f, fo) ? pilhaN(f, fo) : 0; }
+  //  O − e o +. Devolve se mudou.
+  function mudaPilha(f, fo, d) {
+    const pago = !!usoTab(fo), vale = pilhaValendo(f, fo);
+    const n = pilhaMostra(f, fo), novo = Math.max(0, Math.min(pilhaMax(f, fo), n + d));
+    if (novo === n) return false;
+    if (!pago && novo === 0) return zeraPilha(f, fo);
+    const st = gravaAuto(f, fo);
+    if (!pago && !vale) st.l = fo.efs.map((ef, i) => ef.x === 'pilha' ? '1' : st.l.charAt(i) || '0').join('');
+    st.n = novo;
+    const K = chaveTurnoAgora();
+    if (K) st.nk = K; else delete st.nk;
+    return true;
+  }
+  //  Zera: o interruptor do ×N desliga e o N volta ao começo
+  function zeraPilha(f, fo) {
+    const st = estadoAuto(f, fo.chave);
+    const lig = fo.efs.some((ef, i) => ef.x === 'pilha' && autoLigado(f, fo, i));
+    if (!lig && !(st && typeof st.n === 'number')) return false;
+    const g = gravaAuto(f, fo);
+    g.l = fo.efs.map((ef, i) => ef.x === 'pilha' ? '0' : g.l.charAt(i) || '0').join('');
+    delete g.n; delete g.nk;
+    return true;
+  }
   //  valor = v + p × ⌊(C − desde) ÷ cada⌋, até max (+ o atributo, se houver)
   function valorAuto(f, ef, fo) {
     let v = Number(ef.v) || 0;
     if (ef.x) v += (Number(ef.p) || 0) * Math.max(0, Math.floor((contadorAuto(f, ef, fo) - (ef.desde || 0)) / (ef.cada || 1)));
-    if (ef.max != null) v = Math.min(v, ef.max);
+    if (ef.max != null) v = Math.min(v, Math.max(0, tetoAuto(f, ef.max)));
     if (ef.atr) v += atrBase(f, ef.atr);
     //  ⚒ "ignora a penalidade de armadura do item" nesta perícia (Acrobático)
     if (ef.pen && fo && fo.item && itemEmUso(f, fo)) v += penPeca(f, fo.fam);
@@ -3465,6 +3551,14 @@
       });
       if (st.u.length !== n) mudou = true;
     });
+    //  ×N (ideia 45): o que conta só neste turno, ou até o começo do
+    //  próximo, zera — menos o contado NESTE turno (o outro aparelho que
+    //  vê o começo do turno atrasado)
+    fontesAuto(f).forEach(fo => {
+      const P = pilhaDe(fo), st = estadoAuto(f, fo.chave);
+      if (!P || (P.dura !== 'turno' && P.dura !== 'proximo') || (st && st.nk === K)) return;
+      if (zeraPilha(f, fo)) { mudou = true; if (saiu.indexOf(fo.nome) < 0) saiu.push(fo.nome); }
+    });
     if (mudou) sujar(f.id, 'auto');
     return { mudou: mudou, saiu: saiu };
   }
@@ -3504,6 +3598,8 @@
       st.u = st.u.filter(x => x.dur === 'cena' || (!x.atq && !x.dur && U.fim !== 'turno'));
       if (st.u.length !== n) mudou = true;
     });
+    //  ×N (ideia 45): o de turno zera com o combate; o da cena fica
+    fontesAuto(f).forEach(fo => { const P = pilhaDe(fo); if (P && P.dura !== 'cena' && zeraPilha(f, fo)) mudou = true; });
     if (mudou) sujar(f.id, 'auto');
     return mudou;
   }
@@ -3517,6 +3613,8 @@
         if (r) { n++; devolveu += r.devolveu || 0; }
       });
     });
+    //  ×N (ideia 45): a cena acabou, a conta também
+    fontesAuto(f).forEach(fo => { if (pilhaDe(fo) && zeraPilha(f, fo)) { n++; sujar(f.id, 'auto'); } });
     return { n: n, devolveu: devolveu };
   }
   //  Os usos de agora, para o 🧹 e para o «⚡ O que está me afetando agora»
@@ -3633,6 +3731,8 @@
     if (i < 0) return null;
     const x = st.u.splice(i, 1)[0];
     sujar(f.id, 'auto');
+    //  ×N (ideia 45): acabou o uso, acabou a conta dele
+    if (x.dur && fo && pilhaDe(fo) && !st.u.some(y => y.dur)) { delete st.n; delete st.nk; }
     const fim = acabou || (x.dur === 'cena' && !usoRecente(x));
     if (x.atq || !x.pm || x.serviu || (x.dur && fim)) {
       const r = { devolveu: 0, nome: fo ? fo.nome : '', dur: x.dur || '' };
@@ -3734,8 +3834,9 @@
     }
     return s;
   }
-  function explicaEscala(ef) {
+  function explicaEscala(ef, fo) {
     if (!ef.x) return '';
+    const P = ef.x === 'pilha' && pilhaDe(fo);
     const c = ef.cada > 1 ? ef.cada : 0;
     const por = {
       nivel:      c ? 'a cada ' + c + ' níveis' : 'por nível',
@@ -3746,8 +3847,9 @@
       patamar:    'por patamar depois de iniciante',
       impar:      'por nível ímpar',
       req:        'por outro poder seu que tem ' + (ef.req || '') + ' como pré-requisito',
+      pilha:      'por ' + (P ? P.conta[0] : 'vez') + ' (conte no ×N ao lado)',
     }[ef.x] || '';
-    return sinal(ef.p || 0) + ' ' + por + (ef.desde ? ', a partir do ' + ef.desde + 'º' : '') + (ef.max != null ? ', até ' + ef.max : '');
+    return sinal(ef.p || 0) + ' ' + por + (ef.desde ? ', a partir do ' + ef.desde + 'º' : '') + (ef.max != null ? ', até ' + textoTeto(ef.max) : '');
   }
   function seletorAuto(f, ef, fo, i, escolha) {
     const ops = ef.e === 'ataque'
@@ -3779,7 +3881,7 @@
       !fo.item && ef.q ? 'Só vale ' + AUTO_Q[ef.q] + (vale ? ' — e vale agora.' : ' — não vale agora; a ficha confere sozinha.') : '',
       superado ? 'Não acumula com ' + superado + ': entre os encantos do mesmo item vale o maior (p. 334).' : '',
       ef.a === 'danoDado' ? 'Entra como dano extra, que não multiplica no crítico (p. 231).' : '',
-      ef.x ? 'Cresce: ' + explicaEscala(ef) + '.' : '',
+      ef.x ? 'Cresce: ' + explicaEscala(ef, fo) + '.' : '',
       ef.atr ? 'Soma também a ' + nomeAtr(ef.atr) + '.' : '',
       ef.pen ? 'Já devolve a penalidade desta peça nesta perícia.' : '',
       ef.e && !escolha ? 'Escolha ao lado onde ele vale.' : '',
@@ -3792,6 +3894,24 @@
                 title="${esc(dica)}">${esc(texto)}</button>${ef.e ? seletorAuto(f, ef, fo, i, escolha) : ''}
       </span>`;
   }
+  //  ×N (ideia 45) o − / + do bônus que cresce na mesa: o número, o que se
+  //  conta, e na dica quando contar mais um e quando zera
+  const DURA_PILHA = { turno: 'Zera no começo do seu próximo turno: vale só neste turno.',
+    proximo: 'Zera no começo do seu próximo turno.', cena: 'Zera no 🧹 do fim da cena.' };
+  function controlePilha(f, fo) {
+    const P = pilhaDe(fo);
+    if (!P) return '';
+    const n = pilhaMostra(f, fo), max = pilhaMax(f, fo), nome = esc(fo.nome), k = esc(fo.chave);
+    const dica = ['Conte mais um ' + P.quando + '.', P.fim ? P.fim.charAt(0).toUpperCase() + P.fim.slice(1) + '.' : '',
+      DURA_PILHA[P.dura] || '', n >= max ? 'Chegou ao limite (' + max + ').' : ''].filter(Boolean).join(' ');
+    return `<span class="fi-auto-pilha" role="group" aria-label="Contador de ${nome}" title="${esc(dica)}">
+        <button type="button" class="fi-mini fi-auto-pilha-btn" data-acao="auto-pilha" data-k="${k}" data-d="-1"
+                ${n > 0 ? '' : 'disabled'} aria-label="Contar um a menos em ${nome}">−</button>
+        <span class="fi-auto-pilha-n">×${n} ${esc(n === 1 ? P.conta[0] : P.conta[1])}</span>
+        <button type="button" class="fi-mini fi-auto-pilha-btn" data-acao="auto-pilha" data-k="${k}" data-d="1"
+                ${n < max ? '' : 'disabled'} aria-label="Contar mais um em ${nome}">＋</button>
+      </span>`;
+  }
   //  A faixa ⚡ do cartão do poder: um interruptor por efeito.
   function faixaAuto(f, chave) {
     const fo = fonteAuto(f, chave);
@@ -3800,7 +3920,7 @@
     //  ⚔ (ideia 35) o poder que se usa num ataque: o Usar mora aqui também
     const usar = usoTab(fo) ? `<span class="fi-auto-usar">${controleUso(f, fo)}</span>` : '';
     return `<div class="fi-auto" role="group" aria-label="O que ${esc(fo.nome)} soma na ficha">
-        <span class="fi-auto-rot" title="Ligado, o número entra na conta e aparece no ⓘ com o nome do poder. Tracejado: só quando valer — ligue na hora.">⚡ Soma na ficha</span>${chips}${usar}
+        <span class="fi-auto-rot" title="Ligado, o número entra na conta e aparece no ⓘ com o nome do poder. Tracejado: só quando valer — ligue na hora.">⚡ Soma na ficha</span>${chips}${controlePilha(f, fo)}${usar}
       </div>${usar ? linhaRecadoUso(f, fo.chave, 'cartao') : ''}`;
   }
   //  ⚒ A faixa do ITEM: os interruptores de todas as melhorias, do material e
@@ -7959,12 +8079,22 @@
     return usosEmJogo(f).filter(u => u.x.dur).map(u => {
       const partes = u.fo.efs.filter(ef => autoCondOk(f, ef.q)).map(ef => rotuloAuto(ef, valorComUso(f, ef, u.fo, u.x), ''));
       return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">${icUso(u.x)} <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
-          <em>${esc(quandoComNota(u.fo, u.x))}</em></span>${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
+          <em>${esc(quandoComNota(u.fo, u.x))}</em></span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
     });
   }
+  //  ×N (ideia 45) o de interruptor ligado (o que está em uso já tem linha)
+  function linhasPilhaEmJogo(f) {
+    return fontesAuto(f).filter(fo => pilhaDe(fo) && !usosDe(f, fo.chave).some(x => x.dur) &&
+      fo.efs.some((ef, i) => ef.x === 'pilha' && autoLigado(f, fo, i))).map(fo => {
+      const partes = fo.efs.filter((ef, i) => ef.x === 'pilha' && autoLigado(f, fo, i) && autoCondOk(f, ef.q))
+        .map(ef => rotuloAuto(ef, valorAuto(f, ef, fo), ''));
+      return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">⚡ <strong>${esc(fo.nome)}</strong> ${esc(partes.join(', '))}</span>${controlePilha(f, fo)}</li>`;
+    });
+  }
+  function pilhasContando(f) { return fontesAuto(f).filter(fo => pilhaDe(fo) && pilhaContando(f, fo)); }
   function blocoEfeitosEmJogo(f) {
     const lista = f.efeitosEmJogo || [];
-    const usos = linhasUsoEmJogo(f), emUso = usosEmJogo(f).length;
+    const usos = linhasUsoEmJogo(f).concat(linhasPilhaEmJogo(f)), emUso = usosEmJogo(f).length + pilhasContando(f).length;
     const ativos = lista.filter(ef => ef.ativo).length + usos.length;
     return `
       <div class="fi-cartao fi-bloco fi-efj">
@@ -7979,7 +8109,7 @@
         <div class="fi-efj-botoes">
           <button type="button" class="fi-add fi-add--menor" data-acao="add-efeito">＋ Acrescentar efeito</button>
           ${(lista.some(ef => ef.duracao === 'cena') || emUso) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
-                  title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta — e os poderes em uso (⚔ ⏱ 🎬). Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
+                  title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta —, os poderes em uso (⚔ ⏱ 🎬) e a conta dos ×N. Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
         </div>
         <p class="fi-nota">Cada efeito diz a <strong>fonte</strong>, por <strong>quanto</strong>, em <strong>quê</strong>
           (perícias, ataque e dano, Defesa, ou uma perícia) e por quanto <strong>tempo</strong>. Por padrão é só
@@ -13474,8 +13604,7 @@
       const f = fichaAberta(); if (!f) return;
       const fo = fonteAuto(f, el.dataset.autoK), i = +el.dataset.autoEf;
       if (!fo || !(i >= 0 && i < fo.efs.length)) return;
-      const st = gravaAuto(f, fo);
-      if (el.value) st.e['i' + i] = el.value; else delete st.e['i' + i];
+      escolheAuto(f, fo, i, el.value);
       sujar(f.id, 'auto'); salvar(); return render();
     }
     if (el && el.dataset && el.dataset.dev) {
@@ -14553,6 +14682,14 @@
       if (!fo || !(i >= 0 && i < fo.efs.length)) return;
       const st = gravaAuto(f, fo);
       st.l = st.l.slice(0, i) + (st.l.charAt(i) === '1' ? '0' : '1') + st.l.slice(i + 1);
+      //  ×N (ideia 45): desligado o último, a conta volta ao começo
+      if (pilhaDe(fo) && !usoTab(fo) && !fo.efs.some((ef, j) => ef.x === 'pilha' && st.l.charAt(j) === '1')) { delete st.n; delete st.nk; }
+      sujar(f.id, 'auto'); salvar(); return render();
+    },
+    //  ×N (ideia 45): o − / + do bônus que cresce na mesa
+    'auto-pilha'(e, btn, acao, f) {
+      const fo = fonteAuto(f, btn.dataset.k), d = +btn.dataset.d;
+      if (!fo || !pilhaDe(fo) || (d !== 1 && d !== -1) || !mudaPilha(f, fo, d)) return;
       sujar(f.id, 'auto'); salvar(); return render();
     },
     //  a faixa da ficha de antes: «Ligar» deixa o padrão de agora valer
@@ -14604,14 +14741,17 @@
       const usos = usosEmJogo(f), nomes = [];
       usos.forEach(u => { if (nomes.indexOf(u.fo.nome) < 0) nomes.push(u.fo.nome); });
       const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
-      if (!n && !usos.length) return;
+      //  ×N (ideia 45) a conta dos que crescem na mesa
+      const pilhas = pilhasContando(f).filter(fo => nomes.indexOf(fo.nome) < 0);
+      if (!n && !usos.length && !pilhas.length) return;
       const partes = [];
       if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
       if (nomes.length) partes.push('o uso de ' + nomes.join(', '));
+      if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
       if (!confirm('Tirar ' + partes.join(' e ') + '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.' +
         (pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
       if (n) { f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
-      if (usos.length) fimDaCena(f);
+      if (usos.length || pilhas.length) fimDaCena(f);
       salvar(); return render();
     },
     'ro-*'(e, btn, acao, f) { return acaoRegra(acao, btn, f); },

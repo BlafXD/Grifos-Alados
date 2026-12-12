@@ -12,7 +12,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const INTERNAS = 'valorAtaque, danoComExtras, defesa, usarPoder, tirarUso, rolarAtaqueFicha, rolarDanoFicha, ' +
   'controleUso, blocoUsar, faixaAuto, etiquetaAuto, seloPm, pmAtual, limpaUsos, inicioDoTurno, fimDoTurno, ' +
   'fimDoCombate, fimDaCena, blocoEfeitosEmJogo, autoDe, valorPericia, pmSugerido, maisMax, custoDoUso, ' +
-  'fraseTirouUso, custoPmDe, fonteAuto, linhaAutoAtq';
+  'fraseTirouUso, custoPmDe, fonteAuto, linhaAutoAtq, mudaPilha, pilhaMostra, pilhaMax';
 function ambiente() {
   const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -38,7 +38,7 @@ function ambiente() {
 //  O poder como a ficha guarda. O texto é uma frase NOSSA com o preço do
 //  jeito que o livro escreve («gastar uma ação de movimento e N PM»).
 const PRECO = { 'sangue-de-ferro': 3, 'armadura-de-ossos': 2, 'dom-da-verdade': 2, 'guerreiro--xadrez-de-batalha': 1,
-  'mira-apurada': 1, 'cavaleiro--torre-armada': 1 };
+  'mira-apurada': 1, 'cavaleiro--torre-armada': 1, 'bucaneiro--sucesso-atrai-sucesso': 2, 'exercito-de-um-grupo-so': 2 };
 const poder = (pid, nome, extra) => Object.assign({ id: 'p-' + pid, pid, nome, grupo: 'combate',
   texto: [PRECO[pid] ? 'Você pode gastar uma ação de movimento e ' + PRECO[pid] + ' PM para o efeito.' : 'Sem custo escrito.'] }, extra || {});
 const ESPADA = { id: 'a1', nome: 'Espada longa', pericia: 'luta', dano: '1d8+3', critico: '19' };
@@ -340,4 +340,92 @@ test('45c: a Tomada Furtiva segue a regra das posturas (decisão dele) — 2 PM,
   assert.deepEqual(json(t.usarPoder(f, kM).trocou), ['Postura de Combate: Tomada Furtiva']);
   assert.equal(usos(f, kT).length, 0);
   assert.equal(extraDano(t, f, f.ataques[1]), xa0);
+});
+
+// ── ×N (ideia 45d, 11/12/2026): o bônus que cresce na mesa ──
+const valorDe = (t, f, alvo, nome) => (t.autoDe(f, alvo).find(x => x.nome === nome) || { v: 0 }).v;
+
+test('45d ×N: Estudar o Adversário — ligar é a primeira vez, o + conta mais um, o − do ×1 desliga (Heróis de Arton p. 79)', () => {
+  const ea = poder('estudar-o-adversario', 'Estudar o Adversário');
+  const { t, f } = ficha([{ classe: 'guerreiro', nivel: 5 }], [ea], 20);
+  const k = 'poder:' + ea.id, fo = () => t.fonteAuto(f, k), [esp] = f.ataques;
+  const v0 = t.valorAtaque(f, esp);
+  assert.equal(t.pilhaMostra(f, fo()), 0, 'desligado: ×0');
+  assert.ok(t.mudaPilha(f, fo(), 1));
+  assert.equal(t.valorAtaque(f, esp), v0 + 2, 'o + do ×0 liga: o primeiro erro, +2');
+  t.mudaPilha(f, fo(), 1); t.mudaPilha(f, fo(), 1);
+  assert.equal(t.valorAtaque(f, esp), v0 + 6, 'três erros: +6');
+  assert.match(t.faixaAuto(f, k), /×3 erros/);
+  assert.match(t.blocoEfeitosEmJogo(f), /Estudar o Adversário[\s\S]*×3 erros/, 'e no «⚡ O que está me afetando agora»');
+  t.mudaPilha(f, fo(), -1); t.mudaPilha(f, fo(), -1); t.mudaPilha(f, fo(), -1);
+  assert.equal(t.valorAtaque(f, esp), v0, 'o − do ×1 desliga');
+  assert.equal(f.auto.f[k].n, undefined, 'e a conta volta ao começo');
+  //  quem ligou o interruptor antes do contador segue com o mesmo +2
+  f.auto.f[k] = { l: '1', e: {} };
+  assert.equal(t.valorAtaque(f, esp), v0 + 2);
+  assert.equal(t.pilhaMostra(f, fo()), 1);
+});
+
+test('45d ×N: o teto limita o BÔNUS — o Sanguinário para na Força, e com Força 0 não soma (Heróis de Arton p. 79)', () => {
+  const sg = poder('sanguinario', 'Sanguinário');
+  const { t, f } = ficha([{ classe: 'guerreiro', nivel: 5 }], [sg], 20);
+  const k = 'poder:' + sg.id, fo = () => t.fonteAuto(f, k);
+  for (let i = 0; i < 6; i++) t.mudaPilha(f, fo(), 1);
+  assert.equal(t.pilhaMostra(f, fo()), 3, 'Força 3: o + para no ×3');
+  assert.equal(valorDe(t, f, 'dano', 'Sanguinário'), 3);
+  f.atributos.for = 0;
+  assert.equal(valorDe(t, f, 'dano', 'Sanguinário'), 0, 'Força 0: +0, nunca negativo');
+});
+
+test('45d ×N: Sucesso Atrai Sucesso — 🎬 2 PM, começa em 0, cada crítico +2 até o Carisma; o ✕ zera (Heróis de Arton p. 60)', () => {
+  const sas = poder('bucaneiro--sucesso-atrai-sucesso', 'Sucesso Atrai Sucesso', { grupo: 'classe', classe: 'bucaneiro' });
+  const { t, f } = ficha([{ classe: 'bucaneiro', nivel: 5 }], [sas], 20);
+  f.atributos.car = 5;
+  const k = 'poder:' + sas.id, fo = () => t.fonteAuto(f, k), [esp] = f.ataques, x0 = extraDano(t, f, esp), pm0 = t.pmAtual(f);
+  assert.equal(t.usarPoder(f, k).pm, 2);
+  assert.equal(t.pmAtual(f), pm0 - 2);
+  assert.equal(extraDano(t, f, esp), x0, 'pagou, e nenhum crítico ainda: +0');
+  t.mudaPilha(f, fo(), 1);
+  assert.equal(extraDano(t, f, esp), x0 + 2, 'um crítico: +2');
+  t.mudaPilha(f, fo(), 1); t.mudaPilha(f, fo(), 1);
+  assert.equal(t.pilhaMostra(f, fo()), 3, 'o + para em ⌈5 ÷ 2⌉');
+  assert.equal(extraDano(t, f, esp), x0 + 5, 'seria +6; o Carisma 5 limita');
+  t.tirarUso(f, k, usos(f, k)[0].t, true);
+  assert.equal(t.pilhaMostra(f, fo()), 0, 'o ✕ do uso zera a conta');
+  assert.equal(extraDano(t, f, esp), x0);
+});
+
+test('45d ×N: a virada do turno zera a Sequência de Golpes (menos o que contou neste turno); o Estudar o Adversário espera o 🧹', () => {
+  const sg = poder('sequencia-de-golpes', 'Sequência de Golpes'), ea = poder('estudar-o-adversario', 'Estudar o Adversário');
+  const { t, f, ini } = ficha([{ classe: 'guerreiro', nivel: 5 }], [sg, ea], 20);
+  const kS = 'poder:' + sg.id, kE = 'poder:' + ea.id, n = k => t.pilhaMostra(f, t.fonteAuto(f, k));
+  ini.K = '3:1:a';
+  t.mudaPilha(f, t.fonteAuto(f, kS), 1); t.mudaPilha(f, t.fonteAuto(f, kS), 1);
+  t.mudaPilha(f, t.fonteAuto(f, kE), 1);
+  assert.equal(f.auto.f[kS].nk, '3:1:a', 'guarda o turno em que contou');
+  assert.equal(t.inicioDoTurno(f, '3:1:a').saiu.length, 0, 'o outro aparelho atrasado não zera o deste turno');
+  assert.equal(n(kS), 2);
+  assert.deepEqual(json(t.inicioDoTurno(f, '4:1:a').saiu), ['Sequência de Golpes']);
+  assert.equal(n(kS), 0, 'acabou o turno, acabou a sequência');
+  assert.equal(n(kE), 1, 'o estudo é da cena');
+  t.mudaPilha(f, t.fonteAuto(f, kS), 1);
+  t.fimDoCombate(f);
+  assert.equal(n(kS), 0, 'o fim do combate também zera o de turno');
+  assert.equal(n(kE), 1);
+  t.fimDaCena(f);
+  assert.equal(n(kE), 0, 'o 🧹 zera o da cena');
+  assert.doesNotMatch(t.blocoEfeitosEmJogo(f), /Estudar o Adversário/);
+});
+
+test('45d: Exército de Um Grupo Só — 🎬 2 PM e +2 POR aliado no bando (Heróis de Arton p. 95)', () => {
+  const ex = poder('exercito-de-um-grupo-so', 'Exército de Um Grupo Só');
+  const { t, f } = ficha([{ classe: 'guerreiro', nivel: 5 }], [ex], 20);
+  const k = 'poder:' + ex.id, fo = () => t.fonteAuto(f, k), [esp, arco] = f.ataques;
+  const v0 = t.valorAtaque(f, esp), va0 = t.valorAtaque(f, arco);
+  assert.equal(t.usarPoder(f, k).pm, 2);
+  assert.equal(t.valorAtaque(f, esp), v0 + 2, 'um aliado: o bando tem pelo menos um');
+  t.mudaPilha(f, fo(), 1); t.mudaPilha(f, fo(), 1);
+  assert.equal(t.valorAtaque(f, esp), v0 + 6, 'três aliados: +6');
+  assert.equal(t.valorAtaque(f, arco), va0 + 6);
+  assert.match(t.blocoEfeitosEmJogo(f), /×3 aliados/);
 });

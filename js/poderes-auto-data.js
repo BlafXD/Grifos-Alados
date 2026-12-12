@@ -41,7 +41,10 @@
 //          classe do poder) · tormenta (OUTROS poderes da Tormenta) · dist
 //          (poderes da distinção) · distOutros (os outros) · patamar (0 no
 //          iniciante a 3 no lenda) · impar (níveis ímpares) · req (os OUTROS
-//          poderes da ficha que têm `req` como pré-requisito: Encouraçado)
+//          poderes da ficha que têm `req` como pré-requisito: Encouraçado) ·
+//          pilha (o ×N que o jogador conta no cartão; ver GA_PODERES_PILHA).
+//          max também pode ser 'nivel' ou um atributo ('for', 'car'…): o
+//          «limitado pela sua Força» do livro limita o BÔNUS, não as vezes
 //    atr   soma também este atributo (o CRU, como o PV soma a Constituição)
 //    q     condição que a ficha MEDE sozinha: pesada (armadura pesada
 //          vestida) · semPesada · semArmadura · armadura (alguma vestida) ·
@@ -79,16 +82,16 @@
     'estilo-de-duas-armas': [{ a: 'ataque', v: -2, c: 1, q: 'semAmbidestria' }],   // Estilo de Duas Armas — Tormenta20 p. 125 (com Ambidestria, sem penalidade)
     'estilo-de-duas-maos': [{ a: 'dano', alc: 'cac', v: 5, c: 1 }],   // Estilo de Duas Mãos — Tormenta20 p. 128
     'estilo-de-uma-arma': [{ a: 'defesa', v: 2, c: 1 }, { a: 'ataque', alc: 'cac', v: 2, e: 'ataque', c: 1 }],   // Estilo de Uma Arma — Tormenta20 p. 128
-    'estudar-o-adversario': [{ a: 'ataque', v: 2, c: 1 }],   // Estudar o Adversário — Heróis de Arton p. 79
+    'estudar-o-adversario': [{ a: 'ataque', v: 0, p: 2, x: 'pilha', c: 1 }],   // Estudar o Adversário — Heróis de Arton p. 79
     'firula-inspiradora': [{ a: 'pericias', v: 1, c: 1 }, { a: 'defesa', v: 1, c: 1 }],   // Firula Inspiradora — Heróis de Arton p. 79
     'foco-em-arma': [{ a: 'ataque', v: 2, e: 'ataque' }],   // Foco em Arma — Tormenta20 p. 128
     'inexpugnavel': [{ a: 'resist', v: 2, q: 'pesada' }],   // Inexpugnável — Tormenta20 p. 128
     'mira-apurada': [{ a: 'ataque', alc: 'dist', v: 2, c: 1 }, { a: 'margem', alc: 'dist', v: 2, c: 1 }],   // Mira Apurada — Tormenta20 p. 128
     'mobilidade': [{ a: 'ataque', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Mobilidade — Heróis de Arton p. 79
     'precisao-letal': [{ a: 'margem', v: 1 }],   // Precisão Letal — Heróis de Arton p. 79
-    'sanguinario': [{ a: 'dano', v: 1, c: 1 }],   // Sanguinário — Heróis de Arton p. 79
+    'sanguinario': [{ a: 'dano', v: 0, p: 1, x: 'pilha', max: 'for', c: 1 }],   // Sanguinário — Heróis de Arton p. 79
     'saque-rapido': [{ a: 'pericia', k: 'iniciativa', v: 2 }],   // Saque Rápido — Tormenta20 p. 129
-    'sequencia-de-golpes': [{ a: 'ataque', alc: 'cac', v: 1, c: 1 }, { a: 'dano', alc: 'cac', v: 1, c: 1 }],   // Sequência de Golpes — Heróis de Arton p. 79
+    'sequencia-de-golpes': [{ a: 'ataque', alc: 'cac', v: 0, p: 1, x: 'pilha', max: 'for', c: 1 }, { a: 'dano', alc: 'cac', v: 0, p: 1, x: 'pilha', max: 'for', c: 1 }],   // Sequência de Golpes — Heróis de Arton p. 79
     'vitalidade': [{ a: 'pv', v: 0, p: 1, x: 'nivel', cada: 1 }, { a: 'pericia', k: 'fortitude', v: 2 }],   // Vitalidade — Tormenta20 p. 129
 
     // ── Poderes de destino ────────────────────────────────────────────────
@@ -112,7 +115,7 @@
     'armas-da-ambicao': [{ a: 'ataque', v: 1, c: 1 }, { a: 'margem', v: 1, c: 1 }],   // Armas da Ambição — Tormenta20 p. 132
     'armas-da-destruicao': [{ a: 'dano', v: 1, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Armas da Destruição — Deuses de Arton p. 42
     'armas-da-selvageria': [{ a: 'dano', v: 2, c: 1 }],   // Armas da Selvageria — Deuses de Arton p. 42
-    'arsenal-das-profundezas': [{ a: 'dano', v: 2, c: 1 }, { a: 'mult', v: 1, c: 1 }],   // Arsenal das Profundezas — Tormenta20 p. 132
+    'arsenal-das-profundezas': [{ a: 'dano', v: 2, e: 'ataque' }, { a: 'mult', v: 1, e: 'ataque' }],   // Arsenal das Profundezas — Tormenta20 p. 132
     'arsenal-do-oceano': [{ a: 'ataque', v: 1, e: 'ataque' }, { a: 'margem', v: 1, e: 'ataque' }],   // Arsenal do Oceano — Guia de Deuses Menores p. 46
     'astucia-da-serpente': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'furtividade', v: 2 }, { a: 'pericia', k: 'intuicao', v: 2 }],   // Astúcia da Serpente — Tormenta20 p. 132
     'barreira-de-coral': [{ a: 'defesa', v: 5, c: 1 }],   // Barreira de Coral — Deuses de Arton p. 42
@@ -135,7 +138,7 @@
     'golpista-divino': [{ a: 'pericia', k: 'enganacao', v: 2 }, { a: 'pericia', k: 'jogatina', v: 2 }, { a: 'pericia', k: 'ladinagem', v: 2 }],   // Golpista Divino — Tormenta20 p. 134
     'inimigo-dos-deuses': [{ a: 'ataque', v: 2, c: 1 }],   // Inimigo dos Deuses — Guia de Deuses Menores p. 42
     'irmao-da-coragem': [{ a: 'pericia', k: 'vontade', v: 2, c: 1 }],   // Irmão da Coragem — Guia de Deuses Menores p. 51
-    'jubilo-na-dor': [{ a: 'rd', v: 1, c: 1 }],   // Júbilo na Dor — Deuses de Arton p. 45
+    'jubilo-na-dor': [{ a: 'rd', v: 0, p: 1, x: 'pilha', max: 'sab', c: 1 }],   // Júbilo na Dor — Deuses de Arton p. 45
     'liberdade-das-montanhas': [{ a: 'pericias', v: 2, c: 1 }],   // Liberdade das Montanhas — Guia de Deuses Menores p. 7
     'mediador-da-tempestade': [{ a: 'pericia', k: 'diplomacia', v: 5, c: 1 }, { a: 'pericia', k: 'intuicao', v: 5, c: 1 }],   // Mediador da Tempestade — Deuses de Arton p. 46
     'mente-analitica': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'vontade', v: 2 }],   // Mente Analítica — Tormenta20 p. 134
@@ -189,7 +192,7 @@
     'valentia-nata': [{ a: 'pericia', k: 'iniciativa', v: 5 }],   // Valentia Nata — Heróis de Arton p. 91
 
     // ── Poderes de grupo (Heróis de Arton) ────────────────────────────────
-    'exercito-de-um-grupo-so': [{ a: 'ataque', v: 2, c: 1 }],   // Exército de Um Grupo Só — Heróis de Arton p. 95
+    'exercito-de-um-grupo-so': [{ a: 'ataque', v: 0, p: 2, x: 'pilha', c: 1 }],   // Exército de Um Grupo Só — Heróis de Arton p. 95
 
     // ── Habilidades de raça (uma entrada por raça) ────────────────────────
     'raca-anao': [{ a: 'pericia', k: 'percepcao', v: 2, c: 1 }, { a: 'pericia', k: 'sobrevivencia', v: 2, c: 1 }, { a: 'pv', v: 2, p: 1, x: 'nivel', cada: 1 }, { a: 'ataque', v: 2, c: 1 }],   // Anão — Tormenta20 p. 20
@@ -279,7 +282,7 @@
     'dist-detetive-tracar-perfil': [{ a: 'pericias', v: 1, c: 1 }],   // Traçar Perfil — Deuses de Arton p. 86
     'dist-guardiao-escudo-da-realidade': [{ a: 'resist', v: 5 }],   // Escudo da Realidade — Deuses de Arton p. 97
     'dist-armearia-dominio-da-polvora': [{ a: 'pericias', v: 2, c: 1 }],   // Domínio da Pólvora — Deuses de Arton p. 110
-    'dist-armearia-prata-da-casa': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Prata da Casa — Deuses de Arton p. 110
+    'dist-armearia-prata-da-casa': [{ a: 'ataque', v: 1, p: 1, x: 'distOutros', cada: 2, e: 'ataque' }, { a: 'dano', v: 1, p: 1, x: 'distOutros', cada: 2, e: 'ataque' }],   // Prata da Casa — Deuses de Arton p. 110
     'dist-pacificador-armas-da-paz': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Armas da Paz — Deuses de Arton p. 117
     'dist-pacificador-presenca-do-bem': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Presença do Bem — Deuses de Arton p. 117
     'dist-sumo-autoridade-divina': [{ a: 'pericia', k: 'religiao', v: 2, c: 1 }],   // Autoridade Divina — Deuses de Arton p. 129
@@ -292,11 +295,11 @@
     'arcanista--envolto-em-misterio': [{ a: 'pericia', k: 'enganacao', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Envolto em Mistério — Tormenta20 p. 38
     'arcanista--poder-magico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Poder Mágico — Tormenta20 p. 38
     'barbaro--pele-de-ferro': [{ a: 'defesa', v: 4, q: 'semPesada' }],   // Pele de Ferro — Tormenta20 p. 42
-    'barbaro--sangue-dos-inimigos': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Sangue dos Inimigos — Tormenta20 p. 42
+    'barbaro--sangue-dos-inimigos': [{ a: 'ataque', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }, { a: 'dano', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }],   // Sangue dos Inimigos — Tormenta20 p. 42
     'barbaro--enigma-do-aco': [{ a: 'ataque', v: 5, c: 1 }],   // Enigma do Aço — Heróis de Arton p. 55
     'barbaro--espiritualista': [{ a: 'pm', v: 0, p: 1, x: 'impar', cada: 1 }],   // Espiritualista — Heróis de Arton p. 55
     'barbaro--impiedoso': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Impiedoso — Heróis de Arton p. 56
-    'barbaro--invocar-os-ancestrais': [{ a: 'dano', v: 2, c: 1 }],   // Invocar os Ancestrais — Heróis de Arton p. 56
+    'barbaro--invocar-os-ancestrais': [{ a: 'dano', v: 0, p: 2, x: 'pilha', c: 1 }],   // Invocar os Ancestrais — Heróis de Arton p. 56
     'bardo--celebridade-artoniana': [{ a: 'pericias', v: 5, c: 1 }],   // Celebridade Artoniana — Heróis de Arton p. 57
     'bucaneiro--bravata-imprudente': [{ a: 'ataque', v: 2, c: 1 }, { a: 'margem', v: 2, c: 1 }],   // Bravata Imprudente — Tormenta20 p. 48
     'bucaneiro--en-garde': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // En Garde — Tormenta20 p. 48 (11/12/2026: faltava o +2 na Defesa)
@@ -306,7 +309,7 @@
     'bucaneiro--touche': [{ a: 'margem', alc: 'cac', v: 5, c: 1 }, { a: 'passo', alc: 'cac', v: 1, c: 1 }],   // Touché — Tormenta20 p. 48
     'bucaneiro--cortejo-de-espadas': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }],   // Cortejo de Espadas — Heróis de Arton p. 58
     'bucaneiro--pirouette': [{ a: 'defesa', v: 5, c: 1 }],   // Pirouette — Heróis de Arton p. 59
-    'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 2, c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
+    'bucaneiro--sucesso-atrai-sucesso': [{ a: 'dano', v: 0, p: 2, x: 'pilha', max: 'car', c: 1 }],   // Sucesso Atrai Sucesso — Heróis de Arton p. 60
     'cacador--ambidestria': [{ a: 'ataque', v: -2, c: 1, q: 'semEstiloDuas' }],   // Ambidestria — Tormenta20 p. 50 (quem tem também o Estilo de Duas Armas ataca por ele, sem penalidade: p. 125)
     //  Com a Escaramuça Superior (o único poder que a tem de pré-requisito) os
     //  +2 «aumentam para» +5 e o +1d8, para +1d12: não somam. Ligadas as
@@ -315,7 +318,7 @@
     'cacador--escaramuca': [{ a: 'defesa', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'danoDado', d: '1d8', req: 'Escaramuça', dReq: '1d12', q: 'semPesada', c: 1 }],   // Escaramuça — Tormenta20 p. 51 (e a Superior, p. 51)
     'cacador--espreitar': [{ a: 'pericias', v: 1, c: 1 }],   // Espreitar — Tormenta20 p. 51
     'cacador--heroi-do-povo': [{ a: 'defesa', v: 2 }, { a: 'resist', v: 2 }],   // Herói do Povo — Heróis de Arton p. 60
-    'cacador--identificar-presas': [{ a: 'dano', v: 1, c: 1 }],   // Identificar Presas — Heróis de Arton p. 60
+    'cacador--identificar-presas': [{ a: 'dano', v: 0, p: 1, x: 'pilha', c: 1 }],   // Identificar Presas — Heróis de Arton p. 60
     'cacador--laminas-guardias': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Lâminas Guardiãs — Heróis de Arton p. 60
     'cacador--lanceiro': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Lanceiro — Heróis de Arton p. 60
     'cacador--primeiro-sangue': [{ a: 'ataque', v: 2, c: 1 }],   // Primeiro Sangue — Heróis de Arton p. 61
@@ -353,7 +356,7 @@
     'guerreiro--valentao': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Valentão — Tormenta20 p. 66
     'guerreiro--analise-tatica': [{ a: 'pericia', k: 'guerra', v: 2 }],   // Análise Tática — Heróis de Arton p. 67
     'guerreiro--determinacao-inabalavel': [{ a: 'resist', v: 2, c: 1 }],   // Determinação Inabalável — Heróis de Arton p. 67
-    'guerreiro--resiliencia-marcial': [{ a: 'rd', v: 1, c: 1 }],   // Resiliência Marcial — Heróis de Arton p. 69
+    'guerreiro--resiliencia-marcial': [{ a: 'rd', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }],   // Resiliência Marcial — Heróis de Arton p. 69
     'guerreiro--soldado-de-infantaria': [{ a: 'desloc', v: 3 }, { a: 'carga', v: 6 }],   // Soldado de Infantaria — Heróis de Arton p. 69
     'guerreiro--velho-de-guerra': [{ a: 'pericia', k: 'intimidacao', v: 5 }],   // Velho de Guerra — Heróis de Arton p. 69
     'guerreiro--xadrez-de-batalha': [{ a: 'defesa', v: 2, p: 1, x: 'req', req: 'Xadrez de Batalha', c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, p: 1, x: 'req', req: 'Xadrez de Batalha', c: 1 }],   // Xadrez de Batalha — Heróis de Arton p. 69
@@ -363,11 +366,11 @@
     'ladino--sombra': [{ a: 'pericia', k: 'furtividade', v: 2 }],   // Sombra — Tormenta20 p. 74
     'ladino--precisao-furtiva': [{ a: 'margem', v: 2, c: 1 }],   // Precisão Furtiva — Heróis de Arton p. 71
     'ladino--senhor-do-submundo': [{ a: 'pericia', k: 'intimidacao', v: 5 }],   // Senhor do Submundo — Heróis de Arton p. 71
-    'lutador--ate-acertar': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Até Acertar — Tormenta20 p. 76
+    'lutador--ate-acertar': [{ a: 'ataque', v: 0, p: 2, x: 'pilha', c: 1 }, { a: 'dano', v: 0, p: 2, x: 'pilha', c: 1 }],   // Até Acertar — Tormenta20 p. 76
     'lutador--golpe-imprudente': [{ a: 'defesa', v: -5, c: 1 }],   // Golpe Imprudente — Tormenta20 p. 77
     'lutador--valentao': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Valentão — Tormenta20 p. 77
     'lutador--gingado-elusivo': [{ a: 'defesa', v: 5, c: 1 }, { a: 'pericia', k: 'reflexos', v: 5, c: 1 }],   // Gingado Elusivo — Heróis de Arton p. 73
-    'lutador--sequencia-defensiva': [{ a: 'defesa', v: 2, c: 1 }],   // Sequência Defensiva — Heróis de Arton p. 73
+    'lutador--sequencia-defensiva': [{ a: 'defesa', v: 0, p: 2, x: 'pilha', c: 1 }],   // Sequência Defensiva — Heróis de Arton p. 73
     'nobre--voz-poderosa': [{ a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'pericia', k: 'intimidacao', v: 2 }],   // Voz Poderosa — Tormenta20 p. 80
     'paladino--bloqueio-divino': [{ a: 'defesa', v: 5, c: 1 }],   // Bloqueio Divino — Heróis de Arton p. 75
     'paladino--guardiao-celestial': [{ a: 'dano', v: 10, c: 1 }],   // Guardião Celestial — Heróis de Arton p. 76
@@ -511,6 +514,40 @@
     //  preço nem duração: segue a regra geral das posturas (Tormenta20 p. 54),
     //  decisão dele em 11/12/2026 (ideia 45)
     'dist-corvo-tomada-furtiva': { q: 'cena', pm: 2, postura: 1, nota: 'ação de movimento; o mirar como ação livre e a Furtividade sem penalidade ao se mover ficam à mão' },   // Heróis de Arton p. 141
+    //  ×N que se paga (ideia 45, 11/12/2026): o 🎬 cobra o PM, e o ×N do
+    //  cartão conta (os críticos, os ancestrais, os aliados do bando)
+    'bucaneiro--sucesso-atrai-sucesso': { q: 'cena', nota: 'conte cada acerto crítico no ×N' },   // Heróis de Arton p. 60
+    'barbaro--invocar-os-ancestrais': { q: 'cena', nota: 'ação completa; conte no ×N os ancestrais adjacentes que dão o bônus a você' },   // Heróis de Arton p. 56
+    'exercito-de-um-grupo-so': { q: 'cena', nota: 'cada aliado também gasta uma ação padrão e 2 PM; a metade do dano no erro e o dano dos aliados ficam à mão' },   // Heróis de Arton p. 95
+  };
+
+  // ══ ×N: O BÔNUS QUE CRESCE NA MESA (ideia 45, 11/12/2026) ═══════════
+  //  Pedido dele: o interruptor com contador. O efeito com x: 'pilha' soma
+  //  p a cada vez que o jogador conta no − / + do cartão (o N mora na ficha,
+  //  em auto.f[chave].n). Ligar o interruptor é a primeira vez: o número de
+  //  antes do contador não muda.
+  //    conta  o que se conta [singular, plural]
+  //    n0     o N do começo, quando não é 1 (o poder que se paga antes e
+  //           só depois começa a contar: Sucesso Atrai Sucesso)
+  //    ate    o N máximo que o livro dá (os ancestrais: 1d4+1)
+  //    dura   turno (só neste turno) · proximo (até o começo do seu próximo
+  //           turno) · cena. A virada do seu turno zera os dois primeiros;
+  //           o 🧹 do «⚡ O que está me afetando agora» zera todos
+  //    quando o que faz contar mais um · fim  o que mais encerra (a ficha
+  //           não vê: fica escrito para o jogador)
+  window.GA_PODERES_PILHA = {
+    'estudar-o-adversario':             { conta: ['erro', 'erros'], dura: 'cena', quando: 'na primeira vez na rodada em que erra um ataque', fim: 'só contra o mesmo alvo' },   // Heróis de Arton p. 79
+    'sanguinario':                      { conta: ['vez', 'vezes'], dura: 'cena', quando: 'quando causa 10 ou mais pontos de dano' },   // Heróis de Arton p. 79
+    'sequencia-de-golpes':              { conta: ['acerto', 'acertos'], dura: 'turno', quando: 'quando acerta um ataque corpo a corpo', fim: 'só contra a mesma criatura' },   // Heróis de Arton p. 79
+    'barbaro--sangue-dos-inimigos':     { conta: ['vez', 'vezes'], dura: 'cena', quando: 'em fúria, quando faz um acerto crítico ou leva um inimigo a 0 PV' },   // Tormenta20 p. 42
+    'bucaneiro--sucesso-atrai-sucesso': { conta: ['crítico', 'críticos'], n0: 0, dura: 'cena', quando: 'quando faz um acerto crítico em um inimigo' },   // Heróis de Arton p. 60
+    'barbaro--invocar-os-ancestrais':   { conta: ['ancestral', 'ancestrais'], n0: 0, ate: 5, dura: 'cena', quando: 'cada ancestral adjacente que dá o bônus a você', fim: 'o ancestral gasto num ataque adicional deixa de contar' },   // Heróis de Arton p. 56
+    'lutador--ate-acertar':             { conta: ['erro', 'erros'], dura: 'cena', quando: 'quando erra um ataque desarmado', fim: 'acaba quando você acerta um ataque; só contra o mesmo oponente e no ataque desarmado' },   // Tormenta20 p. 76
+    'lutador--sequencia-defensiva':     { conta: ['acerto', 'acertos'], dura: 'proximo', quando: 'quando acerta um ataque desarmado', fim: 'só contra essa criatura' },   // Heróis de Arton p. 73
+    'guerreiro--resiliencia-marcial':   { conta: ['dano sofrido', 'danos sofridos'], dura: 'cena', quando: 'quando sofre dano letal', fim: 'acaba também quando você recupera PV' },   // Heróis de Arton p. 69
+    'cacador--identificar-presas':      { conta: ['informação', 'informações'], dura: 'cena', quando: 'cada informação do teste de identificar', fim: 'só contra criaturas dessa espécie' },   // Heróis de Arton p. 60
+    'jubilo-na-dor':                    { conta: ['vez', 'vezes'], dura: 'cena', quando: 'quando causa ou sofre dano', fim: 'acaba se você passar uma rodada sem causar nem sofrer dano' },   // Deuses de Arton p. 45
+    'exercito-de-um-grupo-so':          { conta: ['aliado', 'aliados'], dura: 'cena', quando: 'cada aliado que forma o bando com você' },   // Heróis de Arton p. 95
   };
 
   // ══ ⚡ A TABELA CRESCE (ideia 45, 11/12/2026) ═════════════════════════

@@ -6123,6 +6123,11 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-auto-chip--cond { border-style: dashed; }
 .fi-auto-chip--parado { opacity: 0.6; }
 .fi-auto-sel { max-width: 12rem; min-width: 0; }
+/* ×N (ideia 45, 11/12/2026): o − / + do bônus que cresce na mesa */
+.fi-auto-pilha { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-auto-pilha-btn { min-width: 2rem; }
+.fi-auto-pilha-btn:disabled { opacity: 0.5; cursor: default; }
+.fi-auto-pilha-n { font-family: var(--ga-fonte-titulo); font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; }
 .fi-pod-tag--auto { font-style: normal; }
 .fi-pod-tag--auto-on { color: var(--gold-deep); border-color: var(--gold-deep); }
 /* a linha embaixo do ataque: o que os poderes ligados mudam nele */
@@ -6153,7 +6158,9 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
    em tamanho menor fica abaixo disso) */
 @media (pointer: coarse) {
   #ficha-content .fi-auto-chip,
-  #ficha-content .fi-auto-sel { min-height: max(2.75rem, 44px); }
+  #ficha-content .fi-auto-sel,
+  #ficha-content .fi-auto-pilha-btn { min-height: max(2.75rem, 44px); }
+  #ficha-content .fi-auto-pilha-btn { min-width: max(2.75rem, 44px); }
 }
 
 /* ⚒ AS MELHORIAS DOS ITENS QUE SOMAM SOZINHAS (10/12/2026, ideia 32)

@@ -10,7 +10,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const INTERNAS = 'defesa, valorPericia, valorAtaque, pvMax, pmMax, rdTotal, cargaMax, deslocamento, ' +
   'penalidadeArmadura, danoComExtras, danoCriticoExpr, margemAtq, multAtq, fontesAuto, autoLigado, ' +
   'gravaAuto, avisoAuto, faixaAuto, etiquetaAuto, autoAntesDeGanhar, partesBreakdown, contaDefesa, contaPv, ' +
-  'linhaAutoAtq, valorAuto, cartaoPoder';
+  'linhaAutoAtq, valorAuto, cartaoPoder, escolheAuto';
 function ambiente() {
   const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -198,6 +198,7 @@ test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alv
 
 //  ── Revisão dos poderes (ideia 45, 11/12/2026): o que a conta errava ──
 const dist = (pid, nome, slug, mais) => poder(pid, nome, Object.assign({ grupo: 'distincao', distincao: slug }, mais || {}));
+const json = v => JSON.parse(JSON.stringify(v));
 const liga = (t, f, nome, l) => { t.gravaAuto(f, t.fontesAuto(f).find(x => x.nome === nome)).l = l; };
 //  a ficha de hoje: já conhece a versão da tabela em que cada poder entrou
 const VER_HOJE = ambiente().api.VER_AUTO;
@@ -365,4 +366,44 @@ test('45c: Bastião e Montaria saíram da lista de poderes — no livro são as 
   assert.match(tt.cartaoPoder(f, f.poderes[0], 0, 0, 1), /Saiu da lista de poderes: no livro, o Bastião é uma das duas escolhas do Caminho do Cavaleiro/);
   const outro = deHoje({ poderes: [poder('cavaleiro--torre-armada', 'Torre Armada', cls)] });
   assert.doesNotMatch(outro.t.cartaoPoder(outro.f, outro.f.poderes[0], 0, 0, 1), /Saiu da lista/, 'o aviso é só deles');
+});
+
+test('45d (c): Arsenal das Profundezas e Prata da Casa valem só na arma escolhida; a Prata cresce com a distinção', () => {
+  const atq = [{ id: 'a1', nome: 'Tridente', pericia: 'luta', dano: '1d8', critico: 'x2' },
+               { id: 'a2', nome: 'Espada longa', pericia: 'luta', dano: '1d8', critico: '19' }];
+  const { t, f } = deHoje({ ataques: atq, poderes: [poder('arsenal-das-profundezas', 'Arsenal das Profundezas')] });
+  const fo = t.fontesAuto(f).find(x => x.nome === 'Arsenal das Profundezas');
+  assert.equal(t.danoComExtras(f.ataques[0], f).expr, '1d8', 'sem escolha, em nenhuma arma');
+  const st = t.gravaAuto(f, fo); st.e.i0 = 'a1'; st.e.i1 = 'a1';
+  assert.equal(t.danoComExtras(f.ataques[0], f).expr, '1d8+2', 'o tridente: +2 no dano (Tormenta20 p. 132)');
+  assert.equal(t.multAtq(f, f.ataques[0]), 3, 'e ×3 no crítico');
+  assert.equal(t.danoComExtras(f.ataques[1], f).expr, '1d8', 'a espada fica de fora');
+  assert.equal(t.multAtq(f, f.ataques[1]), 2);
+  //  escolher no cartão uma vez basta: a outra vazia vai junto; a escolhida fica
+  const h2 = deHoje({ ataques: atq, poderes: [poder('arsenal-das-profundezas', 'Arsenal das Profundezas')] });
+  const fo2 = h2.t.fontesAuto(h2.f).find(x => x.nome === 'Arsenal das Profundezas');
+  assert.deepEqual(json(h2.t.escolheAuto(h2.f, fo2, 0, 'a1').e), { i0: 'a1', i1: 'a1' });
+  assert.deepEqual(json(h2.t.escolheAuto(h2.f, fo2, 1, 'a2').e), { i0: 'a1', i1: 'a2' }, 'trocar uma não mexe na outra');
+  //  Prata da Casa: +1, e +1 a cada dois OUTROS poderes da distinção (Deuses de Arton p. 110)
+  const prata = n => {
+    const outros = Array.from({ length: n }, (_, i) => dist('x' + i, 'Outro ' + i, 'armearia'));
+    const h = deHoje({ ataques: [{ id: 'a1', nome: 'Pistola', pericia: 'pontaria', dano: '2d6', critico: '19/x3' }],
+      poderes: [dist('dist-armearia-prata-da-casa', 'Prata da Casa', 'armearia')].concat(outros) });
+    const s = h.t.gravaAuto(h.f, h.t.fontesAuto(h.f).find(x => x.nome === 'Prata da Casa')); s.e.i0 = 'a1'; s.e.i1 = 'a1';
+    return h.t.danoComExtras(h.f.ataques[0], h.f).expr;
+  };
+  assert.deepEqual([0, 1, 2, 4].map(prata), ['2d6+1', '2d6+1', '2d6+2', '2d6+3'], 'era +1 fixo');
+});
+
+test('45d: o normalizar guarda o N do ×N (de 0 a 20) e o turno em que contou', () => {
+  const sg = poder('sanguinario', 'Sanguinário'), ea = poder('estudar-o-adversario', 'Estudar o Adversário'), sq = poder('sequencia-de-golpes', 'Sequência de Golpes');
+  const { f } = deHoje({ poderes: [sg, ea, sq], auto: { ver: VER_HOJE, f: {
+    'poder:p-sanguinario': { l: '1', n: 99, nk: '3:1:a' },
+    'poder:p-estudar-o-adversario': { l: '1', n: 'muito', nk: '3:1:a' },
+    'poder:p-sequencia-de-golpes': { l: '11', n: 0 } } } });
+  assert.equal(f.auto.f['poder:p-sanguinario'].n, 20);
+  assert.equal(f.auto.f['poder:p-sanguinario'].nk, '3:1:a');
+  assert.equal(f.auto.f['poder:p-estudar-o-adversario'].n, undefined, 'o que não é número sai');
+  assert.equal(f.auto.f['poder:p-estudar-o-adversario'].nk, undefined, 'e o turno sem N também');
+  assert.equal(f.auto.f['poder:p-sequencia-de-golpes'].n, 0);
 });
