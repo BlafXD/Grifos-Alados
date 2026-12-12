@@ -12,7 +12,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const INTERNAS = 'valorAtaque, danoComExtras, defesa, usarPoder, tirarUso, rolarAtaqueFicha, rolarDanoFicha, ' +
   'controleUso, blocoUsar, faixaAuto, etiquetaAuto, seloPm, pmAtual, limpaUsos, inicioDoTurno, fimDoTurno, ' +
   'fimDoCombate, fimDaCena, blocoEfeitosEmJogo, autoDe, valorPericia, pmSugerido, maisMax, custoDoUso, ' +
-  'fraseTirouUso, custoPmDe, fonteAuto, linhaAutoAtq, mudaPilha, pilhaMostra, pilhaMax';
+  'fraseTirouUso, custoPmDe, fonteAuto, linhaAutoAtq, mudaPilha, pilhaMostra, pilhaMax, gravaAuto, margemAtq';
 function ambiente() {
   const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -38,7 +38,8 @@ function ambiente() {
 //  O poder como a ficha guarda. O texto é uma frase NOSSA com o preço do
 //  jeito que o livro escreve («gastar uma ação de movimento e N PM»).
 const PRECO = { 'sangue-de-ferro': 3, 'armadura-de-ossos': 2, 'dom-da-verdade': 2, 'guerreiro--xadrez-de-batalha': 1,
-  'mira-apurada': 1, 'cavaleiro--torre-armada': 1, 'bucaneiro--sucesso-atrai-sucesso': 2, 'exercito-de-um-grupo-so': 2 };
+  'mira-apurada': 1, 'cavaleiro--torre-armada': 1, 'bucaneiro--sucesso-atrai-sucesso': 2, 'exercito-de-um-grupo-so': 2,
+  'conjurar-arma': 1, 'polvora-sagrada': 1, 'paladino--bloqueio-divino': 2, 'dist-tirano-ira-draconica': 3 };
 const poder = (pid, nome, extra) => Object.assign({ id: 'p-' + pid, pid, nome, grupo: 'combate',
   texto: [PRECO[pid] ? 'Você pode gastar uma ação de movimento e ' + PRECO[pid] + ' PM para o efeito.' : 'Sem custo escrito.'] }, extra || {});
 const ESPADA = { id: 'a1', nome: 'Espada longa', pericia: 'luta', dano: '1d8+3', critico: '19' };
@@ -428,4 +429,81 @@ test('45d: Exército de Um Grupo Só — 🎬 2 PM e +2 POR aliado no bando (Her
   assert.equal(t.valorAtaque(f, esp), v0 + 6, 'três aliados: +6');
   assert.equal(t.valorAtaque(f, arco), va0 + 6);
   assert.match(t.blocoEfeitosEmJogo(f), /×3 aliados/);
+});
+
+test('43: Conjurar Arma e Pólvora Sagrada — 🎬 1 PM, e o bônus só no ataque escolhido no cartão', () => {
+  const ca = poder('conjurar-arma', 'Conjurar Arma'), ps = poder('polvora-sagrada', 'Pólvora Sagrada');
+  const { t, f } = ficha([{ classe: 'guerreiro', nivel: 5 }], [ca, ps], 20);
+  const kC = 'poder:' + ca.id, kP = 'poder:' + ps.id, [esp, arco] = f.ataques;
+  const v0 = t.valorAtaque(f, esp), va0 = t.valorAtaque(f, arco), xe0 = extraDano(t, f, esp), xa0 = extraDano(t, f, arco);
+  assert.equal(t.usarPoder(f, kC).pm, 1);
+  assert.equal(t.valorAtaque(f, esp), v0, 'sem o ataque escolhido, em nenhum');
+  t.gravaAuto(f, t.fonteAuto(f, kC)).e = { i0: esp.id, i1: esp.id };
+  assert.equal(t.valorAtaque(f, esp), v0 + 1, 'a arma conjurada: +1 no ataque');
+  assert.equal(extraDano(t, f, esp), xe0 + 1, 'e no dano');
+  assert.equal(t.valorAtaque(f, arco), va0, 'o arco não');
+  t.gravaAuto(f, t.fonteAuto(f, kP)).e = { i0: arco.id, i1: arco.id };
+  assert.equal(t.usarPoder(f, kP).pm, 1);
+  assert.equal(extraDano(t, f, arco), xa0 + 2, 'as balas abençoadas: +2 no dano');
+  assert.equal(t.margemAtq(f, arco), 19, 'e +1 na margem');
+  assert.equal(extraDano(t, f, esp), xe0 + 1, 'a espada fica só com a Conjurar Arma');
+});
+
+test('42: o Baluarte é reação — vale do turno de quem ataca até o começo do seu, +2 por PM a mais a cada quatro níveis (Tormenta20 p. 53)', () => {
+  const { t, f, ini } = ficha([{ classe: 'cavaleiro', nivel: 9 }], [], 20);
+  const k = 'fixa:cavaleiro:Baluarte', fo = () => t.fonteAuto(f, k);
+  assert.ok(fo(), 'a habilidade do 1º nível é fonte');
+  assert.equal(t.maisMax(f, fo()), 2, 'no 9º: dois PM a mais (+4 no 5º, +6 no 9º)');
+  const d0 = t.defesa(f), r0 = t.valorPericia(f, 'reflexos'), pm0 = t.pmAtual(f);
+  ini.K = '2:1:inimigo'; ini.vez = false;
+  assert.equal(t.usarPoder(f, k).pm, 1);
+  assert.equal(t.defesa(f), d0 + 2);
+  assert.equal(t.valorPericia(f, 'reflexos'), r0 + 2, 'e nos testes de resistência');
+  assert.equal(usos(f, k)[0].k, '2:1:inimigo', 'nasce no turno de quem ataca, sem esperar o da ficha');
+  t.fimDoTurno(f, '2:1:inimigo');
+  assert.equal(t.defesa(f), d0 + 2, 'o fim do turno do inimigo não tira');
+  ini.vez = true;
+  t.inicioDoTurno(f, '2:2:a');
+  assert.equal(t.defesa(f), d0, 'o começo do seu turno tira');
+  assert.equal(t.pmAtual(f), pm0 - 1);
+});
+
+test('42: o Bloqueio Divino vale só contra aquele ataque — sai no fim do turno de quem atacou (Heróis de Arton p. 75)', () => {
+  const bd = poder('paladino--bloqueio-divino', 'Bloqueio Divino', { grupo: 'classe', classe: 'paladino' });
+  const { t, f, ini } = ficha([{ classe: 'paladino', nivel: 6 }], [bd], 20);
+  const k = 'poder:' + bd.id, d0 = t.defesa(f);
+  ini.K = '1:1:inimigo'; ini.vez = false;
+  assert.equal(t.usarPoder(f, k).pm, 2);
+  assert.equal(t.defesa(f), d0 + 5);
+  t.fimDoTurno(f, '1:1:inimigo');
+  assert.equal(t.defesa(f), d0);
+});
+
+test('42: o Feroz do orc — o ⏱ põe só o +2 do dano, de graça, até o fim do seu próximo turno (Ameaças de Arton p. 33)', () => {
+  const orc = poder('raca-orc', 'Orc', { grupo: 'raca' });
+  const { t, f, ini } = ficha([{ classe: 'guerreiro', nivel: 5 }], [orc], 20);
+  const k = 'poder:' + orc.id, [esp, arco] = f.ataques;
+  const x0 = extraDano(t, f, esp), xa0 = extraDano(t, f, arco), p0 = t.valorPericia(f, 'percepcao'), pm0 = t.pmAtual(f);
+  ini.K = '1:1:inimigo'; ini.vez = false;
+  assert.equal(t.usarPoder(f, k).pm, 0, 'de graça');
+  assert.equal(extraDano(t, f, esp), x0 + 2, 'o +2 de sempre vira +4');
+  assert.equal(extraDano(t, f, arco), xa0, 'o arco não é corpo a corpo nem de arremesso');
+  assert.equal(t.valorPericia(f, 'percepcao'), p0, 'os outros efeitos da raça ficam como estavam');
+  t.fimDoTurno(f, '1:1:inimigo');
+  ini.vez = true; t.inicioDoTurno(f, '1:2:a');
+  assert.equal(extraDano(t, f, esp), x0 + 2, 'no seu turno, ainda vale');
+  t.fimDoTurno(f, '1:2:a');
+  assert.equal(extraDano(t, f, esp), x0, 'e acaba no fim dele');
+  assert.equal(t.pmAtual(f), pm0);
+});
+
+test('(g): a Ira Dracônica não soma sem pagar — 🎬 3 PM: RD 5 e +2 no ataque e no dano (Deuses de Arton p. 141)', () => {
+  const ira = poder('dist-tirano-ira-draconica', 'Ira Dracônica', { grupo: 'distincao', distincao: 'tirano' });
+  const { t, f } = ficha([{ classe: 'guerreiro', nivel: 5 }], [ira], 20);
+  const k = 'poder:' + ira.id, [esp] = f.ataques, v0 = t.valorAtaque(f, esp), x0 = extraDano(t, f, esp);
+  assert.equal(rdTotal(t, f), 0, 'sem pagar, nada');
+  assert.equal(t.usarPoder(f, k).pm, 3);
+  assert.equal(rdTotal(t, f), 5);
+  assert.equal(t.valorAtaque(f, esp), v0 + 2);
+  assert.equal(extraDano(t, f, esp), x0 + 2);
 });

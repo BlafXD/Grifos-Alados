@@ -123,7 +123,7 @@
     'bolha-hidrica': [{ a: 'rd', v: 15, c: 1 }],   // Bolha Hídrica — Guia de Deuses Menores p. 39
     'casco-de-tartaruga': [{ a: 'rd', v: 20, c: 1 }],   // Casco de Tartaruga — Guia de Deuses Menores p. 44
     'compreender-os-ermos': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Compreender os Ermos — Tormenta20 p. 132
-    'conjurar-arma': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Conjurar Arma — Tormenta20 p. 132
+    'conjurar-arma': [{ a: 'ataque', v: 1, e: 'ataque', c: 1 }, { a: 'dano', v: 1, e: 'ataque', c: 1 }],   // Conjurar Arma — Tormenta20 p. 132
     'conjurar-cristal': [{ a: 'rd', v: 20, c: 1 }],   // Conjurar Cristal — Guia de Deuses Menores p. 37
     'conviccao-ambiciosa': [{ a: 'pericias', v: 2, c: 1 }],   // Convicção Ambiciosa — Deuses de Arton p. 44
     'curandeira-perfeita': [{ a: 'pericia', k: 'cura', v: 2, c: 1 }],   // Curandeira Perfeita — Tormenta20 p. 133
@@ -149,7 +149,7 @@
     'perceber-farsas': [{ a: 'pericia', k: 'intuicao', v: 5 }],   // Perceber Farsas — Deuses de Arton p. 46
     'pilar-de-heredrimm': [{ a: 'defesa', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Pilar de Heredrimm — Deuses de Arton p. 46
     'poder-da-amizade': [{ a: 'pericias', v: 2, c: 1 }],   // Poder da Amizade — Guia de Deuses Menores p. 9
-    'polvora-sagrada': [{ a: 'dano', v: 2, c: 1 }, { a: 'margem', v: 1, c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
+    'polvora-sagrada': [{ a: 'dano', v: 2, e: 'ataque', c: 1 }, { a: 'margem', v: 1, e: 'ataque', c: 1 }],   // Pólvora Sagrada — Guia de Deuses Menores p. 21
     'revoada-de-texugos': [{ a: 'dano', alc: 'cac', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Revoada de Texugos — Guia de Deuses Menores p. 48 (11/12/2026: era RD 5 fixa; a RD é de cada texugo gasto)
     'sangue-de-ferro': [{ a: 'dano', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Sangue de Ferro — Tormenta20 p. 135
     'selvageria-marcial': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Selvageria Marcial — Guia de Deuses Menores p. 26
@@ -277,9 +277,9 @@
     'dist-cav-khalmyr-vitoria-da-ordem': [{ a: 'ataque', alc: 'cac', v: 0, atr: 'sab', c: 1 }, { a: 'danoDado', alc: 'cac', d: '1d8', c: 1 }],   // Vitória da Ordem — Deuses de Arton p. 78
     'dist-colecionador-atraves-da-selvageria': [{ a: 'mult', v: 1, c: 1 }],   // Através da Selvageria — Deuses de Arton p. 80
     'dist-colecionador-predacao-monstruosa': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Predação Monstruosa — Deuses de Arton p. 81
-    'dist-dancarina-transe-dancante': [{ a: 'resist', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Transe Dançante — Deuses de Arton p. 84
+    'dist-dancarina-transe-dancante': [{ a: 'resist', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }, { a: 'defesa', v: 2, p: 1, x: 'distOutros', cada: 2, c: 1 }],   // Transe Dançante — Deuses de Arton p. 84
     'dist-detetive-nada-alem-de-fatos': [{ a: 'pericia', k: 'intuicao', v: 5 }, { a: 'pericia', k: 'investigacao', v: 5 }],   // Nada Além de Fatos — Deuses de Arton p. 86
-    'dist-detetive-tracar-perfil': [{ a: 'pericias', v: 1, c: 1 }],   // Traçar Perfil — Deuses de Arton p. 86
+    'dist-detetive-tracar-perfil': [{ a: 'pericias', v: 0, p: 1, x: 'dist', cada: 1, c: 1 }],   // Traçar Perfil — Deuses de Arton p. 86
     'dist-guardiao-escudo-da-realidade': [{ a: 'resist', v: 5 }],   // Escudo da Realidade — Deuses de Arton p. 97
     'dist-armearia-dominio-da-polvora': [{ a: 'pericias', v: 2, c: 1 }],   // Domínio da Pólvora — Deuses de Arton p. 110
     'dist-armearia-prata-da-casa': [{ a: 'ataque', v: 1, p: 1, x: 'distOutros', cada: 2, e: 'ataque' }, { a: 'dano', v: 1, p: 1, x: 'distOutros', cada: 2, e: 'ataque' }],   // Prata da Casa — Deuses de Arton p. 110
@@ -289,7 +289,7 @@
     'dist-sumo-evolucao-espiritual': [{ a: 'pv', v: 0, p: 5, x: 'dist', cada: 1 }, { a: 'pm', v: 0, p: 2, x: 'dist', cada: 1 }],   // Evolução Espiritual — Deuses de Arton p. 129
     'dist-taumaturgista-invocacao-corrompida': [{ a: 'pericia', k: 'percepcao', v: 5, c: 1 }],   // Invocação Corrompida — Deuses de Arton p. 132
     'dist-tirano-aspecto-de-kallyadranoch': [{ a: 'rd', v: 10, c: 1 }],   // Aspecto de Kallyadranoch — Deuses de Arton p. 141
-    'dist-tirano-ira-draconica': [{ a: 'ataque', v: 2 }, { a: 'dano', v: 2 }, { a: 'rd', v: 5 }],   // Ira Dracônica — Deuses de Arton p. 141
+    'dist-tirano-ira-draconica': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }, { a: 'rd', v: 5, c: 1 }],   // Ira Dracônica — Deuses de Arton p. 141
 
     // ── Poderes de classe ─────────────────────────────────────────────────
     'arcanista--envolto-em-misterio': [{ a: 'pericia', k: 'enganacao', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Envolto em Mistério — Tormenta20 p. 38
@@ -373,7 +373,9 @@
     'lutador--sequencia-defensiva': [{ a: 'defesa', v: 0, p: 2, x: 'pilha', c: 1 }],   // Sequência Defensiva — Heróis de Arton p. 73
     'nobre--voz-poderosa': [{ a: 'pericia', k: 'diplomacia', v: 2 }, { a: 'pericia', k: 'intimidacao', v: 2 }],   // Voz Poderosa — Tormenta20 p. 80
     'paladino--bloqueio-divino': [{ a: 'defesa', v: 5, c: 1 }],   // Bloqueio Divino — Heróis de Arton p. 75
-    'paladino--guardiao-celestial': [{ a: 'dano', v: 10, c: 1 }],   // Guardião Celestial — Heróis de Arton p. 76
+    //  O Guardião Celestial (Heróis de Arton p. 76) saiu: o +10 que ele
+    //  somava no dano é o bônus de ATAQUE do espírito convocado, não do
+    //  paladino (11/12/2026, ideia 45)
     'frade--sacrario-da-resiliencia': [{ a: 'resist', v: 2, c: 1 }, { a: 'defesa', v: 2, c: 1 }],   // Sacrário da Resiliência — Deuses de Arton p. 41
     'frade--sacrario-das-sombras': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericias', v: 2, c: 1 }],   // Sacrário das Sombras — Deuses de Arton p. 41
 
@@ -460,6 +462,10 @@
   //    divide os efeitos são alternativas (ataque OU dano): o uso escolhe
   //           um deles, ou metade do bônus em cada
   //    nota   o que a conta NÃO faz e o jogador lembra (sai junto do uso)
+  //    reacao a reação a um ataque ou teste (o Baluarte): acontece no
+  //           turno de quem ataca e vale dali, sem esperar o da ficha
+  //    so     os efeitos (pela posição) que o uso põe, quando a fonte tem
+  //           outros (o Feroz do orc é um dos seis efeitos da raça)
   //  O custo em PM é o do livro (lido do texto, como o 🔥 do cartão) ou o
   //  que o jogador escreveu no «⚡ Custo em PM» do cartão.
   window.GA_PODERES_USO = {
@@ -519,6 +525,31 @@
     'bucaneiro--sucesso-atrai-sucesso': { q: 'cena', nota: 'conte cada acerto crítico no ×N' },   // Heróis de Arton p. 60
     'barbaro--invocar-os-ancestrais': { q: 'cena', nota: 'ação completa; conte no ×N os ancestrais adjacentes que dão o bônus a você' },   // Heróis de Arton p. 56
     'exercito-de-um-grupo-so': { q: 'cena', nota: 'cada aliado também gasta uma ação padrão e 2 PM; a metade do dano no erro e o dano dos aliados ficam à mão' },   // Heróis de Arton p. 95
+    //  Ideia 43 (11/12/2026): o bônus mora na arma conjurada e nas balas
+    //  abençoadas — o ataque se escolhe no cartão (e: 'ataque' na tabela)
+    'conjurar-arma': { q: 'cena', nota: 'só no ataque escolhido no cartão: a arma conjurada, que é mágica' },   // Tormenta20 p. 132
+    'polvora-sagrada': { q: 'cena', nota: 'até 10 balas; só no ataque escolhido no cartão, o que dispara as balas abençoadas' },   // Guia de Deuses Menores p. 21
+    // ══ (g) e ideia 42 (11/12/2026): o que se paga e soma, e não tinha Usar ══
+    //  ⏱ as reações: valem dali até o começo do seu próximo turno, ou só
+    //  contra aquele ataque (até o fim do turno de quem atacou)
+    'fixa:cavaleiro:Baluarte': { q: 'turno', fim: 'proximo', reacao: 1, mais: { x: 'classe', desde: 1, cada: 4, v: 2 }, nota: 'do 7º nível, +2 PM dão o mesmo bônus aos aliados adjacentes (à mão)' },   // Tormenta20 p. 53
+    'fixa:vassalo:Baluarte': { q: 'turno', fim: 'proximo', reacao: 1, mais: { x: 'classe', desde: 1, cada: 4, v: 2 } },   // como o do cavaleiro
+    'paladino--bloqueio-divino': { q: 'turno', fim: 'turno', reacao: 1, nota: 'só contra esse ataque, empunhando um escudo' },   // Heróis de Arton p. 75
+    'lutador--gingado-elusivo': { q: 'turno', fim: 'turno', reacao: 1, nota: 'só contra esse efeito, sob a Dança Marcial; depois, o salto para um espaço adjacente' },   // Heróis de Arton p. 73
+    'bolha-hidrica': { q: 'turno', fim: 'turno', reacao: 1, nota: 'só contra esse dano (RD 30 se for de fogo); o +5 no teste de resistência e a bolha num aliado ficam à mão' },   // Guia de Deuses Menores p. 39
+    'casco-de-tartaruga': { q: 'turno', fim: 'turno', reacao: 1, nota: 'só contra esse dano' },   // Guia de Deuses Menores p. 44
+    'raca-orc': { q: 'turno', fim: 'fimProximo', reacao: 1, so: [5], nota: 'Feroz: depois de sofrer dano de um inimigo' },   // Ameaças de Arton p. 33
+    //  ⏱ no seu turno, até o começo do próximo
+    'barreira-mistica': { q: 'turno', fim: 'proximo', nota: 'ao lançar uma magia' },   // Heróis de Arton p. 82
+    'firula-inspiradora': { q: 'turno', fim: 'proximo', nota: 'se passar no teste de Atuação (CD 10); o +1 a cada 10 acima da CD fica à mão' },   // Heróis de Arton p. 79
+    'cacador--escaramuca': { q: 'turno', fim: 'proximo', nota: 'depois de se mover 6m ou mais; o dano extra só em alcance curto' },   // Tormenta20 p. 51
+    'lutador--golpe-imprudente': { q: 'turno', fim: 'proximo', nota: 'com o Golpe Relâmpago; o dado de dano a mais nos ataques desarmados fica à mão' },   // Tormenta20 p. 77
+    'dist-dracomante-dracomancia': { q: 'turno', fim: 'proximo', nota: 'ao lançar uma magia; a resistência a magia +5 fica à mão' },   // Heróis de Arton p. 152
+    //  🎬 pela cena
+    'dist-tirano-ira-draconica': { q: 'cena', nota: 'o +2 na CD do Sopro Compartilhado e das habilidades mágicas fica à mão' },   // Deuses de Arton p. 141
+    'dist-dancarina-transe-dancante': { q: 'cena', nota: 'mova-se 6m por turno para manter; os aliados na aura e a ação de movimento a mais ficam à mão' },   // Deuses de Arton p. 84
+    'dist-detetive-tracar-perfil': { q: 'cena', nota: 'só contra a criatura do perfil; a CD das suas habilidades contra ela fica à mão' },   // Deuses de Arton p. 86
+    'fixa:santo:Ladainha de Combate': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'sustentada: 1 PM no começo de cada turno seu para manter (Tormenta20 p. 227); os aliados na aura ficam à mão' },
   };
 
   // ══ ×N: O BÔNUS QUE CRESCE NA MESA (ideia 45, 11/12/2026) ═══════════

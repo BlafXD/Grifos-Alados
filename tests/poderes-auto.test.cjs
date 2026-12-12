@@ -395,6 +395,23 @@ test('45d (c): Arsenal das Profundezas e Prata da Casa valem só na arma escolhi
   assert.deepEqual([0, 1, 2, 4].map(prata), ['2d6+1', '2d6+1', '2d6+2', '2d6+3'], 'era +1 fixo');
 });
 
+test('45 (g): o Guardião Celestial não soma +10; Traçar Perfil +1 POR poder da distinção; Transe Dançante +1 a cada dois outros', () => {
+  const T = ambiente().window.GA_PODERES_AUTO;
+  assert.equal(T['paladino--guardiao-celestial'], undefined, 'o +10 é o bônus de ataque do espírito (Heróis de Arton p. 76)');
+  const comDist = (pid, nome, slug, n) => {
+    const outros = Array.from({ length: n }, (_, i) => dist('y' + i, 'Outro ' + i, slug));
+    const h = deHoje({ poderes: [dist(pid, nome, slug)].concat(outros) });
+    const base = { per: h.t.valorPericia(h.f, 'atletismo'), def: h.t.defesa(h.f), ref: h.t.valorPericia(h.f, 'reflexos') };
+    liga(h.t, h.f, nome, '11');
+    return { per: h.t.valorPericia(h.f, 'atletismo') - base.per, def: h.t.defesa(h.f) - base.def, ref: h.t.valorPericia(h.f, 'reflexos') - base.ref };
+  };
+  //  Traçar Perfil (Deuses de Arton p. 86): ele mesmo conta
+  assert.deepEqual([0, 2].map(n => comDist('dist-detetive-tracar-perfil', 'Traçar Perfil', 'detetive', n).per), [1, 3]);
+  //  Transe Dançante (Deuses de Arton p. 84): +2, e +1 a cada dois OUTROS
+  assert.deepEqual([0, 2, 4].map(n => comDist('dist-dancarina-transe-dancante', 'Transe Dançante', 'dancarina', n).def), [2, 3, 4]);
+  assert.equal(comDist('dist-dancarina-transe-dancante', 'Transe Dançante', 'dancarina', 2).ref, 3, 'e nos testes de resistência');
+});
+
 test('45d: o normalizar guarda o N do ×N (de 0 a 20) e o turno em que contou', () => {
   const sg = poder('sanguinario', 'Sanguinário'), ea = poder('estudar-o-adversario', 'Estudar o Adversário'), sq = poder('sequencia-de-golpes', 'Sequência de Golpes');
   const { f } = deHoje({ poderes: [sg, ea, sq], auto: { ver: VER_HOJE, f: {

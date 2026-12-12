@@ -3376,7 +3376,9 @@
   function chaveDoUsoNovo(f, U) {
     const K = chaveTurnoAgora(), I = window.GA_Iniciativa;
     if (!K || U.q === 'cena') return {};
-    const espera = U.fim === 'turno' || (U.q === 'turno' && U.fim !== 'fimProximo') || U.turno;
+    //  a reação (Baluarte, Bloqueio Divino…) acontece no turno de quem
+    //  ataca e vale a partir dali: não espera o turno da ficha (ideia 42)
+    const espera = !U.reacao && (U.fim === 'turno' || (U.q === 'turno' && U.fim !== 'fimProximo') || U.turno);
     if (!espera || !I.vezDe || !I.temFicha || I.vezDe(String(f.id)) || !I.temFicha(String(f.id))) return { k: K };
     return { adiante: 1 };
   }
@@ -3389,7 +3391,10 @@
   }
   //  O poder pode servir agora? (o Estilo de Duas Armas de quem tem
   //  Ambidestria não tem penalidade nenhuma: o botão nem aparece)
-  function usoServe(f, fo) { return fo.efs.some(ef => autoCondOk(f, ef.q)); }
+  //  `so` (ideia 42): os efeitos que o uso põe, quando a fonte tem outros
+  //  (o Feroz do orc é um dos seis efeitos da raça)
+  function noUso(fo, i) { const U = usoTab(fo); return !U || !U.so || U.so.indexOf(i) >= 0; }
+  function usoServe(f, fo) { return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q)); }
   function usoTab(fo) {
     const U = window.GA_PODERES_USO;
     return (fo && !fo.item && fo.tab && U && U[fo.tab]) || null;
@@ -3433,7 +3438,7 @@
   //  foi rolado, e o número do botão é o do próximo ataque com a arma.
   function usoQueVale(f, fo, ef, a) {
     const U = usoTab(fo);
-    if (!U) return null;
+    if (!U || !noUso(fo, fo.efs.indexOf(ef))) return null;
     const us = usosDe(f, fo.chave);
     if (!us.length) return null;
     const dura = us.find(u => u.dur);
@@ -3459,14 +3464,14 @@
   }
   //  O bônus que o uso dá, para o rótulo da escolha ("2 PM (+8)")
   function bonusDoUso(f, fo, mais) {
-    const U = usoTab(fo), ef = fo.efs[0];
+    const U = usoTab(fo), ef = fo.efs[U && U.so ? U.so[0] : 0];
     return ef ? valorAuto(f, ef, fo) + (U && U.mais ? mais * (Number(U.mais.v) || 0) : 0) : 0;
   }
   //  Algum efeito do poder cabe neste ataque (o alcance, a armadura, o
   //  lado escolhido do que divide)?
   function usoCabe(f, fo, x, a) {
     const U = usoTab(fo);
-    return fo.efs.some(ef => ALVO_ATQ[ef.a] && alcanceAtq(ef, a) && autoCondOk(f, ef.q) &&
+    return fo.efs.some((ef, i) => noUso(fo, i) && ALVO_ATQ[ef.a] && alcanceAtq(ef, a) && autoCondOk(f, ef.q) &&
       !(U && U.divide && x.onde && x.onde !== 'ambos' && x.onde !== ef.a));
   }
   //  ANTES de rolar um ataque: o uso preso nesta arma já serviu (o ataque
@@ -3486,7 +3491,7 @@
   //  ou o da perícia do teste (Luta, Pontaria; «testes de perícia» também)
   function usoEntrouNoAtaque(f, fo, a) {
     const per = a.pericia || 'luta';
-    return fo.efs.some((ef, i) => autoCondOk(f, ef.q) && (ALVO_ATQ[ef.a] ? alcanceAtq(ef, a)
+    return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q) && (ALVO_ATQ[ef.a] ? alcanceAtq(ef, a)
       : ef.a === 'pericias' || (ef.a === 'pericia' && (ef.e === 'pericia' ? autoEscolha(f, fo, i) : ef.k) === per)));
   }
   //  DEPOIS de rolar o ataque, o dano ou o crítico: o uso pronto que coube
@@ -3505,7 +3510,7 @@
         //  devolve mais o PM. Se tem algo do DANO, deixa aqui uma cópia presa.
         if (!usoEntrouNoAtaque(f, fo, a)) return;
         if (dura.pm && !dura.serviu) { dura.serviu = 1; mudou = true; }
-        if (!fo.efs.some(ef => DANO_USO.indexOf(ef.a) >= 0 && alcanceAtq(ef, a) && autoCondOk(f, ef.q))) return;
+        if (!fo.efs.some((ef, i) => noUso(fo, i) && DANO_USO.indexOf(ef.a) >= 0 && alcanceAtq(ef, a) && autoCondOk(f, ef.q))) return;
         const c = { t: novoTUso(f), pm: 0, atq: a.id };
         if (kp) c.kp = kp;
         st.u.push(c);
@@ -8077,7 +8082,7 @@
   //  aqui que o 🧹 o encerra.
   function linhasUsoEmJogo(f) {
     return usosEmJogo(f).filter(u => u.x.dur).map(u => {
-      const partes = u.fo.efs.filter(ef => autoCondOk(f, ef.q)).map(ef => rotuloAuto(ef, valorComUso(f, ef, u.fo, u.x), ''));
+      const partes = u.fo.efs.filter((ef, i) => noUso(u.fo, i) && autoCondOk(f, ef.q)).map(ef => rotuloAuto(ef, valorComUso(f, ef, u.fo, u.x), ''));
       return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">${icUso(u.x)} <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
           <em>${esc(quandoComNota(u.fo, u.x))}</em></span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
     });
