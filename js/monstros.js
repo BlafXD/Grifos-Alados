@@ -4861,8 +4861,8 @@
     }
     //  ⟳ (12/12/2026, ideia 51) a habilidade descarregada volta, direto do card
     if (acao === 'recarregar-hab') {
-      const cr = pegarCriatura(alvo), m = cr ? recarregarHabilidade(cr.id, Number(alvo.dataset.i) || 0) : null;
-      if (m) { render(); avisarLuta(); }
+      const cr = pegarCriatura(alvo);
+      if (cr) recarregarHabilidade(cr.id, Number(alvo.dataset.i) || 0);   // ela mesma redesenha
       return;
     }
     //  🐉 (37a, 11/12/2026) o painel da vez, aberto na mão
@@ -9011,7 +9011,10 @@
       usos[k] = { d: 1, r: agora.rodada };
       msg = '⟳ ' + nome + ': descarregada — ' + (h.li.k === 'recarga' ? 'recarregar gasta uma ação de ' + h.li.acao : 'recarrega quando: ' + h.li.txt);
     }
-    salvar();
+    //  (15/12/2026) o card redesenha e o Owlbear fica sabendo na hora: o uso
+    //  vem do painel 🐉 ou do mapa, e só gravar deixava a linha ⟳ do card de
+    //  fora até outra coisa redesenhar a lista
+    salvar(); render(); avisarLuta();
     return msg;
   }
   //  recarregar (ou, no "N vezes por", desfazer as marcas)
@@ -9022,7 +9025,7 @@
     if (!cr.usos[k]) return null;
     delete cr.usos[k];
     if (!Object.keys(cr.usos).length) delete cr.usos;
-    salvar();
+    salvar(); render(); avisarLuta();
     const nome = h.n || 'a habilidade';
     return h.li.k === 'vezes' ? '↺ ' + nome + ': a marca saiu' : '⟳ ' + nome + ': recarregada' + (h.li.k === 'recarga' ? ' (a ação de ' + h.li.acao + ')' : '');
   }

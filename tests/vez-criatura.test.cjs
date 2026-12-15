@@ -545,6 +545,30 @@ test('⟳ o mapa marca e recarrega pelo nome — o da área ou o da habilidade; 
   assert.equal(curto(2).u, '', 'a de rodadas volta sozinha');
 });
 
+//  (15/12/2026) achado no navegador: o uso marcado pelo painel 🐉 ou pelo mapa
+//  só gravava — a linha ⟳ do card ficava de fora até outra coisa redesenhar, e o
+//  Owlbear esperava a rede de segurança de 5 s. Marcar e recarregar avisam já.
+test('⟳ usar e recarregar avisam quem ouve o Combates (o card e o Owlbear), pelo índice e pelo nome', () => {
+  const drag = criatura('d', 'Dragão', ['80', '80'], { ataques: [
+    'Sopro Gélido (Padrão) Um cone de frio (Ref CD 25 reduz à metade). Recarga (movimento).',
+    'Couro Duro O dragão ignora o primeiro golpe.',
+  ].join('<br>') });
+  const C = combates({ painel: ['d'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [drag] }] }] },
+    { GA_Iniciativa: { rodadaAtual: () => 2, turnoChave: () => '9:2:a' } });
+  let avisos = 0;
+  C.aoMudar(() => { avisos++; });
+  C.usar('d', 0);
+  assert.equal(avisos, 1, 'usar pelo painel 🐉 avisa');
+  C.usar('d', 0);
+  assert.equal(avisos, 1, 'já estava descarregada: nada mudou, nada a avisar');
+  C.recarregar('d', 0);
+  assert.equal(avisos, 2, 'recarregar avisa');
+  C.usarPeloNome('d', 'Sopro Gélido'); C.recarregarPeloNome('d', 'Sopro Gélido');
+  assert.equal(avisos, 4, 'o mapa (pelo nome) também');
+  C.usarPeloNome('d', 'Couro Duro'); C.recarregar('d', 0);
+  assert.equal(avisos, 4, 'sem limite, ou já pronta: nada');
+});
+
 test('⟳ o painel: o selo de uso em cada estado, o tom de gasta e as descarregadas no começo do turno', () => {
   const habs = [
     { n: 'Sopro', m: 'Padrão', t: '…', li: { k: 'recarga', acao: 'movimento' } },
