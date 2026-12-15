@@ -508,6 +508,43 @@ test('⟳ usar, recarregar e o estado ao longo das rodadas; o 🧹 Fim da cena t
   assert.equal(C.recarregar('s', 5), null);
 });
 
+//  ⟳ (12/12/2026, ideia 51) o uso pelo NOME: é o que o mapa do Owlbear sabe da área
+test('⟳ o mapa marca e recarrega pelo nome — o da área ou o da habilidade; o card lista o que não está pronto', () => {
+  const luta = { rodada: 2, turno: '9:2:a' };
+  const drag = criatura('d', 'Dragão', ['80', '80'], { ataques: [
+    'Sopro Gélido (Padrão) Todas as criaturas em um cone de 9m sofrem 6d12 pontos de dano de frio (Ref CD 25 reduz à metade). Recarga (movimento).',
+    'Rugido (Padrão) Os aliados recebem +2 nos ataques. Esta habilidade só pode ser usada uma vez por cena.',
+    'Chamar Ninhada (Padrão) Chama 1d4 filhotes. Recarga (1d4 rodadas).',
+    'Couro Duro O dragão ignora o primeiro golpe.',
+  ].join('<br>') });
+  const C = combates({ painel: ['d'], sessoes: [{ mesa: '', cenas: [{ nome: 'c', criaturas: [drag] }] }] },
+    { GA_Iniciativa: { rodadaAtual: () => luta.rodada, turnoChave: () => luta.turno }, GA_Dados: { avaliar: () => ({ total: 3 }) } });
+  const areas = j(C.emCombate()[0].areas);
+  assert.deepEqual(areas.map(a => a.n), ['Sopro Gélido']);
+  assert.equal(C._blocoNaoProntas(drag, ''), '', 'tudo pronto: nada no card');
+  assert.equal(C.usarPeloNome('d', 'Sopro Gélido'), '⟳ Sopro Gélido: descarregada — recarregar gasta uma ação de movimento');
+  assert.equal(C.usarPeloNome('d', 'rugido'), '✓ Rugido: usada nesta cena', 'sem maiúscula nem acento');
+  C.usarPeloNome('d', 'Chamar Ninhada');
+  assert.equal(C.usarPeloNome('d', 'Couro Duro'), null, 'sem limite: nada a marcar');
+  assert.equal(C.usarPeloNome('d', 'Mordida'), null); assert.equal(C.usarPeloNome('d', ''), null); assert.equal(C.usarPeloNome('zz', 'Rugido'), null);
+  //  o resumo curto que vai ao mapa: o limite, o porquê e o rótulo do ⟳
+  const hs = C.daCriatura('d').ficha.habilidades, us = () => j(C.usosDe('d'));
+  const curto = i => j(C.usoCurto(hs[i], us().find(u => u.i === i)));
+  assert.deepEqual([0, 1, 2, 3].map(curto), [
+    { lm: 'recarga: movimento', u: 'descarregada', rc: '⟳ Recarregar (movimento)' },
+    { lm: '1×/cena', u: 'já usada nesta cena', rc: '↺ Tirar a marca' },
+    { lm: 'recarga: 1d4 rodadas', u: 'volta na rodada 5', rc: '⟳ Recarregar' }, null]);
+  const h = C._blocoNaoProntas(drag, 'data-c="d"');
+  assert.equal([...h.matchAll(/data-acao="recarregar-hab" data-c="d" data-i="(\d)"/g)].map(m => m[1]).join(), '0,1,2');
+  assert.match(h, /<strong>Sopro Gélido<\/strong> descarregada[\s\S]*?>⟳ Recarregar \(movimento\)<\/button>/);
+  //  ⟳ volta
+  assert.equal(C.recarregarPeloNome('d', 'Sopro Gélido'), '⟳ Sopro Gélido: recarregada (a ação de movimento)');
+  assert.equal(C.recarregarPeloNome('d', 'Sopro Gélido'), null, 'já estava pronta');
+  assert.deepEqual(curto(0), { lm: 'recarga: movimento', u: '', rc: '⟳ Recarregar (movimento)' });
+  luta.rodada = 5;
+  assert.equal(curto(2).u, '', 'a de rodadas volta sozinha');
+});
+
 test('⟳ o painel: o selo de uso em cada estado, o tom de gasta e as descarregadas no começo do turno', () => {
   const habs = [
     { n: 'Sopro', m: 'Padrão', t: '…', li: { k: 'recarga', acao: 'movimento' } },

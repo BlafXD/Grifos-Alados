@@ -134,6 +134,8 @@ ul.feito li + li { margin-top: 2px; }
 /* 🔍 sem PM: aceso, só para ver o tamanho (o clique no mapa não lança) */
 .magias-ficha .chip-ef.sem-pm { border-style: dashed; opacity: .8; }
 .magias-ficha .chip-ef.sem-pm small { color: var(--obr-apagado); }
+/* ⟳ a habilidade da criatura que espera a recarga (12/12/2026, ideia 51) */
+.chip-ef--recarga, .magias-ficha .chip-ef--recarga { border-style: dashed; border-color: var(--ouro); }
 .cartao--minha-vez .magias-ficha small { font-size: 12px; }
 .cartao--minha-vez .aviso--mira { margin-top: 8px; font-size: 13px; }
 /* 🐉 a ficha da criatura (08/12/2026): Defesa, testes, ataques e habilidades */

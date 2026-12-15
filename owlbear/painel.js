@@ -360,9 +360,13 @@ function htmlFichaCriatura(m) {
   if (hs.length || fx.cb) {
     h += '<div class="fcr-sec">✦ Habilidades' + (hs.some(x => x.g) ? ' e magias' : '') + '</div>' + (fx.cb ? '<p class="apagado fcr-cab">' + esc(fx.cb) + '</p>' : '');
     h += hs.map(x => '<div class="fcr-hab' + (x.g ? ' fcr-hab--magia' : '') + '"><div>' + (x.n ? '<b>' + (x.g ? '✨ ' : '') + esc(x.n) + '</b>' + (x.m ? ' <small>(' + esc(x.m) + ')</small>' : '') + ' ' : '')
-      + '<span>' + esc(x.t) + '</span></div>'
-      + ((x.ar && tok) || x.pm ? '<div class="chips-ef">'
+      + (x.u ? '<small class="fcr-nota">⟳ ' + esc(x.u) + '</small> ' : '') + '<span>' + esc(x.t) + '</span></div>'
+      + ((x.ar && tok) || x.pm || x.lm ? '<div class="chips-ef">'
         + (x.ar && tok ? '<button type="button" class="chip-ef" data-a="magia-ficha" data-t="c" data-f="' + esc(id) + '" data-i="' + esc(x.ar) + '" data-n="' + esc(x.n || 'área') + '" title="Mira a área no mapa (o PM sai quando ela cair)">🎯 Área</button>' : '')
+        //  ⟳ (12/12/2026, ideia 51) o limite de uso: a área que cai marca sozinha; a
+        //  habilidade sem área se marca aqui; a que não está pronta recarrega aqui
+        + (x.lm && x.u ? chipRecarga(id, nome, x.n, x.rc, x.u) : '')
+        + (x.lm && !x.u && !x.ar && !x.pm ? '<button type="button" class="chip-ef" data-a="cr-uso" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-h="' + esc(x.n || 'habilidade') + '" title="Marca o uso no card de ' + esc(nome) + ' (' + esc(x.lm) + ')">✓ Usou <small>' + esc(x.lm) + '</small></button>' : '')
         + (x.pm && !x.ar ? '<button type="button" class="chip-ef" data-a="cr-pm" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-pm="' + x.pm + '" data-h="' + esc(x.n || 'habilidade') + '" title="Tira ' + x.pm + ' PM do card de ' + esc(nome) + ' no Grifos">🔥 ' + x.pm + ' PM</button>' : '')
         + '</div>' : '') + '</div>').join('');
   }
@@ -744,6 +748,8 @@ function htmlPedidosDaFicha(mestre) {
       return '<button type="button" class="chip-ef" data-a="pedido-ficha" data-id="' + esc(r.id) + '" title="' + esc(dica) + '">🎯 ' + esc(r.ar.n) + (q ? ' <small>· ' + esc(q) + '</small>' : '') + '</button>';
     }).join('') + '</div></div>';
 }
+//  ⟳ (12/12/2026, ideia 51) o botão que recarrega a habilidade da criatura
+const chipRecarga = (id, nome, hab, rc, u) => '<button type="button" class="chip-ef chip-ef--recarga" data-a="cr-recarregar" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-h="' + esc(hab || 'habilidade') + '" title="' + esc((hab || 'A habilidade') + ': ' + u + '. Clique quando ela voltar a estar pronta.') + '">' + esc(rc || '⟳ Recarregar') + '</button>';
 //  ✨ A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, com os
 //  aprimoramentos ligados LÁ e o custo (o mestre grava no token). O clique só
 //  mira — nada é gasto; o clique no mapa lança e o PM sai da ficha; Esc desiste
@@ -766,7 +772,8 @@ function htmlMagiasDaFicha(tok, quem) {
         + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha: dá para mirar e ver o tamanho, mas o clique no mapa não lança' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
       //  🔍 sem PM (03/12/2026, escolha dele): aceso, para ver o tamanho — não lança
       return '<button type="button" class="chip-ef' + (x.s ? ' sem-pm' : '') + '" data-a="magia-ficha"' + (cri ? ' data-t="c"' : '') + ' data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
-        + (x.s ? ' data-s="1"' : '') + ' title="' + esc(dica) + '">' + (x.s ? '🔍 ' : '🎯 ') + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM' + (x.s ? ' · faltam PM' : '') + '</small>' : '') + '</button>';
+        + (x.s ? ' data-s="1"' : '') + ' title="' + esc(dica + (x.lm ? ' · ⟳ ' + x.lm + (x.u ? ': ' + x.u : '') : '')) + '">' + (x.s ? '🔍 ' : '🎯 ') + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM' + (x.s ? ' · faltam PM' : '') + '</small>' : '')
+        + (x.u ? ' <small>· ⟳ ' + esc(x.u) + '</small>' : '') + '</button>' + (cri && x.u ? chipRecarga(lig.id, quem || lig.n || 'a criatura', x.n, x.rc, x.u) : '');
     }).join('') + '</div>' + aviso + '</div>';
 }
 function htmlRapidas(mods, orig, ligOrig, doVoce) {
@@ -1047,6 +1054,14 @@ async function clicar(ev) {
       if (!pm) return;
       await pedir(st, { tipo: 'gasto', alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) }, valor: pm, nome: String(b.dataset.h || 'habilidade').slice(0, 60) });
       return dizer('🔥 ' + pm + ' PM: pedido enviado ao card de ' + (b.dataset.n || 'a criatura'));
+    }
+    //  ⟳ (12/12/2026, ideia 51) marcar o uso / recarregar a habilidade, no card do Grifos
+    if (a === 'cr-uso' || a === 'cr-recarregar') {
+      const p = { tipo: 'gasto', valor: 0, nome: String(b.dataset.h || 'habilidade').slice(0, 60), alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) } };
+      if (a === 'cr-recarregar') p.tirar = true;
+      b.disabled = true;
+      await pedir(st, p);
+      return dizer((a === 'cr-uso' ? '✓ ' : '⟳ ') + p.nome + ': pedido enviado ao card de ' + (b.dataset.n || 'a criatura'));
     }
     if (a === 'rapida') {
       if (!aplicarModelo(b.dataset.n || '')) { render(); return dizer('Esse modelo não existe mais.', false); }

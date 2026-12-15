@@ -505,8 +505,18 @@ export function limparCatalogo(l) {
   return (Array.isArray(l) ? l : []).map(x => {
     const p = limparPedidoArea(x), i = String((x && x.i) || '');
     //  `s`: a ficha não tem PM para ela agora (o botão fica apagado)
-    return p && /^[A-Za-z0-9_-]{1,40}$/.test(i) ? Object.assign({ i }, p, x.s ? { s: 1 } : {}) : null;
+    //  ⟳ (12/12/2026, ideia 51) `lm`: o limite da habilidade da criatura ("recarga:
+    //  movimento"); `u`: por que não está pronta agora; `rc`: o rótulo do ⟳
+    const uso = {};
+    for (const k of ['lm', 'u', 'rc']) if (x && typeof x[k] === 'string' && x[k].trim()) uso[k] = x[k].trim().slice(0, 40);
+    return p && /^[A-Za-z0-9_-]{1,40}$/.test(i) ? Object.assign({ i }, p, x.s ? { s: 1 } : {}, uso) : null;
   }).filter(Boolean).slice(0, 12);
+}
+//  ⟳ a área que caiu é de uma criatura e a habilidade dela tem limite de uso (a
+//  recarga do dragão, "uma vez por cena"): o mestre avisa o Grifos, que marca
+export function temLimite(a, mesa) {
+  const c = a && a.ft === 'c' && mesa && mesa.criaturas ? mesa.criaturas[a.fp] : null;
+  return !!c && limparCatalogo(c.ar).some(x => x.lm && x.n === String(a.nome || '').trim());
 }
 //  O pedido vira o que a extensão desenha: nome, forma, metros, alcance e o
 //  que faz na hora (dano com o tipo, cura, teste e CD). O cone e a linha

@@ -63,7 +63,12 @@
   //  dragão com 14 magias não pode pesar mais que a mesa inteira.
   //  (O resumo é lido com a chave da mesa, como o PV das criaturas já era: o
   //  painel só MOSTRA a ficha ao mestre.)
-  function fichaDaCriatura(x) {
+  //  ⟳ (12/12/2026, ideia 51) o limite de cada habilidade e se ela está pronta
+  function usosCurtos(C, c) {
+    const us = C && C.usosDe ? C.usosDe(c.id) : [], hs = (c.ficha && c.ficha.habilidades) || [];
+    return hs.map((h, i) => (C && C.usoCurto ? C.usoCurto(h, us.find(u => u.i === i)) : null));
+  }
+  function fichaDaCriatura(x, usos) {
     if (!x) return undefined;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
     const ts = x.testes || {};
@@ -75,7 +80,7 @@
       se: s(x.sentidos, 160) || undefined, df: s(x.defesas, 200) || undefined, pe: s(x.pericias, 200) || undefined,
       cb: s(x.cab, 120) || undefined,
       at: (x.ataques || []).slice(0, 10).map(a => limpo({ n: s(a.nome, 40), c: a.corpo ? 1 : undefined, b: s(a.bonus, 8), d: s(a.dado, 30), x: s(a.dentro, 30) || undefined, o: s(a.nota, 80) || undefined })),
-      h: (x.habilidades || []).slice(0, 16).map(h => limpo({ n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined })),
+      h: (x.habilidades || []).slice(0, 16).map((h, i) => limpo({ lm: (usos && usos[i] && usos[i].lm) || undefined, u: (usos && usos[i] && usos[i].u) || undefined, rc: (usos && usos[i] && usos[i].u && usos[i].rc) || undefined, n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined })),
     });
   }
   function resumo() {
@@ -107,7 +112,8 @@
       const k = chaveNome(c.nome);
       let n = c.nome;
       if (rep[k] > 1) { cont[k] = (cont[k] || 0) + 1; n = c.nome + ' ' + cont[k]; }
-      const rs = c.resist || {};
+      const rs = c.resist || {}, usos = usosCurtos(C, c), hs = (c.ficha && c.ficha.habilidades) || [];
+      const usoDaArea = i => usos[hs.findIndex(h => h.ar === i)] || null;
       criaturas[c.id] = limpo({
         n: String(nomeNaIni[c.id] || n).slice(0, 60),
         pv: limpo({ a: num(c.pv && c.pv.atual), m: num(c.pv && c.pv.max) }),
@@ -115,9 +121,9 @@
         //  🛡 Fortitude, Reflexos e Vontade: o ⚡ resolver da área rola com eles
         r: vazioVira(limpo({ f: num(rs.fortitude), r: num(rs.reflexos), v: num(rs.vontade) })),
         //  ✨ (04/12/2026) as áreas do bloco dela (sopro, magias…): a lista da vez do mestre
-        ar: (c.areas || []).map(a => { const x = areaParaMapa(a); return x ? Object.assign({ i: String(a.i || '').slice(0, 40) }, x) : null; }).filter(x => x && x.i),
+        ar: (c.areas || []).map(a => { const x = areaParaMapa(a), u = usoDaArea(a.i); return x ? Object.assign({ i: String(a.i || '').slice(0, 40) }, x, u ? limpo({ lm: u.lm, u: u.u || undefined, rc: u.u ? u.rc : undefined }) : {}) : null; }).filter(x => x && x.i),
         //  🐉 (08/12/2026) a ficha dela: o cartão 🐉 do mestre, com 🎯/💥/🎲
-        fx: fichaDaCriatura(c.ficha),
+        fx: fichaDaCriatura(c.ficha, usos),
       });
     });
     const ref = l => !l ? null : limpo({ t: l.fichaId ? 'f' : l.criaturaId ? 'c' : '', id: l.fichaId || l.criaturaId || '', n: String(l.nome || '').slice(0, 60) });
@@ -373,8 +379,12 @@
       //  🔥 (04/12/2026) a área da CRIATURA caiu: o PM sai do card dela
       if (alvo.t === 'c') {
         const C = window.GA_Combates, pmC = Math.max(0, Math.min(999, Math.round(Number(p.valor) || 0)));
-        if (!C || !C.aplicar || !pmC) return '';
-        const m = C.aplicar(String(alvo.id || ''), { gastaPm: pmC, porQue: String(p.nome || 'área').slice(0, 60) });
+        const cid = String(alvo.id || ''), hab = String(p.nome || 'área').slice(0, 60);
+        if (!C || !C.aplicar) return '';
+        //  ⟳ (12/12/2026, ideia 51) `tirar`: o mestre recarregou a habilidade pelo
+        //  mapa; sem ele, a área que caiu (ou o ✓ do cartão 🐉) marca o uso dela
+        const m = p.tirar === true ? (C.recarregarPeloNome ? C.recarregarPeloNome(cid, hab) : '')
+          : [pmC ? C.aplicar(cid, { gastaPm: pmC, porQue: hab }) : '', C.usarPeloNome ? C.usarPeloNome(cid, hab) : ''].filter(Boolean).join(' · ');
         return m ? String(alvo.n || 'Criatura').slice(0, 60) + ': ' + m : '';
       }
       const F = window.GA_Ficha;

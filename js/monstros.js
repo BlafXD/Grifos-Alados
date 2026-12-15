@@ -4213,6 +4213,7 @@
             <div class="mz-ataques" contenteditable="true" spellcheck="false"
                  data-campo="ataques" ${ds}>${cr.ataques || ''}</div>
             ${blocoAtaqueBotoes(cr, ds, si)}
+            ${blocoNaoProntas(cr, ds)}
             ${blocoInvocar(cr, ds)}
           </div>
 
@@ -4800,6 +4801,12 @@
     if (acao === 'ler-criatura') {
       const cr = pegarCriatura(alvo);
       if (cr) abrirLeituraCriatura(cr);
+      return;
+    }
+    //  ⟳ (12/12/2026, ideia 51) a habilidade descarregada volta, direto do card
+    if (acao === 'recarregar-hab') {
+      const cr = pegarCriatura(alvo), m = cr ? recarregarHabilidade(cr.id, Number(alvo.dataset.i) || 0) : null;
+      if (m) { render(); avisarLuta(); }
       return;
     }
     //  🐉 (37a, 11/12/2026) o painel da vez, aberto na mão
@@ -8963,6 +8970,46 @@
     const nome = h.n || 'a habilidade';
     return h.li.k === 'vezes' ? '↺ ' + nome + ': a marca saiu' : '⟳ ' + nome + ': recarregada' + (h.li.k === 'recarga' ? ' (a ação de ' + h.li.acao + ')' : '');
   }
+  //  ── 🦉 O USO PELO MAPA (12/12/2026, ideia 51) ─────────────────────
+  //  "O recarregar dos dragões precisa de um botão?" — o painel 🐉 já tinha, o
+  //  Owlbear não: a área que cai no mapa marca o uso da habilidade dela, e o ⟳
+  //  de lá recarrega. Do mapa vem o NOME (o da área ou o da habilidade).
+  function indicePeloNome(cr, nome) {
+    const k = _semAcento(String(nome || '')).trim().toLowerCase();
+    if (!cr || !k) return -1;
+    const igual = t => _semAcento(String(t || '')).trim().toLowerCase().slice(0, 50) === k.slice(0, 50);
+    const habs = habilidadesDaCriatura(cr), ar = areasDaCriatura(cr).find(a => igual(a.n));
+    const i = ar ? habs.findIndex(h => h.ar === ar.i) : -1;
+    return i >= 0 ? i : habs.findIndex(h => igual(h.n));
+  }
+  function usarPeloNome(id, nome) { const i = indicePeloNome(acharPorId(id), nome); return i < 0 ? null : usarHabilidade(id, i); }
+  function recarregarPeloNome(id, nome) { const i = indicePeloNome(acharPorId(id), nome); return i < 0 ? null : recarregarHabilidade(id, i); }
+  //  o limite em poucas letras, para o resumo do mapa e o card: lm = qual é ele,
+  //  u = por que ela não está pronta agora ('' = pronta), rc = o rótulo do ⟳
+  function usoCurto(h, u) {
+    const li = h && h.li;
+    if (!li) return null;
+    const lm = li.k === 'recarga' ? 'recarga: ' + li.acao : li.k === 'rodadas' ? 'recarga: ' + li.dado + ' rodadas' : li.k === 'cond' ? 'recarga' : li.n + '×/' + li.por;
+    const presa = !!u && !u.livre;
+    return { lm: lm.slice(0, 30), u: !presa ? '' : li.k === 'vezes' ? 'já usada ' + POR_NA[li.por] : u.ate ? 'volta na rodada ' + u.ate : 'descarregada',
+      rc: li.k === 'vezes' ? '↺ Tirar a marca' : '⟳ Recarregar' + (li.k === 'recarga' ? ' (' + li.acao + ')' : '') };
+  }
+  //  as que não estão prontas, para o card do Combates (uma linha por marca: o quadro
+  //  comum do grupo repete o nome, e as duas dividem a marca — ver chaveDoUso)
+  function naoProntas(cr) {
+    if (!cr || !cr.usos) return [];
+    const agora = agoraDaLuta(), vistas = {}, out = [];
+    habilidadesDaCriatura(cr).forEach((h, i) => {
+      const k = chaveDoUso(h, i), c = h.li && !vistas[k] ? usoCurto(h, estadoDoUso(h.li, cr.usos[k], agora)) : null;
+      if (c && c.u) { vistas[k] = 1; out.push({ i: i, nome: h.n || 'Habilidade', u: c.u, rc: c.rc }); }
+    });
+    return out;
+  }
+  function blocoNaoProntas(cr, ds) {
+    const l = naoProntas(cr);
+    return l.length ? '<div class="mz-usos">' + l.map(x => `<span class="mz-uso"><strong>${esc(x.nome)}</strong> ${esc(x.u)}
+            <button type="button" class="mz-atk-roll-btn" data-acao="recarregar-hab" ${ds} data-i="${x.i}" title="Clique quando ela voltar a estar pronta">${esc(x.rc)}</button></span>`).join('') + '</div>' : '';
+  }
   //  🧹 O FIM DA CENA das criaturas (37c): sai a marca de tudo, menos do "por dia"
   //  só conta a marca que vale AGORA e que o 🧹 tira (o "por rodada" de
   //  rodadas atrás e a "1d4 rodadas" que já voltou não pedem 🧹; o "por dia"
@@ -9505,6 +9552,7 @@
     _testeDaHabilidade: testeDaHabilidade,
     //  ⟳ os usos (37c): o painel 🐉 marca, recarrega e lê
     usosDe: usosDe, usar: usarHabilidade, recarregar: recarregarHabilidade,
+    usarPeloNome: usarPeloNome, recarregarPeloNome: recarregarPeloNome, usoCurto: usoCurto, _blocoNaoProntas: blocoNaoProntas,
     //  🐾 o grupo de capangas (37d): o painel da vez do capanga e o do invocador
     capangasDe: capangasDe, chamadosDe: chamadosDe, grupoDaLinha: grupoDaLinha, danoDoCapanga: danoDoCapanga,
     capangaCaiu: capangaCaiu, menosUmCapanga: menosUmCapanga,

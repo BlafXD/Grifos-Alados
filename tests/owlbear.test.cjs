@@ -277,9 +277,9 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp } = {}) {
+function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp, usos } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
-  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [] };
+  const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [], uso: [] };
   const window = {
     GA_esc: s => String(s ?? ''), GA_ColunaMesa: () => null,
     GA_Mesa: { db: () => banco, aoMudar: fn => fn({ mesaId: 's1', souMembro: true, transmite: papel !== 'jogador', mesa: { nome: 'Penitência' }, usuario: { uid: 'mestreUid', displayName: 'Mestre' } }) },
@@ -300,6 +300,10 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
       ],
       aplicar: (id, acao) => { feitos.combate.push([id, acao]); return '−' + (acao.dano || 0) + ' PV'; },
       rolarDoMapa: (id, o) => { feitos.rolar.push([id, json(o)]); return rolarResp ? rolarResp(o) : { msg: '🎲 rolou' }; },
+      //  ⟳ (12/12/2026, ideia 51) os usos das habilidades da criatura
+      usosDe: () => json(usos || []), usoCurto: (h, u) => (h && h.li ? { lm: 'recarga: movimento', u: u && !u.livre ? 'descarregada' : '', rc: '⟳ Recarregar (movimento)' } : null),
+      usarPeloNome: (id, n) => { feitos.uso.push(['usar', id, n]); return n === 'Mordida' ? null : '⟳ ' + n + ': descarregada'; },
+      recarregarPeloNome: (id, n) => { feitos.uso.push(['recarregar', id, n]); return '⟳ ' + n + ': recarregada'; },
       condicoes: () => [{ chave: 'abalado', nome: 'Abalado' }, { chave: 'caido', nome: 'Caído' }], aoMudar() {},
     },
     GA_Iniciativa: {
@@ -1409,6 +1413,39 @@ test('regras: 🐉 o pedido "rolar" do Owlbear', { skip: SEM }, () => {
   ok(r({ ct: 'bh', ap: true }), '⚔ atacar e aplicar');
   nao(r({ ct: 'bh', ap: 'sim' }), 'o "ap" é sim/não');
 });
+//  ⟳ (12/12/2026, ideia 51) "o recarregar dos dragões precisa de um botão?"
+test('ponte: ⟳ o uso da habilidade vai no resumo; a área que caiu marca (com ou sem PM) e o ⟳ do mapa recarrega', async () => {
+  const fx = { nd: '9', tipo: '', defesa: 30, pm: null, testes: {}, sentidos: '', defesas: '', pericias: '', cab: '', ataques: [],
+    habilidades: [{ n: 'Mordida', m: '', t: 'x', mg: false, pm: 0, ar: '' }, { n: 'Sopro', m: 'Padrão', t: 'cone de 9m', mg: false, pm: 0, ar: 'h1', li: { k: 'recarga', acao: 'movimento' } }] };
+  const cr = { id: 'c1', nome: 'Dragão', pv: { atual: 7, max: 7 }, condicoes: [], desloc: 9, morto: false, ficha: fx, areas: [{ i: 'h1', n: 'Sopro', a: 'cone de 9m', al: 'pessoal', d: '6d12', ti: 'frio', cd: 25 }] };
+  const gasto = ponte({ criaturas: [cr], usos: [{ i: 1, livre: false }] });
+  await espera();
+  const m = gasto.banco.pegar('mesas/s1/owlbear/' + gasto.chave + '/mesa').criaturas.c1;
+  assert.deepEqual(m.ar, [{ i: 'h1', n: 'Sopro', a: 'cone de 9m', al: 'pessoal', d: '6d12', ti: 'frio', cd: 25, lm: 'recarga: movimento', u: 'descarregada', rc: '⟳ Recarregar (movimento)' }]);
+  assert.deepEqual(m.fx.h, [{ n: 'Mordida', t: 'x' }, { lm: 'recarga: movimento', u: 'descarregada', rc: '⟳ Recarregar (movimento)', n: 'Sopro', m: 'Padrão', t: 'cone de 9m', ar: 'h1' }]);
+  const pronta = ponte({ criaturas: [cr], usos: [{ i: 1, livre: true }] });
+  await espera();
+  const m2 = pronta.banco.pegar('mesas/s1/owlbear/' + pronta.chave + '/mesa').criaturas.c1;
+  assert.deepEqual([m2.ar[0].lm, m2.ar[0].u, m2.ar[0].rc], ['recarga: movimento', undefined, undefined], 'pronta: só o limite (o mestre sabe que a área que cair marca)');
+  //  os pedidos: a área sem PM que caiu marca; a com PM desconta E marca; `tirar` recarrega
+  const p = pronta, ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1, tipo: 'gasto', alvo: { t: 'c', id: 'c1', n: 'Dragão' } }, v));
+  await ped('g1', { valor: 0, nome: 'Sopro' });
+  await ped('g2', { valor: 5, nome: 'Relâmpago' });
+  await ped('g3', { valor: 0, nome: 'Sopro', tirar: true });
+  await ped('g4', { valor: 0, nome: 'Mordida' });
+  await espera();
+  assert.deepEqual(json(p.feitos.uso), [['usar', 'c1', 'Sopro'], ['usar', 'c1', 'Relâmpago'], ['recarregar', 'c1', 'Sopro'], ['usar', 'c1', 'Mordida']]);
+  assert.deepEqual(json(p.feitos.combate), [['c1', { gastaPm: 5, porQue: 'Relâmpago' }]], 'só a que custa PM desconta');
+  const L = await logica();
+  //  a extensão lê o resumo: só a área da criatura com limite pede o gasto sem PM
+  const mesa = { criaturas: { c1: m, c9: { ar: [{ i: 'h1', n: 'Bola de Fogo', a: 'esfera com 6m de raio' }] } } };
+  assert.equal(L.temLimite({ ft: 'c', fp: 'c1', nome: 'Sopro' }, mesa), true);
+  assert.equal(L.temLimite({ ft: 'c', fp: 'c9', nome: 'Bola de Fogo' }, mesa), false, 'sem limite');
+  assert.equal(L.temLimite({ fp: 'c1', nome: 'Sopro' }, mesa), false, 'a área de uma ficha, não');
+  assert.equal(L.temLimite({ ft: 'c', fp: 'zz', nome: 'Sopro' }, mesa), false); assert.equal(L.temLimite(null, null), false);
+  assert.deepEqual(json(L.limparCatalogo(m.ar)), [Object.assign({ i: 'h1' }, json(L.limparPedidoArea(m.ar[0])), { lm: 'recarga: movimento', u: 'descarregada', rc: '⟳ Recarregar (movimento)' })]);
+  assert.equal(json(L.limparCatalogo([{ i: 'a', n: 'X', a: 'cone de 6m', lm: 7, u: { x: 1 }, rc: 'y'.repeat(99) }]))[0].rc.length, 40, 'vem do token: conferido');
+});
 test('regras: 🔥 o pedido "gasto" do Owlbear — com a chave da área e o ✋ da sustentada', { skip: SEM }, () => {
   const b = bancoR();
   const ok = (v, msg) => assert.equal(escrever(OW + '/pedidos/n4', v, null, b), true, msg);
@@ -1420,6 +1457,9 @@ test('regras: 🔥 o pedido "gasto" do Owlbear — com a chave da área e o ✋ 
   nao(g({ sust: 'sim' }), 'sustentada que não é sim/não');
   nao(g({ valor: -1 }), 'custo negativo');
   nao(g({ pmExtra: 3 }), 'campo inventado');
+  //  ⟳ (12/12/2026, ideia 51) a da criatura cabe na regra que já está colada
+  ok({ tipo: 'gasto', em: 5, de: 'GM', valor: 0, nome: 'Sopro', alvo: { t: 'c', id: 'c1', n: 'Dragão' } }, 'marcar o uso');
+  ok({ tipo: 'gasto', em: 5, de: 'GM', valor: 0, tirar: true, nome: 'Sopro', alvo: { t: 'c', id: 'c1', n: 'Dragão' } }, 'recarregar');
 });
 test('ficha: 🔥 o PM sai quando a área CAI (temporários primeiro) — mirar não gasta, e sem PM bastante nada vai', () => {
   const sem = fichaComOwlbear('ok', [], { pm: { atual: 0, temp: 0 } });

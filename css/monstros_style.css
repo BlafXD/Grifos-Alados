@@ -633,6 +633,12 @@
   color: var(--ink-faded);
 }
 
+/* ⟳ o que ainda não recarregou, no card (12/12/2026, ideia 51) */
+.mz-usos { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-top: 0.5rem; padding: 0.25rem 0.5rem;
+  border-left: 2px solid var(--gold); background: var(--parchment2); font-size: var(--fs-sm); color: var(--text-mid); }
+.mz-uso { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.mz-uso strong { color: var(--ink); }
+
 /* ── INVOCAR CAPANGAS (habilidades "Servos do Dragão" e afins) ──── */
 .mz-invocar {
   display: flex;

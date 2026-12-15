@@ -402,7 +402,7 @@ async function travarPago(novas) {
   return novas.filter(a => { const it = depois.find(x => x.id === a.id), m = it && it.metadata[L.K.AREA]; return !!m && m.pago === eu; });
 }
 async function cobrarAreas() {
-  const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.ft !== 'c' && a.du === 'sust' && a.rq)));
+  const novas = areasAgora.filter(a => a.fp && !a.pago && !cobradas.has(a.id) && (a.pm || (a.ft !== 'c' && a.du === 'sust' && a.rq) || L.temLimite(a, mesa)));
   if (!novas.length) return;
   novas.forEach(a => cobradas.add(a.id));
   const minhas = await travarPago(novas);
@@ -416,8 +416,8 @@ async function cobrarAreas() {
       //  recusado com o código certo (o resumo chega): são as regras do banco sem o "gasto"
       const msg = String((err && err.message) || err);
       const porque = /recusou/.test(msg) ? 'o banco recusou: as regras novas do Firebase já foram coladas?' : msg.slice(0, 80);
-      OBR.notification.show('🔥 ' + a.nome + ': não deu para descontar ' + (a.pm ? a.pm + ' PM' : 'a sustentada') + ' na ficha' + (a.de ? ' de ' + a.de : '')
-        + ' (' + porque + ') — desconte à mão', 'WARNING').catch(() => {});
+      const oque = a.pm ? 'descontar ' + a.pm + ' PM na ficha' : a.ft === 'c' ? 'marcar o uso no card' : 'descontar a sustentada na ficha';
+      OBR.notification.show('🔥 ' + a.nome + ': não deu para ' + oque + (a.de ? ' de ' + a.de : '') + ' (' + porque + ') — ' + (a.pm ? 'desconte' : 'marque') + ' à mão', 'WARNING').catch(() => {});
     }
   }
 }
