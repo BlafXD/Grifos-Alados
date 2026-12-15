@@ -12050,6 +12050,37 @@
     else { const r = /\bpor (\d+) rodadas?\b/i.exec(s); if (r) o.du = r[1] + (r[1] === '1' ? ' rodada' : ' rodadas'); }
     return o;
   }
+  //  🐉 (12/12/2026, da mesa dele: o sopro do kallyanach) o poder que DEIXA gastar
+  //  mais PM para crescer o dado — "a cada quatro níveis após o 1º … +1 PM … +1d12"
+  //  (Ameaças p. 151) e "para cada patamar acima de iniciante … +1 PM … +1d8+1"
+  //  (Heróis p. 91). Cada passo que o nível já permite vira uma linha da lista.
+  function passosDoPoder(f, corpo) {
+    const s = String(corpo || '');
+    let m = /a cada quatro n[ií]veis(?: ap[oó]s o 1º)?,? voc[eê] pode gastar \+(\d+) PM para aumentar o dano[^.]*? em \+(\d+d\d+(?:\+\d+)?)/i.exec(s);
+    if (m) return { pm: Number(m[1]), dado: m[2], ate: Math.max(0, Math.floor((nivel(f) - 1) / 4)) };
+    m = /para cada patamar acima de iniciante,? voc[eê] pode gastar \+(\d+) PM para aumentar o dano[^.]*? em \+(\d+d\d+(?:\+\d+)?)/i.exec(s);
+    return m ? { pm: Number(m[1]), dado: m[2], ate: Math.max(0, ['iniciante', 'veterano', 'campeão', 'lenda'].indexOf(patamar(nivel(f)))) } : null;
+  }
+  //  '1d12' com 2 passos de '1d12' = '3d12'; '2d8+2' com 1 de '1d8+1' = '3d8+3'
+  function somarPassos(base, passo, n) {
+    const ler = t => /^(\d+)d(\d+)(?:\+(\d+))?$/.exec(String(t || '')), a = ler(base), b = ler(passo);
+    if (!a || !b || !n) return String(base || '');
+    const fixo = Number(a[3] || 0) + n * Number(b[3] || 0), cauda = fixo ? '+' + fixo : '';
+    return a[2] === b[2] ? (Number(a[1]) + n * Number(b[1])) + 'd' + a[2] + cauda : a[1] + 'd' + a[2] + '+' + n * Number(b[1]) + 'd' + b[2] + cauda;
+  }
+  //  o tipo que o jogador escolheu na Herança Dracônica: escrito no poder (a
+  //  anotação ou o parágrafo da herança) ou na RD da ficha ("RD 5, fogo"). Só
+  //  vale quando aponta UM dos seis; na dúvida o dano sai sem tipo.
+  function tipoDaHeranca(f, p) {
+    const so = t => {
+      const s = semAcento(t), a = ['ácido', 'eletricidade', 'fogo', 'frio', 'luz', 'trevas'].filter(e => new RegExp('\\b' + semAcento(e) + '\\b').test(s));
+      return a.length === 1 ? a[0] : '';
+    };
+    return so(p.obs || '') || so((p.texto || []).filter(t => /^Heran[cç]a/i.test(t)).join(' ')) || so((f.reducoes || []).map(x => x.do_ || '').join(' '));
+  }
+  //  Feiticeiro de linhagem dracônica: o kallyanach pode trocar a Constituição do
+  //  sopro pelo Carisma (Ameaças p. 151). Como é escolha, vale o maior dos dois.
+  const feiticeiroDraconico = f => (f.classes || []).some(c => ehArcanista(c) && c.caminho === 'feiticeiro' && (linhagemDe(c.linhagem) || {}).chave === 'draconica');
   function areasDosPoderes(f) {
     const out = [], ampliar = (f.poderes || []).some(p => /^Ampliar Sacr[aá]rio$/i.test(p.nome));
     //  as habilidades FIXAS de classe também (Aura Sagrada, Dádiva da Fé…)
@@ -12072,17 +12103,35 @@
         return;
       }
       if (p.grupo === 'raca-hab' && paras.length > 1) {
-        paras.forEach((t, j) => { const m = /^([^.]{2,40})\.\s+(.*)$/.exec(String(t)); const o = m && areaDoTextoDePoder(m[1], m[2]); if (o) out.push({ k: p.id + '-' + j, o: o }); });
+        paras.forEach((t, j) => {
+          const m = /^([^.]{2,40})\.\s+(.*)$/.exec(String(t)), o = m && areaDoTextoDePoder(m[1], m[2]);
+          if (!o) return;
+          if (!o.ti && /\bdo tipo de sua Heran[cç]a/i.test(m[2])) { const ti = tipoDaHeranca(f, p); if (ti) o.ti = ti; }
+          out.push({ k: p.id + '-' + j, o: o, t: m[2], drac: /^Sopro de Drag/i.test(m[1]) });
+        });
         return;
       }
       const o = areaDoTextoDePoder(p.nome, paras.join(' '));
-      if (o) out.push({ k: p.id, o: o });
+      if (o) out.push({ k: p.id, o: o, t: paras.join(' ') });
     });
-    return out.map(x => {
+    //  🐉 uma linha por passo de PM a mais (o custo e o dado já somados)
+    const passos = [];
+    out.forEach(x => {
+      const ps = x.o.d && x.o.pm ? passosDoPoder(f, x.t) : null;
+      passos.push(x);
+      for (let i = 1; ps && i <= ps.ate; i++) passos.push(Object.assign({}, x, { k: x.k + 'x' + i,
+        o: Object.assign({}, x.o, { n: (x.o.n + ' +' + i * ps.pm + ' PM').slice(0, 60), d: somarPassos(x.o.d, ps.dado, i), pm: x.o.pm + i * ps.pm }) }));
+    });
+    return passos.map(x => {
       const o = Object.assign({ q: quem(f) }, x.o);
       //  'Reflexos CD Sab reduz à metade': a CD do poder = 10 + ⌊nível ÷ 2⌋ + o atributo dito
-      const ca = o.r && /\bCD (For|Des|Con|Int|Sab|Car)\b/i.exec(o.r);
-      if (ca) { o.cd = 10 + Math.floor(nivel(f) / 2) + atr(f, ca[1].toLowerCase()); o.r = o.r.replace(/\s*CD (?:For|Des|Con|Int|Sab|Car)\b[^,]*?(?= reduz| evita| anula|,|$)/i, '').trim(); }
+      //  (por extenso também: "Ref CD Constituição reduz à metade", o sopro do kallyanach)
+      const ca = o.r && /\bCD (For|Des|Con|Int|Sab|Car)(?:ça|treza|stituição|eligência|edoria|isma)?(?![a-zà-ú])/i.exec(o.r);
+      if (ca) {
+        const k = ca[1].toLowerCase();
+        o.cd = 10 + Math.floor(nivel(f) / 2) + (x.drac && feiticeiroDraconico(f) ? Math.max(atr(f, k), atr(f, 'car')) : atr(f, k));
+        o.r = o.r.replace(/\s*CD (?:For|Des|Con|Int|Sab|Car)[a-zà-ú]*[^,]*?(?= reduz| evita| anula|,|$)/i, '').trim();
+      }
       if (o.r && !o.cd && /fortitude|reflexos|vontade/i.test(o.r)) o.cd = cdHabilidades(f);
       return { i: ('p' + x.k).slice(0, 40), area: o };
     });
@@ -17602,7 +17651,7 @@
       }).filter(Boolean).slice(0, 12)
         //  ✨ (04/12/2026) e os poderes com área (sacrários, rugido, auras, sopros)
         .concat((() => { try { return areasDosPoderes(f); } catch (e) { return []; } })()
-          .map(x => Object.assign({ i: x.i }, x.area, (x.area.pm || 0) > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {})).slice(0, 8));
+          .map(x => Object.assign({ i: x.i }, x.area, (x.area.pm || 0) > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {})).slice(0, 12));
     },
     //  🦶 a mesma regra de deslocamento para as criaturas (js/monstros.js)
     deslocComCondicoes: deslocComCondicoes,

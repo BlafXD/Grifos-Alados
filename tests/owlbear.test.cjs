@@ -1493,6 +1493,39 @@ test('ficha: ✨ os poderes com área entram na lista (sacrário, herança, sopr
   ], 'o Ampliar não vira botão, mas aumenta o sacrário');
   assert.deepEqual([l[0].d, l[0].ti, l[0].r, typeof l[0].cd], ['2d6', 'frio', 'Reflexos reduz à metade', 'number'], 'CD Sab vira número');
 });
+//  🐉 (12/12/2026, da mesa dele) o Sopro de Dragão do kallyanach (Ameaças p. 151): a
+//  CD é a da Constituição mesmo em quem usa outro atributo, o dado cresce com o PM
+//  a mais que o nível permite, e o tipo é o da Herança Dracônica
+test('ficha: 🐉 o Sopro de Dragão — CD Constituição, +1 PM por +1d12 a cada quatro níveis e o tipo da herança', async () => {
+  const L = await logica();
+  const sopro = ['Herança Dracônica. Você recebe redução 5 contra um tipo de dano a sua escolha entre ácido, eletricidade, fogo, frio, luz ou trevas.',
+    'Sopro de Dragão. Você pode gastar uma ação padrão e 1 PM para soprar um cone de 6m que causa 1d12 pontos de dano do tipo de sua Herança Dracônica (Ref CD Constituição reduz à metade). A cada quatro níveis após o 1º, você pode gastar +1 PM para aumentar o dano do sopro em +1d12.'];
+  const de = (niv, extra) => {
+    const { f, F, w } = fichaComOwlbear('ok', [], Object.assign({ classes: [{ classe: 'guerreiro', nivel: niv }], cdAtributo: 'car', atributos: { for: 4, des: 1, con: 3, int: 0, sab: 0, car: 2 },
+      poderes: [{ nome: 'Kallyanach', grupo: 'raca-hab', texto: sopro }] }, extra));
+    w.GA_FichaMesa.estado = () => ({ sala: 's' });
+    return json(F.areasDaFicha(f.id)).filter(x => /^p/.test(x.i));
+  };
+  const l = de(9, { reducoes: [{ valor: '5', do_: 'fogo' }] });
+  assert.deepEqual(l.map(x => [x.n, x.d, x.pm, x.cd, x.ti, x.r]), [
+    ['Sopro de Dragão', '1d12', 1, 17, 'fogo', 'Reflexos reduz à metade'],
+    ['Sopro de Dragão +1 PM', '2d12', 2, 17, 'fogo', 'Reflexos reduz à metade'],
+    ['Sopro de Dragão +2 PM', '3d12', 3, 17, 'fogo', 'Reflexos reduz à metade']], 'CD 10 + 4 + Con 3, e não a do Carisma');
+  assert.equal(new Set(l.map(x => x.i)).size, 3, 'cada passo com a sua chave');
+  assert.equal(L.areaDoPedido(l[2]).hora.passou, 'metade', 'no mapa: quem passa leva metade');
+  assert.deepEqual([4, 5, 13, 17].map(n => de(n).length), [1, 2, 4, 5]);
+  assert.equal(de(9)[0].ti, undefined, 'sem dizer o tipo, o dano sai sem tipo (não chuta)');
+  //  o feiticeiro de linhagem dracônica pode usar o Carisma no sopro
+  const car5 = { for: 0, des: 0, con: 1, int: 0, sab: 0, car: 5 };
+  assert.equal(de(9, { classes: [{ classe: 'arcanista', nivel: 9, caminho: 'feiticeiro', linhagem: 'Dracônica' }], atributos: car5 })[0].cd, 19);
+  assert.equal(de(9, { classes: [{ classe: 'arcanista', nivel: 9, caminho: 'feiticeiro', linhagem: 'Feérica' }], atributos: car5 })[0].cd, 15, 'só a dracônica');
+});
+test('ficha: ✨ a Saraivada Florestal cresce pelo patamar (Heróis p. 91)', () => {
+  const t = ['Você pode gastar uma ação de movimento e 2 PM para disparar folhas em um cone de 9m. Todas as criaturas nessa área sofrem 2d8+2 pontos de dano de corte (Ref CD Sab reduz à metade). Para cada patamar acima de iniciante, você pode gastar +1 PM para aumentar o dano em +1d8+1.'];
+  const { f, F, w } = fichaComOwlbear('ok', [], { classes: [{ classe: 'druida', nivel: 11 }], poderes: [{ nome: 'Saraivada Florestal', grupo: 'raca', texto: t }] });
+  w.GA_FichaMesa.estado = () => ({ sala: 's' });
+  assert.deepEqual(json(F.areasDaFicha(f.id)).filter(x => /^p/.test(x.i)).map(x => [x.d, x.pm]), [['2d8+2', 2], ['3d8+3', 3], ['4d8+4', 4]]);
+});
 test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido nas magias do livro', async () => {
   const L = await logica();
   const { t } = fichaComOwlbear('ok'), M = magiasDoLivro();
