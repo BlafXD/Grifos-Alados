@@ -928,6 +928,19 @@ window.GA_FichaGerador = (function () {
   }
   function gravarPref(p) { try { localStorage.setItem(CHAVE_PREF, JSON.stringify(p)); } catch (e) { /* cheio ou bloqueado: só não lembra */ } }
 
+  //  📡 (12/12/2026, da mesa dele) a ficha sorteada já entra na campanha que o
+  //  jogador escolher: antes era preciso achar o seletor no topo da ficha. Nasce
+  //  em "sem campanha" (a ficha sem dono escolhido não vai a mesa nenhuma).
+  function seletorCampanha() {
+    const M = window.GA_Mesa, est = (M && M.estado && M.estado()) || {};
+    const minhas = Object.assign({}, (M && M.minhasMesas && M.minhasMesas()) || {});
+    if (est.mesaId && est.souMembro && !minhas[est.mesaId]) minhas[est.mesaId] = (est.mesa && est.mesa.nome) || est.mesaId;
+    const ids = Object.keys(minhas);
+    if (!ids.length) return '';
+    return `<div class="fi-ger-seletores"><label>Campanha<select class="fi-sel" data-ger-campanha><option value="">Sem campanha (escolho depois)</option>${ids.map(id =>
+      '<option value="' + esc(id) + '">' + esc(String(minhas[id] || id)) + '</option>').join('')}</select></label></div>`;
+  }
+
   function abrir() {
     if (!window.GA_abrirModal) { gerar({}); return; }   // sem modal, sorteia direto
     const pref = lerPref();
@@ -938,7 +951,7 @@ window.GA_FichaGerador = (function () {
         <span>🎲 Sortear ficha</span>
         <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button>
       </div>
-      <p class="ga-modal-dica">Fixe o que quiser e deixe o restante ao acaso. A ficha fica editável; use o seletor de campanha nela para colocá-la em uma mesa. As magias saem pela regra da classe (quantas e de que círculo); as escolhas abertas de poderes ainda pedem revisão.</p>
+      <p class="ga-modal-dica">Fixe o que quiser e deixe o restante ao acaso. A ficha fica editável, e a campanha também muda depois, no topo dela. As magias saem pela regra da classe (quantas e de que círculo); as escolhas abertas de poderes ainda pedem revisão.</p>
       <div class="fi-ger-opcoes">
         <label class="fi-ger-nivelrad"><input type="radio" name="fiGerNivel" value="aleatorio" checked>
           <span>Nível ao acaso (1–20)</span></label>
@@ -946,6 +959,7 @@ window.GA_FichaGerador = (function () {
           <span>Nível escolhido:</span></label>
         <select class="fi-sel" data-ger-nivel disabled>${opts}</select>
       </div>
+      ${seletorCampanha()}
       <div class="fi-ger-seletores">
         <label>Raça<select class="fi-sel" data-ger-raca><option value="">Aleatória</option>${Object.keys(RACAS).map(id => PODERES().find(p => p.id === id)).filter(Boolean).map(p => '<option value="'+esc(p.id)+'">'+esc(p.nome)+'</option>').join('')}</select></label>
         <label>Classe<select class="fi-sel" data-ger-classe><option value="">Aleatória</option>${D().CLASSES.map(c => '<option value="'+esc(c.chave)+'">'+esc(c.nome)+'</option>').join('')}</select></label>
@@ -998,7 +1012,8 @@ window.GA_FichaGerador = (function () {
         const escolhas = { nivel, fundamentalista: fund.checked, metodo: metodo.value, livros: livrosMarcados() };
         ['raca','classe','origem','divindade','itens'].forEach(k => escolhas[k] = overlay.querySelector('[data-ger-' + k + ']').value);
         gravarPref({ metodo: escolhas.metodo, livros: escolhas.livros });
-        gerar(escolhas);
+        const nova = gerar(escolhas), camp = overlay.querySelector('[data-ger-campanha]');
+        if (nova && camp && camp.value && window.GA_Ficha.vincular) window.GA_Ficha.vincular(nova.id, camp.value);
         if (overlay._fechar) overlay._fechar();
       } catch (e) { overlay.querySelector('[data-ger-erro]').textContent = e.message; }
     });

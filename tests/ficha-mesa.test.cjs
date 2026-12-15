@@ -29,7 +29,8 @@ function estado(uid = 'jogador', papel = 'jogador') {
 
 function ambiente(initial = estado()) {
   let state = initial, listener, nextTimer = 0;
-  const timers = new Map(), subscriptions = [], writes = [], failures = new Set(), warnings = [];
+  const timers = new Map(), subscriptions = [], writes = [], failures = new Set(), warnings = [], banco = {};
+  let relogio = 100;
   const counters = { conferir: 0, redesenhar: 0 };
   const db = { ref(caminho) { return {
     on(event, ok, fail) { subscriptions.push({ caminho, ok, fail, active: true }); return ok; },
@@ -37,18 +38,24 @@ function ambiente(initial = estado()) {
     set(value) { return write(caminho, 'set', value); },
     update(value) { return write(caminho, 'update', value); },
     remove() { return write(caminho, 'remove', null); },
+    //  a leitura avulsa do 📡 vínculo fora da mesa (só o carimbo da cópia de lá)
+    once() { return failures.has(caminho) ? Promise.reject(denied()) : Promise.resolve({ val: () => banco[caminho] ?? null }); },
   }; } };
   function write(caminho, method, value) {
     writes.push({ caminho, method, value, uid: state.usuario?.uid });
-    return failures.has(caminho) ? Promise.reject(denied()) : Promise.resolve();
+    if (failures.has(caminho)) return Promise.reject(denied());
+    if (method === 'set') banco[caminho + '/atualizadoEm'] = ++relogio;
+    return Promise.resolve();
   }
   const window = {
     GA_Mesa: { db: () => db, aoMudar(fn) { listener = fn; fn(state); } },
     GA_Ficha: {
       receberDaMesa() {}, receberDaGaveta() {}, esperarConferencia() {},
       conferir() { counters.conferir++; }, mesaMudou() { counters.redesenhar++; },
+      minhasFichas: () => locais,
     },
   };
+  const locais = [];
   vm.runInNewContext(source, {
     window, document: { readyState: 'complete', addEventListener() {} },
     firebase: { database: { ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } } },
@@ -57,7 +64,7 @@ function ambiente(initial = estado()) {
     clearTimeout(id) { timers.delete(id); },
   }, { filename: 'ficha-mesa.js' });
   return {
-    api: window.GA_FichaMesa, writes, failures, subscriptions, counters, warnings,
+    api: window.GA_FichaMesa, writes, failures, subscriptions, counters, warnings, banco, locais,
     change(next) { state = next; listener(next); },
     receive(caminho, value = {}) {
       const sub = subscriptions.findLast(s => s.active && s.caminho === caminho);
@@ -133,6 +140,52 @@ test('regras: jogador acessa sua ficha; mestre edita pela mesa sem acessar a con
   assert(!allowed('mesas/nuevosol/fichas', 'read', 'jogador', database));
 });
 
+//  📡 (12/12/2026, da mesa dele: "criou a ficha fora e tentou vincular, não
+//  apareceu para mim") o vínculo feito com a mesa FECHADA
+const forada = () => ({ configurado: true, usuario: { uid: 'jogador', displayName: 'Ana' }, mesaId: '', papel: null, souMembro: false, escreve: false });
+const esvaziar = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
+test('📡 vínculo fora da mesa: a primeira cópia sobe inteira, e as próximas enquanto ninguém mexeu nela', async () => {
+  const h = ambiente(forada());
+  h.api.publicar(ficha, null, new Set(['mesa', 'mesaNome'])); await h.flush(); await esvaziar();
+  assert.deepEqual(h.writes.map(w => [w.caminho, w.method]), [[contaPath, 'set'], [mesaPath, 'set']].sort((a, b) => h.writes.findIndex(w => w.caminho === a[0]) - h.writes.findIndex(w => w.caminho === b[0])));
+  const c = h.writes.find(w => w.caminho === mesaPath).value;
+  assert.deepEqual([c.nome, c.dono, c.autor, c.pv.atual], ['Mael', 'jogador', 'Ana', 25], 'a ficha inteira, com o dono');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.api.vinculoDe('mael'))), { mesa: 'nuevosol', estado: 'foi' });
+  //  mexeu de novo, ainda fora: a cópia de lá é a minha, então acompanha
+  h.writes.length = 0; const vezes = h.counters.redesenhar;
+  h.api.publicar(Object.assign({}, ficha, { pv: { atual: 10 } }), null, new Set(['pv'])); await h.flush(); await esvaziar();
+  assert.equal(h.writes.find(w => w.caminho === mesaPath).value.pv.atual, 10);
+  assert.equal(h.counters.redesenhar, vezes, 'a segunda cópia não redesenha a ficha (quem digita não perde o cursor)');
+  //  o mestre mexeu nela: a minha não passa por cima
+  h.banco[mesaPath + '/atualizadoEm'] = 999; h.writes.length = 0;
+  h.api.publicar(ficha, null, new Set(['pv'])); await h.flush(); await esvaziar();
+  assert.equal(h.writes.filter(w => w.caminho === mesaPath).length, 0);
+  assert.equal(h.api.vinculoDe('mael').estado, 'la');
+});
+test('📡 vínculo fora da mesa: a de lá não é apagada, e quem não é membro ouve o porquê', async () => {
+  let h = ambiente(forada());
+  h.banco[mesaPath + '/atualizadoEm'] = 50;
+  h.api.publicar(ficha, null, new Set(['mesa'])); await h.flush(); await esvaziar();
+  assert.equal(h.writes.filter(w => w.caminho === mesaPath).length, 0, 'já havia uma na mesa: nada por cima');
+  assert.equal(h.api.vinculoDe('mael').estado, 'la');
+  h = ambiente(forada());
+  h.failures.add(mesaPath + '/atualizadoEm');
+  h.api.publicar(ficha, null, new Set(['mesa'])); await h.flush(); await esvaziar();
+  assert.equal(h.api.vinculoDe('mael').estado, 'fora');
+  assert.equal(h.writes.filter(w => w.caminho === mesaPath).length, 0);
+  //  "só na conta" e sem campanha nunca tocam em mesa nenhuma
+  h = ambiente(forada());
+  h.api.publicar(Object.assign({}, ficha, { contaSo: true }), null, null);
+  h.api.publicar({ id: 'solta', nome: 'Solta', mesa: '' }, null, null); await h.flush(); await esvaziar();
+  assert.equal(h.writes.filter(w => w.caminho.startsWith('mesas/')).length, 0);
+  assert.equal(h.api.vinculoDe('mael'), null);
+});
+test('📡 a ficha vinculada antes do conserto sobe sozinha ao entrar na conta, fora da mesa', async () => {
+  const h = ambiente(forada());
+  h.locais.push(ficha, { id: 'solta', mesa: '' });
+  h.receive('usuarios/jogador/fichas', {}); await esvaziar();
+  assert.deepEqual(h.writes.filter(w => w.caminho.startsWith('mesas/')).map(w => w.caminho), [mesaPath]);
+});
 test('mestre publica a edição do jogador somente na mesa', async () => {
   const h = ambiente(estado('mestre', 'mestre'));
   h.api.publicar(ficha, 'jogador', new Set(['pv'])); await h.flush();

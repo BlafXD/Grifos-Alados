@@ -1236,6 +1236,24 @@
       `<select class="fi-selcamp" data-acao="campanha-sel" data-id="${esc(f.id)}" aria-label="Campanha desta ficha">${ops}</select></span>`;
   }
 
+  //  📡 (12/12/2026, da mesa dele) a ficha vinculada com a mesa FECHADA: o que
+  //  aconteceu com a cópia do mestre, em vez do "registrada" que não era verdade.
+  //  O texto volta pronto para o HTML (tudo fixo, e o link passa pelo esc).
+  function legendaVinculo(f, s) {
+    if (s.id) return 'registrada em outra campanha';
+    const FM = window.GA_FichaMesa, e = (FM && FM.estado && FM.estado()) || {};
+    if (!e.logado) return 'registrada nesta campanha, mas só neste aparelho: entre na conta para o mestre ver';
+    const v = FM.vinculoDe ? FM.vinculoDe(f.id) : null, est = v && v.mesa === f.mesa ? v.estado : '';
+    const G = window.GA_Sala, ir = G && G.link ? ` · <a href="${esc(G.link(f.mesa))}">abrir a mesa</a>` : '';
+    return {
+      vendo: 'enviando ao mestre…',
+      foi:   '✓ o mestre já vê esta ficha — abra a mesa para jogar ao vivo' + ir,
+      la:    '✓ já está na mesa do mestre — abra a mesa para conferir e jogar ao vivo' + ir,
+      fora:  '⚠ a mesa recusou: você ainda não entrou nesta campanha. Abra o link que o mestre mandou',
+      erro:  '⚠ não deu para enviar ao mestre agora: confira a internet e mexa na ficha de novo',
+    }[est] || 'registrada nesta campanha — abra a mesa para jogar ao vivo' + ir;
+  }
+
   //  O CARTÃO DE CAMPANHA no topo da ficha — um SELO DE REGISTRO. O ponto
   //  (o selo de cera) diz o estado numa cor; o seletor oficializa; a legenda
   //  explica em uma linha. Enxuto: os três botões viraram um seletor só.
@@ -1244,9 +1262,10 @@
     const est = estadoCampanha(f, s.id);
     const minhas = (window.GA_Mesa && window.GA_Mesa.minhasMesas && window.GA_Mesa.minhasMesas()) || {};
     const legenda = {
-      sem:   'sem registro — escolha a campanha ao lado',
+      sem:   Object.keys(minhas).length || s.id ? 'sem registro — escolha a campanha ao lado'
+        : 'sem registro — você ainda não entrou em nenhuma campanha: abra o link que o mestre mandou',
       nesta: 'registrada nesta mesa, ao vivo',
-      mesa:  'registrada em outra campanha',
+      mesa:  legendaVinculo(f, s),
       conta: 'selada só na sua conta — nunca publica em mesa',
     }[est];
     const diverge = est === 'mesa' && s.id && s.souMembro;
@@ -17561,6 +17580,8 @@
       salvarAgora(); render();
       return nova;
     },
+    //  📡 (12/12/2026) o 🎲 Sortear ficha já entrega a ficha na campanha escolhida
+    vincular: moverCampanhaFicha,
     recarregar: () => { carregar(); render(); },
     //  👥 (01/12/2026, js/grupo.js) as fichas DESTA campanha, com os números
     //  que o mestre consulta no meio do jogo. Só leitura, e só o que o banco

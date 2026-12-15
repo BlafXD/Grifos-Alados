@@ -251,6 +251,8 @@
       //  não é membro. `contaSo` é a mesma coisa dita de forma explícita.
       const salaDaFicha = (p.ficha && p.ficha.contaSo) ? '' : ((p.ficha && p.ficha.mesa) || '');
       if (ligado() && mesa.escreve && salaDaFicha) caminhos.push('mesas/' + salaDaFicha + '/fichas/' + p.dono + '/' + id);
+      //  📡 fora da mesa, a cópia dela sobe pelo caminho que confere antes
+      else if (salaDaFicha && p.dono === meuUid()) garantirNaMesa(p.ficha);
       if (p.dono === meuUid())      caminhos.push('usuarios/' + meuUid() + '/fichas/' + id);
 
       caminhos.forEach(base => {
@@ -265,6 +267,56 @@
         acompanharEscrita(promessa, base, destinoDaEscrita(base, p.ficha));
       });
     });
+  }
+
+  // ── 📡 O VÍNCULO FEITO FORA DA MESA (12/12/2026, da mesa dele) ─────
+  //  "quando o jogador criou a ficha fora e tentou vincular não apareceu para
+  //  mim": a cópia da mesa só subia com a mesa ABERTA (`?mesa=`). Fora dela, o
+  //  vínculo ficava só na conta do jogador — e a tela ainda dizia "registrada".
+  //  Agora a primeira cópia sobe na hora. As seguintes, só enquanto a de lá for
+  //  a que ESTE navegador gravou (o mesmo `atualizadoEm`): ficha que o mestre já
+  //  mexeu não é apagada às cegas; abrir a mesa confere, como sempre.
+  //    estado: 'vendo' enviando · 'foi' o mestre já vê · 'la' já havia uma lá
+  //            'fora' a mesa recusou (não é membro) · 'erro' não deu agora
+  let vinculos = {};           // fichaId → { mesa, estado, carimbo, correndo, deNovo }
+  function garantirNaMesa(ficha) {
+    const b = db(), sala = ficha && ficha.id && !ficha.contaSo ? String(ficha.mesa || '') : '';
+    if (!b || !logado() || !sala || (ligado() && mesa.escreve)) return;
+    let v = vinculos[ficha.id];
+    if (!v || v.mesa !== sala) v = vinculos[ficha.id] = { mesa: sala, estado: '', carimbo: null, correndo: false, deNovo: false };
+    if (v.estado === 'la' || v.estado === 'fora') return;
+    if (v.correndo) { v.deNovo = true; return; }
+    v.correndo = true; v.deNovo = false;
+    //  só redesenha quando o estado MUDA: quem está digitando não perde o cursor
+    const muda = e => { if (v.estado !== e) { v.estado = e; avisarEstado(); } };
+    if (v.estado !== 'foi') muda('vendo');
+    const daSessao = sessao, caminho = 'mesas/' + sala + '/fichas/' + meuUid() + '/' + ficha.id;
+    const vale = () => daSessao === sessao && vinculos[ficha.id] === v;
+    const hora = () => b.ref(caminho + '/atualizadoEm').once('value').then(s => s.val());
+    const fim = estado => {
+      if (!vale()) return;
+      v.correndo = false;
+      muda(estado);
+      if (v.deNovo && estado === 'foi') garantirNaMesa(ficha);
+    };
+    hora().then(lido => {
+      if (!vale()) return null;
+      if (lido != null && lido !== v.carimbo) { fim('la'); return null; }
+      const carimbo = { dono: meuUid(), autor: autorPublico(), atualizadoEm: firebase.database.ServerValue.TIMESTAMP };
+      if (ficha.editadoEm) carimbo.editadoEm = ficha.editadoEm;
+      return b.ref(caminho).set(Object.assign(limpar(ficha), carimbo)).then(hora)
+        .then(gravado => { if (vale()) { v.carimbo = gravado; fim('foi'); } });
+    }).catch(e => {
+      console.warn('[ficha-mesa] vínculo:', e && e.message);
+      fim(/permission|denied/i.test(String(e && (e.code || e.message))) ? 'fora' : 'erro');
+    });
+  }
+  //  as fichas vinculadas antes deste conserto nunca subiram: entrar na conta,
+  //  fora da mesa, dá a elas a mesma primeira cópia (uma leitura pequena cada)
+  function garantirTodas() {
+    if (!logado() || (ligado() && mesa.escreve)) return;
+    const F = window.GA_Ficha;
+    (F && F.minhasFichas ? F.minhasFichas() : []).forEach(f => { if (f && f.mesa && !f.contaSo) garantirNaMesa(f); });
   }
 
   //  Só a gaveta, sem passar pela mesa. É o que mantém a conta em dia
@@ -310,6 +362,7 @@
     try {
       if (window.GA_Ficha && window.GA_Ficha.conferir) window.GA_Ficha.conferir();
     } catch (e) { console.warn('[ficha-mesa] conferir:', e && e.message); }
+    garantirTodas();
   }
 
   //  A ABA ESQUECIDA EM SEGUNDO PLANO (25/10/2026). Uma aba parada minutos
@@ -393,6 +446,8 @@
     guardarNaConta: guardarNaConta,
     apagar: apagar,
     lerOutrasMesas: lerOutrasMesas,
+    //  📡 o vínculo feito fora da mesa: { mesa, estado } ou null (ver garantirNaMesa)
+    vinculoDe: function (id) { const v = vinculos[id]; return v && v.estado ? { mesa: v.mesa, estado: v.estado } : null; },
     // o que a barra de fichas precisa saber para se desenhar
     estado: function () {
       return {
@@ -432,6 +487,7 @@
         sessao++;
         clearTimeout(timer);
         pendentes = {};
+        vinculos = {};
         erros = {};
         // As edições locais continuam no aparelho. A nova conta refaz
         // a conferência; não herda envios nem respostas da anterior.
