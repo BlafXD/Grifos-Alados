@@ -227,8 +227,16 @@
     { v: 'tudo',       r: 'Tudo (perícias, ataque e dano)' },
     { v: 'pericias',   r: 'Perícias' },
     { v: 'ataquedano', r: 'Ataque e dano' },
+    { v: 'ataque',     r: 'Só o ataque' },
+    { v: 'dano',       r: 'Só o dano' },
     { v: 'defesa',     r: 'Defesa' },
+    { v: 'resistencia', r: 'Testes de resistência' },
     { v: 'pericia',    r: 'Uma perícia' },
+    //  (12/12/2026, ideias 48 e 49) o que as magias em área e as formas mexem:
+    //  o atributo entra em tudo o que ele faz, menos PV e PM; a RD disputa com
+    //  as outras (RD não se acumula, vale a maior)
+    { v: 'atributo',   r: 'Um atributo' },
+    { v: 'rd',         r: 'Redução de dano' },
     //  🦶 metros a mais (ou a menos) de deslocamento — Velocidade, Asas, o +9 m
     //  da cena que a mesa dava de cabeça (02/12/2026). Soma no "agora".
     { v: 'deslocamento', r: 'Deslocamento (m)' },
@@ -322,10 +330,10 @@
     //  cima do personagem — a Oração da criatura (−3 em perícias e dano), a
     //  estátua que dá −2 em alcance curto, o Heroísmo (+6 em Luta). Cada
     //  efeito diz a FONTE, por QUANTO, em QUÊ (o alcance) e por quanto TEMPO,
-    //  com um liga/desliga. Por padrão é só LEMBRETE (mostra, não aplica —
-    //  ver [[nada-sintetico-na-ficha]]); marcando "somar", a ficha faz a
-    //  conta e o número passa a dizer de onde veio. Assim o jogador escreve
-    //  UMA vez, em vez de entrar em 29 perícias para pôr "−3".
+    //  com um liga/desliga. O escrito à mão é só LEMBRETE (mostra, não aplica);
+    //  marcando "somar", a ficha faz a conta e o número passa a dizer de onde
+    //  veio. Assim o jogador escreve UMA vez, em vez de entrar em 29 perícias
+    //  para pôr "−3". O que vem de um 🔆 já nasce somando (12/12/2026, ideia 49).
     if (!Array.isArray(f.efeitosEmJogo)) f.efeitosEmJogo = [];
     f.efeitosEmJogo = f.efeitosEmJogo.map(x => ({
       id: (x && x.id) || novoId(),
@@ -339,7 +347,14 @@
       // quando este efeito foi PUXADO de um efeito em área do mestre
       // (🔆), guarda o id dele — para não duplicar o "⚡ Somar no painel".
       deArea: String((x && x.deArea) || ''),
+      //  (12/12/2026, ideia 49) a linha que a ficha criou sozinha a partir do 🔆:
+      //  `auto`, e `tx` é o pedaço do texto de onde veio o número. `magia`: não
+      //  se acumula com outra magia (p. 228); `soma`: a que diz que se acumula.
+      ...(x && x.auto ? { auto: 1, tx: String(x.tx || '').slice(0, 120) } : {}),
+      ...(x && x.magia ? { magia: 1 } : {}), ...(x && x.soma ? { soma: 1 } : {}),
     }));
+    //  as linhas do 🔆 que o jogador tirou (✕): não voltam sozinhas
+    if (Array.isArray(f.areaNao) && f.areaNao.length) f.areaNao = f.areaNao.map(x => String(x).slice(0, 80)).slice(-40); else delete f.areaNao;
     // PV e PM: `atual` null quer dizer "cheio" (a ficha nova não precisa
     // saber o máximo antes de ter classe). `temp` é a regra da p. 105 —
     // ver gastarPontos(), que é onde ela de fato acontece.
@@ -1360,7 +1375,10 @@
   //  Defesa, CD, ataque, testes), porque o bônus de combate soma em tudo
   //  o que o atributo faz — menos PV/PM. Ver atrBase() e atributosTemp.
   function atrTemp(f, chave) { return (f.atributosTemp && f.atributosTemp[chave]) || 0; }
-  function atr(f, chave) { return atrBase(f, chave) + atrTemp(f, chave); }
+  //  ⚡ (12/12/2026) mais os efeitos em jogo que dão atributo (Físico Divino, a
+  //  forma do druida): a mesma regra — em tudo, menos PV e PM
+  function atr(f, chave) { return atrBase(f, chave) + atrTemp(f, chave) + bonusEmJogo(f, 'atributo', chave); }
+  function atrMais(f, chave) { return atr(f, chave) - atrBase(f, chave); }
   function temTemp(f) { return D.ATRIBUTOS.some(a => atrTemp(f, a.chave) !== 0); }
   // ── QUAL ATRIBUTO ENTRA ONDE ───────────────────────────────────
   //  A Defesa e cada perícia têm o atributo que o livro manda — e a
@@ -2724,7 +2742,7 @@
   function efPericia(f, P, e) { return P ? bonusEmJogo(f, 'pericia', P.chave) - penCondPericia(f, P, e).v : 0; }
   function efAtaque(f, a) {
     const P = D.pericia(a.pericia);
-    return efPericia(f, P, f.pericias[a.pericia]) + bonusEmJogo(f, 'ataque') - penCondAtaque(f, a);
+    return efPericia(f, P, f.pericias[a.pericia]) + bonusEmJogo(f, 'ataque', a.pericia) - penCondAtaque(f, a);
   }
   function efDefesa(f) { return bonusEmJogo(f, 'defesa') - ((condPen(f).defesa || {}).v || 0); }
   function textoPenCond(partes) {
@@ -2769,19 +2787,26 @@
   //  (perícia, ataque e dano); a Defesa é alcance à parte. O 'tudo'/'pericias' chega
   //  ao ataque pela própria perícia (o ataque é um teste de Luta/Pontaria), e
   //  por isso o ataque só soma POR AQUI o 'ataquedano' — para não contar duas vezes.
+  //  (12/12/2026, ideia 49) a conta mora em js/ficha-data.js (contaEfeitos), a
+  //  mesma do card da criatura: as linhas de MAGIA não se acumulam entre si
+  //  (p. 228) — conta a melhor. No ataque, `chave` é a perícia dele.
   function bonusEmJogo(f, alvo, chave) {
     const lista = f && f.efeitosEmJogo;
-    if (!Array.isArray(lista)) return 0;
-    return lista.reduce((s, ef) => {
-      if (!ef.ativo || !ef.somar || !ef.valor) return s;
-      const a = ef.alcance;
-      let bate = false;
-      if (alvo === 'pericia')     bate = (a === 'tudo' || a === 'pericias' || (a === 'pericia' && ef.pericia === chave));
-      else if (alvo === 'ataque') bate = (a === 'ataquedano');
-      else if (alvo === 'dano')   bate = (a === 'tudo' || a === 'ataquedano');
-      else if (alvo === 'defesa') bate = (a === 'defesa');
-      return bate ? s + ef.valor : s;
-    }, 0);
+    if (!Array.isArray(lista) || !lista.length) return 0;
+    return D.contaEfeitos(lista.filter(ef => ef.ativo && ef.somar && ef.valor)
+      .map(ef => ({ alc: ef.alcance, qual: ef.pericia, v: ef.valor, magia: ef.magia, soma: ef.soma })), alvo, chave);
+  }
+  //  a linha de magia que outra magia já cobre (a Bênção embaixo da Oração que
+  //  não se acumulasse): devolve a que vale, para a linha dizer por que não soma
+  function cobertaPor(f, ef) {
+    if (!ef || !ef.magia || ef.soma || !ef.ativo || !ef.somar || !ef.valor) return null;
+    const l = f.efeitosEmJogo || [], i = l.indexOf(ef);
+    return l.find((x, j) => x !== ef && x.magia && !x.soma && x.ativo && x.somar && x.alcance === ef.alcance && (x.pericia || '') === (ef.pericia || '')
+      && Math.sign(x.valor) === Math.sign(ef.valor) && (Math.abs(x.valor) > Math.abs(ef.valor) || (x.valor === ef.valor && j < i))) || null;
+  }
+  //  🛡 a RD dos efeitos em jogo (Pele de Pedra, Dispersar as Trevas)
+  function rdEmJogo(f) {
+    return ((f && f.efeitosEmJogo) || []).filter(ef => ef.alcance === 'rd' && ef.ativo && ef.somar && ef.valor > 0).map(ef => ({ v: ef.valor, tipo: ef.pericia || '', fonte: ef.fonte || 'efeito' }));
   }
   //  As fontes "em jogo" ATIVAS que tocam este alvo (para o breakdown e a
   //  marca na perícia) — aqui o ataque enxerga 'tudo' também, porque é mostra.
@@ -2790,19 +2815,13 @@
     if (!Array.isArray(lista)) return [];
     return lista.filter(ef => {
       if (!ef.ativo) return false;
-      const a = ef.alcance;
-      if (alvo === 'pericia') return a === 'tudo' || a === 'pericias' || (a === 'pericia' && ef.pericia === chave);
-      if (alvo === 'ataque')  return a === 'tudo' || a === 'ataquedano';
-      if (alvo === 'dano')    return a === 'tudo' || a === 'ataquedano';
-      if (alvo === 'defesa')  return a === 'defesa';
-      if (alvo === 'desloc')  return a === 'deslocamento';
-      return false;
+      return D.efeitoToca(ef.alcance, ef.pericia, alvo, chave) || (alvo === 'ataque' && ef.alcance === 'tudo');
     });
   }
   //  O "de onde veio" para a dica da perícia/ataque/Defesa afetada: só os
   //  efeitos que SOMAM (os que mexem no número), com a fonte e o sinal.
   function resumoEfj(f, alvo, chave) {
-    const efs = efeitosDoAlvo(f, alvo, chave).filter(ef => ef.somar && ef.valor);
+    const efs = efeitosDoAlvo(f, alvo, chave).filter(ef => ef.somar && ef.valor && !cobertaPor(f, ef));
     if (!efs.length) return '';
     return 'Com os efeitos em jogo: ' + efs.map(ef => sinal(ef.valor) + ' ' + (ef.fonte || 'sem fonte')).join(' · ');
   }
@@ -4308,7 +4327,7 @@
   //  O 'tudo'/'pericias' já veio pela perícia (o ataque É um teste dela); aqui
   //  só se acrescenta o alcance 'ataque e dano', para não contar duas vezes.
   //  🛡 a arma avariada tira 5 (Ameaças de Arton p. 375, 09/12/2026)
-  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque') + somaAuto(autoAtq(f, a, 'ataque')) - penCondAtaque(f, a) + agilAtaque(f, a) - avariaNoAtaque(f, a); }
+  function valorAtaque(f, a) { return valorPericia(f, a.pericia) + (a.extra || 0) + bonusEmJogo(f, 'ataque', a.pericia) + somaAuto(autoAtq(f, a, 'ataque')) - penCondAtaque(f, a) + agilAtaque(f, a) - avariaNoAtaque(f, a); }
   // ── 🤸 ARMAS LEVES E ÁGEIS (Heróis p. 296; 08/12/2026, ideia 15) ────
   //  Com a regra ligada na campanha (⚖ Regras da mesa), a arma leve, ágil ou
   //  de arremesso usa a Destreza no lugar da Força no ataque corpo a corpo e
@@ -6038,7 +6057,7 @@
   //  saem os três — que é como era antes e como a impressão pede.
   function blocoNumeros(f, quais) {
     const atrs = D.ATRIBUTOS.map(a => {
-      const t = atrTemp(f, a.chave);
+      const t = atrMais(f, a.chave);
       return `
       <label class="fi-atr${t ? ' fi-atr--temp' : ''}">
         <span class="fi-atr-nome">${esc(a.curto)}</span>
@@ -6573,8 +6592,8 @@
     return { m: Math.round(v * 10) / 10, notas: notas, duasAcoes: v > 0 && !ks.has('enjoado') };
   }
   function deslocamentoAgora(f) {
-    const efs = efeitosDoAlvo(f, 'desloc').filter(ef => ef.somar && ef.valor);
-    const base = deslocamento(f) + efs.reduce((s, ef) => s + ef.valor, 0);
+    const efs = efeitosDoAlvo(f, 'desloc').filter(ef => ef.somar && ef.valor && !cobertaPor(f, ef));
+    const base = deslocamento(f) + bonusEmJogo(f, 'desloc');
     const r = deslocComCondicoes(base, f.condicoes);
     r.notas = efs.map(ef => (ef.valor > 0 ? '+' : '−') + Math.abs(ef.valor) + ' m ' + (ef.fonte || 'efeito')).concat(r.notas);
     return r;
@@ -7953,7 +7972,7 @@
     const cards = lista.map(e => {
       const inimigo = e.rel === 'inimigo';
       const podeTirar = e.souAutor || souMestre;
-      const jaNoPainel = (f.efeitosEmJogo || []).some(x => x.deArea === e.id);
+      const dele = (f.efeitosEmJogo || []).filter(x => x.deArea === e.id), jaNoPainel = dele.length > 0, soz = dele.some(x => x.auto);
       return `
         <li class="fi-ea${inimigo ? ' fi-ea--inimigo' : ''}">
           <div class="fi-ea-topo">
@@ -7961,7 +7980,7 @@
             ${e.de ? `<span class="fi-ea-de">de ${esc(e.de)}</span>` : ''}
             <span class="fi-ea-rel">${inimigo ? '⚔ contra você' : '🛡 em você'}</span>
             ${jaNoPainel
-              ? `<span class="fi-ea-nopainel" title="Já está no seu ⚡ painel «O que está me afetando agora» — ajuste o valor e o ∑ por lá">⚡ no painel</span>`
+              ? `<span class="fi-ea-nopainel" title="${soz ? 'O número do efeito já está na conta da ficha: veja (ou desligue no ∑) em «O que está me afetando agora»' : 'Já está no seu ⚡ painel «O que está me afetando agora» — ajuste o valor e o ∑ por lá'}">${soz ? '⚡ na conta' : '⚡ no painel'}</span>`
               : `<button type="button" class="fi-mini fi-ea-puxar" data-acao="efeito-puxar" data-id="${esc(e.id)}"
                       title="Trazer para o ⚡ painel «O que está me afetando agora»: lá você escreve de quanto é e liga o ∑ para somar no total (até lá, é só lembrete)">⚡ Somar no painel</button>`}
             ${podeTirar ? `<button type="button" class="fi-mini fi-mini--x" data-acao="efeito-remover" data-id="${esc(e.id)}"
@@ -7985,9 +8004,10 @@
         </h2>
         ${lista.length ? `<ul class="fi-ea-lista">${cards}</ul>`
           : '<p class="fi-nota">Nenhum efeito em área sobre você agora. Quando alguém (você inclusive) lançar um e marcar você, ele aparece aqui.</p>'}
-        <p class="fi-nota">A ficha <strong>mostra, não aplica</strong>: some os bônus com os <strong>Atributos temporários</strong>
-          e as <strong>Fontes de Defesa</strong> ali em cima. As partes <em>por turno</em> (cura, dano) reaparecem no aviso de
-          início do seu turno.</p>
+        <p class="fi-nota">O <strong>número</strong> que a ficha entende («+2 na Defesa», «−2 em perícias, ataque e dano») entra
+          sozinho na conta enquanto você está na área, e aparece em <strong>⚡ O que está me afetando agora</strong>. O que é só
+          texto continua <strong>lembrete</strong>. As partes <em>por turno</em> (cura, dano) reaparecem no aviso de início do
+          seu turno.</p>
       </div>`;
   }
 
@@ -8070,7 +8090,15 @@
       `<option value="${a.v}"${ef.alcance === a.v ? ' selected' : ''}>${a.r}</option>`).join('');
     const opsDur = EFEITO_DURACOES.map(d =>
       `<option value="${d.v}"${ef.duracao === d.v ? ' selected' : ''}>${d.r}</option>`).join('');
-    const selPer = ef.alcance === 'pericia'
+    const op = (v, r) => `<option value="${esc(v)}"${ef.pericia === v ? ' selected' : ''}>${esc(r)}</option>`;
+    const coberta = cobertaPor(f, ef);
+    const selPer = ef.alcance === 'atributo'
+      ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="Qual atributo">
+           ${op('', '— qual atributo? —')}${D.ATRIBUTOS.map(a => op(a.chave, a.nome)).join('')}</select>`
+      : ef.alcance === 'rd'
+      ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="RD contra qual dano">
+           ${op('', 'todo dano')}${D.TIPOS_DE_DANO.map(t => op(t, t)).join('')}</select>`
+      : ef.alcance === 'pericia'
       ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="Qual perícia">
            <option value="">— qual perícia? —</option>
            ${D.PERICIAS.filter(p => !p.multipla).map(p =>
@@ -8092,6 +8120,7 @@
         <button type="button" class="fi-mini fi-efj-somar${ef.somar ? ' fi-mini--on' : ''}" data-acao="efeito-somar" data-i="${i}" aria-pressed="${ef.somar}"
                 title="${ef.somar ? 'A ficha SOMA este valor no total — clique para virar só lembrete' : 'Só lembrete (não muda os números) — clique para a ficha somar no total'}">∑</button>
         <button type="button" class="fi-mini fi-mini--x" data-acao="tira-efeito" data-i="${i}" title="Tirar este efeito">✕</button>
+        ${coberta ? `<span class="fi-efj-coberta" title="Efeitos de magia não se acumulam entre si: conta só o maior (Tormenta20 p. 228)">não soma: ${esc(coberta.fonte || 'outra magia')} já vale aqui</span>` : ''}
       </li>`;
   }
 
@@ -8136,11 +8165,11 @@
                   title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta —, os poderes em uso (⚔ ⏱ 🎬) e a conta dos ×N. Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
         </div>
         <p class="fi-nota">Cada efeito diz a <strong>fonte</strong>, por <strong>quanto</strong>, em <strong>quê</strong>
-          (perícias, ataque e dano, Defesa, ou uma perícia) e por quanto <strong>tempo</strong>. Por padrão é só
-          <strong>lembrete</strong> — a ficha mostra, você aplica. Ligue o <strong>∑</strong> de um efeito e a ficha
-          <strong>soma</strong> o valor no total, e aí o número da perícia (ou do ataque, ou da Defesa) já passa a
-          dizer de onde veio. O <strong>◉</strong> liga e desliga sem apagar; no fim da cena, o
-          <strong>🧹 Limpar os de Cena</strong> tira de uma vez os que duram só a luta.</p>
+          (perícias, ataque e dano, Defesa, um atributo, RD, ou uma perícia) e por quanto <strong>tempo</strong>. Com o
+          <strong>∑</strong> ligado a ficha <strong>soma</strong> o valor no total, e o número da perícia (ou do ataque, ou
+          da Defesa) passa a dizer de onde veio; desligado, é só <strong>lembrete</strong>. O que vem de um 🔆 efeito em
+          área já chega somando; o que você escreve aqui, não. O <strong>◉</strong> liga e desliga sem apagar; no fim da
+          cena, o <strong>🧹 Limpar os de Cena</strong> tira de uma vez os que duram só a luta.</p>
       </div>`;
   }
 
@@ -8175,6 +8204,7 @@
            </ul>
            <button type="button" class="fi-add fi-add--menor" data-acao="add-apara"
                    data-campo="${b.campo}">＋ Acrescentar</button>
+           ${b.campo === 'reducoes' && rdEmJogo(f).length ? `<p class="fi-conta fi-auto-conta">⚡ Em jogo agora: ${rdEmJogo(f).map(x => 'RD ' + (x.tipo ? esc(x.tipo) + ' ' : '') + x.v + ' (' + esc(x.fonte) + ')').join(' · ')}.</p>` : ''}
            ${b.campo === 'reducoes' && autoDe(f, 'rd').length ? `<p class="fi-conta fi-auto-conta">Dos poderes e dos itens: ${autoDe(f, 'rd').map(x => 'RD ' + x.v + ' (' + esc(rotFonteAuto(x, true)) + ')').join(' · ')} — contada como uma linha geral.</p>` : ''}
            ${b.campo === 'reducoes' && regra(f, 'rdCombinada') && lista.length ? `<p class="fi-conta">🛡 RD combinada: <strong>${rdTotal(f).v}</strong>${rdTotal(f).t ? ' (' + esc(rdTotal(f).t) + ')' : ' — marque as linhas da armadura e do escudo'}</p>` : ''}`;
       return `
@@ -9486,6 +9516,7 @@
       else g = Math.max(g, x.v);
     });
     g = Math.max(g, Object.keys(gs).reduce((s, k) => s + gs[k], 0));
+    rdEmJogo(f).forEach(x => { if (!x.tipo) g = Math.max(g, x.v); });   // ⚡ a de um tipo só aparece no cartão: não é "total"
     (f.reducoes || []).forEach(x => {
       const n = parseInt(x.valor, 10) || 0;
       if (x.peca === 'armadura') a = Math.max(a, n); else if (x.peca === 'escudo') e = Math.max(e, n);
@@ -13316,7 +13347,7 @@
       //  O valor efetivo de um atributo (base + temporário): acende ao lado
       //  do número quando há temporário, some quando volta a zero.
       if (d.slice(0, 8) === 'atrEfet:') {
-        const k = d.slice(8), t = atrTemp(f, k);
+        const k = d.slice(8), t = atrMais(f, k);
         el.hidden = (t === 0);
         el.textContent = '→ ' + atr(f, k);
         const cel = el.closest('.fi-atr');
@@ -14784,7 +14815,8 @@
     },
     'tira-efeito'(e, btn, acao, f) {
       if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      f.efeitosEmJogo.splice(+btn.dataset.i, 1);
+      const [saiu] = f.efeitosEmJogo.splice(+btn.dataset.i, 1);
+      recusarDeArea(f, [saiu]);
       sujar(f.id, 'efeitosEmJogo'); salvar(); return render();
     },
     'efeito-ativo efeito-somar'(e, btn, acao, f) {
@@ -14823,7 +14855,7 @@
       if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
       if (!confirm('Tirar ' + partes.join(' e ') + '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.' +
         (pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
-      if (n) { f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
+      if (n) { recusarDeArea(f, f.efeitosEmJogo.filter(ef => ef.duracao === 'cena')); f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
       if (usos.length || pilhas.length) fimDaCena(f);
       salvar(); return render();
     },
@@ -14950,17 +14982,18 @@
       const e = efeitosDaFicha(f).find(x => x.id === btn.dataset.id);
       if (!e) return;
       if (f.efeitosEmJogo.some(x => x.deArea === e.id)) return;   // já puxado
-      //  a área do 🦉 mapa traz o NÚMERO e o alcance (02/12/2026): nasce certo e
-      //  já somando; a marcada à mão continua palpite do texto e só lembrete
-      const m = e.mod && Number(e.mod.v) ? e.mod : null;
+      //  (12/12/2026, ideia 49) o número que a ficha entende volta sozinho: este
+      //  botão só aparece quando o jogador tirou as linhas (✕) ou não há número
+      if (Array.isArray(f.areaNao)) { f.areaNao = f.areaNao.filter(x => x.indexOf('ea_' + e.id + '_') !== 0); sujar(f.id, 'areaNao'); }
+      if (sincronizarDeArea() && f.efeitosEmJogo.some(x => x.deArea === e.id)) { salvar(); return render(); }
       f.efeitosEmJogo.push({
         id: novoId(),
         fonte: e.nome + (e.de ? ' (' + e.de + ')' : ''),
-        valor: m ? Math.round(Number(m.v)) : valorDoTextoDeArea(e.texto),
-        alcance: m && EFEITO_ALCANCES.some(a => a.v === m.alc) ? m.alc : 'tudo',
+        valor: valorDoTextoDeArea(e.texto),
+        alcance: 'tudo',
         pericia: '',
         duracao: duracaoDeArea(e.duracao),
-        somar: !!m,              // sem o número: opt-in, só lembrete até o jogador ligar o ∑
+        somar: false,            // a ficha não entendeu o número: opt-in, só lembrete até o jogador ligar o ∑
         ativo: true,
         deArea: e.id,
       });
@@ -17755,9 +17788,11 @@
     desfazerCondicao: function (fichaId, acao) {
       const f = (dados.fichas || []).find(x => x.id === fichaId);
       if (!f || !acao || !acao.condicao) return '';
-      const k = chaveCond(String(acao.condicao));
-      const i = f.condicoes.indexOf(k);
-      if (i >= 0) { f.condicoes.splice(i, 1); sujar(f.id, 'condicoes'); }
+      const ks = D.separarCondicoes(acao.condicao).map(chaveCond);
+      ks.forEach(k => {
+        const i = f.condicoes.indexOf(k);
+        if (i >= 0) { f.condicoes.splice(i, 1); sujar(f.id, 'condicoes'); }
+      });
       if (acao.condTurno && acao.condTurno.dado) {
         const pre = String(acao.condicao).slice(0, 40);
         for (let j = f.condicoesLivres.length - 1; j >= 0; j--) {
@@ -17769,7 +17804,7 @@
       }
       salvar(); render();
       if (repintarTurnoAberto) repintarTurnoAberto(f);
-      return (acharCond(k) || {}).nome || String(acao.condicao);
+      return ks.map(k => (acharCond(k) || {}).nome).filter(Boolean).join(' e ') || String(acao.condicao);
     },
     //  ⬆ (08/12/2026, ideias 6 e 7) o aviso do XP que chegou pergunta se dá
     //  para subir (o próximo nível, ou 0) e abre o assistente daqui
@@ -17806,16 +17841,18 @@
         partes.push('+' + n(acao.pvTemp) + ' PV temporários (agora ' + f.pv.temp + ')');
       }
       if (acao.condicao) {
-        const k = chaveCond(String(acao.condicao));
-        if (acharCond(k) && f.condicoes.indexOf(k) < 0) {
+        D.separarCondicoes(acao.condicao).map(chaveCond).forEach(k => {
+          if (!acharCond(k) || f.condicoes.indexOf(k) >= 0) return;
           f.condicoes.push(k); sujar(f.id, 'condicoes');
           partes.push('condição ' + acharCond(k).nome);
-        }
+        });
       }
       //  🦉 o mestre tirou a condição pelo Owlbear (01/12/2026)
       if (acao.tirarCondicao) {
-        const k = chaveCond(String(acao.tirarCondicao)), i = f.condicoes.indexOf(k);
-        if (i >= 0) { f.condicoes.splice(i, 1); sujar(f.id, 'condicoes'); partes.push('condição ' + ((acharCond(k) || {}).nome || acao.tirarCondicao) + ' retirada'); }
+        D.separarCondicoes(acao.tirarCondicao).map(chaveCond).forEach(k => {
+          const i = f.condicoes.indexOf(k);
+          if (i >= 0) { f.condicoes.splice(i, 1); sujar(f.id, 'condicoes'); partes.push('condição ' + ((acharCond(k) || {}).nome || acao.tirarCondicao) + ' retirada'); }
+        });
       }
       //  dano POR TURNO da condição (veneno, chamas…): entra como um efeito
       //  "outros" que o aviso de início de turno rola e conta para baixo
@@ -17908,6 +17945,47 @@
   //  saiu da Oração, o +2 para de somar; voltou, soma de novo. A área pode ser
   //  marcada à mão no 🔆 ou pelo mapa do 🦉 Owlbear. Só as fichas DESTE
   //  aparelho: quem escreve a ficha continua sendo o dono.
+  //  ± E O NÚMERO ENTRA SOZINHO (12/12/2026, ideia 49: "já contar os benefícios
+  //  automáticos"). Cada número que o texto do 🔆 diz vira uma linha daqui, com o
+  //  id da área e do pedaço (o mesmo nos dois aparelhos do mesmo dono: não
+  //  duplica). Ela some quando o 🔆 acaba; o ∑ desligado pelo jogador fica
+  //  desligado, e a tirada (✕) não volta — o «⚡ Somar no painel» a traz de novo.
+  const tipoDaFicha = f => (/osteon|soterrad/.test(semAcento(f.raca || '')) ? 'morto-vivo' : '');
+  function linhasDaArea(f, e) {
+    const E = window.GA_EfeitosArea, mods = E && E.lerMods ? E.lerMods(e.texto, { divindade: f.divindade, tipo: tipoDaFicha(f) }) : [];
+    return mods.map((m, k) => Object.assign({ id: 'ea_' + e.id + '_' + k, fonte: (e.nome + (e.de ? ' (' + e.de + ')' : '')).slice(0, 80), valor: m.v, alcance: m.alc, pericia: m.qual || '',
+      duracao: duracaoDeArea(e.duracao), somar: true, ativo: true, deArea: e.id, auto: 1, tx: D.textoDoEfeito([m]).slice(0, 120) }, e.magia ? { magia: 1 } : {}, e.soma ? { soma: 1 } : {}));
+  }
+  function acertarLinhasDaArea(f, daqui, todos) {
+    const antes = f.efeitosEmJogo || [], nao = f.areaNao || [];
+    let l = antes.slice(), mudou = false;
+    daqui.forEach(e => {
+      if (l.some(x => x.deArea === e.id && !x.auto)) return;      // puxada à mão antes: fica a dele
+      const quer = linhasDaArea(f, e);
+      l = l.filter(x => !(x.auto && x.deArea === e.id && !quer.some(q => q.id === x.id)));
+      quer.forEach(q => {
+        const x = l.find(y => y.id === q.id);
+        if (!x) { if (nao.indexOf(q.id) < 0) { l.push(q); mudou = true; } return; }
+        //  o texto mudou (o mestre editou o 🔆): o número acompanha; senão, o que o jogador mexeu fica
+        if (x.tx !== q.tx) { Object.assign(x, { valor: q.valor, alcance: q.alcance, pericia: q.pericia, tx: q.tx }); mudou = true; }
+      });
+    });
+    l = l.filter(x => !(x.auto && x.deArea && !todos[x.deArea]));
+    if (l.length !== antes.length) mudou = true;
+    if (mudou) f.efeitosEmJogo = l;
+    if (nao.length) {
+      const fica = nao.filter(id => Object.keys(todos).some(k => id.indexOf('ea_' + k + '_') === 0));
+      if (fica.length !== nao.length) { if (fica.length) f.areaNao = fica; else delete f.areaNao; sujar(f.id, 'areaNao'); }
+    }
+    return mudou;
+  }
+  //  tiradas pelo jogador (✕, 🧹): não voltam enquanto aquele 🔆 existir
+  function recusarDeArea(f, linhas) {
+    const ids = (linhas || []).filter(x => x && x.auto && x.deArea).map(x => x.id);
+    if (!ids.length) return;
+    f.areaNao = (f.areaNao || []).filter(x => ids.indexOf(x) < 0).concat(ids).slice(-40);
+    sujar(f.id, 'areaNao');
+  }
   function sincronizarDeArea() {
     const E = window.GA_EfeitosArea;
     //  só depois que a lista da mesa CHEGOU (no meio da carga, "ninguém na área"
@@ -17915,12 +17993,16 @@
     const de = E && E.lidoDe ? E.lidoDe() : '';
     if (!de) return false;
     let mudou = false;
+    const todos = E.ativos ? E.ativos() : {};
     (dados.fichas || []).forEach(f => {
-      const lista = f && f.efeitosEmJogo;
-      if (!Array.isArray(lista) || !lista.some(ef => ef.deArea)) return;
+      if (!f) return;
       //  a lista lida é a da mesa DESTA ficha (a do navegador, para a ficha sem mesa)
       if (de === '@local' ? !!f.mesa : f.mesa !== de) return;
-      const ids = new Set(efeitosDaFicha(f).map(e => e.id));
+      const daqui = efeitosDaFicha(f);
+      if (acertarLinhasDaArea(f, daqui, todos)) { sujar(f.id, 'efeitosEmJogo'); mudou = true; }
+      const lista = f.efeitosEmJogo;
+      if (!Array.isArray(lista) || !lista.some(ef => ef.deArea)) return;
+      const ids = new Set(daqui.map(e => e.id));
       lista.forEach(ef => {
         if (!ef.deArea) return;
         const dentro = ids.has(ef.deArea);

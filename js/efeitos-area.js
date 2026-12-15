@@ -9,11 +9,13 @@
 //  inimigos na área recebem o efeito CONTRÁRIO (Oração dá +1 aos aliados e
 //  −2 aos inimigos). O jogador pode marcar até os NPCs que o mestre controla.
 //
-//  É "LEMBRETE GUIADO" (a escolha dele): o efeito é mostrado com todas as
-//  letras na ficha de quem recebe, e as partes "por turno" entram no aviso
-//  de início de turno que já existe. Os NÚMEROS o jogador aplica com os
-//  Atributos Temporários e as Fontes de Defesa da ficha — a mesa não mexe
-//  sozinha na conta de outro jogador.
+//  Nasceu como "LEMBRETE GUIADO": o efeito é mostrado com todas as letras na
+//  ficha de quem recebe, e as partes "por turno" entram no aviso de início de
+//  turno que já existe. Desde 12/12/2026 (ideia 49, pedido dele: "já contar os
+//  benefícios automáticos") o número escrito no texto ("+2 na Defesa") também
+//  ENTRA na conta: quem o lê é D.lerEfeito (js/ficha-data.js), a ficha de cada
+//  um soma no aparelho do dono e o card da criatura no do mestre. O que o
+//  leitor não entende por inteiro continua só lembrete.
 //
 //  ONDE MORA. Dentro de uma mesa → `mesas/<sala>/efeitosArea` no Firebase,
 //  que TODO membro lê (o nó da mesa é de leitura pública). Fora de mesa (o
@@ -79,6 +81,26 @@
   function meuNome() {
     const e = est();
     return (e && e.usuario && (e.usuario.displayName || String(e.usuario.email || '').split('@')[0])) || '';
+  }
+  //  ± o número no texto (js/ficha-data.js). Sem ele, o efeito é só lembrete.
+  const FD = () => window.GA_FichaData || {};
+  const lerMods = (texto, quem) => (FD().lerEfeito ? FD().lerEfeito(texto, quem) : []);
+  const textoDosMods = mods => (FD().textoDoEfeito ? FD().textoDoEfeito(mods) : '');
+  //  ✨ é efeito de MAGIA? Magias não se acumulam entre si (Tormenta20 p. 228);
+  //  `soma`: a que o livro diz que se acumula. Pelo campo "✨ Magia?" ou pelo nome.
+  function daMagia(ef) {
+    const n = semAcento(String((ef && (ef.magia || ef.nome)) || '')).trim().toLowerCase();
+    if (!n) return null;
+    const T = window.GA_MAGIAS_EFEITO || {}, k = Object.keys(T).find(id => semAcento(T[id].n).toLowerCase() === n);
+    if (k) return { soma: !!T[k].soma };
+    return ef.magia || (Array.isArray(window.GA_MAGIAS) && window.GA_MAGIAS.some(m => semAcento(m.nome).toLowerCase() === n)) ? { soma: false } : null;
+  }
+  //  o por turno escrito no texto do lado dele ("3d8+3 PV por turno"), quando o
+  //  efeito não trouxe os campos próprios (a área que veio do mapa)
+  function porTurnoDe(ef, texto) {
+    if (ef.porTurno) return { porTurno: ef.porTurno, porTurnoTipo: ef.porTurnoTipo || '' };
+    const t = FD().porTurnoDoTexto ? FD().porTurnoDoTexto(texto) : null;
+    return { porTurno: t ? t.dado : '', porTurnoTipo: t ? t.tipo : '' };
   }
   function novoId() { return 'ea' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -187,16 +209,15 @@
       });
       if (!rel) return;
       const texto = rel === 'inimigo' ? (ef.contrario || '') : (ef.bonus || '');
+      const mg = daMagia(ef);
       saida.push({
         id: id, nome: ef.nome || 'efeito', de: ef.de || '', rel: rel,
-        texto: texto, duracao: ef.duracao || '',
-        //  ± o número do lado dele, quando a área do mapa o trouxe ({ v, alc })
-        mod: (ef.mod && (rel === 'inimigo' ? ef.mod.inimigo : ef.mod.aliado)) || null,
+        texto: texto, duracao: ef.duracao || '', magia: !!mg, soma: !!(mg && mg.soma),
         // cura/dano por turno vale para qualquer um marcado (aliado ou
         // inimigo) — é uma zona que afeta quem está nela, não um bônus
         // de lado. Quem aplica é a PRÓPRIA ficha, no aviso do seu turno
         // (nunca escreve na ficha de outro — ver avisoDeTurno em ficha.js).
-        porTurno: ef.porTurno || '', porTurnoTipo: ef.porTurnoTipo || '',
+        ...porTurnoDe(ef, texto),
         souAutor: !!(ef.autorUid && ef.autorUid === meuUid()),
         criadoEm: ef.criadoEm || 0,
       });
@@ -225,11 +246,11 @@
         if (bate) rel = a.rel;
       });
       if (!rel) return;
+      const texto = rel === 'inimigo' ? (ef.contrario || '') : (ef.bonus || ''), mg = daMagia(ef);
       saida.push({
         id: id, nome: ef.nome || 'efeito', de: ef.de || '', rel: rel,
-        texto: rel === 'inimigo' ? (ef.contrario || '') : (ef.bonus || ''),
-        mod: (ef.mod && (rel === 'inimigo' ? ef.mod.inimigo : ef.mod.aliado)) || null,
-        duracao: ef.duracao || '', porTurno: ef.porTurno || '', porTurnoTipo: ef.porTurnoTipo || '',
+        texto: texto, magia: !!mg, soma: !!(mg && mg.soma),
+        duracao: ef.duracao || '', ...porTurnoDe(ef, texto),
         criadoEm: ef.criadoEm || 0,
       });
     });
@@ -528,15 +549,14 @@
 
     // o COMPOSITOR 🔧: o valor (±) e os alcances montam os dois campos de
     // texto (como o painel ⚡ "O que está me afetando agora" da ficha).
-    const ROT_ALC = { pericias: 'perícias', ataquedano: 'ataque e dano', defesa: 'Defesa', resist: 'testes de resistência' };
+    //  (12/12/2026, ideia 49) no jeito que a ficha entende e soma sozinha
     function recomporEfeito() {
       const ons = Array.from(overlay.querySelectorAll('.ea-chip.ea-on')).map(c => c.dataset.alc);
       if (!ons.length) return;
       const v = parseInt(overlay.querySelector('#eaMval').value, 10) || 0;
-      const txt = ons.map(k => ROT_ALC[k]).filter(Boolean).join(', ');
-      const mag = Math.abs(v);
-      overlay.querySelector('#eaBonus').value = (v < 0 ? '−' : '+') + mag + ' em ' + txt;
-      overlay.querySelector('#eaContra').value = (v < 0 ? '+' : '−') + mag + ' em ' + txt;
+      const mods = s => textoDosMods(ons.map(k => ({ alc: k === 'resist' ? 'resistencia' : k, v: s * v })));
+      overlay.querySelector('#eaBonus').value = mods(1);
+      overlay.querySelector('#eaContra').value = mods(-1);
     }
     overlay.querySelectorAll('.ea-chip').forEach(ch => ch.addEventListener('click', () => {
       ch.classList.toggle('ea-on'); recomporEfeito();
@@ -618,31 +638,27 @@
   function criarDoMapa(id, d, aoTerminar) {
     if (!idValido(id)) { if (aoTerminar) aoTerminar('id inválido'); return; }
     if (efeitos[id]) { trocarAlvos(id, (d && d.alvos) || {}, aoTerminar); return; }
+    const mod = (d && d.mod) || {};
     const novo = {
       nome: String(d.nome || 'Área').trim().slice(0, 60) || 'Área',
-      bonus: String(d.bonus || '').trim().slice(0, 240), contrario: String(d.contra || '').trim().slice(0, 240),
-      duracao: String(d.duracao || '').trim().slice(0, 40), magia: '', porTurno: '', porTurnoTipo: '',
+      //  ± o número de cada lado vai NO TEXTO (12/12/2026): o campo à parte que ele
+      //  usava era recusado pela regra do banco — e a área inteira não nascia
+      bonus: comNumero(d.bonus, mod.aliado).slice(0, 240), contrario: comNumero(d.contra, mod.inimigo).slice(0, 240),
+      duracao: String(d.duracao || '').trim().slice(0, 40), magia: String(d.magia || '').trim().slice(0, 60), porTurno: '', porTurnoTipo: '',
       //  "de o mestre": o nome da conta do mestre (às vezes o e-mail) não vai para a
       //  ficha de ninguém. A área que um JOGADOR pôs leva o nome do personagem dele.
       de: String(d.autor || '').trim().slice(0, 40) || 'o mestre', autorUid: meuUid(), alvos: d.alvos || {}, criadoEm: Date.now(), doMapa: true,
     };
-    //  ± O NÚMERO de cada lado (02/12/2026): o «⚡ Somar no painel» da ficha nasce
-    //  com o valor e o alcance certos, já somando — sem adivinhar pelo texto
-    const mod = limparModDoMapa(d.mod);
-    if (mod) novo.mod = mod;
     gravar(id, novo, aoTerminar);
   }
+  //  o ± escolhido no formulário do mapa, na frente do texto — se o texto já o
+  //  diz (o painel do Owlbear escreve "+2 na Defesa" sozinho), não repete
   const ALCANCES_DO_MAPA = ['tudo', 'pericias', 'ataquedano', 'defesa', 'deslocamento'];
-  function limparModDoMapa(m) {
-    if (!m || typeof m !== 'object') return null;
-    const um = x => {
-      const v = x && Math.round(Number(x.v));
-      return v && isFinite(v) ? { v: Math.max(-99, Math.min(99, v)), alc: ALCANCES_DO_MAPA.indexOf(x.alc) >= 0 ? x.alc : 'tudo' } : null;
-    };
-    const o = {}, a = um(m.aliado), i = um(m.inimigo);
-    if (a) o.aliado = a;
-    if (i) o.inimigo = i;
-    return a || i ? o : null;
+  function comNumero(texto, x) {
+    const t = String(texto == null ? '' : texto).trim(), v = x && Math.round(Number(x.v));
+    if (!v || !isFinite(v)) return t;
+    const alc = ALCANCES_DO_MAPA.indexOf(x.alc) >= 0 ? x.alc : 'tudo', n = textoDosMods([{ alc: alc, v: Math.max(-99, Math.min(99, v)) }]);
+    return !n || lerMods(t).some(m => m.alc === alc) ? t : n + (t ? ' · ' + t : '');
   }
   function trocarAlvos(id, alvos, aoTerminar) {
     if (!efeitos[id]) { if (aoTerminar) aoTerminar('o efeito não existe mais'); return; }
@@ -669,6 +685,7 @@
     remover: remover,
     criarDoMapa: criarDoMapa,
     trocarAlvos: trocarAlvos,
+    lerMods: lerMods,
     paraFicha: paraFicha,
     paraNome: paraNome,
     ativos: function () { return Object.assign({}, efeitos); },

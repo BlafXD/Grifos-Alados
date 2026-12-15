@@ -1370,6 +1370,10 @@
   transition: opacity 0.15s, background 0.15s;
 }
 .mz-cond-x:hover { opacity: 1; background: rgba(92,26,4,0.18); }
+/* ∑ (12/12/2026, ideia 49) o número de um 🔆 entra nas contas da criatura */
+.mz-area-soma { font-size: var(--fs-sm); line-height: 1; padding: 0; }
+.mz-area-soma[aria-pressed="true"] { opacity: 1; color: var(--verde); border-color: var(--verde); }
+@media (max-width: 820px) { .mz-area-soma { width: 2.75rem; height: 2.75rem; } }
 
 /* ── tooltip com a descrição completa (aparece no hover) ────────── */
 .mz-cond-tip {

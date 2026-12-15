@@ -1910,10 +1910,18 @@
   //  A criatura não tem ficha para ler o `paraFicha`; aqui ela mostra os
   //  efeitos em área que a miram (12/11/2026, pedido dele). Só leitura — o
   //  mestre liga/desliga e remarca os alvos no painel da Iniciativa (✎).
-  function construirBarraEfeitos(cr) {
+  function construirBarraEfeitos(cr, ds) {
     if (!cr || !window.GA_EfeitosArea || !window.GA_EfeitosArea.paraNome) return '';
     const efs = window.GA_EfeitosArea.paraNome(cr.nome, cr.id) || [];
     if (!efs.length) return '';
+    //  ∑ o número deste efeito entra nas contas dela; o clique desliga (e liga)
+    const E = window.GA_EfeitosArea, nao = cr.areaNao || [];
+    const somaBt = e => {
+      if (!E.lerMods || !E.lerMods(e.texto, { tipo: 'morto-vivo' }).length) return '';
+      const on = nao.indexOf(e.id) < 0;
+      return `<button type="button" class="mz-cond-x mz-area-soma" data-acao="area-cr-soma" data-ea="${esc(e.id)}" ${ds} aria-pressed="${on}"
+        aria-label="${esc((on ? 'Parar de somar ' : 'Somar ') + e.nome + ' nas contas desta criatura')}" title="${on ? 'Entra nas contas dela (ataque, dano, testes, Defesa). Clique para desligar.' : 'Só lembrete agora. Clique para somar nas contas dela.'}">${on ? '∑' : '∅'}</button>`;
+    };
     const chips = efs.map(e => {
       const inimigo = e.rel === 'inimigo';
       const desc = (inimigo ? '⚔ contra ' : '🛡 em ') + (cr.nome || 'esta criatura') +
@@ -1923,6 +1931,7 @@
       return `
         <span class="mz-cond-chip mz-cond-chip--simples" style="--cor:${inimigo ? '#8a1c1c' : '#1f5c8a'}">
           <span class="mz-cond-nome">🔆 ${esc(e.nome)}${e.texto ? ' <small>(' + esc(e.texto) + ')</small>' : ''}</span>
+          ${somaBt(e)}
           <span class="mz-cond-tip">
             <span class="mz-cond-tip-topo"><strong>🔆 ${esc(e.nome)}</strong></span>
             <span class="mz-cond-tip-desc">${esc(desc)}</span>
@@ -2714,11 +2723,40 @@
     { k: 'costas', regra: 'posicionamento', rot: 'Alvo pela retaguarda', v: 2, dica: 'o alvo fica vulnerável contra ataques na retaguarda (Defesa −2)' },
     { k: 'cobReflexos', regra: 'coberturaLeve', rot: 'Ela em cobertura leve: +5 Reflexos', dica: 'soma no 🎲 de Reflexos dela, contra efeitos vindos do outro lado da cobertura' },
   ];
+  // ── ± OS NÚMEROS DOS 🔆 NA CRIATURA (12/12/2026, ideia 49) ──────────
+  //  A Oração do clérigo dá −2 aos inimigos na área e a ficha do jogador já
+  //  somava o lado dele; a criatura ficava com o mestre, de cabeça. Os números
+  //  do texto (os mesmos que a ficha lê: D.lerEfeito) entram no 🎯 ataque, no
+  //  💥 dano, nos testes, na Defesa que vai ao alvo e ao mapa e no deslocamento.
+  //  O que está escrito nas caixas não muda. O ∑ do chip desliga um efeito.
+  function modsDaArea(cr) {
+    const E = window.GA_EfeitosArea, l = [];
+    if (!cr || !E || !E.paraNome || !E.lerMods) return l;
+    const tipo = String(cr.tipoTamanho || '') + ' ' + ((TIPO_POR_CHAVE[cr.tipoCriatura] || {}).nome || '');
+    (E.paraNome(cr.nome, cr.id) || []).forEach(e => {
+      if ((cr.areaNao || []).indexOf(e.id) >= 0) return;
+      E.lerMods(e.texto, { tipo: tipo }).forEach(m => l.push(Object.assign({ fonte: e.nome, magia: e.magia, soma: e.soma }, m)));
+    });
+    return l;
+  }
+  function somaDaArea(cr, alvo, chave, lista) {
+    const D = window.GA_FichaData, l = lista || modsDaArea(cr);
+    if (!l.length || !D || !D.contaEfeitos) return 0;
+    //  o ataque da criatura é um teste de Luta ou Pontaria: o que pega a perícia pega ele
+    return alvo === 'ataque' ? D.contaEfeitos(l, 'pericia', chave) + D.contaEfeitos(l, 'ataque', chave) : D.contaEfeitos(l, alvo, chave);
+  }
+  //  de onde veio, para a dica: "Oração, Perdição"
+  function fontesDaArea(cr, alvo, chave, lista) {
+    const D = window.GA_FichaData, toca = m => D.efeitoToca(m.alc, m.qual, alvo, chave) || (alvo === 'ataque' && D.efeitoToca(m.alc, m.qual, 'pericia', chave));
+    return Array.from(new Set((lista || modsDaArea(cr)).filter(toca).map(m => m.fonte))).join(', ');
+  }
   function situacaoCr(cr, corpo, si) {
     const sit = cr.situacao || {};
     let soma = 0, falha = 0; const partes = [];
     const les = penLesaoCr(cr, si);
     if (les) { soma -= les; partes.push('lesões −' + les); }
+    const ar = modsDaArea(cr), per = corpo ? 'luta' : 'pontaria', va = somaDaArea(cr, 'ataque', per, ar);
+    if (va) { soma += va; partes.push('🔆 ' + fontesDaArea(cr, 'ataque', per, ar) + ' ' + (va > 0 ? '+' : '−') + Math.abs(va)); }
     SIT_CR.concat(SIT_CR_ALVO, SIT_CR_OPC).forEach(x => {
       if (!sit[x.k] || (x.regra && !regraCr(si, x.regra))) return;
       if (x.k === 'invisivel' && sit.alvoCego) return;
@@ -2769,7 +2807,8 @@
   //  "18" + 4 → "18 + 4 = 22". Sem número legível, só a parcela.
   function defesaComEpica(cr, si) {
     const ep = epicaCr(cr, si), d = cr.stats.defesa || {}, base = parseInt(String(d.atual).trim() !== '' ? d.atual : d.padrao, 10);
-    return { ep: ep, base: isNaN(base) ? null : base, total: isNaN(base) ? null : base + ep };
+    const ar = somaDaArea(cr, 'defesa');
+    return { ep: ep, ar: ar, base: isNaN(base) ? null : base, total: isNaN(base) ? null : base + ep + ar };
   }
   function cdMorteCr(m) { return 10 + 2 * Math.max(0, (m.vezes | 0) - 1) + 2 * (m.testes | 0); }
   const AVANCOS_ESCALADA = { Grande: [1, 'Pequenas'], Enorme: [2, 'Médias'], Colossal: [4, 'Grandes'] };
@@ -2848,8 +2887,10 @@
     const v = (cr.stats && cr.stats[stat]) || {}, bruto = parseInt(sub ? v[sub] : (String(v.atual == null ? '' : v.atual).trim() !== '' ? v.atual : v.padrao), 10);
     const mod = isNaN(bruto) ? 0 : bruto, dist = bonusVivosDistincao(cr).porStat[stat] || 0;
     const cob = stat === 'reflexos' && (cr.situacao || {}).cobReflexos && regraCr(si, 'coberturaLeve') ? 5 : 0, les = penLesaoCr(cr, si);
-    const partes = [dist ? (dist >= 0 ? '+ ' : '− ') + Math.abs(dist) + ' distinção' : '', cob ? '+ 5 cobertura leve' : '', les ? '− ' + les + ' lesões' : ''].filter(Boolean);
-    return { ok: !isNaN(bruto), mod: mod + dist + cob - les, nota: partes.length ? ' (' + mod + ' base ' + partes.join(' ') + ')' : '' };
+    const ar = somaDaArea(cr, 'pericia', stat);
+    const partes = [dist ? (dist >= 0 ? '+ ' : '− ') + Math.abs(dist) + ' distinção' : '', cob ? '+ 5 cobertura leve' : '', les ? '− ' + les + ' lesões' : '',
+      ar ? (ar > 0 ? '+ ' : '− ') + Math.abs(ar) + ' 🔆 ' + fontesDaArea(cr, 'pericia', stat) : ''].filter(Boolean);
+    return { ok: !isNaN(bruto), mod: mod + dist + cob - les + ar, nota: partes.length ? ' (' + mod + ' base ' + partes.join(' ') + ')' : '' };
   }
   function testeDaCriatura(cr, si, stat, sub) {
     const m = modDoTeste(cr, si, stat, sub), dado = rolarDado(20);
@@ -2873,7 +2914,8 @@
     const achados = ataquesDe(cr);
     if (!achados.length) return '';
     const bd = bonusVivosDistincao(cr);
-    const temExtra = !!(bd.ataque || bd.danoBonus || bd.danoDados.length);
+    const temExtra = !!(bd.ataque || bd.danoBonus || bd.danoDados.length), arDano = somaDaArea(cr, 'dano');
+    const notaDano = arDano ? ' — 🔆 ' + fontesDaArea(cr, 'dano') + ' ' + (arDano > 0 ? '+' : '−') + Math.abs(arDano) : '';
     return `
           ${chipsSituacaoCr(cr, ds, si)}
           ${cr.natural1 && regraCr(si, 'falhas') ? `<p class="mz-rm-recado" role="status">💀 1 natural em ${esc(cr.natural1)} <button type="button" class="mz-cond-add" data-acao="rolar-falha-critica" ${ds}>💥 Rolar a Falha Crítica</button> <button type="button" class="mz-cond-x" data-acao="rm-natural-x" ${ds} aria-label="Fechar">✕</button></p>` : ''}
@@ -2882,7 +2924,7 @@
               const st = situacaoCr(cr, a.corpo, si);
               const bonusFinal = _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma);
               const nota = (st.partes.length ? ' — situação: ' + st.partes.join(', ') : '') + (st.falha ? ' — e o d10 de falha (' + st.falha + '%)' : '');
-              const dadoFinal  = _somarDadoDano(a.dado, bd.danoBonus, bd.danoDados);
+              const dadoFinal  = _somarDadoDano(a.dado, (bd.danoBonus || 0) + arDano, bd.danoDados);
               return `
               <span class="mz-atk-roll-linha">
                 <span class="mz-atk-roll-nome">${esc(a.nome)} ${esc(bonusFinal)}</span>
@@ -2891,7 +2933,7 @@
                         title="Rola 1d20${esc(bonusFinal)}${temExtra ? ' — já soma o bônus da distinção' : ''}${esc(nota)}">🎯 ataque${st.soma || st.falha ? ' ⚑' : ''}</button>
                 <button type="button" class="mz-atk-roll-btn mz-atk-roll-btn--dano" data-acao="rolar-livre" ${ds}
                         data-expr="${esc(dadoFinal)}" data-rotulo="${esc(a.nome)} (dano)"
-                        title="Rola ${esc(dadoFinal)}${temExtra ? ' — já soma o bônus da distinção' : ''}">💥 dano</button>
+                        title="Rola ${esc(dadoFinal)}${temExtra ? ' — já soma o bônus da distinção' : ''}${esc(notaDano)}">💥 dano${arDano ? ' 🔆' : ''}</button>
                 <span class="mz-atk-roll-ref" title="Como está escrito na ficha">(${esc(a.dentro)})</span>
               </span>`;
             }).join('')}
@@ -4053,12 +4095,16 @@
       const notaDist = extraDist
         ? ` <span class="mz-stat-dist" title="${st.rolavel ? 'Já somado ao rolar 🎲' : 'Some você no Padrão/Atual'} — poder de distinção">(${_fmtSinal(extraDist)}${st.chave === 'deslocamento' ? 'm' : ''} dist.)</span>`
         : '';
+      //  🔆 (12/12/2026) o que os efeitos em área somam neste número
+      const arV = st.chave === 'defesa' ? somaDaArea(cr, 'defesa') : st.chave === 'deslocamento' ? somaDaArea(cr, 'desloc') : st.rolavel ? somaDaArea(cr, 'pericia', st.chave) : 0;
+      const notaArea = arV ? ` <span class="mz-stat-dist" title="${esc('🔆 ' + fontesDaArea(cr, st.chave === 'defesa' ? 'defesa' : st.chave === 'deslocamento' ? 'desloc' : 'pericia', st.chave)
+        + (st.rolavel ? ': já somado ao rolar 🎲' : ': já vai à fila 🗡 Ataques e ao Owlbear. Não muda o que está escrito na caixa'))}">(${_fmtSinal(arV)}${st.chave === 'deslocamento' ? 'm' : ''} 🔆)</span>` : '';
       const epica = st.chave === 'defesa' ? defesaComEpica(cr, si) : null;
       const notaEpica = epica && epica.ep ? ` <span class="mz-stat-dist" title="Defesa Épica nas criaturas (⚖ Regras da mesa): metade do ND. Não muda o que está escrito na caixa.">(+${epica.ep} épica${epica.total == null ? '' : ' = ' + epica.total})</span>` : '';
 
       statsHtml += `
         <div class="mz-stat ${largura}">
-          <div class="mz-stat-rotulo">${st.rotulo}${notaDist}${notaEpica}</div>
+          <div class="mz-stat-rotulo">${st.rotulo}${notaDist}${notaEpica}${notaArea}</div>
           <div class="mz-stat-linha">
             <span>Padrão</span>
             <input type="text" value="${esc(v.padrao)}" aria-label="${st.rotulo} — valor padrão"
@@ -4146,7 +4192,7 @@
                        data-campo="stat" data-stat="pv" data-sub="atual" ${ds}>
                 <span class="mz-compacto-max">/ ${esc((cr.stats.pv || {}).padrao) || '—'}</span>
               </span>
-              <span class="mz-compacto-def">🛡 ${epicaCr(cr, si) && defesaComEpica(cr, si).total != null ? defesaComEpica(cr, si).total : esc((cr.stats.defesa || {}).atual || (cr.stats.defesa || {}).padrao || '—')}</span>
+              <span class="mz-compacto-def">🛡 ${(epicaCr(cr, si) || somaDaArea(cr, 'defesa')) && defesaComEpica(cr, si).total != null ? defesaComEpica(cr, si).total : esc((cr.stats.defesa || {}).atual || (cr.stats.defesa || {}).padrao || '—')}</span>
             </span>` : ''}${botaoLer}${botoesLista}
         </div>
 
@@ -4154,7 +4200,7 @@
 
           ${construirBarraCondicoes(cr, ds)}
 
-          ${construirBarraEfeitos(cr)}
+          ${construirBarraEfeitos(cr, ds)}
 
           ${construirBarraMorte(cr, ds)}
           ${construirBlocoExtracao(cr, ds)}
@@ -4802,6 +4848,15 @@
       const cr = pegarCriatura(alvo);
       if (cr) abrirLeituraCriatura(cr);
       return;
+    }
+    //  ∑ (12/12/2026, ideia 49) o número de um 🔆 entra (ou não) nas contas dela
+    if (acao === 'area-cr-soma') {
+      const cr = pegarCriatura(alvo), id = String(alvo.dataset.ea || '');
+      if (!cr || !id) return;
+      const nao = cr.areaNao || [];
+      cr.areaNao = nao.indexOf(id) >= 0 ? nao.filter(x => x !== id) : nao.concat(id).slice(-20);
+      if (!cr.areaNao.length) delete cr.areaNao;
+      salvar(); render(); avisarLuta(); return;
     }
     //  ⟳ (12/12/2026, ideia 51) a habilidade descarregada volta, direto do card
     if (acao === 'recarregar-hab') {
@@ -9072,12 +9127,12 @@
   //  magias em linhas, e os testes. O mestre rola de lá; quem rola é AQUI,
   //  e a rolagem vai para o log da mesa como qualquer outra.
   function ataquesProntos(cr, si) {
-    const bd = bonusVivosDistincao(cr);
+    const bd = bonusVivosDistincao(cr), arDano = somaDaArea(cr, 'dano');
     return ataquesDe(cr).map(a => {
       const st = situacaoCr(cr, a.corpo, si), dn = lerDentro(a.dentro);
       return { nome: a.nome, corpo: !!a.corpo, bonus: _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma),
-        dado: _somarDadoDano(a.dado, bd.danoBonus, bd.danoDados), dentro: a.dentro || '', falha: st.falha || 0,
-        nota: st.partes.join(', '),
+        dado: _somarDadoDano(a.dado, (bd.danoBonus || 0) + arDano, bd.danoDados), dentro: a.dentro || '', falha: st.falha || 0,
+        nota: st.partes.concat(arDano ? ['🔆 dano ' + (arDano > 0 ? '+' : '−') + Math.abs(arDano)] : []).join(', '),
         margem: dn.margem, mult: dn.mult, tipo: dn.tipo || tipoPeloNome(a.nome), extras: dn.extras };
     });
   }
@@ -9352,6 +9407,7 @@
   function deslocDaCriatura(cr, m) {
     if (m == null) return null;
     const F = window.GA_Ficha;
+    m = Math.max(0, m + somaDaArea(cr, 'desloc'));
     return F && F.deslocComCondicoes ? F.deslocComCondicoes(m, cr.condicoesAtivas || []) : { m: m, notas: [], duasAcoes: true };
   }
   function chaveDaCondicao(txt) {
@@ -9406,8 +9462,10 @@
         partes.push('deslocamento ' + d.atual + ' nesta cena');
       }
     }
-    if (acao.condicao) {
-      const ch = chaveDaCondicao(acao.condicao);
+    //  "Cego e Em Chamas" são duas (12/12/2026)
+    const FD = window.GA_FichaData;
+    (FD && FD.separarCondicoes ? FD.separarCondicoes(acao.condicao) : acao.condicao ? [acao.condicao] : []).forEach(umaCond => {
+      const ch = chaveDaCondicao(umaCond);
       if (ch) {
         if (!Array.isArray(cr.condicoesAtivas)) cr.condicoesAtivas = [];
         const antes = window.GA_HistoricoJogo && window.GA_HistoricoJogo.foto(cr, ['condicoesAtivas']);
@@ -9420,7 +9478,7 @@
         }
         if (antes && partes.length) window.GA_HistoricoJogo.registrar('criatura:' + cr.id, 'Alterou condição ' + ch + ' — ' + (acao.via ? String(acao.via).slice(0, 60) : 'pelo Owlbear'), antes, cr);
       }
-    }
+    });
     if (!partes.length) return '';
     salvar(); render();
     return partes.join(' · ');

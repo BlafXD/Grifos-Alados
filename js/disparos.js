@@ -583,7 +583,10 @@
   function opcoesCondicao(sel) {
     const L = (window.GA_CONDICOES && window.GA_CONDICOES.LISTA) || [];
     const T = {}; ((window.GA_CONDICOES && window.GA_CONDICOES.TIPOS) || []).forEach(t => { T[t.chave] = t.nome; });
-    return '<option value="">— nenhuma —</option>' + L.map(x => `<option value="${esc(x.nome)}"${x.nome === sel ? ' selected' : ''}>${esc(x.nome)}${T[x.tipo] ? ' — ' + esc(T[x.tipo]) : ''}</option>`).join('');
+    //  "Cego e Em Chamas" (duas de uma vez): vem pronto da magia, não está na lista
+    const D = window.GA_FichaData, nomes = L.map(x => x.nome), ds = sel && nomes.indexOf(sel) < 0 && D && D.separarCondicoes ? D.separarCondicoes(sel) : [];
+    const varias = ds.length > 1 && ds.every(n => nomes.indexOf(n) >= 0) ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : '';
+    return '<option value="">— nenhuma —</option>' + varias + L.map(x => `<option value="${esc(x.nome)}"${x.nome === sel ? ' selected' : ''}>${esc(x.nome)}${T[x.tipo] ? ' — ' + esc(T[x.tipo]) : ''}</option>`).join('');
   }
   //  as opções de um <select> pequeno, com a escolhida marcada
   function opcoes(lista, sel) { return lista.map(o => `<option value="${esc(o[0])}"${o[0] === sel ? ' selected' : ''}>${esc(o[1])}</option>`).join(''); }

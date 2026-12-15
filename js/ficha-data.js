@@ -714,6 +714,137 @@
     };
   }
 
+  // ── ± O NÚMERO DENTRO DO TEXTO DO EFEITO (12/12/2026, ideia 49) ─────
+  //  "+2 na Defesa · +2 em testes de resistência": o texto que o 🔆 mostra é
+  //  também o que a ficha e o card da criatura somam. O texto é a fonte, e por
+  //  isso não há campo novo no banco (o número à parte, de 02/12/2026, era
+  //  recusado pela regra do banco e a área inteira ia junto). Só entra na conta
+  //  o pedaço entendido POR INTEIRO; o resto continua lembrete.
+  //  Um número: { alc, v, qual } — alc é o alcance do ⚡ da ficha; qual é a
+  //  perícia (chave), o atributo (chave) ou o tipo de dano da RD.
+  const EF_RESIST = ['fortitude', 'reflexos', 'vontade'];
+  const EF_TIPOS = ['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas'];
+  const efPlano = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[−–]/g, '-').replace(/\s+/g, ' ').trim();
+  //  o "em quê", do jeito que o livro e o site escrevem
+  const EF_ALVOS = {
+    'pericias, ataque e dano': 'tudo', 'testes e rolagens de dano': 'tudo', 'testes e dano': 'tudo', 'pericias e dano': 'tudo',
+    'testes de pericia e rolagens de dano': 'tudo', 'testes de pericias e rolagens de dano': 'tudo', 'pericias e rolagens de dano': 'tudo',
+    'pericias': 'pericias', 'testes de pericia': 'pericias', 'testes de pericias': 'pericias', 'testes': 'pericias',
+    'ataque e dano': 'ataquedano', 'ataques e dano': 'ataquedano', 'testes de ataque e rolagens de dano': 'ataquedano',
+    'ataque': 'ataque', 'ataques': 'ataque', 'testes de ataque': 'ataque', 'dano': 'dano', 'rolagens de dano': 'dano',
+    'resistencia': 'resistencia', 'resistencias': 'resistencia', 'testes de resistencia': 'resistencia',
+    'defesa': 'defesa',
+  };
+  //  um pedaço → os números dele, ou null (não entendido)
+  function efPedaco(p, quem) {
+    let s = efPlano(p).replace(/[.,;]+$/, ''), m;
+    const q = quem || {};
+    //  "(devotos de Khalmyr: +10)" e "(só mortos-vivos)": o livro diz para quem
+    let outro = null;
+    if ((m = /^(.*?)\s*\(([^()]*)\)$/.exec(s))) {
+      const r = /^(?:so )?devotos d[eao]s? ([^:]+): \+?(\d+)$/.exec(m[2]);
+      if (r) outro = { deus: r[1].trim(), v: Number(r[2]) };
+      else if (/^(?:so )?mortos-vivos$/.test(m[2])) { if (!/mort[oa]s?-viv[oa]/.test(efPlano(q.tipo))) return []; }
+      else if ((m[2].match(/^so devotos d[eao]s? (.+)$/) || [])[1]) { if (efPlano(q.divindade) !== m[2].replace(/^so devotos d[eao]s? /, '').trim()) return []; }
+      else return null;
+      s = m[1].trim();
+    }
+    const val = (sinal, n) => {
+      let v = parseFloat(String(n).replace(',', '.'));
+      if (outro && efPlano(q.divindade) && efPlano(q.divindade) === outro.deus) v = outro.v;
+      v = Math.max(0, Math.min(99, v)) * (sinal === '-' ? -1 : 1);
+      return isFinite(v) && v ? v : null;
+    };
+    //  RD 10 · RD trevas 10 · RD 10 a trevas · redução de trevas 10
+    if ((m = /^(?:rd|reducao(?: de dano)?)(?: (?:de |a |contra )?([a-z]+))? (\d+)(?: (?:a|de|contra) ([a-z]+))?$/.exec(s))) {
+      const t = m[1] || m[3] || '', tipo = t ? EF_TIPOS.find(x => efPlano(x) === t) : '', v = val('+', m[2]);
+      return v && (!t || tipo) ? [{ alc: 'rd', v: v, qual: tipo || '' }] : null;
+    }
+    if ((m = /^([+-])\s?(\d+(?:,\d+)?)\s?m (?:de|no) deslocamento$/.exec(s))) { const v = val(m[1], m[2]); return v ? [{ alc: 'deslocamento', v: v, qual: '' }] : null; }
+    if (!(m = /^([+-])\s?(\d+) (?:em|n[ao]s?|de) (.+)$/.exec(s))) return null;
+    const v = val(m[1], m[2]), onde = m[3].trim();
+    if (!v) return null;
+    if (EF_ALVOS[onde]) return [{ alc: EF_ALVOS[onde], v: v, qual: '' }];
+    //  "Defesa e testes de resistência": os dois de uma vez
+    const dois = onde.split(/ e (?:em |n[ao] )?/);
+    if (dois.length === 2 && EF_ALVOS[dois[0]] && EF_ALVOS[dois[1]]) return dois.map(x => ({ alc: EF_ALVOS[x], v: v, qual: '' }));
+    //  nomes: "Força, Destreza e Constituição", "Enganação e Furtividade"
+    const nomes = onde.replace(/^testes de /, '').split(/, | e /).map(x => x.trim()).filter(Boolean);
+    const achados = nomes.map(x => {
+      const a = ATRIBUTOS.find(k => efPlano(k.nome) === x); if (a) return { alc: 'atributo', v: v, qual: a.chave };
+      const pr = PERICIAS.find(k => !k.multipla && efPlano(k.nome) === x); return pr ? { alc: 'pericia', v: v, qual: pr.chave } : null;
+    });
+    return achados.length && achados.every(Boolean) ? achados : null;
+  }
+  //  corta em " · ", ";", fim de frase e "e +2…": cada pedaço diz um número só
+  const efPedacos = t => String(t == null ? '' : t).split(/\s*[·;\n]\s*|\.\s+|,\s+(?=[+\-−–]\s?\d)|\s+e\s+(?=[+\-−–]\s?\d|RD\b)/).map(x => x.trim()).filter(Boolean);
+  function lerEfeito(texto, quem) {
+    const out = [];
+    efPedacos(texto).forEach(p => { const r = efPedaco(p, quem); if (r) r.forEach(x => out.push(x)); });
+    return out.slice(0, 12);
+  }
+  const efSinal = v => (v < 0 ? '−' : '+') + String(Math.abs(v)).replace('.', ',');
+  const EF_ROT = { tudo: 'em perícias, ataque e dano', pericias: 'em perícias', ataquedano: 'em ataque e dano', ataque: 'em testes de ataque', dano: 'em rolagens de dano',
+    defesa: 'na Defesa', resistencia: 'em testes de resistência', deslocamento: 'm de deslocamento' };
+  //  a volta: os números → o texto que se lê (e que lerEfeito entende)
+  function textoDoEfeito(mods) {
+    const out = [], juntos = {};
+    (mods || []).forEach(m => {
+      const v = Number(m && m.v);
+      if (!v) return;
+      if (m.alc === 'rd') return void out.push('RD ' + (m.qual ? m.qual + ' ' : '') + Math.abs(v));
+      if (m.alc === 'atributo' || m.alc === 'pericia') {
+        const l = m.alc === 'atributo' ? ATRIBUTOS : PERICIAS, x = l.find(k => k.chave === m.qual);
+        if (!x) return;
+        const k = m.alc + v; if (!juntos[k]) { juntos[k] = { v: v, n: [] }; out.push(juntos[k]); }
+        return void juntos[k].n.push(x.nome);
+      }
+      if (EF_ROT[m.alc]) out.push(efSinal(v) + ' ' + EF_ROT[m.alc]);
+    });
+    return out.map(x => (typeof x === 'string' ? x : efSinal(x.v) + ' em ' + (x.n.length > 1 ? x.n.slice(0, -1).join(', ') + ' e ' : '') + x.n[x.n.length - 1])).join(' · ');
+  }
+  //  o que cada alcance toca. O ataque é um teste de Luta ou Pontaria: 'tudo' e
+  //  'pericias' chegam a ele pela perícia, e 'ataque' aqui é só o que é dele.
+  function efToca(alc, qual, alvo, chave) {
+    if (alvo === 'pericia') return alc === 'tudo' || alc === 'pericias' || (alc === 'pericia' && qual === chave) || (alc === 'resistencia' && EF_RESIST.indexOf(chave) >= 0);
+    if (alvo === 'ataque') return alc === 'ataquedano' || alc === 'ataque';
+    if (alvo === 'dano') return alc === 'tudo' || alc === 'ataquedano' || alc === 'dano';
+    if (alvo === 'defesa') return alc === 'defesa';
+    if (alvo === 'desloc') return alc === 'deslocamento';
+    if (alvo === 'atributo') return alc === 'atributo' && qual === chave;
+    return false;
+  }
+  //  Efeitos de MAGIA não se acumulam entre si: conta o melhor bônus e a pior
+  //  penalidade (Tormenta20 p. 228). Os de outra origem somam, e a magia que diz
+  //  que se acumula (`soma`) também.
+  function efSoma(lista) {
+    let s = 0, bom = 0, ruim = 0;
+    (lista || []).forEach(x => {
+      const v = Number(x.v) || 0;
+      if (x.magia && !x.soma) { if (v > 0) bom = Math.max(bom, v); else ruim = Math.min(ruim, v); } else s += v;
+    });
+    return s + bom + ruim;
+  }
+  //  o total de uma lista [{ alc, qual, v, magia, soma }] num alvo. No ataque,
+  //  `chave` é a perícia dele: o que ela já somou não soma de novo por aqui.
+  function contaEfeitos(lista, alvo, chave) {
+    const l = lista || [], de = (a, k) => l.filter(x => efToca(x.alc, x.qual, a, k));
+    if (alvo !== 'ataque') return efSoma(de(alvo, chave));
+    const per = de('pericia', chave || 'luta');
+    return efSoma(per.concat(de('ataque'))) - efSoma(per);
+  }
+  //  "3d8+3 PV por turno", "2d6 de dano de fogo por rodada": o que se rola no
+  //  começo da vez de quem está na área
+  //  "Cego e Em Chamas" (Cólera de Azgher) são DUAS condições: cada uma entra
+  //  por si. Nenhuma condição do livro tem " e " nem vírgula no nome.
+  function separarCondicoes(texto) {
+    return String(texto == null ? '' : texto).split(/\s*,\s*|\s+e\s+/i).map(s => s.trim()).filter(Boolean).slice(0, 4);
+  }
+  function porTurnoDoTexto(texto) {
+    const m = /(\d+d\d+(?:\s*[+\-−]\s*\d+)?|\d+)\s*(PV|pontos de vida|(?:pontos )?de dano|de cura)[^.;·]{0,30}?\bpor (?:turno|rodada)\b/i.exec(String(texto || ''));
+    return m ? { dado: m[1].replace(/\s+/g, '').replace('−', '-'), tipo: /dano/i.test(m[2]) ? 'dano' : 'cura' } : null;
+  }
+
   const PERICIA_POR_CHAVE  = {}; PERICIAS.forEach(p => { PERICIA_POR_CHAVE[p.chave]  = p; });
   const CAMINHO_POR_CHAVE  = {}; CAMINHOS.forEach(c => { CAMINHO_POR_CHAVE[c.chave]  = c; });
   const LINHAGEM_POR_CHAVE = {}; LINHAGENS.forEach(l => { LINHAGEM_POR_CHAVE[l.chave] = l; });
@@ -723,6 +854,8 @@
   window.GA_FichaData = {
     ATRIBUTOS: ATRIBUTOS,
     PERICIAS: PERICIAS,
+    //  ± o número no texto do efeito (12/12/2026, ideia 49)
+    lerEfeito: lerEfeito, textoDoEfeito: textoDoEfeito, contaEfeitos: contaEfeitos, efeitoToca: efToca, porTurnoDoTexto: porTurnoDoTexto, separarCondicoes: separarCondicoes, TIPOS_DE_DANO: EF_TIPOS,
     CLASSES: CLASSES,
     AMIGO: AMIGO,
     ARMAS_NATURAIS: ARMAS_NATURAIS,

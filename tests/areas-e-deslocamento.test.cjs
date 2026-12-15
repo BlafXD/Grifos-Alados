@@ -99,6 +99,7 @@ test('⚡ o efeito puxado de uma 🔆 área liga e desliga com ela — e espera 
 function efeitosArea() {
   const guardado = new Map();
   const window = { GA_semAcento: s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/ficha-data.js'), 'utf8'), { window }, { filename: 'ficha-data.js' });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/efeitos-area.js'), 'utf8'), {
     window, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
     localStorage: { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) },
@@ -135,31 +136,35 @@ test('✨ a área do mapa cria o 🔆 (de "o mestre"), e a criatura é achada pe
 });
 
 // ═══ 02/12/2026: a área do mapa com o NÚMERO, o autor e o PV temporário ═══
-test('✨ a área do mapa guarda o ± de cada lado (conferido) e quem a lançou', () => {
+//  (12/12/2026, ideia 49) o número vai NO TEXTO: o campo `mod` era recusado pela
+//  regra do banco (`$outro: false`), e a área com ± nem nascia
+test('✨ a área do mapa diz o ± de cada lado no texto (conferido) e quem a lançou', () => {
   const E = efeitosArea();
   E.criarDoMapa('owSopro', { nome: 'Canção', bonus: '+1 em perícias', contra: '', autor: 'Lucas',
     mod: { aliado: { v: '1.4', alc: 'pericias' }, inimigo: { v: -300, alc: 'inventado' } },
     alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh' }, ow_c_c1: { rel: 'inimigo', nome: 'Goblin', criaturaId: 'c1' } } }, () => {});
   const ef = E.ativos().owSopro;
   assert.equal(ef.de, 'Lucas', 'a área do jogador leva o nome do personagem');
-  assert.deepEqual(json(ef.mod), { aliado: { v: 1, alc: 'pericias' }, inimigo: { v: -99, alc: 'tudo' } }, 'arredondado, no teto, alcance inventado vira "tudo"');
-  assert.deepEqual(json(E.paraFicha({ id: 'bh', nome: 'Bhardo' })[0].mod), { v: 1, alc: 'pericias' }, 'o aliado recebe o do lado dele');
-  assert.deepEqual(json(E.paraNome('Goblin', 'c1')[0].mod), { v: -99, alc: 'tudo' }, 'e o inimigo, o dele');
+  assert.equal(ef.mod, undefined, 'nada fora dos campos que o banco aceita');
+  assert.deepEqual([ef.bonus, ef.contrario], ['+1 em perícias', '−99 em perícias, ataque e dano'], 'o texto que já diz o número não repete; arredondado, no teto, alcance inventado vira "tudo"');
+  assert.equal(E.paraFicha({ id: 'bh', nome: 'Bhardo' })[0].texto, '+1 em perícias', 'o aliado recebe o do lado dele');
+  assert.equal(E.paraNome('Goblin', 'c1')[0].texto, '−99 em perícias, ataque e dano', 'e o inimigo, o dele');
+  E.criarDoMapa('owPrece', { nome: 'Prece', bonus: 'e a água vira vinho', mod: { aliado: { v: 2, alc: 'defesa' } }, alvos: {} }, () => {});
+  assert.equal(E.ativos().owPrece.bonus, '+2 na Defesa · e a água vira vinho', 'o número na frente do que ele escreveu');
   E.criarDoMapa('owNevoa', { nome: 'Névoa', mod: { aliado: { v: 0 }, inimigo: { v: 'x' } }, alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh' } } }, () => {});
-  assert.equal(E.ativos().owNevoa.mod, undefined, 'sem número que valha: nada de ±');
-  assert.equal(E.paraFicha({ id: 'bh', nome: 'Bhardo' }).find(e => e.id === 'owNevoa').mod, null);
+  assert.deepEqual([E.ativos().owNevoa.bonus, E.ativos().owNevoa.contrario], ['', ''], 'sem número que valha: nada de ±');
 });
-test('⚡ puxar a área com o número: nasce somando, com o valor e o alcance certos; sem número, só lembrete', () => {
+test('⚡ puxar a área à mão: o texto que a ficha não entende vira lembrete com um palpite, uma vez só', () => {
   const { api, t, window } = ficha();
-  const efs = [{ id: 'owS', nome: 'Canção', de: 'Lucas', rel: 'aliado', texto: '+1 em perícias', mod: { v: 1, alc: 'pericias' } },
-    { id: 'ea9', nome: 'Oração', de: 'o mestre', rel: 'aliado', texto: '+2 em tudo', mod: null }];
+  const efs = [{ id: 'owS', nome: 'Canção', de: 'Lucas', rel: 'aliado', texto: '+1 nas canções da taverna' },
+    { id: 'ea9', nome: 'Oração', de: 'o mestre', rel: 'aliado', texto: '+2 em tudo' }];
   window.GA_EfeitosArea = { lidoDe: () => '@local', ativos: () => ({ owS: {}, ea9: {} }), paraFicha: () => efs };
   api.criarEabrir({ id: 'a', nome: 'Aria', classes: [{ classe: 'bardo', nivel: 1 }] });
   const clicar = id => t.aoClicar({ target: { closest: () => ({ dataset: { acao: 'efeito-puxar', id } }) } });
   clicar('owS'); clicar('ea9'); clicar('owS');
   const f = api.minhasFichas()[0];
   assert.deepEqual(json(f.efeitosEmJogo.map(e => [e.fonte, e.valor, e.alcance, e.somar, e.deArea])),
-    [['Canção (Lucas)', 1, 'pericias', true, 'owS'], ['Oração (o mestre)', 2, 'tudo', false, 'ea9']], 'o segundo clique na mesma área não duplica');
+    [['Canção (Lucas)', 1, 'tudo', false, 'owS'], ['Oração (o mestre)', 2, 'tudo', false, 'ea9']], 'o segundo clique na mesma área não duplica');
 });
 test('🛡 PV temporários de fora: somam, mesmo acima do máximo (p. 105)', () => {
   const { api } = ficha();

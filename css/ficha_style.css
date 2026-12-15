@@ -2431,6 +2431,8 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   padding: 0 0.4rem; border: 1px solid var(--gold-dim); border-radius: 999px; color: var(--text);
 }
 .fi-efj-area--fora { font-style: italic; border-style: dashed; }
+/* (12/12/2026) a magia que outra magia já cobre: diz por que não soma */
+.fi-efj-coberta { flex: 1 0 100%; font-size: var(--fs-sm); font-style: italic; color: var(--text-dim); }
 @media (max-width: 560px) {
   .fi-efj-fonte { flex: 1 1 100%; }
   .fi-efj-item .fi-mini--x { margin-left: 0; }

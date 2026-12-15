@@ -668,6 +668,24 @@ test('regras: o resumo só se lê com a chave certa — e ninguém lista as chav
   assert.equal(ler('mesas/s1/owlbearChave', 'aux', b), true);
   assert.equal(ler(OW + '/mesa', null, bancoR({ owlbearChave: null })), false, 'Owlbear desligado: nada se lê');
 });
+//  (12/12/2026, ideia 49) a área com ± de cada lado levava um campo `mod` que a
+//  regra recusa — e o 🔆 inteiro não nascia. Aqui o que o módulo MANDA passa
+//  pelo avaliador da regra de verdade.
+test('regras: o 🔆 que nasce do mapa, com o ± de cada lado, cabe na regra do banco', { skip: SEM }, () => {
+  const idas = [];
+  const window = { GA_Mesa: { aoMudar() {}, estado: () => ({ souMembro: true, mesaId: 's1', escreve: true, usuario: { uid: 'm', email: 'x@y' } }),
+    db: () => ({ ref: c => ({ set: v => { idas.push([c, json(v)]); return Promise.resolve(); }, on() {}, off() {} }) }) } };
+  const ctx = vm.createContext({ window, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, localStorage: { getItem: () => null, setItem() {} },
+    document: { readyState: 'complete', addEventListener() {}, getElementById: () => null } });
+  for (const a of ['ficha-data.js', 'efeitos-area.js']) vm.runInContext(fs.readFileSync(path.join(raiz, 'js', a), 'utf8'), ctx, { filename: a });
+  window.GA_EfeitosArea.criarDoMapa('ow1abc', { nome: 'Oração', bonus: '', contra: 'e o medo aperta', autor: 'Bhardo', mod: { aliado: { v: 2, alc: 'tudo' }, inimigo: { v: -2, alc: 'tudo' } },
+    alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh', uid: 'ana' }, ow_c_c1: { rel: 'inimigo', nome: 'Goblin', criaturaId: 'c1' } } }, () => {});
+  const [caminho, ef] = idas[0];
+  assert.equal(caminho, 'mesas/s1/efeitosArea/ow1abc');
+  assert.deepEqual([ef.bonus, ef.contrario], ['+2 em perícias, ataque e dano', '−2 em perícias, ataque e dano · e o medo aperta']);
+  for (const u of ['m', 'ana']) assert.equal(escrever(caminho, ef, u, bancoR()), true, u + ': a regra aceita');
+  assert.equal(escrever(caminho, Object.assign({ mod: { aliado: { v: 2, alc: 'tudo' } } }, ef), 'm', bancoR()), false, 'o campo de antes: a regra recusa a área inteira');
+});
 test('regras: só mestre e auxiliar publicam e guardam a chave', { skip: SEM }, () => {
   const b = bancoR();
   assert.equal(escrever(OW + '/mesa', { x: 1 }, 'm', b), true);
