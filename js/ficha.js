@@ -352,7 +352,15 @@
       //  se acumula com outra magia (p. 228); `soma`: a que diz que se acumula.
       ...(x && x.auto ? { auto: 1, tx: String(x.tx || '').slice(0, 120) } : {}),
       ...(x && x.magia ? { magia: 1 } : {}), ...(x && x.soma ? { soma: 1 } : {}), ...(x && x.arm ? { arm: 1 } : {}),
+      //  🐾 (ideia 48) a linha que a forma pôs: o ↩ Voltar ao normal tira
+      ...(x && x.forma ? { forma: 1 } : {}),
     }));
+    //  🐾 a forma em que a ficha está (ideia 48): o id da tabela, a forma, o
+    //  patamar e o benefício escolhido
+    if (f.forma && typeof f.forma === 'object' && /^[a-z-]{2,40}$/.test(String(f.forma.id)) && /^[a-z]{2,20}$/.test(String(f.forma.f))) {
+      f.forma = { id: String(f.forma.id), f: String(f.forma.f), pat: Math.max(0, Math.min(2, parseInt(f.forma.pat, 10) || 0)),
+        esc: Math.max(0, Math.min(5, parseInt(f.forma.esc, 10) || 0)) };
+    } else delete f.forma;
     //  as linhas do 🔆 que o jogador tirou (✕): não voltam sozinhas
     if (Array.isArray(f.areaNao) && f.areaNao.length) f.areaNao = f.areaNao.map(x => String(x).slice(0, 80)).slice(-40); else delete f.areaNao;
     // PV e PM: `atual` null quer dizer "cheio" (a ficha nova não precisa
@@ -1049,6 +1057,8 @@
       //  🏹 (01/12/2026) o item da mochila que este ataque gasta, e o
       //  alternador gastar / não gastar. Sem item, nada é gasto.
       municao: { item: String((a && a.municao && a.municao.item) || ''), gasta: !(a && a.municao && a.municao.gasta === false) },
+      //  🐾 (ideia 48) a arma natural que a forma pôs: sai com o ↩ Voltar ao normal
+      ...((a && a.forma) ? { forma: 1 } : {}),
     }));
 
     // ── MÃOS OCUPADAS (22/10/2026) ───────────────────────────────────
@@ -4342,7 +4352,108 @@
   //  e o passo de dano das armas depende da ARMA que está na mão —
   //  empunhar uma de outra categoria de tamanho dá −5 no ataque em vez de
   //  passo (p. 107). O número aparece, o jogador decide.
-  function tamMod(f) { return D.tamanhoMod(f.tamanho); }
+  // ── 🐾 A FORMA SELVAGEM (12/12/2026, ideia 48) ─────────────────────
+  //  Pedido dele: "forma de transformação precisa dar aumento de atributo
+  //  temporário". Um clique no cartão do poder e a forma entra: o PM sai; os
+  //  atributos, a Defesa, a RD e o deslocamento viram linhas do «⚡ O que está
+  //  me afetando agora» (somando, com o nome da forma); o tamanho passa a ser o
+  //  da forma (Furtividade e manobras); as armas naturais entram nos Ataques.
+  //  ↩ Voltar ao normal tira tudo o que ela pôs, e só isso. O atributo da forma
+  //  vale como o temporário: em tudo, menos PV e PM. Os números moram em
+  //  GA_FORMAS (js/poderes-auto-data.js).
+  const escolhaForma = {};   // o que está escolhido no cartão (por ficha), antes de transformar
+  function formaTab(id) { return (window.GA_FORMAS || {})[id] || null; }
+  function temPid(f, pid) { return (f.poderes || []).some(p => p && p.pid === pid); }
+  //  os patamares que esta ficha alcança (o poder de cada um)
+  function patamaresDe(f, F) { return F.pat.map((p, i) => i === 0 || !p.poder || temPid(f, p.poder)); }
+  function nomeDaForma(F, o, pat) { return o.n + (F.pat[pat] && F.pat[pat].n ? ' ' + F.pat[pat].n : ''); }
+  function formaAtiva(f) {
+    const x = f && f.forma, F = x && formaTab(x.id), o = F && F.formas[x.f], p = o && o.p[x.pat];
+    return p ? { F: F, o: o, p: p, x: x, nome: nomeDaForma(F, o, x.pat) } : null;
+  }
+  function tamanhoAgora(f) { const a = formaAtiva(f); return (a && a.p.tam) || f.tamanho; }
+  //  o que a forma dá, em palavras (o resumo do cartão e o do «afetando agora»)
+  const NOME_ATR_FORMA = { for: 'Força', des: 'Destreza', con: 'Constituição', int: 'Inteligência', sab: 'Sabedoria', car: 'Carisma' };
+  function resumoDaForma(p, esc) {
+    const e = p.esc && p.esc[esc || 0], a = p.armas || [];
+    return [].concat(
+      Object.keys(p.atr || {}).map(k => NOME_ATR_FORMA[k] + ' ' + sinal(p.atr[k])),
+      p.def ? [sinal(p.def) + ' na Defesa'] : [], p.rd ? ['RD ' + p.rd] : [],
+      p.desl ? [sinal(p.desl) + ' m de deslocamento'] : [],
+      e ? [e.t + ' ' + e.d + ' m'] : [], p.mov ? [p.mov] : [], p.tam ? ['tamanho ' + p.tam] : [],
+      a.length ? [(a.length > 1 ? a.length + ' armas naturais de ' : 'arma natural de ') + a[0].d + (a[0].m ? ' (margem ' + a[0].m + ')' : '')] : []
+    ).join(' · ');
+  }
+  function entrarNaForma(f, id, fid, pat, esc) {
+    const F = formaTab(id), o = F && F.formas[fid], p = o && o.p[pat];
+    if (!p) return { erro: 'escolha a forma' };
+    if (!temPid(f, F.poder)) return { erro: 'a ficha não tem o poder ' + F.nome };
+    if (!patamaresDe(f, F)[pat]) return { erro: F.pat[pat].n + ' pede o poder ' + F.nome + ' ' + F.pat[pat].n };
+    const ja = formaAtiva(f);
+    if (ja) return { erro: 'você já está em ' + ja.nome + ': volte ao normal antes' };
+    const pm = F.pat[pat].pm, resta = pmAtual(f) + (f.pm.temp || 0), nome = nomeDaForma(F, o, pat);
+    if (pm > resta) return { erro: 'faltam PM: ' + nome + ' custa ' + pm + ' e você tem ' + resta };
+    const e = p.esc ? p.esc[Math.min(p.esc.length - 1, Math.max(0, esc || 0))] : null;
+    aplicarDano(f, 'pm', pm, F.nome + ' (' + nome + ')', 'poder');
+    const linha = (alcance, valor, pericia) => ({ id: novoId(), fonte: nome, valor: valor, alcance: alcance, pericia: pericia || '',
+      duracao: 'outro', somar: true, ativo: true, deArea: '', forma: 1 });
+    if (!Array.isArray(f.efeitosEmJogo)) f.efeitosEmJogo = [];
+    Object.keys(p.atr || {}).forEach(k => f.efeitosEmJogo.push(linha('atributo', p.atr[k], k)));
+    if (p.def) f.efeitosEmJogo.push(linha('defesa', p.def));
+    if (p.rd) f.efeitosEmJogo.push(linha('rd', p.rd));
+    //  "deslocamento 15 m" (a Veloz) é o deslocamento NA forma: entra o que falta
+    const desl = (p.desl || 0) + (e && e.t === 'deslocamento' ? Math.max(0, e.d - deslocamento(f)) : 0);
+    if (desl) f.efeitosEmJogo.push(linha('deslocamento', desl));
+    //  as armas naturais: o dano escrito leva a Força, como o das outras armas
+    //  (e já a da forma: as linhas acima entram antes da conta)
+    const For = atr(f, 'for'), mod = For ? sinal(For) : '';
+    (p.armas || []).forEach((a, i, l) => f.ataques.push({ id: novoId(), nome: '🐾 Arma natural' + (l.length > 1 ? ' ' + (i + 1) : '') + ' (' + nome + ')',
+      pericia: 'luta', extra: 0, dano: a.d + mod, passos: 0, critico: a.m ? String(a.m) : '', tipo: '', alcance: '', notas: o.nota || '',
+      aberto: false, danoExtra: [], fav: false, municao: { item: '', gasta: true }, forma: 1 }));
+    f.forma = { id: id, f: fid, pat: pat, esc: e ? p.esc.indexOf(e) : 0 };
+    sujar(f.id, 'forma'); sujar(f.id, 'efeitosEmJogo'); sujar(f.id, 'ataques');
+    return { pm: pm, nome: nome };
+  }
+  function sairDaForma(f) {
+    const a = formaAtiva(f), nome = a ? a.nome : '';
+    f.efeitosEmJogo = (f.efeitosEmJogo || []).filter(x => !x.forma);
+    f.ataques = (f.ataques || []).filter(x => !x.forma);
+    delete f.forma;
+    sujar(f.id, 'forma'); sujar(f.id, 'efeitosEmJogo'); sujar(f.id, 'ataques');
+    return { nome: nome };
+  }
+  //  🐾 o bloco no cartão do poder: escolher e transformar, ou voltar ao normal
+  function blocoForma(f, pid) {
+    const id = Object.keys(window.GA_FORMAS || {}).find(k => window.GA_FORMAS[k].poder === pid), F = id && formaTab(id);
+    if (!F) return '';
+    const a = formaAtiva(f), cab = '<p class="fi-forma-tit">🐾 ' + esc(F.nome) + '</p>';
+    if (a) return `<div class="fi-forma" role="group" aria-label="${esc(F.nome)}">${cab}
+        <p class="fi-forma-agora">Em <strong>${esc(a.nome)}</strong>: ${esc(resumoDaForma(a.p, a.x.esc))}</p>
+        ${pvAtual(f) <= 0 ? '<p class="fi-forma-aviso" role="alert">⚠ Com 0 PV ou menos: se você ficou inconsciente, a forma acabou — volte ao normal.</p>' : ''}
+        <button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button>
+      </div>`;
+    const ok = patamaresDe(f, F), c = escolhaForma[f.id] || {};
+    const fid = F.formas[c.f] ? c.f : Object.keys(F.formas)[0], pat = ok[c.pat] ? c.pat : 0, o = F.formas[fid], p = o.p[pat];
+    const esc0 = p.esc ? Math.min(p.esc.length - 1, c.esc || 0) : 0, pm = F.pat[pat].pm;
+    const opt = (v, t, sel) => `<option value="${esc(String(v))}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+    return `<div class="fi-forma" role="group" aria-label="${esc(F.nome)}">${cab}
+        <div class="fi-forma-escolha">
+          <label>Forma <select class="fi-sel fi-sel--mini" data-forma-sel="f">${Object.keys(F.formas).map(k => opt(k, F.formas[k].n, k === fid)).join('')}</select></label>
+          ${ok.filter(Boolean).length > 1 ? `<label>Patamar <select class="fi-sel fi-sel--mini" data-forma-sel="pat">${F.pat.map((x, i) => ok[i] ? opt(i, (x.n || 'Normal') + ' · ' + x.pm + ' PM', i === pat) : '').join('')}</select></label>` : ''}
+          ${p.esc ? `<label>Benefício <select class="fi-sel fi-sel--mini" data-forma-sel="esc">${p.esc.map((e, i) => opt(i, e.t + ' ' + e.d + ' m', i === esc0)).join('')}</select></label>` : ''}
+        </div>
+        <p class="fi-forma-agora">${esc(resumoDaForma(p, esc0))}${o.nota ? ' <em>(' + esc(o.nota) + ')</em>' : ''}</p>
+        <button type="button" class="ga-btn-principal fi-forma-btn" data-acao="forma-entrar" data-forma="${esc(id)}">🐾 Transformar · ${pm} PM</button>
+        <p class="fi-nota fi-forma-nota">${esc(F.nota)}.</p>
+      </div>`;
+  }
+  //  🐾 a forma no alto do «⚡ O que está me afetando agora», com o ↩
+  function linhaFormaEmJogo(f) {
+    const a = formaAtiva(f);
+    return a ? `<p class="fi-forma-agora fi-forma-efj">🐾 Em <strong>${esc(a.nome)}</strong> — ${esc(resumoDaForma(a.p, a.x.esc))}
+        <button type="button" class="fi-mini fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button></p>` : '';
+  }
+  function tamMod(f) { return D.tamanhoMod(tamanhoAgora(f)); }
   function modFurtividade(f) { return tamMod(f).furtividade; }
   function modManobra(f) { return tamMod(f).manobras; }
   //  O teste de manobra É um teste de ataque corpo a corpo, feito com
@@ -5274,7 +5385,7 @@
     const desl = deslocamentoAgora(f).m;
     const quem = [f.jogador && 'Jogador: ' + f.jogador, f.raca, f.origem, classes, f.divindade && 'Divindade: ' + f.divindade]
       .filter(Boolean).map(esc).join(' · ');
-    const linha2 = ['Nível ' + n, f.tamanho, 'Deslocamento ' + num(desl) + ' m (' + num(quadrados(desl)) + ' q)',
+    const linha2 = ['Nível ' + n, tamanhoAgora(f), 'Deslocamento ' + num(desl) + ' m (' + num(quadrados(desl)) + ' q)',
       f.xp ? f.xp + ' XP' : ''].filter(Boolean).map(esc).join(' · ');
 
     const atrs = D.ATRIBUTOS.map(a =>
@@ -8213,6 +8324,7 @@
         <h2 class="fi-cartao-tit">⚡ O que está me afetando agora${ativos ? ' <span class="fi-efj-cont">' + ativos + '</span>' : ''}
           <span class="fi-cartao-nota">a Oração da criatura, o Heroísmo, a estátua… — escreva uma vez, não em cada perícia</span>
         </h2>
+        ${linhaFormaEmJogo(f)}
         <ul class="fi-efj-lista">
           ${(lista.length || usos.length) ? lista.map((ef, i) => linhaEfeito(f, ef, i)).join('') + usos.join('')
             : '<li class="fi-atq-vazio">Nada te afetando agora.</li>'}
@@ -8552,7 +8664,7 @@
     const naMao = ((f.pericias[D.PERICIA_DO_TAMANHO] || {}).outros) || 0;
     const dobrado = naMao !== 0 && naMao === t.furtividade;
     return `
-      <p class="fi-nota fi-nota--tamanho">📐 <strong>${esc(f.tamanho)}</strong>
+      <p class="fi-nota fi-nota--tamanho">📐 <strong>${esc(tamanhoAgora(f))}</strong>${formaAtiva(f) && tamanhoAgora(f) !== f.tamanho ? ' (🐾 na forma)' : ''}
         <em>(${esc(t.exemplos)})</em> —
         ${t.furtividade ? `<strong>${sinal(t.furtividade)} em ${esc(pericia.nome)}</strong>,
           já somado na perícia; ` : ''}
@@ -8582,7 +8694,7 @@
            (p.treinada ? '<span class="fi-selo" title="Só pode ser usada se você for treinado nela">só treinada</span>' : '') +
            (p.armadura ? '<span class="fi-selo fi-selo--arm" title="Sofre a penalidade de armadura">armadura</span>' : '') +
            (tam ? '<span class="fi-selo fi-selo--tam" title="' +
-             esc('Modificador de tamanho: ' + f.tamanho + ' dá ' + sinal(tam) + ' em ' + p.nome +
+             esc('Modificador de tamanho: ' + tamanhoAgora(f) + ' dá ' + sinal(tam) + ' em ' + p.nome +
                  ' (Tabela 1-21, p. 107). Já está somado no número ao lado.') +
              '">tamanho ' + sinal(tam) + '</span>' : '');
   }
@@ -10740,6 +10852,7 @@
           ${escala ? `<p class="fi-pod-agora"><strong>Agora:</strong> ${esc(escala.txt)}
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
           ${faixaAuto(f, kPm)}
+          ${p.pid ? blocoForma(f, p.pid) : ''}
           ${cPm.caixa}
           <input class="fi-txt fi-pod-obs" type="text" value="${esc(p.obs)}" data-campo="poderes.${i}.obs"
                  placeholder="sua anotação (quando usou, com o que combina…)" autocomplete="off">
@@ -13912,6 +14025,14 @@
 
   function aoMudar(e) {
     const el = e.target;
+    //  🐾 a forma escolhida no cartão (ideia 48): fica até transformar
+    if (el && el.dataset && el.dataset.formaSel) {
+      const f = fichaAberta(); if (!f) return;
+      const c = escolhaForma[f.id] || (escolhaForma[f.id] = {}), k = el.dataset.formaSel;
+      c[k] = k === 'f' ? String(el.value) : Math.max(0, parseInt(el.value, 10) || 0);
+      if (k !== 'esc') c.esc = 0;
+      return render();
+    }
     //  ⚔ a escolha do próximo uso de um poder (ideia 35)
     if (el && el.dataset && (el.dataset.usarMais || el.dataset.usarOnde)) {
       const f = fichaAberta(); if (!f) return;
@@ -14323,6 +14444,20 @@
       //  🎬 a postura que saiu, sim, precisa ser dita (o botão dela apagou)
       recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.trocou ? '🎬 ' + fraseTrocouPostura(r) : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
       salvar(); render(); focarUso(secao, btn);
+    },
+    //  🐾 (12/12/2026, ideia 48) a forma: transformar e voltar ao normal
+    'forma-entrar'(e, btn, acao, f) {
+      const c = escolhaForma[f.id] || {}, F = formaTab(btn.dataset.forma || ''), ok = F ? patamaresDe(f, F) : [];
+      const fid = F && F.formas[c.f] ? c.f : F ? Object.keys(F.formas)[0] : '', pat = ok[c.pat] ? c.pat : 0;
+      const r = entrarNaForma(f, btn.dataset.forma || '', fid, pat, c.esc || 0);
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🐾 ' + r.nome + ': ' + r.pm + ' PM gastos; a forma está no «⚡ O que está me afetando agora» e as armas naturais nos Ataques', !!r.erro, '', 'cartao');
+      if (!r.erro) delete escolhaForma[f.id];
+      salvar(); render();
+    },
+    'forma-sair'(e, btn, acao, f) {
+      const r = sairDaForma(f);
+      recadoDoUso(f, '↩ ' + (r.nome || 'a forma') + ' acabou: os números voltaram ao normal', false, '', 'cartao');
+      salvar(); render();
     },
     //  👥 (12/12/2026, ideia 47) o uso de grupo: pelo mapa ou pela janela do 🔆
     'grupo-mapa'(e, btn, acao, f) {
@@ -16402,7 +16537,7 @@
     pericias: 'perícias', oficios: 'ofícios', inventario: 'inventário', tibares: 'T$',
     compras: 'recibo da Loja', magias: 'magias', poderes: 'poderes', tormentaConta: 'conta da Tormenta',
     poderesOrdem: 'ordem das gavetas de poder', auto: 'poderes que somam sozinhos',
-    ataques: 'ataques', treinador: 'treinador', moedasPesam: 'peso das moedas',
+    ataques: 'ataques', forma: 'forma selvagem', treinador: 'treinador', moedasPesam: 'peso das moedas',
     amigos: 'melhor amigo', amigosPv: 'PV do melhor amigo', parceiros: 'parceiros',
     blocos: 'textos',
   };

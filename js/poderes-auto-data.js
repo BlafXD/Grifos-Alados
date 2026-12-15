@@ -625,6 +625,47 @@
     'dist-pacificador-presenca-do-bem': { adj: 1, lembra: 'acaba para quem causar dano letal' },
   };
 
+  //  ═══ 🐾 AS FORMAS (12/12/2026, ideia 48) ═══
+  //  Pedido dele: "forma de transformação precisa dar aumento de atributo
+  //  temporário". O que cada forma dá, só em números (o texto é o do livro,
+  //  no cartão do poder). Três patamares: o normal, o Aprimorado e o Superior
+  //  (os poderes de mesmo nome); \`pm\` é o total de cada um.
+  //    atr   os atributos (valem em tudo, menos PV e PM)   def  Defesa   rd  RD
+  //    desl  metros a mais de deslocamento   tam  o tamanho na forma
+  //    mov   o outro deslocamento que ela dá (lembrete)
+  //    armas as armas naturais (d: o dano; m: a margem de ameaça)
+  //    esc   "um dos benefícios a seguir": t o deslocamento, d os metros
+  window.GA_FORMAS = {
+    //  Tormenta20 p. 62–63
+    'forma-selvagem': { nome: 'Forma Selvagem', poder: 'druida--forma-selvagem',
+      pat: [{ n: '', pm: 3 }, { n: 'Aprimorada', pm: 6, poder: 'druida--forma-selvagem-aprimorada' },
+        { n: 'Superior', pm: 10, poder: 'druida--forma-selvagem-superior' }],
+      formas: {
+        agil: { n: 'Forma Ágil', nota: 'atacando com as duas: −2 em todos os ataques até o seu próximo turno', p: [
+          { atr: { des: 2 }, armas: [{ d: '1d6', m: 19 }, { d: '1d6', m: 19 }] },
+          { atr: { des: 4 }, desl: 3, tam: 'Grande', armas: [{ d: '1d8', m: 19 }, { d: '1d8', m: 19 }] },
+          { atr: { des: 6 }, desl: 6, tam: 'Grande', armas: [{ d: '1d10', m: 19 }, { d: '1d10', m: 19 }] }] },
+        feroz: { n: 'Forma Feroz', p: [
+          { atr: { for: 3 }, def: 2, armas: [{ d: '1d8' }] },
+          { atr: { for: 5 }, def: 4, tam: 'Grande', armas: [{ d: '2d6' }] },
+          { atr: { for: 10 }, def: 6, tam: 'Enorme', armas: [{ d: '4d6' }] }] },
+        resistente: { n: 'Forma Resistente', p: [
+          { def: 5, rd: 5, armas: [{ d: '1d6' }] },
+          { atr: { for: 3 }, def: 8, rd: 8, tam: 'Grande', armas: [{ d: '1d8' }] },
+          { atr: { for: 5 }, def: 10, rd: 10, tam: 'Enorme', armas: [{ d: '2d6' }] }] },
+        //  a Aprimorada não fala de arma natural: o livro só dá a Destreza e o tamanho
+        sorrateira: { n: 'Forma Sorrateira', p: [
+          { atr: { des: 2 }, tam: 'Pequeno', armas: [{ d: '1d4' }] },
+          { atr: { des: 4 }, tam: 'Minúsculo' },
+          { atr: { des: 6 }, tam: 'Minúsculo', mov: 'voo 18 m' }] },
+        veloz: { n: 'Forma Veloz', p: [
+          { atr: { des: 2 }, armas: [{ d: '1d6' }], esc: [{ t: 'deslocamento', d: 15 }, { t: 'escalada', d: 9 }, { t: 'natação', d: 9 }] },
+          { atr: { des: 4 }, armas: [{ d: '1d6' }], esc: [{ t: 'deslocamento', d: 18 }, { t: 'escalada', d: 12 }, { t: 'natação', d: 12 }] },
+          { atr: { des: 6 }, armas: [{ d: '1d6' }], esc: [{ t: 'natação', d: 18 }, { t: 'voo', d: 24 }] }] },
+      },
+      nota: 'na forma você não fala, não empunha itens nem lança magias (a Magia Natural deixa); o equipamento some, mas o que está vestido continua valendo; a forma acaba se você ficar inconsciente ou morrer' },
+  };
+
   window.GA_PODERES_AUTO_DESDE = {
     //  o que faltava
     'dupla-prontidao': 3, 'bolsoes-insanos': 3, 'citadino': 3, 'estirpe-arcana': 3, 'vitalidade-das-fadas': 3,

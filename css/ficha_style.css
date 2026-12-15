@@ -6237,6 +6237,20 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
    Owlbear (o `ga-com-owlbear` do js/rolagens.js, como o 🎯 das magias) */
 .fi-usar-ow { display: none; }
 html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
+/* 🐾 (12/12/2026, ideia 48) a Forma Selvagem: no cartão do poder e no alto do
+   «⚡ O que está me afetando agora» */
+.fi-forma { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--parchment3); border-radius: var(--raio); background: var(--parchment2); }
+.fi-forma-tit { margin: 0 0 0.25rem; font-family: var(--ga-fonte-rotulo); font-size: var(--fs-md); font-weight: 700; color: var(--gold-deep); }
+.fi-forma-escolha { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: var(--fs-md); }
+.fi-forma-escolha label { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-forma-agora { margin: 0.25rem 0; font-size: var(--fs-md); }
+.fi-forma-agora em { color: var(--text-dim); }
+.fi-forma-aviso { margin: 0.25rem 0; font-size: var(--fs-md); color: var(--carmim); }
+.fi-forma-nota { margin: 0.25rem 0 0; }
+.fi-forma-efj { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; border-left: 3px solid var(--verde); }
+@media (pointer: coarse) {
+  .fi-forma-btn, .fi-forma-escolha select { min-height: max(2.75rem, 44px); }
+}
 .fi-usar-recado { width: 100%; margin: 0; font-size: var(--fs-md); color: var(--text-mid); }
 .fi-usar-recado--erro { color: var(--carmim); }
 /* o recado no cartão DOBRADO (quem clicou foi o selo ⚔ do cabeçalho) ocupa a linha inteira da grade */
