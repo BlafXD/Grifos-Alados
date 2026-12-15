@@ -186,6 +186,7 @@
     'faro-aprimorado': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }],   // Faro Aprimorado — Heróis de Arton p. 88
     'fragrancia-de-rosas': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Fragrância de Rosas — Heróis de Arton p. 88
     //  (12/12/2026, ideia 39) só nas armas naturais e só em fúria: a ficha liga sozinha
+    'foco-em-magia': [{ a: 'pmMagia', v: 1, e: 'magia', acum: 1 }],   // Foco em Magia — Tormenta20 p. 131: «cumulativo com outras reduções»
     'furia-natural': [{ a: 'margem', alc: 'natural', v: 1, q: 'furia' }, { a: 'passo', alc: 'natural', v: 1, q: 'furia' }],   // Fúria Natural — Heróis de Arton p. 88
     'golpe-no-joelho': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // Golpe no Joelho — Heróis de Arton p. 89
     'ossos-afiados': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'dano', v: 2, c: 1 }],   // Ossos Afiados — Heróis de Arton p. 90
@@ -295,6 +296,9 @@
     // ── Poderes de classe ─────────────────────────────────────────────────
     'arcanista--envolto-em-misterio': [{ a: 'pericia', k: 'enganacao', v: 5, c: 1 }, { a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Envolto em Mistério — Tormenta20 p. 38
     'arcanista--poder-magico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Poder Mágico — Tormenta20 p. 38
+    //  (12/12/2026, ideia 46) 'pmMagia': quanto baixa o custo da magia; não acumula
+    //  com outra redução (vale a maior, Tormenta20 p. 226), a não ser com `acum`
+    'arcanista--mestre-em-escola': [{ a: 'pmMagia', v: 1, e: 'escola' }],   // Mestre em Escola — Tormenta20 p. 38
     'barbaro--pele-de-ferro': [{ a: 'defesa', v: 4, q: 'semPesada' }],   // Pele de Ferro — Tormenta20 p. 42
     'barbaro--sangue-dos-inimigos': [{ a: 'ataque', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }, { a: 'dano', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }],   // Sangue dos Inimigos — Tormenta20 p. 42
     'barbaro--enigma-do-aco': [{ a: 'ataque', v: 5, c: 1 }],   // Enigma do Aço — Heróis de Arton p. 55
@@ -407,6 +411,8 @@
       { a: 'defesa', v: 1, c: 1, q: 'poder:bardo--inspiracao-resoluta' }],   // Inspiração — bardo, 1º nível
     'fixa:bucaneiro:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — bucaneiro, 3º nível
     'fixa:cacador:Rastreador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Rastreador — cacador, 1º nível
+    //  (12/12/2026, ideia 46) −2 PM em todas as magias e +2 na CD delas (Tormenta20 p. 63)
+    'fixa:druida:Força da Natureza': [{ a: 'pmMagia', v: 2 }, { a: 'cd', v: 2 }],   // Força da Natureza — druida, 20º nível
     //  (12/12/2026, ideia 41) a Marca da Presa: o 🎬 Usar paga o PM e o dado vale a
     //  cena, só contra a presa (o chip «A presa marcada» dos Ataques); cada PM a
     //  mais TROCA o dado pelo do passo seguinte (`passos`, Tormenta20 p. 50)
@@ -708,6 +714,8 @@
     'barbaro--furia-da-savana': 4, 'barbaro--arremesso-violento': 4, 'barbaro--furia-bestial': 4, 'barbaro--furia-elemental': 4, 'furia-natural': 4,
     //  (ideia 41) o Ponto Fraco, contra a presa marcada
     'cacador--ponto-fraco': 4,
+    //  (ideia 46) o que baixa o custo das magias
+    'arcanista--mestre-em-escola': 4, 'foco-em-magia': 4, 'fixa:druida:Força da Natureza': 4,
   };
 
   //  ═══ 🎬 EM FÚRIA (12/12/2026, ideia 39) ═══

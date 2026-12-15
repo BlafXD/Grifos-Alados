@@ -178,7 +178,8 @@ test('poder novo numa ficha de antes que não tinha nada a somar: ela vira "de a
 test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alvo é conhecido', () => {
   const { window } = ambiente();
   const T = window.GA_PODERES_AUTO, H = window.GA_HABILIDADES_CLASSE, D = window.GA_FichaData;
-  const ALVOS = ['pericia', 'pericias', 'resist', 'ataque', 'dano', 'margem', 'mult', 'defesa', 'pv', 'pm', 'desloc', 'rd', 'carga', 'penArm', 'passo', 'danoDado'];
+  const ALVOS = ['pericia', 'pericias', 'resist', 'ataque', 'dano', 'margem', 'mult', 'defesa', 'pv', 'pm', 'desloc', 'rd', 'carga', 'penArm', 'passo', 'danoDado',
+    'cd', 'pmMagia'];   // (12/12/2026, ideia 46) a Força da Natureza e o desconto de PM das magias
   const pericias = new Set(D.PERICIAS.map(p => p.chave));
   for (const [k, efs] of Object.entries(T)) {
     if (k.startsWith('fixa:')) {

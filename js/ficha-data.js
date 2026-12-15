@@ -365,6 +365,14 @@
   //  parecida, mas a ficha do jogador não puxa dado do bestiário (ver
   //  docs/ficha-do-jogador.md, "O que eu NÃO juntei"). E a de lá tem uma
   //  13ª, o Pseudópode, que não está na tabela — vem de uma ficha.
+  //  ⚗ (12/12/2026, ideia 46) os catalisadores que baixam o custo das magias de
+  //  uma escola em 1 PM (Tormenta20 p. 161). São de uso único e a redução deles
+  //  ACUMULA com as outras (p. 160)
+  const CATALISADORES_PM = [
+    { nome: 'Pó de Cristal',  escola: 'Encantamento' },
+    { nome: 'Pó de Giz',      escola: 'Convocação' },
+    { nome: 'Seixo de Âmbar', escola: 'Transmutação' },
+  ];
   const ARMAS_NATURAIS = [
     { nome: 'Cascos',    tipo: 'impacto' },
     { nome: 'Cauda',     tipo: 'impacto' },
@@ -938,6 +946,7 @@
     CLASSES: CLASSES,
     AMIGO: AMIGO,
     ARMAS_NATURAIS: ARMAS_NATURAIS,
+    CATALISADORES_PM: CATALISADORES_PM,
     TIPOS_AMIGO: TIPOS_AMIGO,
     TRUQUES: TRUQUES,
     PARCEIROS: PARCEIROS,

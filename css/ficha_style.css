@@ -6279,3 +6279,20 @@ html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
   #ficha-content .fi-uso-x { min-width: max(2.75rem, 44px); min-height: max(2.75rem, 44px); }
 }
 
+
+/* ⚡ (12/12/2026, ideia 46) a redução de custo que vale nesta magia, e os
+   catalisadores da mochila que servem nela */
+.fi-mag-red {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem;
+  margin: 0.25rem 0 0.5rem; padding: 0.25rem 0.5rem;
+  border-left: 2px solid var(--gold-dim);
+  font-size: var(--fs-md); color: var(--text-mid);
+}
+.fi-mag-red-tit { font-family: var(--ga-fonte-rotulo); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.1em; color: var(--rust-dark); }
+.fi-mag-red-lista { min-width: 0; }
+.fi-mag-red-lista em { color: var(--text-dim); }
+.fi-mag-red-cats { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.fi-mag-cat small { font-size: var(--fs-xs); opacity: 0.85; }
+@media (pointer: coarse) {
+  .fi-mag-cat, .fi-pmred-acum { min-height: max(2.75rem, 44px); }
+}

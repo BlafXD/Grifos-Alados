@@ -540,6 +540,8 @@
       valor: Math.max(0, parseInt(x && x.valor, 10) || 0),       // quanto reduz (sempre ≥ 0)
       escola: escolaReducaoValida(x && x.escola),                // 'todas' ou uma das 8 escolas
       de: String((x && x.de) || ''),                             // "Foco em Abjuração", um item, um acordo…
+      //  (12/12/2026, ideia 46) a que o livro diz que acumula (o Foco em Magia, p. 131)
+      ...(x && x.acum ? { acum: true } : {}),
     }));
     // ── REGRAS OPCIONAIS DE COMBATE (Heróis de Arton, p.296–304) ────
     //  Opcionais de verdade: nascem DESLIGADAS e ligam por ficha, porque
@@ -845,6 +847,8 @@
       // topo e entra no filtro "só favoritos". Mora NA FICHA (ele mexe,
       // sincroniza entre aparelhos — ver [[nada-sintetico-na-ficha]]).
       fav: !!(m && m.fav),
+      //  ⚗ (12/12/2026, ideia 46) o catalisador da mochila que vai no próximo lançamento
+      ...(m && typeof m.cat === 'string' && m.cat ? { cat: m.cat.slice(0, 40) } : {}),
       //  ✨ (12/12/2026, ideia 49) a escolha que a magia pede (o atributo do
       //  Físico Divino, a energia da Resistência a Energia) e o «eu também» das
       //  que o livro dá só a «seus aliados» — ver efeitoDaMagiaNaFicha
@@ -3959,6 +3963,8 @@
       case 'danoCrit':  return s + ' no dano do crítico';
       case 'margemX2':  return 'margem de ameaça dobrada';
       case 'cd':        return s + ' na CD das magias';
+      case 'pmMagia':   return '−' + v + ' PM' + (ef.esc ? ' nas magias de ' + ef.esc : ef.e === 'escola' ? (escolha ? ' nas magias de ' + escolha : ' nas magias da escola escolhida')
+        : ef.e === 'magia' ? (escolha ? ' em ' + escolha : ' na magia escolhida') : ' em todas as magias') + (ef.acum ? ' (acumula)' : '');
       case 'limPm':     return s + ' no limite de PM por magia';
       case 'desDef':    return 'até ' + v + ' de Destreza na Defesa';
     }
@@ -3987,10 +3993,14 @@
     const ops = ef.e === 'ataque'
       ? (f.ataques || []).filter(a => a.id).map(a => [a.id, a.nome || 'ataque sem nome'])
       : ef.e === 'energia' ? ENERGIAS_AUTO
+      : ef.e === 'escola' ? ESCOLAS_MAGIA.map(e => [e, e])
+      : ef.e === 'magia' ? (f.magias || []).filter(m => m.nome).map(m => [m.nome, m.nome])
       : D.PERICIAS.map(P => [P.chave, P.nome]);
-    const vazio = ef.e === 'ataque' ? (ops.length ? 'em qual ataque?' : 'nenhum ataque na ficha') : ef.e === 'energia' ? 'qual elemento?' : 'em qual perícia?';
+    const vazio = ef.e === 'ataque' ? (ops.length ? 'em qual ataque?' : 'nenhum ataque na ficha') : ef.e === 'energia' ? 'qual elemento?'
+      : ef.e === 'escola' ? 'qual escola?' : ef.e === 'magia' ? (ops.length ? 'qual magia?' : 'nenhuma magia na ficha') : 'em qual perícia?';
     return `<select class="fi-sel fi-sel--mini fi-auto-sel" data-auto-k="${esc(fo.chave)}" data-auto-ef="${i}"
               aria-label="${ef.e === 'energia' ? 'O elemento do ' + esc(rotuloAuto(ef, valorAuto(f, ef, fo), '')) + ' de ' + esc(fo.nome)
+                : ef.e === 'escola' ? 'A escola de ' + esc(fo.nome) : ef.e === 'magia' ? 'A magia de ' + esc(fo.nome)
                 : (ef.e === 'ataque' ? 'Em qual ataque' : 'Em qual perícia') + ' vale o ' + esc(rotuloAuto(ef, valorAuto(f, ef, fo), '')) + ' de ' + esc(fo.nome)}">
         <option value="">${esc(vazio)}</option>
         ${ops.map(([v, n]) => `<option value="${esc(v)}"${v === escolha ? ' selected' : ''}>${esc(n)}</option>`).join('')}
@@ -7920,8 +7930,10 @@
         const p = pmDaMagia(f, m);
         if (!p.total) return;
         aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
-        dizer('🔥 ' + m.nome + ' — ' + p.total + ' PM, sobraram ' +
+        const cat = gastarCatalisador(f, m);
+        dizer('🔥 ' + m.nome + ' — ' + p.total + ' PM' + (cat ? ' (⚗ gastou 1 ' + cat + ')' : '') + ', sobraram ' +
               (pmAtual(f) + (f.pm.temp || 0)), null);
+        if (cat) salvar();
         repintarVitais(); pintarPmLog();
         return;
       }
@@ -11541,6 +11553,9 @@
         <select class="fi-sel fi-sel--mini" data-campo="pmReducao.fontes.${i}.escola" title="De qual escola esta redução vale — ou «todas as escolas»">${opsEsc}</select>
         <input class="fi-txt" type="text" value="${esc(x.de)}" data-campo="pmReducao.fontes.${i}.de"
                placeholder="de onde vem (um poder, um item…)" autocomplete="off">
+        <button type="button" class="fi-sit fi-pmred-acum${x.acum ? ' fi-sit--on' : ''}" data-acao="pm-red-acum" data-i="${i}" aria-pressed="${!!x.acum}"
+                title="${x.acum ? 'Soma por cima das outras reduções. Clique para contar como redução comum (vale só a maior).'
+                  : 'Marque só quando o livro disser que acumula (o Foco em Magia: «cumulativo com outras reduções»). Sem a marca, vale só a maior redução.'}">acumula</button>
         <button type="button" class="fi-mini fi-mini--x" data-acao="tira-pm-red-fonte" data-i="${i}"
                 title="Tirar esta redução">✕</button>
       </li>`;
@@ -11567,8 +11582,11 @@
         ${blocoReducaoPmFontes(f)}
         <p class="fi-nota">Um poder ou item que <strong>baixa o custo</strong> das suas magias. A redução tira PM da
           <strong>base + os aprimoramentos ligados</strong> e <strong>nunca zera</strong>: toda magia custa no mínimo
-          <strong>1 PM</strong>. Escolha a <em>escola</em> de cada fonte (ou «todas»). Cada magia mostra o desconto já
-          aplicado no 🔥 e nos ✨ Aprimoramentos. Para <em>encarecer</em> uma magia, use o campo ⚡ Custo em PM dela.</p>
+          <strong>1 PM</strong>. Escolha a <em>escola</em> de cada fonte (ou «todas»). Duas reduções <strong>não se somam</strong>:
+          vale a maior; a marcada <em>acumula</em> (só quando o livro diz) entra por cima. Os poderes que a ficha conhece
+          (Mestre em Escola, Foco em Magia, Força da Natureza) e os catalisadores da 🎒 entram sozinhos, no cartão da magia:
+          não os repita aqui. Cada magia mostra o desconto já aplicado no 🔥 e nos ✨ Aprimoramentos. Para <em>encarecer</em>
+          uma magia, use o campo ⚡ Custo em PM dela.</p>
         <blockquote class="fi-nota fi-nota--livro"><strong>Reduções de Custo.</strong> Reduções no custo de PM não são
           cumulativas. Uma habilidade nunca pode ter seu custo reduzido para menos de 1 PM.
           <cite>— Tormenta 20, p. 226</cite></blockquote>
@@ -11776,18 +11794,77 @@
     if (k === 'todas') return 'todas';
     return ESCOLAS_MAGIA.indexOf(String(k)) >= 0 ? String(k) : 'todas';
   }
-  //  O quanto reduz o custo DESTA magia: a soma das fontes «todas» mais as
-  //  da escola dela (comparando sem acento, por segurança). O piso de 1 PM
-  //  é aplicado em pmDaMagia, sobre a base + os aprimoramentos.
-  function reducaoDaMagia(f, m) {
-    const fontes = (f && f.pmReducao && f.pmReducao.fontes) || [];
-    if (!fontes.length) return 0;
+  //  O quanto reduz o custo DESTA magia, e de onde vem. Reduções de custo NÃO
+  //  se acumulam: vale a maior (Tormenta20 p. 226). As que o livro diz que
+  //  acumulam (o Foco em Magia, p. 131; o catalisador, p. 160; a fonte à mão
+  //  marcada «acumula») somam por cima dela. O piso de 1 PM é aplicado em
+  //  pmDaMagia, sobre a base + os aprimoramentos. (12/12/2026, ideia 46: até
+  //  aqui as fontes à mão se somavam todas.)
+  function reducoesDaMagia(f, m) {
+    const nao = [], acum = [];
     const esc = semAcento(String((m && m.escola) || ''));
-    return fontes.reduce((s, x) => {
-      if (!x.valor) return s;
-      if (x.escola === 'todas' || semAcento(String(x.escola)) === esc) return s + x.valor;
-      return s;
-    }, 0);
+    ((f && f.pmReducao && f.pmReducao.fontes) || []).forEach(x => {
+      if (!x.valor || !(x.escola === 'todas' || semAcento(String(x.escola)) === esc)) return;
+      (x.acum ? acum : nao).push({ de: x.de || 'redução à mão', v: x.valor });
+    });
+    //  ⚡ os poderes que somam sozinhos (Mestre em Escola, Foco em Magia, Força da Natureza)
+    if (f && m) efeitosAuto(f, ['pmMagia'], (ef, escolha) => reducaoServe(ef, escolha, m)).forEach(x =>
+      (x.ef.acum ? acum : nao).push({ de: x.nome + (x.ef.e === 'escola' ? ' (' + x.esc + ')' : ''), v: x.v, auto: true }));
+    //  ⚗ o catalisador escolhido no cartão, se ainda há na mochila
+    const cat = f && m && catalisadorDaMagia(f, m);
+    if (cat) acum.push({ de: '⚗ ' + cat.nome, v: 1, cat: true });
+    const maior = nao.reduce((a, x) => (!a || x.v > a.v ? x : a), null);
+    return { total: (maior ? maior.v : 0) + acum.reduce((s, x) => s + x.v, 0), maior: maior, nao: nao, acum: acum };
+  }
+  function reducaoDaMagia(f, m) { return reducoesDaMagia(f, m).total; }
+  //  O efeito ⚡ 'pmMagia' vale nesta magia? (a escola fixa ou escolhida, a magia escolhida)
+  function reducaoServe(ef, escolha, m) {
+    const es = semAcento(String(m.escola || ''));
+    if (ef.esc) return semAcento(ef.esc) === es;
+    if (ef.e === 'escola') return !!escolha && semAcento(escolha) === es;
+    if (ef.e === 'magia') return !!escolha && escolha === m.nome;
+    return true;
+  }
+  //  ⚗ (12/12/2026, ideia 46) os catalisadores de escola (Tormenta20 p. 161): os
+  //  da mochila que servem nesta magia, e o escolhido (m.cat) enquanto ainda há
+  function catalisadoresDaMagia(f, m) {
+    const es = semAcento(String((m && m.escola) || ''));
+    return (D.CATALISADORES_PM || []).filter(c => semAcento(c.escola) === es).map(c => {
+      const it = itemPeloNome(f, c.nome);
+      return it && (it.qtd || 0) > 0 ? { nome: c.nome, escola: c.escola, it: it } : null;
+    }).filter(Boolean);
+  }
+  function catalisadorDaMagia(f, m) {
+    return (m && m.cat) ? catalisadoresDaMagia(f, m).find(c => c.nome === m.cat) || null : null;
+  }
+  //  Lançou: o catalisador escolhido é gasto (uso único) e o chip desliga.
+  //  Devolve o nome, para o recado.
+  function gastarCatalisador(f, m) {
+    const c = catalisadorDaMagia(f, m);
+    if (m && m.cat) { m.cat = ''; sujar(f.id, 'magias'); }
+    if (!c) return '';
+    c.it.qtd = Math.max(0, (c.it.qtd || 0) - 1);
+    sujar(f.id, 'inventario');
+    return c.nome;
+  }
+  //  A linha do cartão: as reduções que valem nesta magia e os catalisadores
+  //  da mochila que servem nela (um por vez)
+  function blocoReducaoDaMagia(f, m, i) {
+    const r = reducoesDaMagia(f, m), cats = catalisadoresDaMagia(f, m);
+    if (!r.nao.length && !r.acum.length && !cats.length) return '';
+    const partes = r.nao.map(x => esc(x.de) + ' −' + x.v + (r.nao.length > 1 ? (x === r.maior ? ' <em>(a maior: vale esta)</em>' : ' <em>(não acumula)</em>') : ''))
+      .concat(r.acum.filter(x => !x.cat).map(x => esc(x.de) + ' −' + x.v + ' <em>(acumula)</em>'));
+    const chips = cats.map(c => {
+      const on = m.cat === c.nome;
+      return `<button type="button" class="fi-sit fi-mag-cat${on ? ' fi-sit--on' : ''}" data-acao="mag-cat" data-i="${i}" data-cat="${esc(c.nome)}"
+              aria-pressed="${on}" title="${esc(on ? 'Não usar o ' + c.nome + ' nesta magia'
+                : 'Usar 1 ' + c.nome + ' ao lançar: −1 PM nas magias de ' + c.escola + ', somado às outras reduções (Tormenta20 p. 160). É preciso empunhá-lo; sai da mochila quando o 🔥 cobrar.')}">⚗ ${esc(c.nome)} −1 PM <small>(${c.it.qtd})</small></button>`;
+    }).join('');
+    return `<div class="fi-mag-red">
+        <span class="fi-mag-red-tit">⚡ Redução de custo</span>
+        ${partes.length ? '<span class="fi-mag-red-lista">' + partes.join(' · ') + '</span>' : ''}
+        ${chips ? '<span class="fi-mag-red-cats" role="group" aria-label="Catalisadores da mochila">' + chips + '</span>' : ''}
+      </div>`;
   }
   function quantos(m, k) {
     return (m.apr || []).filter(x => x === k).length;
@@ -12833,6 +12910,7 @@
           ${seletorClasseMagia(f, m, i)}
           ${seletorAtrMagia(f, m, i)}
           ${blocoAprimoramentos(f, m, i)}
+          ${blocoReducaoDaMagia(f, m, i)}
           ${blocoSomaDaMagia(f, m, i)}
           ${caixaCustoPm(f, chavePmMagia(m), p.livro,
              p.livro ? p.livro + ' PM' : 'sem custo', m.nome, 'magia', true)}
@@ -14703,9 +14781,18 @@
       if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
       // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
       if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
+      //  ⚗ o catalisador escolhido sai da mochila (ideia 46)
+      if ((p.total + extraAmp) && gastarCatalisador(f, m)) { salvar(); return render(); }
       if (amp) render();
       pintarPmLog();
       return;
+    },
+    'mag-cat'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i];
+      if (!m) return;
+      m.cat = m.cat === btn.dataset.cat ? '' : String(btn.dataset.cat || '').slice(0, 40);
+      sujar(f.id, 'magias');
+      salvar(); return render();
     },
     'rolar-magia'(e, btn, acao, f) {
       const m = magiaDoBotao(f, btn);
@@ -14766,7 +14853,7 @@
         id = E.lancarEm({ nome: m.nome, magia: b.nome, bonus: bonus, duracao: du, de: quem(f), alvo: { fichaId: f.id, nome: f.nome, uid: donoDe(f.id) || '' } },
           err => { if (err) avisoNaMagia(m, err, true); });
       }
-      if (p.total) aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+      if (p.total) { aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia'); gastarCatalisador(f, m); }
       //  ❤ os PV temporários: os do livro (Campo de Força 30) ou rolados (Vitalidade
       //  Fantasma 2d10, no log da mesa). Magias não se acumulam entre si (p. 228): fica o maior
       let pt = ef.pt || 0;
@@ -15564,6 +15651,13 @@
       if (!f.pmReducao || typeof f.pmReducao !== 'object') f.pmReducao = { fontes: [] };
       if (!Array.isArray(f.pmReducao.fontes)) f.pmReducao.fontes = [];
       f.pmReducao.fontes.push({ id: novoId(), valor: 1, escola: 'todas', de: '' });
+      sujar(f.id, 'pmReducao'); salvar(); return render();
+    },
+    //  (12/12/2026, ideia 46) a fonte à mão que o livro diz que acumula
+    'pm-red-acum'(e, btn, acao, f) {
+      const x = f.pmReducao && (f.pmReducao.fontes || [])[+btn.dataset.i];
+      if (!x) return;
+      if (x.acum) delete x.acum; else x.acum = true;
       sujar(f.id, 'pmReducao'); salvar(); return render();
     },
     'tira-pm-red-fonte'(e, btn, acao, f) {
@@ -18392,6 +18486,10 @@
           const mm = (f.magias || []).find(x => x.nome === String(acao.magia)), bb = mm && daBase(mm.mid);
           if (bb && ampliarOw(f, owDaMagia(mm, bb))) { partes.push('🪄 ' + f.armado.nome + ' usado'); f.armado = null; sujar(f.id, 'armado'); }
         }
+        //  ⚗ (12/12/2026, ideia 46) o catalisador escolhido no cartão: o custo do 🎯 já o descontava
+        const mc = acao.magia && (f.magias || []).find(x => x.nome === String(acao.magia) && x.cat);
+        const cat = mc ? gastarCatalisador(f, mc) : '';
+        if (cat) partes.push('⚗ 1 ' + cat + ' gasto');
         partes.push('−' + n(acao.gastaPm) + ' PM (' + nome + ')' + (faltou ? ' ⚠ não havia PM bastante: o PM ficou em 0' : ''));
       }
       //  ✋ a sustentada nasce ligada à área do mapa (`ow`): Largar tira a área
