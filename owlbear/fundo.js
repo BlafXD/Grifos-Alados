@@ -347,7 +347,7 @@ async function conferirAreas(tokensComCaixa) {
     const atras = [];
     return Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado, paredes, atras), atras });
   });
-  if (papel === 'GM') largarSumidas();
+  if (papel === 'GM') { largarSumidas(); tirarFixas(); }
   //  🎯 pedido novo na cena: as rolagens da sala saem de novo, com ele em `fe`
   if (anotarRqs(areasAgora.map(a => a.rq))) agendar();
   contarAreas();
@@ -376,6 +376,20 @@ function largarSumidas() {
     if (largadasPelaFicha.delete(rq) || !s || !s.st.cod) continue;
     pedir(s.st, { tipo: 'gasto', valor: 0, tirar: true, rq, nome: a.nome, alvo: { t: 'f', id: a.fp, n: String(a.de || '').slice(0, 60) } })
       .catch(e => console.warn('[grifos] largar ✋:', e && e.message));
+  }
+}
+//  🎯 (12/12/2026, ideia 49) A MAGIA DE ALVO JÁ PEGOU QUEM PEGOU: o 🔆 guardou a
+//  lista (planoDasAreas não a muda mais) e o desenho sai do mapa uns segundos
+//  depois — a Bênção não fica pintada no chão a cena inteira. Espera o ⚡
+//  resolver (dano, condição) e o PM ser cobrado. Só a `owx` (de cena ou sem
+//  duração): a sustentada e a de rodadas ficam, é o desenho que diz quando acaba.
+const fixasSaindo = new Set();
+function tirarFixas() {
+  for (const a of areasAgora) {
+    if (!a.fx || !a.criado || !/^owx/.test(a.efeito || '') || fixasSaindo.has(a.id)) continue;
+    if ((a.hora && !a.resolvido) || (a.pm && a.fp && !a.pago)) continue;
+    fixasSaindo.add(a.id);
+    setTimeout(() => { OBR.scene.items.deleteItems([a.id]).catch(() => {}); }, 4000);
   }
 }
 //  🔒 DUAS JANELAS DO MESTRE (08/12/2026): o código da mesa mora no navegador,
@@ -707,8 +721,12 @@ async function pedidoDaFicha(r, forcar) {
   const lig = tok ? L.ligacao(tok) : null;
   //  🔥 o custo e a ficha vão com a área: o mestre desconta quando ela cai.
   //  A da lista da vez não vira ⚡ Rápida (ela já está na lista, e com o custo).
-  const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: r.t === 'c' ? 'vermelho' : 'ouro', efeito: '', lado: r.t === 'c' ? 'cr' : 'pj', bonus: '', contra: '', ma: null, mi: null,
-    hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: false, visivel: true,
+  //  ✨ (12/12/2026, ideia 49) o que a magia soma vem junto: o 🔆 nasce com a área
+  //  (o número entra sozinho na ficha de quem está dentro); a aura anda com quem lança
+  const comEfeito = !!(p.bonus || p.contra);
+  const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: r.t === 'c' ? 'vermelho' : 'ouro', efeito: comEfeito ? 'novo' : '', lado: p.lado || (r.t === 'c' ? 'cr' : 'pj'),
+    bonus: p.bonus || '', contra: p.contra || '', ma: null, mi: null, fx: !!p.fx, fora: !!p.fo,
+    hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: !!(p.au && tok), visivel: true,
     alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '',
     pm: p.pm || 0, fp: r.f || '', ft: r.t === 'c' ? 'c' : 'f', soVer: !!r.soVer };
   naFila(() => mirarNova(cfg, pedido));

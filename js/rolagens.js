@@ -291,6 +291,15 @@
     //  🔥 o custo em PM (com os aprimoramentos ligados): sai da ficha quando a área cai no mapa
     const pm = Math.round(Number(a.pm));
     if (pm >= 1 && pm <= 99) o.pm = pm;
+    //  ✨ (12/12/2026, ideia 49) o que a magia soma e para quem: o que os aliados
+    //  ganham (`ba`) e os inimigos sofrem (`bi`) — a ficha já partiu cada um em
+    //  dois pedaços de 80 (a regra do banco) —, a condição (`co`) e quem ela
+    //  pega (`lq`); `fx` magia de alvo, `au` aura, `fo` quem lança fica de fora
+    ['ba', 'ba2', 'bi', 'bi2'].forEach(k => { const v = t(a[k], 80); if (v) o[k] = v; });
+    const co = t(a.co, 40);
+    if (co) o.co = co;
+    if (a.lq === 'inimigos' || a.lq === 'aliados') o.lq = a.lq;
+    ['fx', 'au', 'fo'].forEach(k => { if (a[k]) o[k] = 1; });
     return o.n && o.a ? o : null;
   }
   //  Devolve 'ok' (foi para a mesa), 'escondida' (🙈: ficou só neste aparelho)

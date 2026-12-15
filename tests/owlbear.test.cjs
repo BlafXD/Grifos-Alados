@@ -196,7 +196,7 @@ test('lógica: 🎯 a mira — o cone gira em volta da ponta (Shift de 45 em 45�
 test('lógica: o metadado da área é conferido (vem da cena, qualquer um mexe)', async () => {
   const L = await logica();
   assert.deepEqual(L.limparArea({ nome: '  ', forma: 'estrela', m: -3, efeito: 'a/b', lado: 'x', cor: 'rosa', bonus: 5, nasce: 1 }),
-    { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
+    { nome: 'Área', forma: 'circulo', m: 1.5, efeito: '', nasce: true, criado: false, fx: false, lado: 'pj', cor: 'ouro', bonus: '5', contra: '',
       de: '', origem: '', al: '', lt: '', rq: '', ma: null, mi: null, hora: null, rolado: null, resolvido: false,
       n: 0, partes: [], du: '', r0: 0, n0: '', pm: 0, fp: '', ft: 'f', pago: false });
   assert.deepEqual(L.limparArea({ nome: 'Oração', forma: 'cone', m: 9000, efeito: 'ow123abc', lado: 'cr', cor: 'verde', contra: 'x'.repeat(300) }).m, 300);
@@ -434,6 +434,10 @@ test('ponte: ✨ a área do mapa — cria o 🔆, troca os alvos, e encerra só 
   assert.deepEqual(p.feitos.area[1], ['criar', 'ow9', { nome: 'Bênção', bonus: '+1 em ataques', alvos: { ow_f_bh: { rel: 'aliado', nome: 'Bhardo', fichaId: 'bh', uid: 'ana' } } }]);
   await ped('c', { tipo: 'area', efeito: 'sumiu', alvos }); await espera();
   assert.equal(p.feitos.area.length, 2, 'sem nome e sem o 🔆: nada é criado');
+  //  ✨ (12/12/2026, ideia 49) a magia da ficha: a duração vai para o 🔆 (o fim do combate encerra a de cena)
+  await ped('c2', { tipo: 'area', efeito: 'owx7', nome: 'Bênção', bonus: '+1 em ataque e dano', texto: 'cena', alvos: { f_bh: alvos.f_bh } }); await espera();
+  assert.deepEqual([p.feitos.area[2][0], p.feitos.area[2][1], p.feitos.area[2][2].duracao], ['criar', 'owx7', 'cena']);
+  p.feitos.area.pop();
   await ped('d', { tipo: 'area-fim', efeito: 'ea1' }); await ped('e', { tipo: 'area-fim', efeito: 'ow1' }); await espera();
   assert.deepEqual(p.feitos.area.slice(2), [['remover', 'ow1']], 'o 🔆 feito à mão no Grifos continua; o que nasceu da área sai com ela');
 });
@@ -686,6 +690,22 @@ test('regras: o 🔆 que nasce do mapa, com o ± de cada lado, cabe na regra do 
   for (const u of ['m', 'ana']) assert.equal(escrever(caminho, ef, u, bancoR()), true, u + ': a regra aceita');
   assert.equal(escrever(caminho, Object.assign({ mod: { aliado: { v: 2, alc: 'tudo' } } }, ef), 'm', bancoR()), false, 'o campo de antes: a regra recusa a área inteira');
 });
+//  ⚡ (12/12/2026, ideia 49) a magia que o jogador lança em si mesmo, pelo cartão:
+//  o 🔆 que ele grava passa pela regra de hoje (nada a colar no console)
+test('regras: o ⚡ da magia em você (o 🔆 do jogador) cabe na regra do banco', { skip: SEM }, () => {
+  const idas = [];
+  const window = { GA_Mesa: { aoMudar() {}, estado: () => ({ souMembro: true, mesaId: 's1', escreve: true, usuario: { uid: 'ana', email: 'x@y' } }),
+    db: () => ({ ref: c => ({ set: v => { idas.push([c, json(v)]); return Promise.resolve(); }, on() {}, off() {} }) }) } };
+  const ctx = vm.createContext({ window, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, localStorage: { getItem: () => null, setItem() {} },
+    document: { readyState: 'complete', addEventListener() {}, getElementById: () => null } });
+  for (const a of ['ficha-data.js', 'efeitos-area.js']) vm.runInContext(fs.readFileSync(path.join(raiz, 'js', a), 'utf8'), ctx, { filename: a });
+  const id = window.GA_EfeitosArea.lancarEm({ nome: 'Armadura Arcana', magia: 'Armadura Arcana', bonus: '+5 na Defesa', duracao: 'cena', de: 'Bhardo',
+    alvo: { fichaId: 'bh', nome: 'Bhardo', uid: 'ana' } }, () => {});
+  const [caminho, ef] = idas[0];
+  assert.equal(caminho, 'mesas/s1/efeitosArea/' + id);
+  assert.match(id, /^eaf/);
+  assert.equal(escrever(caminho, ef, 'ana', bancoR()), true, 'o jogador grava');
+});
 test('regras: só mestre e auxiliar publicam e guardam a chave', { skip: SEM }, () => {
   const b = bancoR();
   assert.equal(escrever(OW + '/mesa', { x: 1 }, 'm', b), true);
@@ -720,6 +740,7 @@ test('regras: os pedidos novos — metros, montar, a área e o fim dela', { skip
   ok({ tipo: 'area', em: 5, efeito: 'ow1abc', alvos: al }, 'a lista de quem está dentro');
   ok({ tipo: 'area', em: 5, efeito: 'ow1abc', alvos: al, nome: 'Oração', bonus: '+2 em perícias e dano', contra: '−2' }, 'a área que cria o 🔆');
   ok({ tipo: 'area', em: 5, efeito: 'ow1abc' }, 'ninguém dentro');
+  ok({ tipo: 'area', em: 5, efeito: 'owx1abc', alvos: al, nome: 'Bênção', bonus: '+1 em ataque e dano', contra: '', autor: 'Aria', texto: 'cena' }, 'a magia da ficha leva a duração (ideia 49)');
   ok({ tipo: 'area-fim', em: 5, efeito: 'ow1abc' });
   nao({ tipo: 'area', em: 5, efeito: 'ow1abc', alvos: { x: { t: 'f', id: 'bh', rel: 'chefe' } } }, 'lado inventado');
   nao({ tipo: 'area', em: 5, efeito: 'ow1abc', alvos: { x: { t: 'f', id: 'bh', rel: 'aliado', pv: 3 } } }, 'campo inventado no alvo');
@@ -1607,9 +1628,11 @@ test('ficha: 🎯 os aprimoramentos ligados mudam a área que vai — conferido 
   assert.deepEqual(difere, [], 'o 🎯 da ficha é o desenho do Owlbear, com qualquer aprimoramento');
   //  (03/12/2026) Criar Ilusão, Dissipar Magia, Desfazer Engenhoca e Perturbação Sombria já são
   //  área sem aprimoramento (o "Efeito", o "Alvo ou Área", o texto): saíram desta lista
-  assert.deepEqual(ganha, ['Âncora Dimensional #0', 'Âncora Dimensional #3', 'Âncora Dimensional #4', 'Controlar Madeira #1', 'Despedaçar #5',
-    'Dificultar Detecção #0', 'Lágrimas de Wynna #0', 'Proteção Divina #2', 'Raio Polar #1', 'Toque Chocante #2', 'Vitalidade Fantasma #1',
-    'Euforia de Valkaria #2', 'Poção Explosiva #1', 'Siroco de Azgher #2'], '"muda o alvo para área…": vira área');
+  //  (12/12/2026, ideia 49) e as que passam a pegar um grupo no alcance ("muda o alcance para
+  //  curto e o alvo para criaturas escolhidas", "inimigos no alcance"): o círculo de 9 m
+  assert.deepEqual(ganha, ['Âncora Dimensional #0', 'Âncora Dimensional #3', 'Âncora Dimensional #4', 'Controlar Madeira #1', 'Curar Ferimentos #3', 'Despedaçar #5',
+    'Dificultar Detecção #0', 'Infligir Ferimentos #3', 'Lágrimas de Wynna #0', 'Proteção Divina #2', 'Raio Polar #1', 'Toque Chocante #2', 'Toque da Morte #1', 'Vitalidade Fantasma #1',
+    'Euforia de Valkaria #2', 'Poção Explosiva #1', 'Punição do Profano #3', 'Siroco de Azgher #2', 'Traição Mágica #0'], '"muda o alvo para área…": vira área');
   //  (03/12/2026) Escuridão #2 e Luz #3/#6 vão nos olhos (ou num halo) de 1 criatura, Luz #4 vira
   //  4 globos, Escuridão #4 e Runa de Proteção #1 mudam o alvo para "você": deixam de ser área
   assert.deepEqual(perde, ['Bola de Fogo #1', 'Círculo da Justiça #0', 'Controlar Plantas #2', 'Controlar Terra #1', 'Dispersar as Trevas #1',

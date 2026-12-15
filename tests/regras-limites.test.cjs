@@ -171,6 +171,10 @@ test('rolagem: os campos que o js/rolagens.js monta, e mais nada', { skip: SEM }
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, formula: X(8001) }, 'ana', b), 'acima disso não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, lixo: 1 }, 'ana', b), 'campo a mais não passa');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, area: { ...linha.area, z: { a: 1 } } }, 'ana', b), 'objeto dentro da área não');
+  // ✨ (12/12/2026, ideia 49) o que a magia soma vai na área, em pedaços de 80
+  const soma = { ba: X(80), ba2: X(80), bi: '−1 em ataque e dano', co: 'Lento', lq: 'inimigos', fx: 1, au: 1, fo: 1 };
+  assert(escrever('mesas/m/rolagens/r5', { ...linha, area: { ...linha.area, ...soma } }, 'ana', b), 'o que a magia soma passa');
+  assert(!escrever('mesas/m/rolagens/r5', { ...linha, area: { ...linha.area, ...soma, ba: X(81) } }, 'ana', b), 'pedaço acima de 80 não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, alvo: { ...linha.alvo, n: X(81) } }, 'ana', b), 'nome do alvo gigante não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, atq: { ...linha.atq, p: [{ t: 1, td: 'x', z: 1 }] } }, 'ana', b), 'parte de dano com campo a mais não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, uid: 'bia' }, 'ana', b), 'em nome de outro, nunca (regra de antes)');

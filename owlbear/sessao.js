@@ -222,7 +222,11 @@ export async function criarArea(cfg) {
   const nome = String(cfg.nome || 'Área').trim().slice(0, 60) || 'Área';
   //  nasce: o 🔆 nasce com a área (o fundo pede ao Grifos para criá-lo e, depois de
   //  visto lá, marca `criado`); senão, `efeito` é um 🔆 que já existia (ou nenhum)
-  const nasce = cfg.efeito === 'novo', efeito = nasce ? novoIdDeEfeito() : String(cfg.efeito || '').slice(0, 60);
+  //  ⏳ a duração: a de rodadas guarda a rodada e a vez em que nasceu (sem combate, o
+  //  fundo do mestre começa a contar na primeira vez)
+  const du = L.limparDuracao(cfg.du);
+  //  ✨ (ideia 49) a magia de alvo de cena (ou sem duração) sai do mapa sozinha: id `owx`
+  const nasce = cfg.efeito === 'novo', efeito = nasce ? novoIdDeEfeito(cfg.fx && (du === '' || du === 'cena') ? 'owx' : 'ow') : String(cfg.efeito || '').slice(0, 60);
   //  o que faz na hora: os dados rolam AGORA (todo mundo vê o mesmo número)
   const hora = L.limparHora(cfg.hora), rolado = {};
   if (hora && hora.dano) rolado.dano = L.rolarExpr(hora.dano);
@@ -231,7 +235,9 @@ export async function criarArea(cfg) {
   //  alcance PESSOAL que faz mal ("você é o ponto de origem e não é afetado",
   //  p. 225). A aura pessoal que ajuda (cura, ±) o pega.
   const alcance = Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, cfg.alcance) ? cfg.alcance : '';
-  const foraQuemLanca = md.gira || (alcance === 'pessoal' && hora && (hora.dano || hora.cond));
+  //  (12/12/2026, ideia 49) e quem a magia deixa de fora (`fora`: "as demais criaturas",
+  //  "seus aliados"); o mal que só pega os inimigos não tira quem lança da aura
+  const foraQuemLanca = md.gira || !!cfg.fora || (alcance === 'pessoal' && hora && (hora.dano || hora.cond) && hora.quem === 'todos');
   //  🧩 a área de várias peças: as que a mira marcou (ou, sem mira, um bloco de
   //  cubos / as linhas abertas em V ou X) — a 1ª é a área; as outras vão presas a ela
   const varias = L.ehDeVarias(cfg.forma), n = L.quantasPecas(cfg.forma, cfg.n);
@@ -239,12 +245,9 @@ export async function criarArea(cfg) {
     ? cfg.pecas.slice(0, n).map(p => ({ x: Number(p.x) || 0, y: Number(p.y) || 0, rot: Number(p.rot) || 0 }))
     : L.pecasPadrao(cfg.forma, n, pos, md.rot, m * md.upm);
   if (pecas.length) { pos.x = pecas[0].x; pos.y = pecas[0].y; md.rot = pecas[0].rot; }
-  //  ⏳ a duração: a de rodadas guarda a rodada e a vez em que nasceu (sem combate, o
-  //  fundo do mestre começa a contar na primeira vez)
-  const du = L.limparDuracao(cfg.du);
   let vez = null;
   try { const v = (await OBR.room.getMetadata())[L.K.VEZ]; if (v && v.n) vez = { r: Number(v.r) || 1, n: String(v.n).slice(0, 60) }; } catch (e) {}
-  const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, lado: cfg.lado, cor: cfg.cor,
+  const dados = L.limparArea({ nome, forma: cfg.forma, m, efeito, nasce, fx: nasce && !!cfg.fx, lado: cfg.lado, cor: cfg.cor,
     bonus: nasce ? cfg.bonus : '', contra: nasce ? cfg.contra : '',
     de: cfg.de, origem: foraQuemLanca && cfg.noToken ? cfg.noToken : '',
     al: md.gira ? '' : alcance, lt: !md.gira && L.METROS_ALCANCE[alcance] && cfg.noToken ? cfg.noToken : '', rq: cfg.rq,
@@ -308,7 +311,8 @@ export function mirarNovaArea(cfg, pedido) {
 export function cancelarMira() {
   return OBR.broadcast.sendMessage(L.ID + '/mirar-cancelar', {}, { destination: 'LOCAL' }).catch(() => {});
 }
-function novoIdDeEfeito() { return 'ow' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+//  `owx` (ideia 49): a magia de alvo que sai do mapa sozinha depois de pegar quem pegou
+function novoIdDeEfeito(p) { return (p || 'ow') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 //  A área como a lógica a enxerga (posição, giro, escala e a forma de agora)
 export function geometriaDaArea(it) {
   const m = it.metadata && it.metadata[L.K.AREA];

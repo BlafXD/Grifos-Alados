@@ -721,7 +721,8 @@
   //  recusado pela regra do banco e a área inteira ia junto). Só entra na conta
   //  o pedaço entendido POR INTEIRO; o resto continua lembrete.
   //  Um número: { alc, v, qual } — alc é o alcance do ⚡ da ficha; qual é a
-  //  perícia (chave), o atributo (chave) ou o tipo de dano da RD.
+  //  perícia (chave), o atributo (chave) ou o tipo de dano da RD. No ataque e no
+  //  dano, qual 'luta' é só corpo a corpo e 'pontaria', só à distância.
   const EF_RESIST = ['fortitude', 'reflexos', 'vontade'];
   const EF_TIPOS = ['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas'];
   const efPlano = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[−–]/g, '-').replace(/\s+/g, ' ').trim();
@@ -760,11 +761,18 @@
       const t = m[1] || m[3] || '', tipo = t ? EF_TIPOS.find(x => efPlano(x) === t) : '', v = val('+', m[2]);
       return v && (!t || tipo) ? [{ alc: 'rd', v: v, qual: tipo || '' }] : null;
     }
+    //  "RD 10 contra ácido, fogo e frio": uma RD para cada tipo dito
+    if ((m = /^(?:rd|reducao(?: de dano)?) (\d+) (?:a|de|contra) ([a-z, ]+)$/.exec(s))) {
+      const ts = m[2].split(/, | e /).map(t => EF_TIPOS.find(x => efPlano(x) === t.trim())), v = val('+', m[1]);
+      return v && ts.every(Boolean) ? ts.map(t => ({ alc: 'rd', v: v, qual: t })) : null;
+    }
     if ((m = /^([+-])\s?(\d+(?:,\d+)?)\s?m (?:de|no) deslocamento$/.exec(s))) { const v = val(m[1], m[2]); return v ? [{ alc: 'deslocamento', v: v, qual: '' }] : null; }
     if (!(m = /^([+-])\s?(\d+) (?:em|n[ao]s?|de) (.+)$/.exec(s))) return null;
     const v = val(m[1], m[2]), onde = m[3].trim();
     if (!v) return null;
     if (EF_ALVOS[onde]) return [{ alc: EF_ALVOS[onde], v: v, qual: '' }];
+    //  "ataque e dano corpo a corpo" (Transformação de Guerra), "ataques à distância"
+    if ((m = /^(.+?) (corpo a corpo|a distancia)$/.exec(onde)) && /^(?:ataquedano|ataque|dano)$/.test(EF_ALVOS[m[1]] || '')) return [{ alc: EF_ALVOS[m[1]], v: v, qual: m[2] === 'a distancia' ? 'pontaria' : 'luta' }];
     //  "Defesa e testes de resistência": os dois de uma vez
     const dois = onde.split(/ e (?:em |n[ao] )?/);
     if (dois.length === 2 && EF_ALVOS[dois[0]] && EF_ALVOS[dois[1]]) return dois.map(x => ({ alc: EF_ALVOS[x], v: v, qual: '' }));
@@ -786,6 +794,7 @@
   const efSinal = v => (v < 0 ? '−' : '+') + String(Math.abs(v)).replace('.', ',');
   const EF_ROT = { tudo: 'em perícias, ataque e dano', pericias: 'em perícias', ataquedano: 'em ataque e dano', ataque: 'em testes de ataque', dano: 'em rolagens de dano',
     defesa: 'na Defesa', resistencia: 'em testes de resistência', deslocamento: 'm de deslocamento' };
+  const EF_MODO = { luta: 'corpo a corpo', pontaria: 'à distância' };
   //  a volta: os números → o texto que se lê (e que lerEfeito entende)
   function textoDoEfeito(mods) {
     const out = [], juntos = {};
@@ -799,7 +808,7 @@
         const k = m.alc + v; if (!juntos[k]) { juntos[k] = { v: v, n: [] }; out.push(juntos[k]); }
         return void juntos[k].n.push(x.nome);
       }
-      if (EF_ROT[m.alc]) out.push(efSinal(v) + ' ' + EF_ROT[m.alc]);
+      if (EF_ROT[m.alc]) out.push(efSinal(v) + ' ' + EF_ROT[m.alc] + (/^(?:ataquedano|ataque|dano)$/.test(m.alc) && EF_MODO[m.qual] ? ' ' + EF_MODO[m.qual] : ''));
     });
     return out.map(x => (typeof x === 'string' ? x : efSinal(x.v) + ' em ' + (x.n.length > 1 ? x.n.slice(0, -1).join(', ') + ' e ' : '') + x.n[x.n.length - 1])).join(' · ');
   }
@@ -807,8 +816,9 @@
   //  'pericias' chegam a ele pela perícia, e 'ataque' aqui é só o que é dele.
   function efToca(alc, qual, alvo, chave) {
     if (alvo === 'pericia') return alc === 'tudo' || alc === 'pericias' || (alc === 'pericia' && qual === chave) || (alc === 'resistencia' && EF_RESIST.indexOf(chave) >= 0);
-    if (alvo === 'ataque') return alc === 'ataquedano' || alc === 'ataque';
-    if (alvo === 'dano') return alc === 'tudo' || alc === 'ataquedano' || alc === 'dano';
+    const modo = !EF_MODO[qual] || !chave || qual === chave;     // só corpo a corpo, só à distância
+    if (alvo === 'ataque') return (alc === 'ataquedano' || alc === 'ataque') && modo;
+    if (alvo === 'dano') return alc === 'tudo' || ((alc === 'ataquedano' || alc === 'dano') && modo);
     if (alvo === 'defesa') return alc === 'defesa';
     if (alvo === 'desloc') return alc === 'deslocamento';
     if (alvo === 'atributo') return alc === 'atributo' && qual === chave;
@@ -845,6 +855,75 @@
     return m ? { dado: m[1].replace(/\s+/g, '').replace('−', '-'), tipo: /dano/i.test(m[2]) ? 'dano' : 'cura' } : null;
   }
 
+  // ── ✨ O EFEITO DE UMA MAGIA, JÁ APRIMORADA (12/12/2026, ideia 49) ────
+  //  `e` é a linha dela em js/magias-efeitos-data.js. `o`: { apr: os
+  //  aprimoramentos ligados (a posição de cada um, repetida quantas vezes foi
+  //  ligado), circ: o maior círculo que quem lança alcança (o teto de "bônus
+  //  máximo limitado pelo círculo máximo"), esc: a escolha (atributo, tipo de
+  //  dano, condição), deus: a divindade de quem lança, atr: função que dá o
+  //  atributo de quem recebe (só nas de alcance pessoal) }.
+  //  Devolve { a, i, t, co, rs, lq, pt, ptd, falta, soma, au, fx, fora, sh, du,
+  //  arm } ou null, quando um aprimoramento ligado faz dela outra coisa.
+  //  `falta` é a escolha que ainda não foi feita: sem ela, nada é aplicado.
+  function cresceEfeito(txt, quanto, teto) {
+    return String(txt || '').split(' · ').map((p, k) => {
+      const n = Array.isArray(quanto) ? (quanto[k] || 0) : quanto;
+      if (!n) return p;
+      return p.replace(/([+−-])(\d+)|\b(RD (?:\S+ )?)(\d+)/g, (s, sn, v, rd, w) => {
+        const b = Number(v || w);
+        return (sn || rd) + (teto ? Math.max(b, Math.min(b + n, teto)) : b + n);
+      });
+    }).join(' · ');
+  }
+  //  '3d8+3' com mais 2 de '1d8+1' = '5d8+5'; `teto` limita a quantidade de dados
+  function somaDados(base, mais, vezes, teto) {
+    const ler = t => /(\d+)d(\d+)(?:\s*\+\s*(\d+))?/.exec(String(t || '')), a = ler(base), b = ler(mais);
+    if (!b || !vezes) return String(base || '');
+    if (!a) return vezes * Number(b[1]) + 'd' + b[2] + (b[3] ? '+' + vezes * Number(b[3]) : '');
+    let q = Number(a[1]) + vezes * Number(b[1]);
+    if (teto) q = Math.max(Number(a[1]), Math.min(q, teto));
+    const fixo = Number(a[3] || 0) + vezes * Number(b[3] || 0);
+    return String(base).replace(a[0], q + 'd' + a[2] + (fixo ? '+' + fixo : ''));
+  }
+  function efeitoDaMagia(e, o) {
+    if (!e) return null;
+    const q = o || {}, apr = Array.isArray(q.apr) ? q.apr : [], ap = e.ap || {};
+    const E = e.esc || { o: [] }, esc = E.o.indexOf(q.esc) >= 0 ? q.esc : E.d || '';
+    //  `se`: o aprimoramento que só vale com uma escolha ("se escolheu causar granizo")
+    const ks = [...new Set(apr)].filter(k => ap[k] && (!ap[k].se || ap[k].se === esc)).sort((x, y) => x - y), vezes = k => apr.filter(x => x === k).length;
+    if (ks.some(k => ap[k].nao)) return null;
+    const r = { a: e.a || '', i: e.i || '', t: e.t || '', co: e.co || '', rs: '', lq: e.lq || '', pt: e.pt || 0, ptd: e.ptd || '' };
+    //  e o que troca o que a escolha acrescenta ("muda o dano [do granizo] para 2d6")
+    const por = Object.assign({}, (E.por || {})[esc] || {}, ...ks.map(k => ap[k].por).filter(Boolean));
+    const teto = x => (x && q.circ ? x * q.circ : 0), junta = (a, b) => [a, b].filter(Boolean).join(' · ');
+    //  1º o que troca, depois o que acrescenta, por fim o que aumenta
+    ks.forEach(k => { const x = ap[k];
+      ['a', 'i', 't', 'co', 'rs', 'lq'].forEach(c => { if (typeof x[c] === 'string') r[c] = x[c]; });
+      if (typeof x.pt === 'string') r.pt = Number(x.pt);
+    });
+    ['a', 'i', 't'].forEach(c => { r[c] = junta(r[c], por[c]); });
+    ks.forEach(k => { r.a = junta(r.a, ap[k].ma); r.t = junta(r.t, ap[k].mt); });
+    ks.forEach(k => { const x = ap[k], n = vezes(k), v = c => (Array.isArray(x[c]) ? x[c].map(y => y * n) : x[c] * n);
+      ['a', 'i', 't'].forEach(c => { if (r[c] && (typeof x[c] === 'number' || Array.isArray(x[c]))) r[c] = cresceEfeito(r[c], v(c), teto(x.teto)); });
+      if (typeof x.pt === 'number') r.pt += x.pt * n;
+      if (x.ptd) r.ptd = somaDados(r.ptd, x.ptd, n, 0);
+      if (x.dado) ['a', 'i', 't'].forEach(c => { if (/\dd\d/.test(r[c])) r[c] = somaDados(r[c], x.dado, n, teto(x.teto)); });
+    });
+    if (ks.some(k => ap[k].so)) { r.i = junta(r.i, r.t); r.t = ''; }
+    const usaE = !!E.por || [r.a, r.i, r.t, r.co].some(s => s.indexOf('{E}') >= 0);
+    const menos = v => '−' + v, A = k => (typeof q.atr === 'function' ? Number(q.atr(k)) || 0 : null);
+    const pronto = s => String(s).replace(/\{E\}/g, () => esc || '(escolha)')
+      .replace(/ \(devotos de \{D\}: \+\d+\)/, x => (q.deus ? x.replace('{D}', () => String(q.deus)) : ''))
+      .replace('{CAR5}', () => { const c = A('car'); return c == null ? 'Carisma vira 5 (se já é 5 ou mais, +2)' : '+' + (c >= 5 ? 2 : 5 - c) + ' em Carisma'; })
+      .replace('{INT3}', () => { const n = A('int'); return n == null ? 'Inteligência vira −3' : n > -3 ? menos(n + 3) + ' em Inteligência' : 'Inteligência −3'; });
+    ['a', 'i', 't', 'co'].forEach(c => { r[c] = pronto(r[c]); });
+    if (usaE) { r.esc = esc; if (!esc) r.falta = E.r; if (/\(escolha\)/.test(r.co)) r.co = ''; }
+    ['soma', 'au', 'fx', 'fora', 'sh', 'arm', 'sa'].forEach(c => { if (e[c]) r[c] = 1; });
+    if (ks.some(k => ap[k].sa)) r.sa = 1;
+    if (e.du) r.du = e.du;
+    return r;
+  }
+
   const PERICIA_POR_CHAVE  = {}; PERICIAS.forEach(p => { PERICIA_POR_CHAVE[p.chave]  = p; });
   const CAMINHO_POR_CHAVE  = {}; CAMINHOS.forEach(c => { CAMINHO_POR_CHAVE[c.chave]  = c; });
   const LINHAGEM_POR_CHAVE = {}; LINHAGENS.forEach(l => { LINHAGEM_POR_CHAVE[l.chave] = l; });
@@ -855,7 +934,7 @@
     ATRIBUTOS: ATRIBUTOS,
     PERICIAS: PERICIAS,
     //  ± o número no texto do efeito (12/12/2026, ideia 49)
-    lerEfeito: lerEfeito, textoDoEfeito: textoDoEfeito, contaEfeitos: contaEfeitos, efeitoToca: efToca, porTurnoDoTexto: porTurnoDoTexto, separarCondicoes: separarCondicoes, TIPOS_DE_DANO: EF_TIPOS,
+    lerEfeito: lerEfeito, textoDoEfeito: textoDoEfeito, contaEfeitos: contaEfeitos, efeitoToca: efToca, porTurnoDoTexto: porTurnoDoTexto, separarCondicoes: separarCondicoes, efeitoDaMagia: efeitoDaMagia, TIPOS_DE_DANO: EF_TIPOS,
     CLASSES: CLASSES,
     AMIGO: AMIGO,
     ARMAS_NATURAIS: ARMAS_NATURAIS,

@@ -92,7 +92,7 @@
     const n = semAcento(String((ef && (ef.magia || ef.nome)) || '')).trim().toLowerCase();
     if (!n) return null;
     const T = window.GA_MAGIAS_EFEITO || {}, k = Object.keys(T).find(id => semAcento(T[id].n).toLowerCase() === n);
-    if (k) return { soma: !!T[k].soma };
+    if (k) return { soma: !!T[k].soma, arm: !!T[k].arm };
     return ef.magia || (Array.isArray(window.GA_MAGIAS) && window.GA_MAGIAS.some(m => semAcento(m.nome).toLowerCase() === n)) ? { soma: false } : null;
   }
   //  o por turno escrito no texto do lado dele ("3d8+3 PV por turno"), quando o
@@ -212,7 +212,7 @@
       const mg = daMagia(ef);
       saida.push({
         id: id, nome: ef.nome || 'efeito', de: ef.de || '', rel: rel,
-        texto: texto, duracao: ef.duracao || '', magia: !!mg, soma: !!(mg && mg.soma),
+        texto: texto, duracao: ef.duracao || '', magia: !!mg, soma: !!(mg && mg.soma), arm: !!(mg && mg.arm),
         // cura/dano por turno vale para qualquer um marcado (aliado ou
         // inimigo) — é uma zona que afeta quem está nela, não um bônus
         // de lado. Quem aplica é a PRÓPRIA ficha, no aviso do seu turno
@@ -322,12 +322,17 @@
 
   //  `f` = ficha de quem lança (opcional). `efeitoId` REABRE um efeito já
   //  ativo para editar — inclusive remarcar quem entrou/saiu da área (#2).
-  function abrirCriar(f, efeitoId, jaEsperou) {
+  //  ✨ `pronto` (12/12/2026, ideia 49): a magia do cartão da ficha chega já
+  //  preenchida — nome, o que os aliados ganham e os inimigos sofrem (com os
+  //  aprimoramentos ligados), a duração e quem costuma receber. Quem lança
+  //  marca ou desmarca quem quiser; o 🔥 gasta o PM junto, e `aoCriar` avisa a
+  //  ficha (a ✋ da sustentada nasce ligada a este efeito).
+  function abrirCriar(f, efeitoId, jaEsperou, pronto) {
     if (!window.GA_abrirModal) return;
     //  📦 o "✨ Magia?" lista a base de magias, que chega depois da página
     //  (pacote "regras", 09/12/2026): espera UMA vez e abre
     if (!jaEsperou && window.GA_Pacotes && !window.GA_Pacotes.pronto('regras')) {
-      return window.GA_Pacotes.depois('regras', () => abrirCriar(f, efeitoId, true));
+      return window.GA_Pacotes.depois('regras', () => abrirCriar(f, efeitoId, true, pronto));
     }
     const orig = (efeitoId && efeitos[efeitoId]) ? efeitos[efeitoId] : null;
     const editando = !!orig;
@@ -335,9 +340,14 @@
     const deInicial = (orig && orig.de) || (f && f.nome) || meuNome() || 'alguém';
     const onIf = (c) => c ? ' ea-on' : '';
 
+    const P = pronto && typeof pronto === 'object' ? pronto : null, marcar = (P && P.marcar) || {};
     const linhasAlvos = lista.length ? lista.map(c => {
+      const ehQuemLanca = !!(f && ((c.fichaId && c.fichaId === f.id) || (semAcento(c.nome) === semAcento(f.nome))));
+      //  a magia pronta: quem lança entra se ela o pega (o livro: «você e seus
+      //  aliados»); os outros, pelo lado de costume (jogador aliado, criatura inimiga)
       const rel0 = editando ? relDoAlvoSalvo(c, orig)
-        : (f && ((c.fichaId && c.fichaId === f.id) || (semAcento(c.nome) === semAcento(f.nome))) ? 'aliado' : 'fora');
+        : P ? (ehQuemLanca ? (P.fora || !P.bonus ? 'fora' : 'aliado') : (c.tipo === 'jogador' ? marcar.jog : marcar.cri) || 'fora')
+        : ehQuemLanca ? 'aliado' : 'fora';
       return `
         <div class="ea-alvo" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}"
              data-ficha="${esc(c.fichaId)}" data-uid="${esc(c.uid)}" data-criatura="${esc(c.criaturaId || '')}" data-tipo="${esc(c.tipo)}">
@@ -357,7 +367,7 @@
     const conds = catalogoCondicoes();
     const prontos = conds;
     const magias = Array.isArray(window.GA_MAGIAS) ? window.GA_MAGIAS : [];
-    const magiaInicial = editando ? (orig.magia || '') : '';
+    const magiaInicial = editando ? (orig.magia || '') : P ? String(P.magia || '') : '';
 
     const overlay = window.GA_abrirModal(`
       <div class="ga-modal-cab">
@@ -386,7 +396,7 @@
           }).join('')}</div>
         </div>
         <label class="ea-campo"><span>Nome do efeito</span>
-          <input type="text" id="eaNome" value="${esc(editando ? orig.nome : (f && f._efeitoNome || ''))}" placeholder="o nome da magia ou do poder" autocomplete="off"></label>
+          <input type="text" id="eaNome" value="${esc(editando ? orig.nome : P ? String(P.nome || '') : (f && f._efeitoNome || ''))}" placeholder="o nome da magia ou do poder" autocomplete="off"></label>
         </div>
         <div class="ea-bloco">
           <p class="ea-bloco-tit"><span class="ea-num">2</span> O que faz</p>
@@ -407,12 +417,12 @@
           </div>
         </div>
         <label class="ea-campo"><span>O que os aliados ganham</span>
-          <input type="text" id="eaBonus" value="${esc(editando ? (orig.bonus || '') : (f && f._efeitoBonus || ''))}" placeholder="ex.: +1 em ataque e dano" autocomplete="off"></label>
+          <input type="text" id="eaBonus" value="${esc(editando ? (orig.bonus || '') : P ? String(P.bonus || '') : (f && f._efeitoBonus || ''))}" placeholder="ex.: +1 em ataque e dano" autocomplete="off"></label>
         <label class="ea-campo"><span>O que os inimigos sofrem <em>(opcional — o efeito contrário)</em></span>
-          <input type="text" id="eaContra" value="${esc(editando ? (orig.contrario || '') : '')}" placeholder="ex.: −1 em ataque e dano" autocomplete="off"></label>
+          <input type="text" id="eaContra" value="${esc(editando ? (orig.contrario || '') : P ? String(P.contra || '') : '')}" placeholder="ex.: −1 em ataque e dano" autocomplete="off"></label>
           <div class="ea-lado">
         <label class="ea-campo ea-campo--curto"><span>Duração <em>(opcional)</em></span>
-          <input type="text" id="eaDur" value="${esc(editando ? (orig.duracao || '') : '')}" placeholder="ex.: 3 rodadas" autocomplete="off"></label>
+          <input type="text" id="eaDur" value="${esc(editando ? (orig.duracao || '') : P ? String(P.duracao || '') : '')}" placeholder="ex.: 3 rodadas" autocomplete="off"></label>
         <div class="ea-campo">
           <span>Cura ou dano por turno <em>(opcional — vira um 🎲 no aviso de início de turno de quem recebe)</em></span>
           <div class="ea-turno-linha">
@@ -441,6 +451,9 @@
         </div>
         </div>
        </div>
+        ${P && P.pm ? `<label class="ea-pagar"><input type="checkbox" id="eaPagar" checked>
+          🔥 Gastar os ${Number(P.pm)} PM da magia na ficha de ${esc((f && f.nome) || 'quem lança')} ao criar
+          <em>(desmarque se já gastou no 🔥 do cartão)</em></label>` : ''}
         <p class="ea-recado" id="eaRecado" hidden></p>
         <div class="ga-modal-acoes ea-pe">
           <button type="button" class="ga-btn-sec" data-ga-fechar>Cancelar</button>
@@ -614,7 +627,9 @@
         recado.hidden = false; recado.textContent = 'Marque quem está na área (pelo menos um aliado ou inimigo).';
         return;
       }
-      const id = editando ? efeitoId : novoId();
+      //  `eaf`: nasceu de uma magia do cartão — a de «cena» sai no fim do combate
+      const id = editando ? efeitoId : P ? 'eaf' + novoId().slice(2) : novoId();
+      const pagar = !!(P && P.pm && (overlay.querySelector('#eaPagar') || {}).checked);
       const efeito = {
         nome: nome, bonus: bonus, contrario: contra, duracao: dur,
         magia: ((overlay.querySelector('#eaMagia') || {}).value || '').trim(),
@@ -626,8 +641,51 @@
       gravar(id, efeito, err => {
         if (err) { recado.hidden = false; recado.textContent = err; return; }
         overlay._fechar();
+        if (P && typeof P.aoCriar === 'function') { try { P.aoCriar(id, pagar); } catch (e) { console.warn('[efeitos-area] aoCriar:', e && e.message); } }
       });
     });
+  }
+
+  //  ⚡ A MAGIA EM QUEM LANÇA (12/12/2026, ideia 49): a Armadura Arcana, a Pele
+  //  de Pedra — o 🔆 nasce só com a ficha de quem lança, sem janela. É o mesmo
+  //  🔆 de sempre: o número entra sozinho na conta e o ✕ (ou o fim) encerra.
+  function lancarEm(d, aoTerminar) {
+    const a = (d && d.alvo) || {}, fid = String(a.fichaId || '');
+    if (!fid) { if (aoTerminar) aoTerminar('sem ficha'); return ''; }
+    const id = 'eaf' + novoId().slice(2), k = 'f_' + fid.replace(/[.#$\[\]\/]/g, '_').slice(0, 90);
+    gravar(id, {
+      nome: String(d.nome || 'Magia').slice(0, 60), bonus: String(d.bonus || '').slice(0, 240), contrario: '',
+      duracao: String(d.duracao || '').slice(0, 40), magia: String(d.magia || '').slice(0, 60), porTurno: '', porTurnoTipo: '',
+      de: String(d.de || meuNome() || 'alguém').slice(0, 60), autorUid: meuUid(),
+      alvos: { [k]: { rel: 'aliado', nome: String(a.nome || '').slice(0, 60), fichaId: fid, uid: String(a.uid || meuUid() || '') } },
+      criadoEm: Date.now(),
+    }, aoTerminar);
+    return id;
+  }
+  //  🧹 o fim da cena de quem lançou: os 🔆 de magia dele que duram a cena
+  function encerrarCenaDe(de) {
+    const n = String(de || '').trim();
+    if (!n) return 0;
+    //  `de` é o nome do personagem que lançou (o do mapa também: o mestre grava
+    //  com o nome do token de onde a área saiu)
+    const ids = Object.keys(efeitos).filter(id => duraCena(id) && String(efeitos[id].de || '') === n);
+    ids.forEach(remover);
+    return ids.length;
+  }
+  const duraCena = id => /^(?:eaf|owx)/.test(id) && !!efeitos[id] && /^\s*(?:1\s+)?cena\b/i.test(String(efeitos[id].duracao || ''));
+  //  ⏳ O FIM DO COMBATE ENCERRA A CENA (12/12/2026, ideia 49): os 🔆 que nasceram
+  //  de uma magia (o 🔆/⚡ do cartão, `eaf…`, e a magia de alvo do mapa, `owx…`)
+  //  e duram «cena» saem quando a iniciativa fica vazia — só no aparelho de quem
+  //  manda nela (um só apaga). Os feitos à mão (`ea…`) ficam até o ✕, como sempre.
+  let combateAntes = null;
+  function olharCombate() {
+    const I = window.GA_Iniciativa;
+    let ini = null;
+    try { ini = I && I.paraFora ? I.paraFora() : null; } catch (e) { ini = null; }
+    const agora = !!ini, acabou = combateAntes === true && !agora;
+    combateAntes = agora;
+    if (!acabou || !lidoDe || !(I && I.mando && I.mando())) return;
+    Object.keys(efeitos).filter(duraCena).forEach(remover);
   }
 
   // ── 🦉 O MAPA DO OWLBEAR (02/12/2026) ───────────────────────────
@@ -683,6 +741,8 @@
   window.GA_EfeitosArea = {
     abrirCriar: abrirCriar,
     remover: remover,
+    lancarEm: lancarEm,
+    encerrarCenaDe: encerrarCenaDe,
     criarDoMapa: criarDoMapa,
     trocarAlvos: trocarAlvos,
     lerMods: lerMods,
@@ -695,6 +755,7 @@
 
   // ── INÍCIO (a mesma dança dos `defer` dos vizinhos) ──────────────
   function init(segundaChance) {
+    if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar && !init.ini) { init.ini = true; window.GA_Iniciativa.aoMudar(olharCombate); }
     if (window.GA_Mesa) {
       window.GA_Mesa.aoMudar(function (e) { mesa = e; assinar(); });
       return;

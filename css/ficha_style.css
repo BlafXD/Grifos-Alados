@@ -1249,6 +1249,33 @@
   border: 1px dashed var(--parchment3);
   border-radius: var(--raio);
 }
+/* ✨ o que a magia soma (12/12/2026, ideia 49): com os aprimoramentos ligados */
+.fi-mag-soma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fs-md);
+  background: var(--parchment);
+  border: 1px solid var(--parchment3);
+  border-radius: var(--raio);
+}
+.fi-mag-soma-tit {
+  font-family: var(--ga-fonte-rotulo);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--rust-dark);
+}
+.fi-mag-soma-l { min-width: 0; color: var(--ink); }
+.fi-mag-soma-l em { font-style: normal; color: var(--text-mid); }
+.fi-mag-soma-nota { color: var(--text-mid); font-style: italic; }
+.fi-mag-soma-falta { color: var(--carmim); }
+.fi-mag-esc { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-mag-esc > span { font-size: var(--fs-sm); color: var(--text-mid); }
+.fi-mag-eu[aria-pressed="true"] { background: var(--gold-pale); border-color: var(--gold-deep); }
 
 /* a busca (dentro do modal) */
 .fi-busca-mag {
@@ -4877,6 +4904,9 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
 .ea-chip.ea-on { color: var(--faixa-tinta); background: var(--gold-dim); border-color: var(--gold-dim); }
 .ea-vazio { font-style: italic; color: var(--text-dim); font-size: 0.92rem; }
 .ea-recado { margin: 0; padding: 0.4rem 0.5rem; font-size: 0.9rem; color: var(--carmim); background: var(--parchment2); border: 1px solid var(--carmim); border-radius: var(--raio); }
+/* 🔥 a magia do cartão: gastar o PM junto (ideia 49) */
+.ea-pagar { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: var(--fs-md); color: var(--ink); }
+.ea-pagar em { color: var(--text-mid); }
 
 /* o lembrete no aviso de início de turno */
 .fi-turno-area { margin: 0 0 0.6rem; padding: 0.45rem 0.6rem; background: var(--parchment2); border: 1px solid var(--parchment3); border-radius: var(--raio); }

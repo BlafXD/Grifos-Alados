@@ -351,7 +351,7 @@
       //  `auto`, e `tx` é o pedaço do texto de onde veio o número. `magia`: não
       //  se acumula com outra magia (p. 228); `soma`: a que diz que se acumula.
       ...(x && x.auto ? { auto: 1, tx: String(x.tx || '').slice(0, 120) } : {}),
-      ...(x && x.magia ? { magia: 1 } : {}), ...(x && x.soma ? { soma: 1 } : {}),
+      ...(x && x.magia ? { magia: 1 } : {}), ...(x && x.soma ? { soma: 1 } : {}), ...(x && x.arm ? { arm: 1 } : {}),
     }));
     //  as linhas do 🔆 que o jogador tirou (✕): não voltam sozinhas
     if (Array.isArray(f.areaNao) && f.areaNao.length) f.areaNao = f.areaNao.map(x => String(x).slice(0, 80)).slice(-40); else delete f.areaNao;
@@ -668,6 +668,8 @@
       turnos: Math.max(0, parseInt((c && c.turnos), 10) || 0),
       //  ✋ a área do Owlbear desta sustentada (o pedido do 🎯): largar tira ela do mapa
       ...(c && /^[A-Za-z0-9_-]{1,40}$/.test(String(c.ow || '')) ? { ow: String(c.ow) } : {}),
+      //  🔆 o efeito da magia lançada pelo 🔆/⚡ do cartão (ideia 49): largar encerra ele
+      ...(c && /^[A-Za-z0-9_-]{4,60}$/.test(String(c.ea || '')) ? { ea: String(c.ea) } : {}),
     }));
     //  O dado por turno das condições do livro que sangram/queimam. O livro
     //  dá 1d6, mas há efeitos que ACUMULAM (2d6, 3d6…) ou sobem o PASSO
@@ -834,6 +836,11 @@
       // topo e entra no filtro "só favoritos". Mora NA FICHA (ele mexe,
       // sincroniza entre aparelhos — ver [[nada-sintetico-na-ficha]]).
       fav: !!(m && m.fav),
+      //  ✨ (12/12/2026, ideia 49) a escolha que a magia pede (o atributo do
+      //  Físico Divino, a energia da Resistência a Energia) e o «eu também» das
+      //  que o livro dá só a «seus aliados» — ver efeitoDaMagiaNaFicha
+      ...(m && typeof m.esc === 'string' && m.esc ? { esc: m.esc.slice(0, 40) } : {}),
+      ...(m && m.eu ? { eu: true } : {}),
     }));
 
     // ── PODERES ────────────────────────────────────────────────────
@@ -2794,7 +2801,15 @@
     const lista = f && f.efeitosEmJogo;
     if (!Array.isArray(lista) || !lista.length) return 0;
     return D.contaEfeitos(lista.filter(ef => ef.ativo && ef.somar && ef.valor)
-      .map(ef => ({ alc: ef.alcance, qual: ef.pericia, v: ef.valor, magia: ef.magia, soma: ef.soma })), alvo, chave);
+      .map(ef => ({ alc: ef.alcance, qual: ef.pericia, v: valorNaConta(f, ef), magia: ef.magia, soma: ef.soma })), alvo, chave);
+  }
+  //  🧥 (12/12/2026, ideia 49) a Armadura Arcana: "cumulativo com outras magias,
+  //  mas não com bônus fornecido por armaduras" — com a armadura vestida, soma só
+  //  o que passa do bônus dela (armadura +2 e a magia +5: a magia vale +3)
+  function valorNaConta(f, ef) {
+    if (!ef.arm || ef.alcance !== 'defesa' || !(ef.valor > 0)) return ef.valor;
+    const a = pecaDefesa(f, 'armadura'), vestida = a.ativo && !pecaDestruida(f, 'armadura') ? a.defesa : 0;
+    return Math.max(0, ef.valor - Math.max(0, vestida + ((f.defesa && f.defesa.armadura) || 0)));
   }
   //  a linha de magia que outra magia já cobre (a Bênção embaixo da Oração que
   //  não se acumulasse): devolve a que vale, para a linha dizer por que não soma
@@ -8098,6 +8113,9 @@
       : ef.alcance === 'rd'
       ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="RD contra qual dano">
            ${op('', 'todo dano')}${D.TIPOS_DE_DANO.map(t => op(t, t)).join('')}</select>`
+      : /^(?:ataquedano|ataque|dano)$/.test(ef.alcance)
+      ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="Em quais ataques">
+           ${op('', 'todos os ataques')}${op('luta', 'corpo a corpo')}${op('pontaria', 'à distância')}</select>`
       : ef.alcance === 'pericia'
       ? `<select class="fi-sel fi-sel--mini fi-efj-per" data-campo="efeitosEmJogo.${i}.pericia" aria-label="Qual perícia">
            <option value="">— qual perícia? —</option>
@@ -8161,7 +8179,7 @@
         ${linhaRecadoUso(f, '', 'efj')}
         <div class="fi-efj-botoes">
           <button type="button" class="fi-add fi-add--menor" data-acao="add-efeito">＋ Acrescentar efeito</button>
-          ${(lista.some(ef => ef.duracao === 'cena') || emUso) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
+          ${(lista.some(ef => ef.duracao === 'cena') || emUso || meusCenaDe(f)) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
                   title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta —, os poderes em uso (⚔ ⏱ 🎬) e a conta dos ×N. Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
         </div>
         <p class="fi-nota">Cada efeito diz a <strong>fonte</strong>, por <strong>quanto</strong>, em <strong>quê</strong>
@@ -9064,7 +9082,7 @@
   function danoComExtras(a, f) {
     const r = danoDoAtaque(a, passosAutoAtq(f, a));
     const ativos = extrasAtivos(a, f);
-    const efeito = bonusEmJogo(f, 'dano') + somaAuto(autoAtq(f, a, 'dano')), ag = f ? agilDano(f, a) : 0;
+    const efeito = bonusEmJogo(f, 'dano', a.pericia) + somaAuto(autoAtq(f, a, 'dano')), ag = f ? agilDano(f, a) : 0;
     return { base: r, extras: ativos,
       expr: (r.expr || '') + ativos.map(e => sinalDeExtra(e.dado)).join('') + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '') };
   }
@@ -9086,7 +9104,7 @@
     const ativos = extrasAtivos(a, f);
     const dobram = ativos.filter(e => e.critico).map(e => sinalDeExtra(e.dado)).join('');
     const umaVez = ativos.filter(e => !e.critico).map(e => sinalDeExtra(e.dado)).join('');
-    const efeito = bonusEmJogo(f, 'dano') + somaAuto(autoAtq(f, a, 'dano')) + somaAuto(autoAtq(f, a, 'danoCrit')), ag = f ? agilDano(f, a) : 0;
+    const efeito = bonusEmJogo(f, 'dano', a.pericia) + somaAuto(autoAtq(f, a, 'dano')) + somaAuto(autoAtq(f, a, 'danoCrit')), ag = f ? agilDano(f, a) : 0;
     return expressaoCritica((r.expr || '') + dobram, mult) + umaVez + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
   }
   // ── 🗡 O TIPO DE CADA DANO EXTRA (08/12/2026, ideia 24) ─────────────
@@ -9128,7 +9146,7 @@
   //  com alvo e dano extra.
   function partesDoDano(f, a, mult) {
     const r = danoDoAtaque(a, passosAutoAtq(f, a) + (mult && f ? somaAuto(autoAtq(f, a, 'passoCrit')) : 0)), ativos = extrasAtivos(a, f);
-    const efeito = bonusEmJogo(f, 'dano') + somaAuto(autoAtq(f, a, 'dano')) + (mult ? somaAuto(autoAtq(f, a, 'danoCrit')) : 0),
+    const efeito = bonusEmJogo(f, 'dano', a.pericia) + somaAuto(autoAtq(f, a, 'dano')) + (mult ? somaAuto(autoAtq(f, a, 'danoCrit')) : 0),
       ag = f ? agilDano(f, a) : 0;
     const base = (mult ? expressaoCritica(r.expr || '', mult) : (r.expr || '')) + (ag ? '+' + ag : '') + (efeito ? sinal(efeito) : '');
     const partes = [];
@@ -11978,7 +11996,7 @@
     if (/centrad[ao] em você/i.test(o.a)) o.al = 'pessoal';
     const num = v => parseFloat(String(v).replace(',', '.')) || 0, fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
     const lista = aprimoramentosDe(m);
-    let alvoTxt = String(m.alvo || (b && b.alvo) || ''), alvosMais = 0;
+    let alvoTxt = String(m.alvo || (b && b.alvo) || ''), alvosMais = 0, todosNoAlcance = false;
     for (const k of [...new Set(m.apr || [])].sort((x, y) => x - y)) {
       const t = String((lista[k] && lista[k].texto) || ''), n = quantos(m, k);
       let x = /\bmuda\b[^.]*?\ba área para (?:uma? )?([^.;]+?)(?:\s+e\s+(?:(?:a|o)\s+(?:duração|resistência|alcance|alvo|execução)|adiciona)\b|[.;]|$)/i.exec(t), nova = null;
@@ -12004,13 +12022,31 @@
       //  🎯 os alvos (04/12/2026): "muda o alvo para até 5 criaturas", "aumenta o número de alvos em +1"
       if ((x = /\bmuda\b[^.]*?\bo alvo para ([^.;,]+?)(?:\s+e\s+(?:a|o)\s+|[.;,]|$)/i.exec(t)) && !/^(?:área|você)\b/i.test(x[1])) alvoTxt = x[1].trim();
       if ((x = /\baumenta o número de alvos em \+?(\d+)/i.exec(t))) alvosMais += Number(x[1]) * n;
+      //  👥 "afeta todos os alvos (válidos, a sua escolha) dentro do alcance"
+      if (/\bafeta todos os alvos\b[^.]*\bdentro do alcance\b/i.test(t)) todosNoAlcance = true;
+    }
+    //  👥 O GRUPO NO ALCANCE (12/12/2026, ideia 49, pedido dele: "todas as magias
+    //  que são de área ou que se tornam de área"). "Aliados", "criaturas
+    //  escolhidas", "todas as criaturas", "afeta todos os alvos dentro do
+    //  alcance": o livro não dá forma, dá o alcance — vira um círculo em volta de
+    //  quem lança, do tamanho dele (curto 9 m, médio 30 m, longo 90 m, p. 225), e
+    //  quem está dentro é quem a magia pode pegar. Vem antes da peça de 1,5 m: o
+    //  Sono de "todos os alvos no alcance" deixa de ser o de 1 humanoide. A Seta
+    //  Infalível divide os dardos entre os alvos (não é o mesmo efeito em todos)
+    //  e fica de fora.
+    const rGrupo = ALC_GRUPO[String(o.al || '').trim().toLowerCase()];
+    if (!areaDesenhavelOw(o.a) && b && b.id !== 'seta-infalivel-de-talude' && rGrupo
+        && (todosNoAlcance || /criaturas escolhidas/i.test(o.a)
+          || /^\s*(?:aliados|inimigos|criaturas escolhidas|todas as criaturas|animais ou humanoides escolhidos)\b/i.test(alvoTxt))
+        && magiaTemOQueEntregar(m, b)) {
+      o.a = 'esfera com ' + rGrupo + 'm de raio centrada em você'; o.grupo = 1;
     }
     //  🎯 A MAGIA DE ALVO NO MAPA (04/12/2026, pedido dele): sem área, mas com
     //  alvos e alcance (toque, curto…), vira uma peça de 1,5m por alvo, posta
     //  dentro do alcance em cima de quem é tocado — "1 ser" = 1 peça; o
     //  aprimoramento que dá mais alvos dá mais peças. Quem lança fica de fora.
     //  (revisão 04/12) só alcance que o mapa desenha: "ilimitado" (Sonho, Vidência) fica de fora
-    if (!areaDesenhavelOw(o.a) && /^\s*(?:toque|curto|m[eé]dio|longo)\b/i.test(o.al)) {
+    else if (!areaDesenhavelOw(o.a) && /^\s*(?:toque|curto|m[eé]dio|longo)\b/i.test(o.al)) {
       const q = /^\s*(?:at[eé]\s+)?(\d+|uma?)\s+(?:criaturas?|seres?|alvos?|objetos?|pessoas?|aliados?|inimigos?|humanoides?|animais|animal|mortos-vivos?|espíritos?|construtos?)\b/i.exec(alvoTxt);
       const qt = q ? (/^\d/.test(q[1]) ? Number(q[1]) : 1) + alvosMais : 0;
       if (qt >= 1 && qt <= 60) { o.a = qt === 1 ? '1 cubo de 1,5m' : qt + ' cubos de 1,5m'; o.alvos = qt; }
@@ -12033,16 +12069,135 @@
     const p = amp ? Object.assign({}, p0, { total: p0.total + f.armado.pm, amp: f.armado.nome }) : p0;
     const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
     const cura = dd.bases.find(x => x.rotulo === 'cura');
-    const resist = ow.r;
+    //  ✨ (ideia 49) o que ela soma; a resistência que o aprimoramento acrescenta
+    //  ("adiciona resistência (Vontade parcial)") ou tira
+    const ef = efeitoDaMagiaNaFicha(f, m);
+    const resist = ef && ef.rs ? (/^nenhum/i.test(ef.rs) ? '' : ef.rs) : ow.r;
     const area = {
-      n: m.nome, q: quem(f), a: ow.a, al: ow.al, r: resist,
+      n: m.nome, q: quem(f), a: ow.a, al: ow.grupo ? 'pessoal' : ow.al, r: resist,
       d: dano ? dano.expr + dd.bonus : '', ti: dano && dano.rotulo !== 'dano' ? dano.rotulo : '',
       cu: !dano && cura ? cura.expr + dd.bonus : '',
       cd: /fortitude|reflexos|vontade/i.test(resist) ? cdDaMagia(f, m) : 0,
       du: ow.du, pm: p.total,
     };
-    return { area: area, p: p, ow: ow };
+    if (ef) {
+      Object.assign(area, partesDoEfeito(ef, m, ow));
+      //  o dado é POR TURNO (Névoa, Círculo da Restauração): nada na hora de pôr
+      if (ef.sh) { area.d = ''; area.ti = ''; area.cu = ''; }
+    }
+    //  👥 o grupo escolhido com dano ou condição: os inimigos (a cura vai aos aliados)
+    if (ow.grupo && !area.lq && (area.d || area.co)) area.lq = 'inimigos';
+    return { area: area, p: p, ow: ow, ef: ef };
   }
+
+  // ── ✨ O QUE A MAGIA SOMA (12/12/2026, ideia 49) ─────────────────────
+  //  "Oração, dele só aprimorar a magia e poder colocar na área do Owlbear e já
+  //  contar os benefícios automáticos." O número de cada magia mora em
+  //  js/magias-efeitos-data.js (conferido com o texto do livro no teste); a
+  //  conta dos aprimoramentos ligados, do teto do círculo e da escolha é
+  //  D.efeitoDaMagia. A área do 🎯 leva o resultado, e o 🔆/⚡ do cartão também:
+  //  a ficha de quem recebe soma sozinha (sincronizarDeArea).
+  //  o maior círculo que a ficha lança ("bônus máximo limitado pelo círculo
+  //  máximo"); a magia de raça ou de poder vale pelo menos o círculo dela
+  function circuloMaxDaFicha(f, m) {
+    let c = 0;
+    (f.classes || []).forEach(l => { c = Math.max(c, magiasDaLinha(l, Math.max(0, l.nivel || 0)).circ || 0); });
+    return Math.max(c, (m && m.circulo) || 1);
+  }
+  //  `emMim`: quem recebe é quem lança (o Carisma da Aparência Perfeita é o dele)
+  function efeitoDaMagiaNaFicha(f, m, emMim) {
+    const T = window.GA_MAGIAS_EFEITO, b = daBase(m.mid);
+    if (!T || !b || !T[b.id] || !D.efeitoDaMagia) return null;
+    return D.efeitoDaMagia(T[b.id], { apr: m.apr || [], circ: circuloMaxDaFicha(f, m), esc: m.esc || '',
+      deus: String(f.divindade || '').trim(), atr: emMim ? (k => atr(f, k)) : null });
+  }
+  //  a magia sem forma no livro só vira círculo quando há o que entregar
+  function magiaTemOQueEntregar(m, b) {
+    return !!(window.GA_MAGIAS_EFEITO || {})[b.id] || dadosDaMagia(m).bases.length > 0;
+  }
+  //  ⚡ a magia em quem lança: alcance pessoal e sem área (Armadura Arcana)
+  function magiaEmMim(m) {
+    const b = daBase(m.mid), ow = b ? owDaMagia(m, b) : null;
+    return !!ow && /^\s*pessoal/i.test(ow.al) && !areaDesenhavelOw(ow.a);
+  }
+  const juntaEf = (...l) => l.filter(Boolean).join(' · ');
+  //  o texto em dois pedaços de até 80 letras (a regra do banco para a área do
+  //  pedido), partido entre os « · » — o Owlbear junta de novo
+  function emDoisDe80(s) {
+    const p = String(s || '').split(' · ').filter(Boolean);
+    let a = '';
+    while (p.length && (a ? a.length + 3 : 0) + p[0].length <= 80) a = juntaEf(a, p.shift());
+    if (!a && p.length) a = p.shift().slice(0, 80);
+    return [a, p.join(' · ').slice(0, 80)];
+  }
+  //  O que a área leva: o que os aliados ganham (`ba`) e o que os inimigos
+  //  sofrem (`bi`), a condição de quem falha (`co`) e quem ela pega (`lq`);
+  //  `fx` a magia de alvo — quem foi pego fica com o efeito, a área é só o
+  //  instante (p. 226); `au` a aura que anda com quem lança; `fo` quem lança
+  //  fica de fora; `du` a duração, quando o livro diz "veja texto".
+  function partesDoEfeito(ef, m, ow) {
+    const o = {};
+    [['ba', juntaEf(ef.a, ef.t)], ['bi', juntaEf(ef.i, ef.t)]].forEach(([k, s]) => {
+      const [x, y] = emDoisDe80(s);
+      if (x) o[k] = x;
+      if (y) o[k + '2'] = y;
+    });
+    if (ef.co) o.co = String(ef.co).slice(0, 40);
+    if (ef.lq === 'inimigos' || ef.lq === 'aliados') o.lq = ef.lq;
+    if (ef.au) o.au = 1;
+    else if (ef.fx || ow.grupo || ow.alvos) o.fx = 1;
+    if (ef.fora || (ef.sa && !m.eu)) o.fo = 1;
+    if (ef.du) o.du = String(ef.du).slice(0, 40);
+    return o;
+  }
+  //  ✋ a sustentada lançada pelo 🔆/⚡ do cartão: a linha nasce ligada ao 🔆
+  //  (`ea`), e largá-la encerra o efeito (largarNoMapa)
+  function sustentarEfeito(f, m, id) {
+    const ja = f.condicoesLivres.find(c => c.tipo === 'sustentada' && String(c.texto || '').trim() === m.nome);
+    if (ja && ja.ea && ja.ea !== id) largarNoMapa(f, [{ tipo: 'sustentada', ea: ja.ea }]);
+    if (ja) { ja.ea = id; ja.magia = true; }
+    else f.condicoesLivres.push({ id: novoId(), tipo: 'sustentada', texto: m.nome, magia: true, porTurno: '', porTurnoTipo: 'dano', turnos: 0, ea: id });
+    sujar(f.id, 'condicoesLivres');
+  }
+  //  o recado no cartão da magia (o mesmo lugar do 🎲 e do 🎯)
+  function avisoNaMagia(m, txt, ruim) {
+    const slot = 'magia:' + m.id;
+    resultados[slot] = ruim ? { erro: txt, curto: '✨ ' + m.nome } : { total: '✨', detalhe: esc(txt), curto: m.nome };
+    pintarResultado(slot);
+  }
+  //  🧹 os 🔆 de «cena» que esta ficha lançou (para o botão aparecer e o recado contar)
+  function meusCenaDe(f) {
+    const E = window.GA_EfeitosArea, todos = E && E.ativos ? E.ativos() : {};
+    return Object.keys(todos).filter(id => /^(?:eaf|owx)/.test(id) && todos[id] && todos[id].de === quem(f)
+      && /^\s*(?:1\s+)?cena\b/i.test(String(todos[id].duracao || ''))).length;
+  }
+  //  ✨ O QUE ELA SOMA, no cartão: com os aprimoramentos ligados, a escolha que
+  //  ela pede e o «eu também» das que o livro dá só a «seus aliados»
+  function blocoSomaDaMagia(f, m, i) {
+    const b = daBase(m.mid), e = b && (window.GA_MAGIAS_EFEITO || {})[b.id];
+    if (!e) return '';
+    const ef = efeitoDaMagiaNaFicha(f, m, magiaEmMim(m)), E = e.esc;
+    const sel = E ? `<label class="fi-mag-esc"><span>${esc(E.r)}</span>
+        <select class="fi-sel fi-sel--mini" data-campo="magias.${i}.esc" aria-label="${esc(E.r)} — ${esc(m.nome)}">
+          ${E.d ? '' : '<option value="">— escolha —</option>'}
+          ${E.o.map(o => `<option value="${esc(o)}"${(m.esc || E.d || '') === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}
+        </select></label>` : '';
+    if (!ef) return `<p class="fi-mag-soma"><span class="fi-mag-soma-tit">✨ Soma</span>${sel}
+        <span class="fi-mag-soma-l">com o aprimoramento ligado a magia faz outra coisa: o número fica por sua conta</span></p>`;
+    const l = [];
+    if (ef.a) l.push(['🛡', ef.lq || ef.i || ef.au ? 'aliados' : '', ef.a]);
+    if (ef.i) l.push(['⚔', 'inimigos', ef.i]);
+    if (ef.t) l.push(['◎', 'todos na área', ef.t]);
+    if (ef.co) l.push(['🌀', ef.lq === 'inimigos' ? 'inimigos que falharem' : 'quem falhar', ef.co]);
+    if (ef.pt || ef.ptd) l.push(['❤', '', (ef.pt || ef.ptd) + ' PV temporários']);
+    const eu = ef.sa ? `<button type="button" class="fi-mini fi-mag-eu" data-acao="magia-eu" data-i="${i}" aria-pressed="${!!m.eu}"
+        title="O livro dá esta magia a «seus aliados», sem o «você» que a Oração tem (aliado é a criatura amistosa a seu personagem, p. 11): quem lança fica de fora. Ligue se na sua mesa quem lança também recebe.">${m.eu ? '☑' : '☐'} eu também</button>` : '';
+    return `<p class="fi-mag-soma"><span class="fi-mag-soma-tit">✨ Soma</span>${sel}${eu}
+        ${l.map(x => `<span class="fi-mag-soma-l">${x[0]} ${x[1] ? '<em>' + esc(x[1]) + ':</em> ' : ''}${esc(x[2])}</span>`).join('')}
+        ${ef.soma ? '<span class="fi-mag-soma-l fi-mag-soma-nota">acumula com outras magias</span>' : ''}
+        ${ef.falta ? `<span class="fi-mag-soma-l fi-mag-soma-falta">⚠ escolha ${esc(E ? E.r : '')} acima para lançar</span>` : ''}</p>`;
+  }
+
   // ── ✨ OS PODERES COM ÁREA NO OWLBEAR (04/12/2026, pedido dele) ────
   //  Sacrários do Frade (regra comum do Deuses: padrão + 3 PM, esfera de 3m
   //  de raio em alcance curto, a cena; Ampliar Sacrário = 6m e médio), o
@@ -12175,6 +12330,8 @@
   //  em que ele não serve (sem alcance que suba, sem área) sai normal e ele
   //  continua armado.
   const PASSO_ALC = { toque: 'curto', curto: 'médio', 'médio': 'longo', medio: 'longo' };
+  //  👥 o raio do círculo do grupo, pelo alcance (p. 225)
+  const ALC_GRUPO = { curto: 9, 'médio': 30, medio: 30, longo: 90 };
   function modificadoresDaFicha(f) {
     const out = [];
     (f.poderes || []).forEach(p => {
@@ -12196,9 +12353,11 @@
     if (!a || !ow) return null;
     if (a.modo === 'alcance') {
       const k = String(ow.al || '').trim().toLowerCase(), novo = PASSO_ALC[k];
-      return novo ? Object.assign({}, ow, { al: novo }) : null;
+      if (!novo) return null;
+      //  👥 o grupo no alcance: o círculo cresce com o alcance
+      return Object.assign({}, ow, { al: novo }, ow.grupo ? { a: 'esfera com ' + ALC_GRUPO[novo] + 'm de raio centrada em você' } : {});
     }
-    if (!areaDesenhavelOw(ow.a) || ow.alvos) return null;
+    if (!areaDesenhavelOw(ow.a) || ow.alvos || ow.grupo) return null;
     let feito = false;
     const a2 = String(ow.a).replace(/(\d+(?:,\d+)?)(\s*m\b)/i, (s, v, r) => { feito = true; return String(Math.round(parseFloat(v.replace(',', '.')) * 20) / 10).replace('.', ',') + r; });
     return feito ? Object.assign({}, ow, { a: a2 }) : null;
@@ -12230,6 +12389,7 @@
     };
     const x = pedidoAreaDaMagia(f, m);
     if (!x) return;
+    if (x.ef && x.ef.falta) return avisa('escolha «' + x.ef.falta + '» no ✨ do cartão antes de lançar', true);
     if (!R || !R.publicar) return avisa('as rolagens da mesa não carregaram', true);
     //  🔥 (03/12/2026, pedido dele) o 🎯 só MIRA: o PM sai quando a área CAI no
     //  mapa (o fundo do mestre pede o gasto e ele chega por aplicarDeFora) —
@@ -12266,6 +12426,9 @@
   }
   //  a linha "largou" no log da mesa: o Owlbear tira a área daquele pedido
   function largarNoMapa(f, linhas) {
+    //  🔆 (ideia 49) a sustentada lançada pelo 🔆/⚡ do cartão: o efeito sai junto
+    const E = window.GA_EfeitosArea;
+    (linhas || []).forEach(c => { if (c && c.tipo === 'sustentada' && c.ea && E && E.remover && E.ativos()[c.ea]) E.remover(c.ea); });
     const R = window.GA_Rolagens;
     if (!R || !R.publicar) return;
     for (const c of linhas || []) {
@@ -12391,6 +12554,16 @@
     const owB = bOw ? owDaMagia(m, bOw) : null, owPm = bOw ? pmDaMagia(f, m).total : 0;
     const owHtml = !bOw ? '' : `<button type="button" class="fi-mag-ow" data-acao="owlbear-magia" data-i="${i}"
               title="🎯 Lançar ${esc(m.nome)} no Owlbear (${esc(owB.a)}${owB.al ? ', alcance ' + esc(owB.al) : ''}): a mira começa lá, no seu token, com o dano e a CD daqui${owPm ? ' — os ' + owPm + ' PM só saem quando a área cair no mapa (Esc lá desiste sem gastar; não use o 🔥 junto, senão paga duas vezes)' : ''}.">🎯</button>`;
+    //  🔆/⚡ (ideia 49) quem recebe o que ela soma — ou, a pessoal, em você
+    const efC = efeitoDaMagiaNaFicha(f, m), emMimC = !!efC && magiaEmMim(m);
+    //  ⚡ em você: o que soma ou os PV temporários; 🔆 nos outros: o que soma (os PV
+    //  temporários de outra ficha não passam pelo 🔆 — ficam à mão, como antes)
+    const temQuem = !!efC && (emMimC ? !!(efC.a || efC.t || efC.pt || efC.ptd) : !!(efC.a || efC.i || efC.t));
+    const quemHtml = !temQuem ? '' : emMimC
+      ? `<button type="button" class="fi-mini fi-mag-quem" data-acao="magia-em-mim" data-i="${i}" aria-label="Lançar ${esc(m.nome)} em você"
+              title="⚡ Lançar em você: o que ela soma (✨ no cartão) entra na sua ficha agora${pmDaMagia(f, m).total ? ' e saem os ' + pmDaMagia(f, m).total + ' PM (não use o 🔥 junto)' : ''}; o ✕ em «O que está me afetando» ou o fim da cena tiram.">⚡</button>`
+      : `<button type="button" class="fi-mini fi-mag-quem" data-acao="magia-quem" data-i="${i}" aria-label="Quem recebe ${esc(m.nome)}"
+              title="🔆 Quem recebe: abre a janela do efeito já preenchida com o que ${esc(m.nome)} soma — marque quem está nela (aliados e inimigos), e o número entra sozinho na ficha de cada um. Sem o Owlbear, é por aqui.">🔆</button>`;
     const fechada = estaFechada(m);
     //  data-busca: o que a 🔍 barra do cartão compara (ver aplicarFiltroMagias)
     return `
@@ -12416,7 +12589,7 @@
                   title="Gastar ${p.total} PM${p.trocado ? ' — o SEU custo é ' + p.base + ', no livro são ' + p.livro : ''}${p.extra ? ' (' + p.base + ' da magia + ' + p.extra + ' de aprimoramento)' : ''}${p.reducaoAplicada ? ' − ' + p.reducaoAplicada + ' de redução de custo' : ''} — os temporários saem primeiro"
             >🔥 ${p.total} PM</button>` : ''}
           ${rollHtml}
-          ${owHtml}
+          ${owHtml}${quemHtml}
           <button type="button" class="fi-mini fi-mini--x" data-acao="tira-magia" data-i="${i}"
                   title="Tirar ${esc(m.nome)} da ficha">✕</button>
           <span class="fi-res fi-res--mag" data-res="magia:${m.id}" hidden></span>
@@ -12432,6 +12605,7 @@
           ${seletorClasseMagia(f, m, i)}
           ${seletorAtrMagia(f, m, i)}
           ${blocoAprimoramentos(f, m, i)}
+          ${blocoSomaDaMagia(f, m, i)}
           ${caixaCustoPm(f, chavePmMagia(m), p.livro,
              p.livro ? p.livro + ' PM' : 'sem custo', m.nome, 'magia', true)}
           <input class="fi-txt fi-mag-obs" type="text" value="${esc(m.obs)}" data-campo="magias.${i}.obs"
@@ -13805,7 +13979,7 @@
           campo.indexOf('efeitosEmJogo.') === 0 ||   // trocar o alcance mostra/esconde a perícia e refaz os totais
           /^parceiros\.\d+\.(tipo|nivel)$/.test(campo) ||
           campo === 'tamanho' || campo === 'cdAtributo' || campo === 'pvAtr' ||
-          /^magias\.\d+\.(classe|atr)$/.test(campo)) return render();
+          /^magias\.\d+\.(classe|atr|esc)$/.test(campo)) return render();
       atualizarDerivados();
       return;
     }
@@ -14273,6 +14447,66 @@
       const m = magiaDoBotao(f, btn);
       if (m) mirarNoOwlbear(f, m);
       return;
+    },
+    //  🔆 (12/12/2026, ideia 49) quem recebe a magia: a janela do 🔆 já preenchida
+    'magia-quem'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn), E = window.GA_EfeitosArea, b = m && daBase(m.mid);
+      if (!m || !b || !E || !E.abrirCriar) return;
+      const ef = efeitoDaMagiaNaFicha(f, m);
+      if (!ef) return;
+      if (ef.falta) return avisoNaMagia(m, 'escolha «' + ef.falta + '» no ✨ do cartão antes de lançar', true);
+      const p = pmDaMagia(f, m), tem = pmAtual(f) + (f.pm.temp || 0);
+      if (p.total > tem) return avisoNaMagia(m, 'faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem, true);
+      const ow = owDaMagia(m, b), du = ef.du || ow.du, bonus = juntaEf(ef.a, ef.t), contra = juntaEf(ef.i, ef.t);
+      if (!bonus && !contra) return avisoNaMagia(m, 'com estes aprimoramentos ela não soma nada nos outros', true);
+      //  a de grupo (ou de área) já marca os de costume; a de alvo, só quem lança escolhe
+      const grupo = !!(ow.grupo || ef.au || (areaDesenhavelOw(ow.a) && !ow.alvos));
+      const fid = f.id;
+      E.abrirCriar(f, null, false, {
+        nome: m.nome, magia: b.nome, bonus: bonus, contra: contra, duracao: du, pm: p.total,
+        fora: !!(ef.fora || (ef.sa && !m.eu)),
+        marcar: grupo ? { jog: bonus ? 'aliado' : '', cri: contra ? 'inimigo' : '' } : {},
+        aoCriar: (id, pagar) => {
+          const fx = (dados.fichas || []).find(x => x.id === fid) || f;
+          if (pagar && p.total) aplicarDano(fx, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+          if (/^\s*sustentad/i.test(du)) { const mx = fx.magias.find(x => x.id === m.id) || m; sustentarEfeito(fx, mx, id); }
+          salvar(); render(); pintarPmLog();
+        },
+      });
+    },
+    //  ⚡ (ideia 49) a magia em quem lança: o 🔆 só com esta ficha, sem janela
+    'magia-em-mim'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn), E = window.GA_EfeitosArea, b = m && daBase(m.mid);
+      if (!m || !b) return;
+      const ef = efeitoDaMagiaNaFicha(f, m, true);
+      if (!ef) return;
+      if (ef.falta) return avisoNaMagia(m, 'escolha «' + ef.falta + '» no ✨ do cartão antes de lançar', true);
+      const p = pmDaMagia(f, m), tem = pmAtual(f) + (f.pm.temp || 0);
+      if (p.total > tem) return avisoNaMagia(m, 'faltam PM: ' + m.nome + ' custa ' + p.total + ' e você tem ' + tem, true);
+      const ow = owDaMagia(m, b), du = ef.du || ow.du, bonus = juntaEf(ef.a, ef.t);
+      let id = '';
+      if (bonus) {
+        if (!E || !E.lancarEm) return avisoNaMagia(m, 'os efeitos em área não carregaram nesta página', true);
+        id = E.lancarEm({ nome: m.nome, magia: b.nome, bonus: bonus, duracao: du, de: quem(f), alvo: { fichaId: f.id, nome: f.nome, uid: donoDe(f.id) || '' } },
+          err => { if (err) avisoNaMagia(m, err, true); });
+      }
+      if (p.total) aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+      //  ❤ os PV temporários: os do livro (Campo de Força 30) ou rolados (Vitalidade
+      //  Fantasma 2d10, no log da mesa). Magias não se acumulam entre si (p. 228): fica o maior
+      let pt = ef.pt || 0;
+      if (!pt && ef.ptd) { const r = rolar(ef.ptd, quem(f) + ' · ' + m.nome + ' — PV temporários', 'magia:' + m.id, '❤ ' + m.nome); pt = r ? r.total : 0; }
+      if (pt > (Number(f.pv.temp) || 0)) { f.pv.temp = pt; sujar(f.id, 'pv'); }
+      if (id && /^\s*sustentad/i.test(du)) sustentarEfeito(f, m, id);
+      salvar(); render(); pintarPmLog();
+      if (!ef.ptd) avisoNaMagia(m, '⚡ em você: ' + [bonus, pt ? pt + ' PV temporários' : '', p.total ? '−' + p.total + ' PM' : ''].filter(Boolean).join(' · '));
+      return;
+    },
+    //  ☐ eu também: a magia dos «seus aliados» pega quem lança (decisão da mesa)
+    'magia-eu'(e, btn, acao, f) {
+      const m = magiaDoBotao(f, btn);
+      if (!m) return;
+      if (m.eu) delete m.eu; else m.eu = true;
+      sujar(f.id, 'magias'); salvar(); return render();
     },
     // ── APRIMORAMENTOS ─────────────────────────────────────────────
     //  O que começa com "aumenta" ACUMULA (p. 171): o ＋ soma mais uma
@@ -14848,8 +15082,11 @@
       const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
       //  ×N (ideia 45) a conta dos que crescem na mesa
       const pilhas = pilhasContando(f).filter(fo => nomes.indexOf(fo.nome) < 0);
-      if (!n && !usos.length && !pilhas.length) return;
+      //  🔆 (ideia 49) as magias de cena que este personagem lançou acabam para todos
+      const lancou = meusCenaDe(f);
+      if (!n && !usos.length && !pilhas.length && !lancou) return;
       const partes = [];
+      if (lancou) partes.push(lancou === 1 ? 'a magia de «Cena» que você lançou (para todos)' : 'as ' + lancou + ' magias de «Cena» que você lançou (para todos)');
       if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
       if (nomes.length) partes.push('o uso de ' + nomes.join(', '));
       if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
@@ -14857,6 +15094,7 @@
         (pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
       if (n) { recusarDeArea(f, f.efeitosEmJogo.filter(ef => ef.duracao === 'cena')); f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
       if (usos.length || pilhas.length) fimDaCena(f);
+      if (lancou && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarCenaDe) window.GA_EfeitosArea.encerrarCenaDe(quem(f));
       salvar(); return render();
     },
     'ro-*'(e, btn, acao, f) { return acaoRegra(acao, btn, f); },
@@ -17679,6 +17917,9 @@
       return (f.magias || []).map(m => {
         let x = null;
         try { x = pedidoAreaDaMagia(f, m); } catch (e) { x = null; }
+        //  ✨ (ideia 49) a que ainda pede uma escolha (Físico Divino) fica de fora até
+        //  o jogador escolher no cartão: o mestre não lança "(escolha)" no mapa
+        if (x && x.ef && x.ef.falta) x = null;
         //  `sem`: faltam PM agora (o botão do Owlbear fica aceso com 🔍: só para ver)
         return x ? Object.assign({ i: String(m.id || '').slice(0, 40) }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
       }).filter(Boolean).slice(0, 12)
@@ -17954,7 +18195,7 @@
   function linhasDaArea(f, e) {
     const E = window.GA_EfeitosArea, mods = E && E.lerMods ? E.lerMods(e.texto, { divindade: f.divindade, tipo: tipoDaFicha(f) }) : [];
     return mods.map((m, k) => Object.assign({ id: 'ea_' + e.id + '_' + k, fonte: (e.nome + (e.de ? ' (' + e.de + ')' : '')).slice(0, 80), valor: m.v, alcance: m.alc, pericia: m.qual || '',
-      duracao: duracaoDeArea(e.duracao), somar: true, ativo: true, deArea: e.id, auto: 1, tx: D.textoDoEfeito([m]).slice(0, 120) }, e.magia ? { magia: 1 } : {}, e.soma ? { soma: 1 } : {}));
+      duracao: duracaoDeArea(e.duracao), somar: true, ativo: true, deArea: e.id, auto: 1, tx: D.textoDoEfeito([m]).slice(0, 120) }, e.magia ? { magia: 1 } : {}, e.soma ? { soma: 1 } : {}, e.arm ? { arm: 1 } : {}));
   }
   function acertarLinhasDaArea(f, daqui, todos) {
     const antes = f.efeitosEmJogo || [], nao = f.areaNao || [];

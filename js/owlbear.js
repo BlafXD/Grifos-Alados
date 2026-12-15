@@ -183,7 +183,10 @@
     const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
     const cd = Math.round(Number(a.cd)), pm = Math.round(Number(a.pm));
     return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40), co: t(a.co, 40),
-      cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined });
+      cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined,
+      //  ✨ (12/12/2026, ideia 49) o que a magia soma, e para quem (ver js/rolagens.js)
+      ba: t(a.ba, 80), ba2: t(a.ba2, 80), bi: t(a.bi, 80), bi2: t(a.bi2, 80), lq: a.lq === 'inimigos' || a.lq === 'aliados' ? a.lq : undefined,
+      fx: a.fx ? 1 : undefined, au: a.au ? 1 : undefined, fo: a.fo ? 1 : undefined });
   }
   function efeitosParaMapa() {
     const E = window.GA_EfeitosArea, saida = {};
@@ -284,6 +287,8 @@
         if (!p.nome) return 'o efeito em área desta área não existe mais';
         const mod = x => (x && typeof x === 'object' && Number(x.v) ? { v: Math.max(-99, Math.min(99, Math.round(Number(x.v)))), alc: String(x.alc || 'tudo').slice(0, 20) } : null);
         const novo = { nome: p.nome, bonus: p.bonus, contra: p.contra, alvos: alvos };
+        //  ⏳ (ideia 49) a duração da magia ("cena", "sustentada", "3 rodadas"): o fim do combate encerra a de cena
+        if (p.texto) novo.duracao = String(p.texto).slice(0, 40);
         if (mod(p.ma) || mod(p.mi)) novo.mod = { aliado: mod(p.ma), inimigo: mod(p.mi) };
         if (p.autor) novo.autor = String(p.autor).slice(0, 40);
         E.criarDoMapa(id, novo, falhou);

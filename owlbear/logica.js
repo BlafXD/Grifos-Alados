@@ -295,6 +295,8 @@ export function limparArea(m) {
     m: Number.isFinite(metros) && metros > 0 ? Math.min(300, metros) : 1.5,
     efeito: /^[A-Za-z0-9_-]{1,60}$/.test(String(o.efeito || '')) ? String(o.efeito) : '',
     nasce: !!o.nasce, criado: !!o.criado,
+    //  ✨ (ideia 49) a magia de alvo: a lista de quem foi pego é a do instante em que caiu
+    fx: !!o.fx,
     lado: Object.prototype.hasOwnProperty.call(LADOS_AREA, o.lado) ? o.lado : 'pj',
     cor: Object.prototype.hasOwnProperty.call(CORES_AREA, o.cor) ? o.cor : 'ouro',
     bonus: txt(o.bonus, 240), contra: txt(o.contra, 240),
@@ -497,6 +499,17 @@ export function limparPedidoArea(ar) {
   if (cd) o.cd = cd;
   //  🔥 o custo em PM (com os aprimoramentos): sai da ficha quando a área cai
   if (pm) o.pm = pm;
+  //  ✨ (12/12/2026, ideia 49) o que a magia soma: o que os aliados ganham (`ba`)
+  //  e os inimigos sofrem (`bi`) — no banco, em dois pedaços de 80; na lista da
+  //  vez, já juntos —, quem a condição pega (`lq`), e as marcas `fx` (magia de
+  //  alvo: quem foi pego fica com o efeito), `au` (aura: anda com quem lança) e
+  //  `fo` (quem lança fica de fora)
+  const dois = k => [txt(ar[k], 170), txt(ar[k + '2'], 80)].filter(Boolean).join(' · ').slice(0, 240);
+  const ba = dois('ba'), bi = dois('bi');
+  if (ba) o.ba = ba;
+  if (bi) o.bi = bi;
+  if (ar.lq === 'inimigos' || ar.lq === 'aliados') o.lq = ar.lq;
+  for (const k of ['fx', 'au', 'fo']) if (ar[k] === 1 || ar[k] === true) o[k] = 1;
   return o;
 }
 //  🎯 A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, cada
@@ -527,11 +540,18 @@ export function areaDoPedido(ar) {
   const f = lerAreaTexto(p.a), res = lerResistencia(p.r);
   const alcance = saiDeQuemLanca(f.forma) ? '' : lerAlcanceTexto(p.al);
   const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '', cond: p.co || '',
-    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.d || p.co ? 'todos' : p.cu ? 'aliados' : 'todos' });
+    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.lq || (p.d || p.co ? 'todos' : p.cu ? 'aliados' : 'todos') });
   const o = { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora, du: lerDuracaoTexto(p.du) };
   if (f.n) o.n = f.n;
   if (f.alt) o.alt = f.alt;
   if (p.pm) o.pm = p.pm;
+  //  ✨ (ideia 49) o 🔆 nasce com a área: o texto de cada lado e as marcas
+  if (p.ba) o.bonus = p.ba;
+  if (p.bi) o.contra = p.bi;
+  for (const k of ['fx', 'au', 'fo']) if (p[k]) o[k] = 1;
+  //  a peça posta em cima de quem recebe (Físico Divino em um aliado): quem está
+  //  debaixo dela recebe, seja ficha ou criatura — o lado é o do que ela faz
+  if (p.fx && /^\s*\d+ cubos? de 1,5\s?m\b/i.test(p.a) && !p.ba !== !p.bi) o.lado = p.ba ? 'aliados' : 'inimigos';
   return o;
 }
 //  ⇄ a outra forma que o livro dá (só a de várias peças: as linhas da Katana)
@@ -1197,7 +1217,10 @@ export function alvosPorEfeito(areas) {
   for (const a of areas || []) {
     if (!a.efeito) continue;
     const m = saida[a.efeito] || (saida[a.efeito] = {});
-    for (const x of a.dentro || []) m[(x.t + '_' + x.id).replace(/[.#$\[\]\/]/g, '_').slice(0, 100)] = { t: x.t, id: x.id, n: String(x.n || '').slice(0, 60), rel: x.rel };
+    //  ✨ (12/12/2026, ideia 49) a magia da ficha que só dá (Bênção) ou só tira
+    //  (Perdição): quem está do outro lado não entra na lista
+    const so = a.rq && a.nasce ? (a.bonus && !a.contra ? 'aliado' : a.contra && !a.bonus ? 'inimigo' : '') : '';
+    for (const x of a.dentro || []) if (!so || x.rel === so) m[(x.t + '_' + x.id).replace(/[.#$\[\]\/]/g, '_').slice(0, 100)] = { t: x.t, id: x.id, n: String(x.n || '').slice(0, 60), rel: x.rel };
   }
   return saida;
 }
@@ -1209,10 +1232,16 @@ export function alvosPorEfeito(areas) {
 //                    envio (`enviadas`: efeito → texto da lista); a área que ainda vai criar o
 //                    🔆 manda também nome e textos. Área que saiu do mapa → lista vazia, uma vez.
 //  `confiavel`: a lista do Grifos já chegou do banco (senão "sumiu" não quer dizer nada).
+//  ✨ (12/12/2026, ideia 49) A MAGIA DE ALVO (`fx`: Bênção, Físico Divino, o
+//  grupo no alcance): quem foi pego quando ela caiu fica com o efeito até o fim
+//  (p. 226) — depois de criado, a lista não muda mais, nem quando a área anda
+//  ou sai do mapa. O id `owx…` é o da que sai do mapa sozinha: o 🔆 continua.
+//  `texto`: a duração, para o 🔆 (o fim do combate encerra a de cena).
+export const textoDaDuracao = du => (du === 'cena' ? 'cena' : du === 'sust' ? 'sustentada' : /^r\d+$/.test(du || '') ? (du === 'r1' ? '1 rodada' : du.slice(1) + ' rodadas') : '');
 export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
   const lista = efeitos || {}, env = enviadas || {};
   const out = { marcarCriado: [], tirar: [], soltar: [], pedidos: [], enviadas: {} };
-  const vivas = [], criar = {};
+  const vivas = [], criar = {}, fixas = new Set();
   for (const a of areas || []) {
     if (!a.efeito) continue;
     const existe = !!lista[a.efeito], aCriar = a.nasce && !a.criado;
@@ -1224,7 +1253,9 @@ export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
       if (a.ma) criar[a.efeito].ma = a.ma;
       if (a.mi) criar[a.efeito].mi = a.mi;
       if (a.de) criar[a.efeito].autor = a.de;
+      if (textoDaDuracao(a.du)) criar[a.efeito].texto = textoDaDuracao(a.du);
     }
+    if (a.fx && (a.criado || (aCriar && existe))) { fixas.add(a.efeito); if (env[a.efeito]) out.enviadas[a.efeito] = env[a.efeito]; continue; }
     vivas.push(a);
   }
   const agora = alvosPorEfeito(vivas);
@@ -1236,7 +1267,7 @@ export function planoDasAreas(areas, efeitos, confiavel, enviadas) {
   }
   //  o 🔆 que tinha área e não tem mais (a área foi apagada): esvazia uma vez
   for (const e of Object.keys(env)) {
-    if (!agora[e] && lista[e] && env[e] !== '{}') out.pedidos.push({ efeito: e, alvos: {} });
+    if (!agora[e] && lista[e] && env[e] !== '{}' && !fixas.has(e) && !/^owx/.test(e)) out.pedidos.push({ efeito: e, alvos: {} });
   }
   return out;
 }

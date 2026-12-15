@@ -2914,8 +2914,7 @@
     const achados = ataquesDe(cr);
     if (!achados.length) return '';
     const bd = bonusVivosDistincao(cr);
-    const temExtra = !!(bd.ataque || bd.danoBonus || bd.danoDados.length), arDano = somaDaArea(cr, 'dano');
-    const notaDano = arDano ? ' — 🔆 ' + fontesDaArea(cr, 'dano') + ' ' + (arDano > 0 ? '+' : '−') + Math.abs(arDano) : '';
+    const temExtra = !!(bd.ataque || bd.danoBonus || bd.danoDados.length), naArea = modsDaArea(cr);
     return `
           ${chipsSituacaoCr(cr, ds, si)}
           ${cr.natural1 && regraCr(si, 'falhas') ? `<p class="mz-rm-recado" role="status">💀 1 natural em ${esc(cr.natural1)} <button type="button" class="mz-cond-add" data-acao="rolar-falha-critica" ${ds}>💥 Rolar a Falha Crítica</button> <button type="button" class="mz-cond-x" data-acao="rm-natural-x" ${ds} aria-label="Fechar">✕</button></p>` : ''}
@@ -2924,6 +2923,8 @@
               const st = situacaoCr(cr, a.corpo, si);
               const bonusFinal = _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma);
               const nota = (st.partes.length ? ' — situação: ' + st.partes.join(', ') : '') + (st.falha ? ' — e o d10 de falha (' + st.falha + '%)' : '');
+              const per = a.corpo ? 'luta' : 'pontaria', arDano = somaDaArea(cr, 'dano', per, naArea);
+              const notaDano = arDano ? ' — 🔆 ' + fontesDaArea(cr, 'dano', per, naArea) + ' ' + (arDano > 0 ? '+' : '−') + Math.abs(arDano) : '';
               const dadoFinal  = _somarDadoDano(a.dado, (bd.danoBonus || 0) + arDano, bd.danoDados);
               return `
               <span class="mz-atk-roll-linha">
@@ -9127,8 +9128,9 @@
   //  magias em linhas, e os testes. O mestre rola de lá; quem rola é AQUI,
   //  e a rolagem vai para o log da mesa como qualquer outra.
   function ataquesProntos(cr, si) {
-    const bd = bonusVivosDistincao(cr), arDano = somaDaArea(cr, 'dano');
+    const bd = bonusVivosDistincao(cr), naArea = modsDaArea(cr);
     return ataquesDe(cr).map(a => {
+      const arDano = somaDaArea(cr, 'dano', a.corpo ? 'luta' : 'pontaria', naArea);
       const st = situacaoCr(cr, a.corpo, si), dn = lerDentro(a.dentro);
       return { nome: a.nome, corpo: !!a.corpo, bonus: _somarBonusTexto(a.bonus, (bd.ataque || 0) + st.soma),
         dado: _somarDadoDano(a.dado, (bd.danoBonus || 0) + arDano, bd.danoDados), dentro: a.dentro || '', falha: st.falha || 0,
