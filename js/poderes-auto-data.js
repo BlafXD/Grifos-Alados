@@ -185,7 +185,8 @@
     'estilo-classico': [{ a: 'dano', v: 2, e: 'ataque', c: 1 }],   // Estilo Clássico — Heróis de Arton p. 87
     'faro-aprimorado': [{ a: 'pericia', k: 'intuicao', v: 2 }, { a: 'pericia', k: 'investigacao', v: 2 }, { a: 'pericia', k: 'percepcao', v: 2 }],   // Faro Aprimorado — Heróis de Arton p. 88
     'fragrancia-de-rosas': [{ a: 'pericia', k: 'diplomacia', v: 2 }],   // Fragrância de Rosas — Heróis de Arton p. 88
-    'furia-natural': [{ a: 'margem', v: 1, c: 1 }, { a: 'passo', v: 1, c: 1 }],   // Fúria Natural — Heróis de Arton p. 88
+    //  (12/12/2026, ideia 39) só nas armas naturais e só em fúria: a ficha liga sozinha
+    'furia-natural': [{ a: 'margem', alc: 'natural', v: 1, q: 'furia' }, { a: 'passo', alc: 'natural', v: 1, q: 'furia' }],   // Fúria Natural — Heróis de Arton p. 88
     'golpe-no-joelho': [{ a: 'margem', alc: 'cac', v: 2, c: 1 }],   // Golpe no Joelho — Heróis de Arton p. 89
     'ossos-afiados': [{ a: 'pericia', k: 'intimidacao', v: 2 }, { a: 'dano', v: 2, c: 1 }],   // Ossos Afiados — Heróis de Arton p. 90
     'pirata-oceanico': [{ a: 'ataque', v: 2, c: 1 }],   // Pirata Oceânico — Heróis de Arton p. 90
@@ -298,6 +299,12 @@
     'barbaro--sangue-dos-inimigos': [{ a: 'ataque', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }, { a: 'dano', v: 0, p: 1, x: 'pilha', max: 'nivel', c: 1 }],   // Sangue dos Inimigos — Tormenta20 p. 42
     'barbaro--enigma-do-aco': [{ a: 'ataque', v: 5, c: 1 }],   // Enigma do Aço — Heróis de Arton p. 55
     'barbaro--espiritualista': [{ a: 'pm', v: 0, p: 1, x: 'impar', cada: 1 }],   // Espiritualista — Heróis de Arton p. 55
+    //  (12/12/2026, ideia 39) o deslocamento da Savana vale sempre; o resto, só em
+    //  fúria (a condição 'furia': a ficha liga sozinha enquanto a Fúria vale)
+    'barbaro--furia-da-savana': [{ a: 'desloc', v: 3 }],   // Fúria da Savana — Tormenta20 p. 42
+    'barbaro--arremesso-violento': [{ a: 'passo', alc: 'arr', v: 1, q: 'furia' }],   // Arremesso Violento — Heróis de Arton p. 55
+    'barbaro--furia-bestial': [{ a: 'passo', alc: 'natural', v: 2, q: 'furia' }, { a: 'mult', alc: 'natural', v: 1, q: 'furia' }],   // Fúria Bestial — Heróis de Arton p. 55
+    'barbaro--furia-elemental': [{ a: 'danoDado', d: '1d12', e: 'energia', alc: 'furia', q: 'furia' }],   // Fúria Elemental — Heróis de Arton p. 56
     'barbaro--impiedoso': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Impiedoso — Heróis de Arton p. 56
     'barbaro--invocar-os-ancestrais': [{ a: 'dano', v: 0, p: 2, x: 'pilha', c: 1 }],   // Invocar os Ancestrais — Heróis de Arton p. 56
     'bardo--celebridade-artoniana': [{ a: 'pericias', v: 5, c: 1 }],   // Celebridade Artoniana — Heróis de Arton p. 57
@@ -317,6 +324,8 @@
     //  O dado faltava, e de armadura pesada ela não vale (11/12/2026)
     'cacador--escaramuca': [{ a: 'defesa', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, p: 3, x: 'req', req: 'Escaramuça', q: 'semPesada', c: 1 }, { a: 'danoDado', d: '1d8', req: 'Escaramuça', dReq: '1d12', q: 'semPesada', c: 1 }],   // Escaramuça — Tormenta20 p. 51 (e a Superior, p. 51)
     'cacador--espreitar': [{ a: 'pericias', v: 1, c: 1 }],   // Espreitar — Tormenta20 p. 51
+    //  (12/12/2026, ideia 41) só com a Marca em uso e o chip «A presa marcada» ligado
+    'cacador--ponto-fraco': [{ a: 'margem', v: 2, alc: 'presa' }],   // Ponto Fraco — Tormenta20 p. 51
     'cacador--heroi-do-povo': [{ a: 'defesa', v: 2 }, { a: 'resist', v: 2 }],   // Herói do Povo — Heróis de Arton p. 60
     'cacador--identificar-presas': [{ a: 'dano', v: 0, p: 1, x: 'pilha', c: 1 }],   // Identificar Presas — Heróis de Arton p. 60
     'cacador--laminas-guardias': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Lâminas Guardiãs — Heróis de Arton p. 60
@@ -380,9 +389,17 @@
     'frade--sacrario-das-sombras': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericias', v: 2, c: 1 }],   // Sacrário das Sombras — Deuses de Arton p. 41
 
     // ── Habilidades FIXAS de classe (aparecem pela classe e pelo nível) ────
-    'fixa:barbaro:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria — barbaro, 1º nível
+    'fixa:barbaro:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 },
+      //  (12/12/2026, ideia 39) o bônus da fúria em mais lugares, com o poder:
+      //  Fúria da Savana, também nas armas de arremesso (Tormenta20 p. 42);
+      //  Rigidez Selvagem, na Defesa, em Fortitude e em RD (Heróis de Arton p. 56)
+      { a: 'ataque', alc: 'arr', v: 2, c: 1, q: 'poder:barbaro--furia-da-savana' }, { a: 'dano', alc: 'arr', v: 2, c: 1, q: 'poder:barbaro--furia-da-savana' },
+      { a: 'defesa', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem' }, { a: 'pericia', k: 'fortitude', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem' },
+      { a: 'rd', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem', soma: 'furia' }],   // Fúria — barbaro, 1º nível
     'fixa:barbaro:Instinto Selvagem': [{ a: 'dano', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Instinto Selvagem — barbaro, 3º nível
-    'fixa:barbaro:Redução de Dano': [{ a: 'rd', v: 2, p: 2, x: 'classe', cada: 3, desde: 5, max: 10 }],   // Redução de Dano — barbaro, 5º nível
+    //  `soma` (12/12/2026, ideia 39): a Rigidez Selvagem soma o bônus da fúria NESTA RD
+    //  (Heróis de Arton p. 56), não disputa com ela
+    'fixa:barbaro:Redução de Dano': [{ a: 'rd', v: 2, p: 2, x: 'classe', cada: 3, desde: 5, max: 10, soma: 'barbaro' }],   // Redução de Dano — barbaro, 5º nível
     //  (12/12/2026, ideia 47) a Inspiração Marcial (Tormenta20 p. 45) e a Resoluta
     //  (Heróis de Arton p. 57) levam o mesmo bônus ao dano e à Defesa: valem só na
     //  ficha que tem o poder (`q: 'poder:…'`), e o PM a mais sobe os três juntos
@@ -390,6 +407,11 @@
       { a: 'defesa', v: 1, c: 1, q: 'poder:bardo--inspiracao-resoluta' }],   // Inspiração — bardo, 1º nível
     'fixa:bucaneiro:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — bucaneiro, 3º nível
     'fixa:cacador:Rastreador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Rastreador — cacador, 1º nível
+    //  (12/12/2026, ideia 41) a Marca da Presa: o 🎬 Usar paga o PM e o dado vale a
+    //  cena, só contra a presa (o chip «A presa marcada» dos Ataques); cada PM a
+    //  mais TROCA o dado pelo do passo seguinte (`passos`, Tormenta20 p. 50)
+    'fixa:cacador:Marca da Presa': [{ a: 'danoDado', d: '1d4', passos: ['1d4', '1d8', '1d12', '2d8', '2d10'], alc: 'presa', c: 1 }],   // Marca da Presa — cacador, 1º nível
+    'fixa:seteiro:Marca da Presa': [{ a: 'danoDado', d: '1d4', passos: ['1d4', '1d8', '1d12', '2d8', '2d10'], alc: 'presa', c: 1 }],   // Marca da Presa — seteiro, 1º nível (como a do caçador)
     'fixa:cavaleiro:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — cavaleiro, 1º nível
     'fixa:cavaleiro:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — cavaleiro, 2º nível
     //  O Bastião e a Montaria do caminho também estão na lista de poderes do
@@ -403,7 +425,13 @@
     'fixa:duelista:Duelo': [{ a: 'ataque', v: 2, c: 1 }, { a: 'dano', v: 2, c: 1 }],   // Duelo — duelista, 1º nível
     'fixa:duelista:Escola de Duelo': [{ a: 'defesa', v: 2, c: 1 }, { a: 'pericia', k: 'reflexos', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Escola de Duelo — duelista, 2º nível
     'fixa:duelista:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — duelista, 3º nível
-    'fixa:machado-de-pedra:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria — machado-de-pedra, 1º nível
+    'fixa:machado-de-pedra:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 },
+      //  (12/12/2026, ideia 39) o bônus da fúria em mais lugares, com o poder:
+      //  Fúria da Savana, também nas armas de arremesso (Tormenta20 p. 42);
+      //  Rigidez Selvagem, na Defesa, em Fortitude e em RD (Heróis de Arton p. 56)
+      { a: 'ataque', alc: 'arr', v: 2, c: 1, q: 'poder:barbaro--furia-da-savana' }, { a: 'dano', alc: 'arr', v: 2, c: 1, q: 'poder:barbaro--furia-da-savana' },
+      { a: 'defesa', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem' }, { a: 'pericia', k: 'fortitude', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem' },
+      { a: 'rd', v: 2, c: 1, q: 'poder:barbaro--rigidez-selvagem', soma: 'furia' }],   // Fúria — machado-de-pedra, 1º nível
     'fixa:machado-de-pedra:Machado de Pedra': [{ a: 'ataque', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1 }],   // Machado de Pedra — machado-de-pedra, 1º nível
     'fixa:machado-de-pedra:Instinto Selvagem': [{ a: 'dano', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Instinto Selvagem — machado-de-pedra, 3º nível
     'fixa:machado-de-pedra:Resiliência Primal': [{ a: 'rd', v: 3, p: 3, x: 'classe', cada: 3, desde: 5, max: 15 }],   // Resiliência Primal — machado-de-pedra, 5º nível
@@ -488,15 +516,17 @@
     'guerreiro--ambidestria': { q: 'turno', fim: 'proximo' },    // Tormenta20 p. 65: até o seu próximo turno
     'mobilidade': { q: 'turno', fim: 'proximo' },                // Heróis de Arton p. 79: até o início do seu próximo turno
     'mira-apurada': { q: 'turno', fim: 'turno' },                // Tormenta20 p. 128: até o fim do turno
+    'fixa:cacador:Marca da Presa': { q: 'cena', presa: 1, mais: { x: 'classe', desde: 1, cada: 4, v: 0 }, nota: 'só nos ataques contra a criatura analisada: o chip «A presa marcada» da 🎯 Situação' },   // Tormenta20 p. 50
+    'fixa:seteiro:Marca da Presa': { q: 'cena', presa: 1, mais: { x: 'classe', desde: 1, cada: 4, v: 0 }, nota: 'só nos ataques contra a criatura analisada: o chip «A presa marcada» da 🎯 Situação' },
     'cacador--tiro-de-abate': { q: 'turno', fim: 'turno', nota: 'a Marca da Presa multiplicada no crítico fica à mão' },   // Heróis de Arton p. 62: até o fim do turno
     'cavaleiro--torre-armada': { q: 'turno', fim: 'fimProximo', nota: 'só contra quem errou você' },   // Tormenta20 p. 55: até o fim do seu próximo turno, contra quem errou
     //  🎬 PELA CENA (35c, 11/12/2026). O Usar paga e liga; o bônus vale em
     //  tudo o que o poder soma (ataque, Defesa, perícia, RD) até o 🧹 Fim da
     //  cena ou o ✕. A nota diz o que a conta não sabe: contra quem, com que
     //  arma, a ação que custa, quando acaba antes.
-    'fixa:barbaro:Fúria': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // Tormenta20 p. 41: +1 PM a cada cinco níveis
-    'fixa:machado-de-pedra:Fúria': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // a do bárbaro
-    'furia-divina': { q: 'cena', nota: 'com a Fúria junto, ela também dura a cena' },   // Tormenta20 p. 134
+    'fixa:barbaro:Fúria': { q: 'cena', furia: 1, mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // Tormenta20 p. 41: +1 PM a cada cinco níveis
+    'fixa:machado-de-pedra:Fúria': { q: 'cena', furia: 1, mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'acaba antes se, no fim da rodada, você não tiver atacado nem sido alvo de efeito hostil' },   // a do bárbaro
+    'furia-divina': { q: 'cena', furia: 1, nota: 'com a Fúria junto, ela também dura a cena' },   // Tormenta20 p. 134
     'fixa:cavaleiro:Duelo': { q: 'cena', mais: { x: 'classe', desde: 2, cada: 5, v: 1 }, nota: 'só contra o oponente escolhido; atacar outro encerra' },   // Tormenta20 p. 53: +3 no 7º nível
     'fixa:duelista:Duelo': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 5, v: 1 }, nota: 'só contra o oponente escolhido; atacar outro encerra' },   // +3 no 6º nível
     'um-contra-um': { q: 'cena', nota: 'só contra o oponente escolhido; atacar outro encerra (com a habilidade Duelo, o livro troca este bônus por −1 PM)' },   // Guia de Deuses Menores p. 17
@@ -585,14 +615,6 @@
     'exercito-de-um-grupo-so':          { conta: ['aliado', 'aliados'], dura: 'cena', quando: 'cada aliado que forma o bando com você' },   // Heróis de Arton p. 95
   };
 
-  // ══ ⚡ A TABELA CRESCE (ideia 45, 11/12/2026) ═════════════════════════
-  //  A ficha guarda em `auto.ver` a versão da tabela que já conhece (1: os
-  //  poderes de 10/12; 2: os itens; 3: a revisão de 11/12). Aqui fica a
-  //  versão em que cada chave entrou ou mudou de número. Na ficha de versão
-  //  menor, o poder que ela já tem começa DESLIGADO e a faixa dos ✨ Poderes
-  //  pergunta, como na ficha de antes: o jogador pode ter escrito o bônus à
-  //  mão em «outros», e ele contaria duas vezes. Chave nova entra aqui com a
-  //  versão seguinte, e o VER_AUTO do js/ficha.js sobe junto (um teste confere).
   //  ═══ 👥 O PODER QUE VALE PARA OS ALIADOS (12/12/2026, ideia 47) ═══
   //  "A Inspiração do bardo poderia selecionar os aliados no Owlbear e aparecer
   //  automático na ficha deles." Quem usa (⚔ Usar) leva o mesmo bônus do uso aos
@@ -666,6 +688,15 @@
       nota: 'na forma você não fala, não empunha itens nem lança magias (a Magia Natural deixa); o equipamento some, mas o que está vestido continua valendo; a forma acaba se você ficar inconsciente ou morrer' },
   };
 
+  // ══ ⚡ A TABELA CRESCE (ideia 45, 11/12/2026) ═════════════════════════
+  //  A ficha guarda em `auto.ver` a versão da tabela que já conhece (1: os
+  //  poderes de 10/12; 2: os itens; 3: a revisão de 11/12; 4: os poderes em
+  //  fúria e a Marca da Presa, 12/12). Aqui fica a versão em que cada chave
+  //  entrou ou mudou de número. Na ficha de versão menor, o poder que ela já
+  //  tem começa DESLIGADO e a faixa dos ✨ Poderes pergunta, como na ficha de
+  //  antes: o jogador pode ter escrito o bônus à mão em «outros», e ele
+  //  contaria duas vezes. Chave nova entra aqui com a versão seguinte, e o
+  //  VER_AUTO do js/ficha.js sobe junto (um teste confere).
   window.GA_PODERES_AUTO_DESDE = {
     //  o que faltava
     'dupla-prontidao': 3, 'bolsoes-insanos': 3, 'citadino': 3, 'estirpe-arcana': 3, 'vitalidade-das-fadas': 3,
@@ -673,5 +704,35 @@
     'fixa:atleta:Corpo Ideal': 3,
     //  o que somava menos que o livro (e o jogador pode ter completado à mão)
     'dist-pistoleiro-rapido-no-gatilho': 3, 'dist-vigarista-aquele-papinho': 3,
+    //  (12/12/2026, ideia 39) o que só vale em fúria, e o deslocamento da Savana
+    'barbaro--furia-da-savana': 4, 'barbaro--arremesso-violento': 4, 'barbaro--furia-bestial': 4, 'barbaro--furia-elemental': 4, 'furia-natural': 4,
+    //  (ideia 41) o Ponto Fraco, contra a presa marcada
+    'cacador--ponto-fraco': 4,
+  };
+
+  //  ═══ 🎬 EM FÚRIA (12/12/2026, ideia 39) ═══
+  //  Enquanto a Fúria (ou a Fúria Divina) está valendo, a condição 'furia' dos
+  //  poderes que somam sozinhos é verdadeira: eles entram na conta sem ligar um
+  //  por um. Aqui, o que não é número vira lembrete no «afetando agora» e no
+  //  painel do turno (paráfrase curta; o texto é o do livro, no cartão), e os
+  //  PV temporários de quem entra em fúria.
+  window.GA_EM_FURIA = {
+    pvTemp: { 'barbaro--alma-de-bronze': 'nivel+for' },   // nível + Força (Tormenta20 p. 41)
+    lembra: {
+      'barbaro--espirito-inquebravel': 'Espírito Inquebrável: 0 PV ou menos não o deixa inconsciente',
+      'barbaro--frenesi': 'Frenesi: uma vez por rodada, ao agredir, 2 PM por mais um ataque',
+      'barbaro--furia-raivosa': 'Fúria Raivosa: 1 PM para seguir em fúria na rodada sem ataque',
+      'barbaro--revide': 'Revide: ferido corpo a corpo, 2 PM para atacar de volta (uma vez por rodada)',
+      'barbaro--sede-sanguinaria': 'Sede Sanguinária: crítico ou inimigo a 0 PV devolve 10 PV e 2 PM',
+      'barbaro--regeneracao-sobrenatural': 'Regeneração Sobrenatural: Cura Acelerada 5 abaixo da metade dos PV',
+      'barbaro--brado-vitorioso': 'Brado Vitorioso: crítico ou inimigo a 0 PV libera um brado como ação livre',
+      'barbaro--recuperacao-gutural': 'Recuperação Gutural: o brado dá PV temporários (metade do nível + Força)',
+      'barbaro--sangue-dos-inimigos': 'Sangue dos Inimigos: crítico ou inimigo a 0 PV soma +1 no ×N',
+      'furia-aterrorizante': 'Fúria Aterrorizante: ao entrar, inimigos em alcance curto abalados (Vontade CD Con)',
+      'dist-gigante-furia-dos-gigantes': 'Fúria dos Gigantes: ao entrar, 2 PM para crescer uma categoria (+2 For)',
+      'dist-gigante-arremesso-de-rochas': 'Arremesso de Rochas: movimento e 1 PM para arremessar uma rocha',
+      'dist-gigante-golpes-pesados': 'Golpes Pesados: 1 PM no ataque corpo a corpo para empurrar',
+      'dist-gigante-terremoto-da-furia': 'Terremoto da Fúria: movimento e 3 PM para a onda de choque de 9 m',
+    },
   };
 })();

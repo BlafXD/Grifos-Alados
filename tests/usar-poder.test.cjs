@@ -273,8 +273,10 @@ test('a tabela do ⚔ Usar: toda chave tem efeito em GA_PODERES_AUTO e o que div
     if (u.q === 'turno') assert.ok(['turno', 'proximo', 'fimProximo'].includes(u.fim), k + ': fim ' + u.fim);
     if (u.q === 'ataque' && u.fim) assert.equal(u.fim, 'turno', k + ': fim do de ataque');
     if (u.turno) assert.equal(u.q, 'ataque', k + ': «todo o turno» num poder de turno');
-    //  🎬 (35c) o PM a mais sem contador tem teto fixo ou o limite de PM por uso
-    if (u.mais) assert.ok(u.mais.v > 0 && (u.mais.x ? !u.mais.cada || u.mais.cada > 0 : u.mais.max != null || u.mais.pm > 0), k + ': mais');
+    //  🎬 (35c) o PM a mais sem contador tem teto fixo ou o limite de PM por uso;
+    //  (ideia 41) ou soma um número, ou troca o dado (os `passos` da Marca da Presa)
+    if (u.mais) assert.ok((u.mais.v > 0 || T[k].some(e => Array.isArray(e.passos) && e.passos.length > 1)) &&
+      (u.mais.x ? !u.mais.cada || u.mais.cada > 0 : u.mais.max != null || u.mais.pm > 0), k + ': mais');
     if (u.q === 'cena') assert.equal(u.fim, undefined, k + ': a cena não tem «fim» de turno');
     if (u.divide) assert.equal(T[k].map(e => e.a).sort().join(','), 'ataque,dano', k + ': divide');
     assert.ok(T[k].some(e => e.c), k + ': o efeito de usar é condicional (nasce desligado)');

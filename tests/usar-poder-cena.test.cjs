@@ -312,7 +312,8 @@ test('a tabela: todo 🎬 tem efeito, o PM a mais é coerente e as correções d
     assert.ok(Array.isArray(A[k]) && A[k].length, k + ' sem efeito');
     assert.ok(A[k].every(ef => ef.c), k + ': todo efeito do poder de cena nasce desligado (é o Usar que liga)');
     const m = U[k].mais;
-    if (m) assert.ok(m.v > 0 && (m.x || m.max != null || m.pm), k + ': o PM a mais precisa de escala, teto ou preço');
+    //  (ideia 41) o PM a mais soma um número ou troca o dado (os `passos` da Marca da Presa)
+    if (m) assert.ok((m.v > 0 || A[k].some(ef => Array.isArray(ef.passos) && ef.passos.length > 1)) && (m.x || m.max != null || m.pm), k + ': o PM a mais precisa de escala, teto ou preço');
     if (U[k].postura) assert.equal(U[k].pm, 2, k + ': a postura custa 2 PM (p. 54)');
     assert.equal(U[k].fim, undefined, k + ': a cena não tem «fim» de turno');
   }

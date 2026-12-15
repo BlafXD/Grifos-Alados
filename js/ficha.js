@@ -37,8 +37,9 @@
   const STORAGE_KEY = 'grifosAlados.fichasPersonagem';
   //  ⚡ A versão da tabela dos poderes que somam sozinhos que a ficha nova já
   //  conhece (ver `auto.ver` e o GA_PODERES_AUTO_DESDE do
-  //  js/poderes-auto-data.js): sobe junto com a maior versão de lá
-  const VER_AUTO = 3;
+  //  js/poderes-auto-data.js): sobe junto com a maior versão de lá. A 4 é a
+  //  dos poderes em fúria (12/12/2026, ideia 39)
+  const VER_AUTO = 4;
   //  🗡 (ideia 24) os tipos que um dano extra pode ter: os 11 do livro (p. 229),
   //  a perda de PV (não é dano: RD não reduz) e o veneno (perda de PV que a
   //  imunidade a veneno anula). 'arma' = o tipo da própria arma.
@@ -987,7 +988,8 @@
         if (n >= 0) limpo[k].n = Math.min(20, n);
         if (limpo[k].n != null && typeof x.nk === 'string' && x.nk) limpo[k].nk = x.nk.slice(0, 80);
       });
-      f.auto = a.ver ? { ver: a.ver >= VER_AUTO ? VER_AUTO : a.ver >= 2 ? 2 : 1, f: limpo } : { f: limpo };
+      //  a versão do meio fica a mesma (a 3, com a 4 de hoje): só não passa da de hoje
+      f.auto = a.ver ? { ver: Math.max(1, Math.min(VER_AUTO, parseInt(a.ver, 10) || 1)), f: limpo } : { f: limpo };
     }
 
     // ── O MINI-LOG DE PM (29/10/2026) ──────────────────────────────
@@ -2934,7 +2936,7 @@
     if (st && i < st.l.length) return st.l.charAt(i) === '1';
     return verAuto(f) >= (fo.item ? 2 : 1) && !autoTardia(f, fo) && !condAuto(fo, fo.efs[i]);
   }
-  function verAuto(f) { const v = f && f.auto && f.auto.ver; return v >= VER_AUTO ? VER_AUTO : v >= 2 ? 2 : v ? 1 : 0; }
+  function verAuto(f) { const v = parseInt(f && f.auto && f.auto.ver, 10) || 0; return v > 0 ? Math.min(VER_AUTO, v) : 0; }
   //  O poder que entrou na tabela (ou mudou de número) DEPOIS da versão que
   //  a ficha conhece: o jogador pode ter escrito o bônus à mão (ideia 45)
   function autoTardia(f, fo) {
@@ -3125,7 +3127,7 @@
   //  os dados da arma se multiplicam; bônus e dados extras ficam como estão).
   function extrasDoItemAuto(f, a) {
     if (!f || !a) return [];
-    return autoAtq(f, a, 'danoDado').map(x => ({ dado: x.ef.d, fonte: x.nome, tipo: x.ef.t || '', ativo: true, critico: false, auto: true }));
+    return autoAtq(f, a, 'danoDado').map(x => ({ dado: x.d || x.ef.d, fonte: x.nome, tipo: x.ef.t || (x.ef.e === 'energia' ? x.esc || '' : ''), ativo: true, critico: false, auto: true }));
   }
   //  "⚒ Certeira" / "⚡ Esquiva" — o nome com o ícone de onde veio; com
   //  `comItem`, o item entre parênteses (na Defesa, onde não se vê qual é)
@@ -3170,6 +3172,8 @@
   }
   function autoCondOk(f, q) {
     if (!q) return true;
+    //  🎬 'furia': a Fúria (ou a Fúria Divina) está valendo (12/12/2026, ideia 39)
+    if (q === 'furia') return emFuria(f);
     //  'poder:<pid>': a ficha tem aquele poder (a Inspiração Marcial muda o que
     //  a Inspiração dá; 12/12/2026, ideia 47)
     if (q.indexOf('poder:') === 0) { const id = q.slice(6); return (f.poderes || []).some(p => p && p.pid === id); }
@@ -3317,7 +3321,7 @@
         if (ef.e && !escolha) return;
         if (bate && !bate(ef, escolha, fo)) return;
         const v = uso ? valorComUso(f, ef, fo, uso) : valorAuto(f, ef, fo);
-        if (v || ef.a === 'danoDado') out.push({ nome: fo.nome, v: v, ef: ef, fo: fo, ic: uso ? icUso(uso) : (fo.ic || '⚡'), uso: uso || null });
+        if (v || ef.a === 'danoDado') out.push({ nome: fo.nome, v: v, ef: ef, fo: fo, ic: uso ? icUso(uso) : (fo.ic || '⚡'), uso: uso || null, esc: escolha, d: ef.passos && uso ? dadoDoPasso(ef, uso.mais) : ef.d });
       });
     });
     return acumulaItens(out);
@@ -3344,15 +3348,46 @@
         return (!!arma && arma.id === fo.itemId) || (!!mun && mun.id === fo.itemId);
       }
       if (ef.e === 'ataque') return !!a.id && esc === a.id;
-      return alcanceAtq(ef, a);
+      return alcanceAtq(ef, a, f);
     }, a);
   }
-  function alcanceAtq(ef, a) {
+  function alcanceAtq(ef, a, f) {
     const dist = a.pericia === 'pontaria';
     if (ef.alc === 'cac') return !dist;
     if (ef.alc === 'dist') return dist;
     if (ef.alc === 'cacArr') return !dist || ARMAS_ARREMESSO.indexOf(armaDoNome(a.nome)) >= 0;
+    //  (12/12/2026, ideia 39) a arma de arremesso atirada (a Fúria da Savana) e
+    //  a arma natural (a da Tabela 2-1 pelo nome, ou a que a forma pôs)
+    if (ef.alc === 'arr') return dist && ARMAS_ARREMESSO.indexOf(armaDoNome(a.nome)) >= 0;
+    if (ef.alc === 'natural') return ehArmaNatural(a);
+    //  onde o bônus da fúria vale: corpo a corpo e, com a Fúria da Savana, o arremesso
+    if (ef.alc === 'furia') return !dist || (!!f && temPid(f, 'barbaro--furia-da-savana') && ARMAS_ARREMESSO.indexOf(armaDoNome(a.nome)) >= 0);
+    //  (ideia 41) contra a presa: a Marca em uso e o chip «A presa marcada» ligado
+    if (ef.alc === 'presa') return !!f && !!(f.situacao || {}).presa && marcaAtiva(f);
     return true;
+  }
+  //  🎯 (12/12/2026, ideia 41) a Marca da Presa em uso
+  function marcaAtiva(f) {
+    return fontesUsaveis(f).some(fo => (usoTab(fo) || {}).presa && usosDe(f, fo.chave).some(x => x.dur));
+  }
+  function temMarcaDaPresa(f) { return fontesUsaveis(f).some(fo => (usoTab(fo) || {}).presa); }
+  //  O dado do passo: a Marca da Presa troca o dado a cada PM a mais
+  function dadoDoPasso(ef, n) { return ef.passos[Math.max(0, Math.min(ef.passos.length - 1, n || 0))]; }
+  function efDoUso(ef, x) { return ef.passos && x ? Object.assign({}, ef, { d: dadoDoPasso(ef, x.mais) }) : ef; }
+  function ehArmaNatural(a) {
+    if (!a) return false;
+    if (a.forma) return true;
+    const n = semAcento(String(a.nome || '')).replace(/[^a-z ]+/g, ' ').trim();
+    return !!armaNatural(n) || /^(arma natural|garras?|mordidas?|chifres?|chifrada|caudas?|presas?|ferrao|cascos?|marrada|pancada|pincas?|tentaculos?|tromba|bicada)\b/.test(n);
+  }
+  //  🎬 a Fúria em uso (a do bárbaro, a do machado-de-pedra, a Fúria Divina)
+  function emFuria(f) {
+    return fontesUsaveis(f).some(fo => (usoTab(fo) || {}).furia && usosDe(f, fo.chave).some(x => x.dur));
+  }
+  //  🎬 o que os poderes da fúria pedem que se lembre (só em fúria)
+  function lembretesDeFuria(f) {
+    const L = (window.GA_EM_FURIA || {}).lembra || {};
+    return emFuria(f) ? Object.keys(L).filter(pid => temPid(f, pid)).map(pid => L[pid]) : [];
   }
   //  A margem e o multiplicador de um ataque com o que os poderes somam
   //  (Ataque Preciso: 19 vira 17; ×2 vira ×3).
@@ -3528,6 +3563,11 @@
     if (U && U.divide && x.onde === 'ambos') v = Math.floor(v / 2);
     return v;
   }
+  //  O rótulo da escolha: o bônus, ou o dado do passo (a Marca da Presa: "2 PM (+1d8)")
+  function rotuloDoMais(f, fo, n) {
+    const U = usoTab(fo), ef = fo.efs[U && U.so ? U.so[0] : 0];
+    return ef && ef.passos ? '+' + dadoDoPasso(ef, n) : sinal(bonusDoUso(f, fo, n));
+  }
   //  O bônus que o uso dá, para o rótulo da escolha ("2 PM (+8)")
   function bonusDoUso(f, fo, mais) {
     const U = usoTab(fo), ef = fo.efs[U && U.so ? U.so[0] : 0];
@@ -3537,7 +3577,7 @@
   //  lado escolhido do que divide)?
   function usoCabe(f, fo, x, a) {
     const U = usoTab(fo);
-    return fo.efs.some((ef, i) => noUso(fo, i) && ALVO_ATQ[ef.a] && alcanceAtq(ef, a) && autoCondOk(f, ef.q) &&
+    return fo.efs.some((ef, i) => noUso(fo, i) && ALVO_ATQ[ef.a] && alcanceAtq(ef, a, f) && autoCondOk(f, ef.q) &&
       !(U && U.divide && x.onde && x.onde !== 'ambos' && x.onde !== ef.a));
   }
   //  ANTES de rolar um ataque: o uso preso nesta arma já serviu (o ataque
@@ -3557,7 +3597,7 @@
   //  ou o da perícia do teste (Luta, Pontaria; «testes de perícia» também)
   function usoEntrouNoAtaque(f, fo, a) {
     const per = a.pericia || 'luta';
-    return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q) && (ALVO_ATQ[ef.a] ? alcanceAtq(ef, a)
+    return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q) && (ALVO_ATQ[ef.a] ? alcanceAtq(ef, a, f)
       : ef.a === 'pericias' || (ef.a === 'pericia' && (ef.e === 'pericia' ? autoEscolha(f, fo, i) : ef.k) === per)));
   }
   //  DEPOIS de rolar o ataque, o dano ou o crítico: o uso pronto que coube
@@ -3576,7 +3616,7 @@
         //  devolve mais o PM. Se tem algo do DANO, deixa aqui uma cópia presa.
         if (!usoEntrouNoAtaque(f, fo, a)) return;
         if (dura.pm && !dura.serviu) { dura.serviu = 1; mudou = true; }
-        if (!fo.efs.some((ef, i) => noUso(fo, i) && DANO_USO.indexOf(ef.a) >= 0 && alcanceAtq(ef, a) && autoCondOk(f, ef.q))) return;
+        if (!fo.efs.some((ef, i) => noUso(fo, i) && DANO_USO.indexOf(ef.a) >= 0 && alcanceAtq(ef, a, f) && autoCondOk(f, ef.q))) return;
         const c = { t: novoTUso(f), pm: 0, atq: a.id };
         if (kp) c.kp = kp;
         st.u.push(c);
@@ -3767,6 +3807,16 @@
     sujar(f.id, 'auto');
     const r = { pm: pm, nome: fo.nome };
     if (x.dur) r.dur = x.dur;
+    //  🎯 (12/12/2026, ideia 41) quem marca a presa costuma atacá-la em seguida: o
+    //  chip «A presa marcada» liga sozinho (desligue ao atacar outra criatura)
+    if (U.presa && !(f.situacao || {}).presa) { f.situacao = f.situacao || {}; f.situacao.presa = true; sujar(f.id, 'situacao'); r.presa = true; }
+    //  🎬 (12/12/2026, ideia 39) quem entra em fúria com a Alma de Bronze recebe
+    //  PV temporários (nível + Força, Tormenta20 p. 41): vale o maior, como sempre
+    const PT = U.furia && (window.GA_EM_FURIA || {}).pvTemp;
+    if (PT) Object.keys(PT).filter(pid => temPid(f, pid)).forEach(pid => {
+      const v = PT[pid] === 'nivel+for' ? nivel(f) + atr(f, 'for') : 0;
+      if (v > (f.pv.temp || 0)) { f.pv.temp = v; sujar(f.id, 'pv'); r.pvTemp = v; }
+    });
     if (trocou.length) r.trocou = trocou;
     return r;
   }
@@ -3806,6 +3856,8 @@
     if (x.dur && fo && (window.GA_PODERES_GRUPO || {})[fo.tab] && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarPoderDe) window.GA_EfeitosArea.encerrarPoderDe(quem(f), fo.nome);
     //  ×N (ideia 45): acabou o uso, acabou a conta dele
     if (x.dur && fo && pilhaDe(fo) && !st.u.some(y => y.dur)) { delete st.n; delete st.nk; }
+    //  🎯 (ideia 41) acabou a Marca, sai o chip da presa
+    if (x.dur && fo && (usoTab(fo) || {}).presa && f.situacao && f.situacao.presa && !marcaAtiva(f)) { delete f.situacao.presa; sujar(f.id, 'situacao'); }
     const fim = acabou || (x.dur === 'cena' && !usoRecente(x));
     if (x.atq || !x.pm || x.serviu || (x.dur && fim)) {
       const r = { devolveu: 0, nome: fo ? fo.nome : '', dur: x.dur || '' };
@@ -3871,10 +3923,13 @@
   }
 
   //  ── O que se lê no cartão ──
-  const AUTO_ALC = { cac: ' corpo a corpo', dist: ' à distância', cacArr: ' corpo a corpo e de arremesso' };
+  const AUTO_ALC = { cac: ' corpo a corpo', dist: ' à distância', cacArr: ' corpo a corpo e de arremesso', arr: ' com arma de arremesso atirada', natural: ' com arma natural',
+    furia: ' onde a fúria vale', presa: ' contra a presa marcada' };
   const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura', semAmbidestria: 'sem Ambidestria', semEstiloDuas: 'sem o Estilo de Duas Armas', semMontaria: 'sem o poder Montaria',
     //  (12/12/2026, ideia 47) o que a Inspiração leva a mais com o poder do bardo
-    'poder:bardo--inspiracao-marcial': 'com o poder Inspiração Marcial', 'poder:bardo--inspiracao-resoluta': 'com o poder Inspiração Resoluta' };
+    'poder:bardo--inspiracao-marcial': 'com o poder Inspiração Marcial', 'poder:bardo--inspiracao-resoluta': 'com o poder Inspiração Resoluta',
+    //  (12/12/2026, ideia 39) em fúria, e o que a Fúria leva a mais com o poder
+    furia: 'em fúria', 'poder:barbaro--furia-da-savana': 'com o poder Fúria da Savana', 'poder:barbaro--rigidez-selvagem': 'com o poder Rigidez Selvagem' };
   function rotuloAuto(ef, v, escolha) {
     const s = sinal(v), alc = (ef.alc && AUTO_ALC[ef.alc]) || '';
     switch (ef.a) {
@@ -3898,9 +3953,9 @@
       //  Ajustada, lia como desconto — e a Reforçada e o golem AUMENTAM
       case 'penArm':   return 'penalidade de armadura ' + Math.abs(v) + (v < 0 ? ' menor' : ' maior');
       //  ⚒ os que só os itens têm
-      case 'passo':     return s + ' passo' + (Math.abs(v) === 1 ? '' : 's') + ' no dano';
+      case 'passo':     return s + ' passo' + (Math.abs(v) === 1 ? '' : 's') + ' no dano' + alc;
       case 'passoCrit': return s + ' passos no dano do crítico';
-      case 'danoDado':  return '+' + ef.d + (ef.t ? ' de ' + nomeTipoExtra(ef.t) : '') + ' no dano';
+      case 'danoDado':  { const t = ef.t || (ef.e === 'energia' ? escolha : ''); return '+' + ef.d + (t ? ' de ' + nomeTipoExtra(t) : '') + ' no dano' + alc; }
       case 'danoCrit':  return s + ' no dano do crítico';
       case 'margemX2':  return 'margem de ameaça dobrada';
       case 'cd':        return s + ' na CD das magias';
@@ -3926,13 +3981,17 @@
     }[ef.x] || '';
     return sinal(ef.p || 0) + ' ' + por + (ef.desde ? ', a partir do ' + ef.desde + 'º' : '') + (ef.max != null ? ', até ' + textoTeto(ef.max) : '');
   }
+  //  (12/12/2026, ideia 39) 'energia': o elemento escolhido uma vez (a Fúria Elemental)
+  const ENERGIAS_AUTO = [['acido', 'ácido'], ['eletricidade', 'eletricidade'], ['fogo', 'fogo'], ['frio', 'frio']];
   function seletorAuto(f, ef, fo, i, escolha) {
     const ops = ef.e === 'ataque'
       ? (f.ataques || []).filter(a => a.id).map(a => [a.id, a.nome || 'ataque sem nome'])
+      : ef.e === 'energia' ? ENERGIAS_AUTO
       : D.PERICIAS.map(P => [P.chave, P.nome]);
-    const vazio = ef.e === 'ataque' ? (ops.length ? 'em qual ataque?' : 'nenhum ataque na ficha') : 'em qual perícia?';
+    const vazio = ef.e === 'ataque' ? (ops.length ? 'em qual ataque?' : 'nenhum ataque na ficha') : ef.e === 'energia' ? 'qual elemento?' : 'em qual perícia?';
     return `<select class="fi-sel fi-sel--mini fi-auto-sel" data-auto-k="${esc(fo.chave)}" data-auto-ef="${i}"
-              aria-label="${ef.e === 'ataque' ? 'Em qual ataque' : 'Em qual perícia'} vale o ${esc(rotuloAuto(ef, valorAuto(f, ef, fo), ''))} de ${esc(fo.nome)}">
+              aria-label="${ef.e === 'energia' ? 'O elemento do ' + esc(rotuloAuto(ef, valorAuto(f, ef, fo), '')) + ' de ' + esc(fo.nome)
+                : (ef.e === 'ataque' ? 'Em qual ataque' : 'Em qual perícia') + ' vale o ' + esc(rotuloAuto(ef, valorAuto(f, ef, fo), '')) + ' de ' + esc(fo.nome)}">
         <option value="">${esc(vazio)}</option>
         ${ops.map(([v, n]) => `<option value="${esc(v)}"${v === escolha ? ' selected' : ''}>${esc(n)}</option>`).join('')}
       </select>`;
@@ -4124,7 +4183,7 @@
       : `<button type="button" class="fi-sit fi-usar-btn fi-usar-todo" data-acao="usar-turno" data-k="${esc(fo.chave)}"
                 aria-pressed="false" title="${esc('Usar ' + fo.nome + ' em todos os ataques até o fim do turno, sem um clique por ataque.')}">↻ todo o turno</button>`) : '';
     const selMais = mx ? `<select class="fi-sel fi-sel--mini fi-usar-sel" data-usar-mais="${esc(fo.chave)}" aria-label="Quantos PM em ${esc(fo.nome)}">
-        ${Array.from({ length: mx + 1 }, (_, n) => `<option value="${n}"${n === pr.mais ? ' selected' : ''}>${custoDoUso(f, fo, n)} PM (${esc(sinal(bonusDoUso(f, fo, n)))})</option>`).join('')}
+        ${Array.from({ length: mx + 1 }, (_, n) => `<option value="${n}"${n === pr.mais ? ' selected' : ''}>${custoDoUso(f, fo, n)} PM (${esc(rotuloDoMais(f, fo, n))})</option>`).join('')}
       </select>` : '';
     const selOnde = U.divide ? `<select class="fi-sel fi-sel--mini fi-usar-sel" data-usar-onde="${esc(fo.chave)}" aria-label="Onde vai o bônus de ${esc(fo.nome)}">
         ${Object.keys(ONDE_USO).map(k => `<option value="${k}"${k === pr.onde ? ' selected' : ''}>${esc(ONDE_USO[k])}</option>`).join('')}
@@ -7521,6 +7580,15 @@
     });
     return saida;
   }
+  //  🎬 (12/12/2026, ideia 39) em fúria: o que os poderes dela pedem que você
+  //  lembre (o que é número já está na conta)
+  function painelFuriaTurno(f) {
+    const l = lembretesDeFuria(f);
+    return l.length ? `<details class="fi-turno-bloco" open>
+        <summary>🎬 Em fúria <em>${l.length}</em></summary>
+        <ul class="fi-turno-furia">${l.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
+      </details>` : '';
+  }
   function painelPoderesTurno(f) {
     //  ⚔ (ideia 35) o que se usa num ataque mora na faixa ⚔ de «Seus ataques»:
     //  o 🔥 daqui pagaria sem pôr o bônus no ataque
@@ -7670,6 +7738,7 @@
         <div class="fi-turno-lista">${itens.map(linha).join('')}</div>`
         : '<p class="ga-modal-dica">Nada a resolver no começo deste turno. A sua vez está aberta.</p>'}
       <div class="fi-turno-saida" data-saida hidden></div>
+      ${painelFuriaTurno(f)}
       ${painelAtaquesTurno(f)}
       ${painelMagiasTurno(f)}
       ${painelPoderesTurno(f)}
@@ -8300,9 +8369,10 @@
   //  aqui que o 🧹 o encerra.
   function linhasUsoEmJogo(f) {
     return usosEmJogo(f).filter(u => u.x.dur).map(u => {
-      const partes = u.fo.efs.filter((ef, i) => noUso(u.fo, i) && autoCondOk(f, ef.q)).map(ef => rotuloAuto(ef, valorComUso(f, ef, u.fo, u.x), ''));
+      const partes = u.fo.efs.filter((ef, i) => noUso(u.fo, i) && autoCondOk(f, ef.q)).map(ef => rotuloAuto(efDoUso(ef, u.x), valorComUso(f, ef, u.fo, u.x), autoEscolha(f, u.fo, u.fo.efs.indexOf(ef))));
+      const lembra = (usoTab(u.fo) || {}).furia ? lembretesDeFuria(f) : [];
       return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">${icUso(u.x)} <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
-          <em>${esc(quandoComNota(u.fo, u.x))}</em></span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
+          <em>${esc(quandoComNota(u.fo, u.x))}</em>${lembra.length ? '<span class="fi-efj-lembra">' + esc('em fúria: ' + lembra.join(' · ')) + '</span>' : ''}</span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
     });
   }
   //  ×N (ideia 45) o de interruptor ligado (o que está em uso já tem linha)
@@ -9452,6 +9522,10 @@
     { k: 'camTotal', rot: 'Alvo com camuflagem total', falha: 50, dica: '50% de falha (1–5 no d10)' },
     { k: 'coberturaTotal', rot: 'Alvo com cobertura total', bloqueia: true, dica: 'o alvo não pode ser atacado' },
   ];
+  //  🎯 (12/12/2026, ideia 41) só para quem tem a Marca da Presa: o alvo é a criatura marcada
+  const SITUACOES_PODER = [
+    { k: 'presa', rot: 'A presa marcada', tem: temMarcaDaPresa, dica: 'o alvo é a criatura da sua Marca da Presa: o dado dela (e o Ponto Fraco) entram no ataque enquanto a Marca vale' },
+  ];
   //  As que só existem com uma regra opcional da mesa (js/regras-mesa.js).
   const SITUACOES_OPC = [
     { k: 'miraMembro', regra: 'mirados', rot: '🎯 Mirar em membro ou tronco', v: -5, dica: '−5 no ataque; acertando, o efeito crítico de menor severidade da parte' },
@@ -9460,7 +9534,7 @@
     { k: 'naCabeca', regra: 'escalando', rot: 'Na cabeça da criatura', v: 5, dica: 'ela conta como desprevenida contra você (Defesa −5); +2 na margem de ameaça e +1 no multiplicador' },
     { k: 'cobReflexos', regra: 'coberturaLeve', rot: 'Cobertura leve: +5 em Reflexos', dica: 'soma no 🎲 de Reflexos' },
   ];
-  const TODAS_SIT = SITUACOES.concat(SITUACOES_ALVO, SITUACOES_OPC);
+  const TODAS_SIT = SITUACOES.concat(SITUACOES_ALVO, SITUACOES_OPC, SITUACOES_PODER);
   function ehCorpoACorpo(a) { return (a && a.pericia) !== 'pontaria'; }
   //  O que as situações ligadas fazem NESTE ataque: {soma, partes[], falha%}
   function situacaoNoAtaque(f, a) {
@@ -9485,7 +9559,7 @@
     return `<div class="fi-situacao">
         <span class="fi-sit-tit">🎯 Situação <small>(Tabela 5-3, p. 239 — entra sozinha no 🎲 do ataque)</small></span>
         <span class="fi-sit-grupo"><em>Você:</em> ${SITUACOES.map(chip).join('')}</span>
-        <span class="fi-sit-grupo"><em>O alvo:</em> ${SITUACOES_ALVO.map(chip).join('')}</span>
+        <span class="fi-sit-grupo"><em>O alvo:</em> ${SITUACOES_ALVO.concat(SITUACOES_PODER.filter(x => x.tem(f))).map(chip).join('')}</span>
         ${opc.length ? `<span class="fi-sit-grupo"><em>Regras da mesa:</em> ${opc.map(chip).join('')}</span>` : ''}
         ${ligadas ? '<button type="button" class="fi-sit-limpar" data-acao="situacao-limpar">limpar</button>' : ''}
       </div>`;
@@ -14442,7 +14516,8 @@
       const r = usarPoder(f, btn.dataset.k || '');
       //  deu certo: o botão aceso já diz, e o aviso velho ("faltam PM") sai.
       //  🎬 a postura que saiu, sim, precisa ser dita (o botão dela apagou)
-      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.trocou ? '🎬 ' + fraseTrocouPostura(r) : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.trocou ? '🎬 ' + fraseTrocouPostura(r) : r.pvTemp ? '🛡 ' + r.pvTemp + ' PV temporários (Alma de Bronze)'
+        : r.presa ? '🎯 «A presa marcada» ligado nos Ataques: desligue ao atacar outra criatura' : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
       salvar(); render(); focarUso(secao, btn);
     },
     //  🐾 (12/12/2026, ideia 48) a forma: transformar e voltar ao normal

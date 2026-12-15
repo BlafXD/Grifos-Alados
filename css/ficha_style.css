@@ -6268,6 +6268,9 @@ html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
 /* o poder de turno em uso no «⚡ O que está me afetando agora» */
 .fi-efj-uso-txt { flex: 1 1 12rem; min-width: 0; }
 .fi-efj-uso-txt em { color: var(--text-dim); }
+/* 🎬 (12/12/2026, ideia 39) o que os poderes da fúria pedem que se lembre */
+.fi-efj-lembra { display: block; margin-top: 0.25rem; font-size: var(--fs-sm); color: var(--text-mid); }
+.fi-turno-furia { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: var(--fs-md); }
 @media (pointer: coarse) {
   .fi-usar .fi-usar-btn,
   .fi-usar .fi-usar-sel,
