@@ -383,7 +383,11 @@
     'fixa:barbaro:Fúria': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Fúria — barbaro, 1º nível
     'fixa:barbaro:Instinto Selvagem': [{ a: 'dano', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'percepcao', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 6, desde: 3 }],   // Instinto Selvagem — barbaro, 3º nível
     'fixa:barbaro:Redução de Dano': [{ a: 'rd', v: 2, p: 2, x: 'classe', cada: 3, desde: 5, max: 10 }],   // Redução de Dano — barbaro, 5º nível
-    'fixa:bardo:Inspiração': [{ a: 'pericias', v: 1, c: 1 }],   // Inspiração — bardo, 1º nível
+    //  (12/12/2026, ideia 47) a Inspiração Marcial (Tormenta20 p. 45) e a Resoluta
+    //  (Heróis de Arton p. 57) levam o mesmo bônus ao dano e à Defesa: valem só na
+    //  ficha que tem o poder (`q: 'poder:…'`), e o PM a mais sobe os três juntos
+    'fixa:bardo:Inspiração': [{ a: 'pericias', v: 1, c: 1 }, { a: 'dano', v: 1, c: 1, q: 'poder:bardo--inspiracao-marcial' },
+      { a: 'defesa', v: 1, c: 1, q: 'poder:bardo--inspiracao-resoluta' }],   // Inspiração — bardo, 1º nível
     'fixa:bucaneiro:Esquiva Sagaz': [{ a: 'defesa', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }, { a: 'pericia', k: 'reflexos', v: 1, p: 1, x: 'classe', cada: 4, desde: 3, q: 'semPesada' }],   // Esquiva Sagaz — bucaneiro, 3º nível
     'fixa:cacador:Rastreador': [{ a: 'pericia', k: 'sobrevivencia', v: 2 }],   // Rastreador — cacador, 1º nível
     'fixa:cavaleiro:Baluarte': [{ a: 'defesa', v: 2, c: 1 }, { a: 'resist', v: 2, c: 1 }],   // Baluarte — cavaleiro, 1º nível
@@ -507,9 +511,9 @@
     'dist-amazona-predadora': { q: 'cena', mais: { x: 'distOutros', v: 1 }, nota: 'ação de movimento; só contra o inimigo analisado e os do mesmo tipo' },   // Heróis de Arton p. 114: +1 PM por outro poder da distinção
     'guerreiro--xadrez-de-batalha': { q: 'cena', nota: 'ação de movimento; só contra a criatura analisada' },   // Heróis de Arton p. 69
     'ladino--fuga-formidavel': { q: 'cena', nota: 'ação completa; acaba se você fizer algo que não seja fugir' },   // Tormenta20 p. 73
-    'fixa:bardo:Inspiração': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'ação padrão; vale também para os aliados em alcance curto' },   // Tormenta20 p. 44: +2 PM a cada quatro níveis
+    'fixa:bardo:Inspiração': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'ação padrão; vale também para os aliados em alcance curto (o 🎯 e o 🔆 levam a eles)' },   // Tormenta20 p. 44: +2 PM a cada quatro níveis
     'pilar-de-heredrimm': { q: 'cena', nota: 'o deslocamento cai à metade' },   // Deuses de Arton p. 46
-    'dist-pacificador-presenca-do-bem': { q: 'cena', nota: 'ação de movimento; vale também para os aliados adjacentes e acaba para quem causar dano letal' },   // Deuses de Arton p. 117
+    'dist-pacificador-presenca-do-bem': { q: 'cena', nota: 'ação de movimento; vale também para os aliados adjacentes (o 🔆 leva a eles) e acaba para quem causar dano letal' },   // Deuses de Arton p. 117
     'revoada-de-texugos': { q: 'cena', nota: 'ação de movimento; a RD 5 de cada texugo gasto fica à mão' },   // Guia de Deuses Menores p. 48
     'bucaneiro--en-garde': { q: 'cena', nota: 'ação de movimento; só com arma corpo a corpo leve ou ágil' },   // Tormenta20 p. 48
     //  As posturas do cavaleiro (Tormenta20 p. 54): ação de movimento e 2 PM,
@@ -547,9 +551,9 @@
     'dist-dracomante-dracomancia': { q: 'turno', fim: 'proximo', nota: 'ao lançar uma magia; a resistência a magia +5 fica à mão' },   // Heróis de Arton p. 152
     //  🎬 pela cena
     'dist-tirano-ira-draconica': { q: 'cena', nota: 'o +2 na CD do Sopro Compartilhado e das habilidades mágicas fica à mão' },   // Deuses de Arton p. 141
-    'dist-dancarina-transe-dancante': { q: 'cena', nota: 'mova-se 6m por turno para manter; os aliados na aura e a ação de movimento a mais ficam à mão' },   // Deuses de Arton p. 84
+    'dist-dancarina-transe-dancante': { q: 'cena', nota: 'mova-se 6m por turno para manter; a ação de movimento a mais fica à mão; os aliados na aura recebem pelo 🎯 ou pelo 🔆' },   // Deuses de Arton p. 84
     'dist-detetive-tracar-perfil': { q: 'cena', nota: 'só contra a criatura do perfil; a CD das suas habilidades contra ela fica à mão' },   // Deuses de Arton p. 86
-    'fixa:santo:Ladainha de Combate': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'sustentada: 1 PM no começo de cada turno seu para manter (Tormenta20 p. 227); os aliados na aura ficam à mão' },
+    'fixa:santo:Ladainha de Combate': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'sustentada: 1 PM no começo de cada turno seu para manter (Tormenta20 p. 227); os aliados na aura recebem pelo 🎯 ou pelo 🔆' },
   };
 
   // ══ ×N: O BÔNUS QUE CRESCE NA MESA (ideia 45, 11/12/2026) ═══════════
@@ -589,6 +593,38 @@
   //  pergunta, como na ficha de antes: o jogador pode ter escrito o bônus à
   //  mão em «outros», e ele contaria duas vezes. Chave nova entra aqui com a
   //  versão seguinte, e o VER_AUTO do js/ficha.js sobe junto (um teste confere).
+  //  ═══ 👥 O PODER QUE VALE PARA OS ALIADOS (12/12/2026, ideia 47) ═══
+  //  "A Inspiração do bardo poderia selecionar os aliados no Owlbear e aparecer
+  //  automático na ficha deles." Quem usa (⚔ Usar) leva o mesmo bônus do uso aos
+  //  aliados: o 🎯 desenha um círculo do alcance em volta dele no Owlbear, o 🔆
+  //  abre a janela de quem recebe. Quem usou fica de fora (o bônus dele já vale
+  //  pelo uso). O efeito acaba quando o uso acaba (o 🧹 da cena, o ✕).
+  //    al        o alcance ('curto' = 9 m, Tormenta20 p. 225); `m`: o raio da aura
+  //    aura      a aura anda com quem usou, e quem entra ou sai dela ganha ou perde
+  //              (sem ela, quem estava no círculo quando usou fica com o bônus)
+  //    adj       os aliados adjacentes: sem círculo no mapa (marque na janela do 🔆)
+  //    lembra    o que vale para todos e a ficha não soma sozinha
+  //    aliados   { pid: lembrete } — o que o poder da ficha acrescenta e a ficha
+  //              de quem recebe não soma sozinha ({B}: o bônus do uso; {5B}: 5 ×)
+  //    inimigos  { pid: lembrete } — o que ele leva aos inimigos do alcance
+  //  Os lembretes cabem em 80 letras (o pedido do mapa corta ali).
+  window.GA_PODERES_GRUPO = {
+    //  "Você e todos os aliados em alcance curto" (Tormenta20 p. 44). Heróis de Arton
+    //  p. 57: a Revigorante dá PV temporários (5 × o bônus), a Espirituosa PM
+    //  temporários (o bônus, na primeira do combate); a Apresentação Impactante
+    //  alcança também os inimigos
+    'fixa:bardo:Inspiração': { al: 'curto',
+      aliados: { 'bardo--inspiracao-revigorante': '{5B} PV temporários (à mão)',
+        'bardo--inspiracao-espirituosa': '{B} PM temporários, se é a 1ª Inspiração do combate (à mão)' },
+      inimigos: { 'bardo--apresentacao-impactante': 'no próximo ataque ou resistência da cena, rola dois dados e usa o pior' } },
+    //  aura de 9 m, sustentada: você e os aliados dentro (Heróis de Arton p. 38)
+    'fixa:santo:Ladainha de Combate': { m: 9, aura: 1 },
+    //  aura de 9 m: você e os aliados dentro; a ação de movimento a mais (Deuses de Arton p. 84)
+    'dist-dancarina-transe-dancante': { m: 9, aura: 1, lembra: 'uma ação de movimento a mais por turno (à mão)' },
+    //  você e os aliados adjacentes; acaba para quem causar dano letal (Deuses de Arton p. 117)
+    'dist-pacificador-presenca-do-bem': { adj: 1, lembra: 'acaba para quem causar dano letal' },
+  };
+
   window.GA_PODERES_AUTO_DESDE = {
     //  o que faltava
     'dupla-prontidao': 3, 'bolsoes-insanos': 3, 'citadino': 3, 'estirpe-arcana': 3, 'vitalidade-das-fadas': 3,

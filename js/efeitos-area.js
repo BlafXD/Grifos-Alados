@@ -663,12 +663,23 @@
     return id;
   }
   //  🧹 o fim da cena de quem lançou: os 🔆 de magia dele que duram a cena
+  //  `de` é o nome do personagem que lançou (o do mapa também: o mestre grava
+  //  com o nome do token de onde a área saiu, cortado em 40 letras)
+  const mesmoDe = (ef, n) => String((ef && ef.de) || '').trim().slice(0, 40) === n.slice(0, 40);
   function encerrarCenaDe(de) {
     const n = String(de || '').trim();
     if (!n) return 0;
-    //  `de` é o nome do personagem que lançou (o do mapa também: o mestre grava
-    //  com o nome do token de onde a área saiu)
-    const ids = Object.keys(efeitos).filter(id => duraCena(id) && String(efeitos[id].de || '') === n);
+    const ids = Object.keys(efeitos).filter(id => duraCena(id) && mesmoDe(efeitos[id], n));
+    ids.forEach(remover);
+    return ids.length;
+  }
+  //  👥 (ideia 47) o uso de grupo acabou na ficha de quem usou: os 🔆 que ele levou
+  //  (pela janela, `eaf`, ou pelo mapa: `owx`, ou `ow` a aura) saem — pelo nome
+  //  do poder e de quem usou
+  function encerrarPoderDe(de, nome) {
+    const d = String(de || '').trim(), n = String(nome || '').trim();
+    if (!d || !n) return 0;
+    const ids = Object.keys(efeitos).filter(id => /^(?:eaf|ow)/.test(id) && mesmoDe(efeitos[id], d) && String(efeitos[id].nome || '').trim() === n);
     ids.forEach(remover);
     return ids.length;
   }
@@ -743,6 +754,7 @@
     remover: remover,
     lancarEm: lancarEm,
     encerrarCenaDe: encerrarCenaDe,
+    encerrarPoderDe: encerrarPoderDe,
     criarDoMapa: criarDoMapa,
     trocarAlvos: trocarAlvos,
     lerMods: lerMods,

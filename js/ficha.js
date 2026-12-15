@@ -3160,6 +3160,9 @@
   }
   function autoCondOk(f, q) {
     if (!q) return true;
+    //  'poder:<pid>': a ficha tem aquele poder (a Inspiração Marcial muda o que
+    //  a Inspiração dá; 12/12/2026, ideia 47)
+    if (q.indexOf('poder:') === 0) { const id = q.slice(6); return (f.poderes || []).some(p => p && p.pid === id); }
     //  Estilo de Duas Armas: quem tem Ambidestria não sofre a penalidade (Tormenta20 p. 125)
     if (q === 'semAmbidestria') return !(f.poderes || []).some(p => p && (p.pid === 'cacador--ambidestria' || p.pid === 'guerreiro--ambidestria'));
     //  e a Ambidestria de quem tem os dois: ataca pelo Estilo, que fica sem penalidade
@@ -3789,6 +3792,8 @@
     if (i < 0) return null;
     const x = st.u.splice(i, 1)[0];
     sujar(f.id, 'auto');
+    //  👥 (ideia 47) o uso de grupo acabou: o que ele levou aos aliados acaba junto
+    if (x.dur && fo && (window.GA_PODERES_GRUPO || {})[fo.tab] && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarPoderDe) window.GA_EfeitosArea.encerrarPoderDe(quem(f), fo.nome);
     //  ×N (ideia 45): acabou o uso, acabou a conta dele
     if (x.dur && fo && pilhaDe(fo) && !st.u.some(y => y.dur)) { delete st.n; delete st.nk; }
     const fim = acabou || (x.dur === 'cena' && !usoRecente(x));
@@ -3857,7 +3862,9 @@
 
   //  ── O que se lê no cartão ──
   const AUTO_ALC = { cac: ' corpo a corpo', dist: ' à distância', cacArr: ' corpo a corpo e de arremesso' };
-  const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura', semAmbidestria: 'sem Ambidestria', semEstiloDuas: 'sem o Estilo de Duas Armas', semMontaria: 'sem o poder Montaria' };
+  const AUTO_Q = { pesada: 'com armadura pesada', semPesada: 'sem armadura pesada', semArmadura: 'sem armadura', armadura: 'de armadura', semAmbidestria: 'sem Ambidestria', semEstiloDuas: 'sem o Estilo de Duas Armas', semMontaria: 'sem o poder Montaria',
+    //  (12/12/2026, ideia 47) o que a Inspiração leva a mais com o poder do bardo
+    'poder:bardo--inspiracao-marcial': 'com o poder Inspiração Marcial', 'poder:bardo--inspiracao-resoluta': 'com o poder Inspiração Resoluta' };
   function rotuloAuto(ef, v, escolha) {
     const s = sinal(v), alc = (ef.alc && AUTO_ALC[ef.alc]) || '';
     switch (ef.a) {
@@ -3974,7 +3981,9 @@
   function faixaAuto(f, chave) {
     const fo = fonteAuto(f, chave);
     if (!fo) return '';
-    const chips = fo.efs.map((ef, i) => chipAuto(f, fo, i, false)).join('');
+    //  o que só vale com OUTRO poder (a Inspiração Marcial) nem aparece sem ele:
+    //  diferente da armadura, não é coisa que muda no meio da cena
+    const chips = fo.efs.map((ef, i) => (/^poder:/.test(ef.q || '') && !autoCondOk(f, ef.q)) ? '' : chipAuto(f, fo, i, false)).join('');
     //  ⚔ (ideia 35) o poder que se usa num ataque: o Usar mora aqui também
     const usar = usoTab(fo) ? `<span class="fi-auto-usar">${controleUso(f, fo)}</span>` : '';
     return `<div class="fi-auto" role="group" aria-label="O que ${esc(fo.nome)} soma na ficha">
@@ -4070,6 +4079,26 @@
   //  ⏱ O poder de turno: o botão aceso enquanto o uso DURA. ↻ O poder de
   //  ataque sem PM com o atalho «todo o turno» ganha o segundo botão.
   //  🎬 O da cena, igual ao de turno: aceso enquanto vale; clicar encerra.
+  // ── 👥 O PODER QUE VALE PARA OS ALIADOS (12/12/2026, ideia 47) ──────
+  //  Pedido dele: "a Inspiração do bardo poderia selecionar os aliados no
+  //  Owlbear e aparecer automático na ficha deles". O bardo usa (⚔ Usar: o PM
+  //  sai e o bônus liga nele); enquanto vale, o 🎯 leva o MESMO bônus aos
+  //  aliados pelo mapa (o círculo do alcance em volta dele) e o 🔆 abre a
+  //  janela de quem recebe. O texto é o que o uso dá agora (os PM a mais, a
+  //  Inspiração Marcial e a Resoluta); quem usou fica de fora (o bônus dele já
+  //  vale pelo uso). Acaba quando o uso acaba (o 🧹, o ✕): os 🔆 saem junto.
+  function grupoDoPoder(f, fo) {
+    const G = fo && (window.GA_PODERES_GRUPO || {})[fo.tab];
+    if (!G || !usoTab(fo)) return null;
+    const x = usosDe(f, fo.chave).find(u => u.dur);
+    if (!x) return null;
+    const tem = pid => (f.poderes || []).some(p => p && p.pid === pid), B = bonusDoUso(f, fo, x.mais || 0);
+    const lembretes = o => Object.keys(o || {}).filter(tem).map(pid => o[pid].replace(/\{5B\}/g, () => String(5 * B)).replace(/\{B\}/g, () => String(B)));
+    const ba = fo.efs.filter((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q)).map(ef => [ef, valorComUso(f, ef, fo, x)])
+      .filter(p => p[1]).map(p => rotuloAuto(p[0], p[1], '')).concat(lembretes(G.aliados), G.lembra ? [G.lembra] : []).join(' · ')
+      .replace(/\b1 (PV|PM) temporários/g, (s, k) => '1 ' + k + ' temporário');
+    return { G: G, x: x, ba: ba, bi: lembretes(G.inimigos).join(' · '), r: Number(G.m) || ALC_GRUPO[G.al] || 9 };
+  }
   function controleUso(f, fo) {
     const U = usoTab(fo);
     if (!U || !usoServe(f, fo)) return '';
@@ -4107,8 +4136,20 @@
     return `<span class="fi-usar-item">
         <button type="button" class="fi-sit fi-usar-btn${pronto ? ' fi-sit--on' : ''}${cara ? ' fi-usar-btn--cara' : ''}"
                 data-acao="${pronto ? 'usar-tira' : 'usar-poder'}" data-k="${esc(fo.chave)}"${pronto ? ' data-t="' + pronto.t + '"' : ''}
-                aria-pressed="${!!pronto}" title="${esc(dica)}">${ic} ${esc(fo.nome)}${pm ? ' · ' + pm + ' PM' : ''}${pronto ? ' ✓' : ''}</button>${todo}${selMais}${selOnde}
+                aria-pressed="${!!pronto}" title="${esc(dica)}">${ic} ${esc(fo.nome)}${pm ? ' · ' + pm + ' PM' : ''}${pronto ? ' ✓' : ''}</button>${todo}${selMais}${selOnde}${botoesDoGrupo(f, fo)}
       </span>`;
+  }
+  //  👥 os dois botões do poder de grupo, enquanto o uso vale
+  function botoesDoGrupo(f, fo) {
+    const g = grupoDoPoder(f, fo);
+    if (!g || !g.ba) return '';
+    const k = esc(fo.chave), quemGanha = g.ba + (g.bi ? '; os inimigos dentro: ' + g.bi : '');
+    //  o adjacente não tem círculo: quem está ao lado se marca na janela
+    const mapa = g.G.adj ? '' : `<button type="button" class="fi-sit fi-usar-btn fi-usar-ow" data-acao="grupo-mapa" data-k="${k}" aria-label="${esc('Levar ' + fo.nome + ' aos aliados no Owlbear')}"
+              title="${esc('🎯 No Owlbear: ' + (g.G.aura ? 'uma aura de ' + g.r + ' m que anda com você — quem estiver dentro ganha ' : 'um círculo de ' + g.r + ' m em volta de você — quem estiver dentro agora ganha ') + quemGanha + ', na ficha. Você já tem pelo uso. Acaba quando o seu uso acabar.')}">🎯</button>`;
+    return mapa + `<button type="button"
+              class="fi-sit fi-usar-btn fi-usar-aliados" data-acao="grupo-quem" data-k="${k}" aria-label="${esc('Quem recebe ' + fo.nome)}"
+              title="${esc('🔆 Quem recebe: marque os aliados na janela do efeito — ' + quemGanha + ' entra sozinho na ficha de cada um, até o seu uso acabar.')}">🔆</button>`;
   }
   function fraseTirouUso(r) {
     return r.devolveu ? '↩ ' + r.nome + ' desfeito: voltaram ' + r.devolveu + ' PM'
@@ -14282,6 +14323,31 @@
       //  🎬 a postura que saiu, sim, precisa ser dita (o botão dela apagou)
       recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.trocou ? '🎬 ' + fraseTrocouPostura(r) : '', !!r.erro, btn.dataset.k, ondeDoUso(btn));
       salvar(); render(); focarUso(secao, btn);
+    },
+    //  👥 (12/12/2026, ideia 47) o uso de grupo: pelo mapa ou pela janela do 🔆
+    'grupo-mapa'(e, btn, acao, f) {
+      const fo = fonteAuto(f, btn.dataset.k || ''), g = grupoDoPoder(f, fo), R = window.GA_Rolagens;
+      if (!g || !g.ba) return;
+      const diz = (t, ruim) => { recadoDoUso(f, t, ruim, btn.dataset.k, ondeDoUso(btn)); render(); };
+      if (!R || !R.publicar) return diz('⚠ as rolagens da mesa não carregaram', true);
+      const [ba, ba2] = emDoisDe80(g.ba), [bi, bi2] = emDoisDe80(g.bi);
+      //  sem PM (já saiu no Usar) e sem duração (acaba com o uso): o mapa só pega quem está dentro
+      if (g.G.adj) return;
+      //  a aura anda com quem usou (quem entra ganha, quem sai perde); o resto
+      //  pega quem está no círculo agora e fica (como a magia de alvo)
+      const area = Object.assign({ n: fo.nome, q: quem(f), a: 'esfera com ' + g.r + 'm de raio centrada em você', al: 'pessoal' }, g.G.aura ? { au: 1 } : { fx: 1 }, { fo: 1 },
+        ba ? { ba: ba } : {}, ba2 ? { ba2: ba2 } : {}, bi ? { bi: bi } : {}, bi2 ? { bi2: bi2 } : {});
+      const r = R.publicar({ criatura: '🎯 ' + quem(f) + ' · ' + fo.nome, pericia: 'levar aos aliados no Owlbear', formula: esc(g.r + ' m em volta · ' + g.ba),
+        tipo: 'chat', fichaId: f.id, area: area });
+      if (r === 'escondida') return diz('⚠ 🙈 as suas rolagens estão escondidas, e o pedido ficou só aqui: desligue o 🙈', true);
+      if (r !== 'ok') return diz('⚠ entre na mesa (podendo escrever) para mandar ao Owlbear', true);
+      diz('🎯 ' + fo.nome + ' foi para o Owlbear: ' + (g.G.aura ? 'a aura nasce presa em você' : 'o círculo nasce em você') + ', e quem estiver dentro ganha ' + g.ba);
+    },
+    'grupo-quem'(e, btn, acao, f) {
+      const fo = fonteAuto(f, btn.dataset.k || ''), g = grupoDoPoder(f, fo), E = window.GA_EfeitosArea;
+      if (!g || !g.ba || !E || !E.abrirCriar) return;
+      E.abrirCriar(f, null, false, { nome: fo.nome, magia: '', bonus: g.ba, contra: g.bi, duracao: '', pm: 0, fora: true,
+        marcar: { jog: 'aliado', cri: g.bi ? 'inimigo' : '' } });
     },
     'usar-tira'(e, btn, acao, f) {
       const r = tirarUso(f, btn.dataset.k || '', btn.dataset.t);

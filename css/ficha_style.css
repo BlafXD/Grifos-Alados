@@ -6233,6 +6233,10 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-usar-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
 .fi-usar-btn--cara { opacity: 0.6; }
 .fi-usar-sel { max-width: 10rem; min-width: 0; }
+/* 👥 (12/12/2026, ideia 47) a Inspiração aos aliados: o 🎯 só nas mesas que jogam no
+   Owlbear (o `ga-com-owlbear` do js/rolagens.js, como o 🎯 das magias) */
+.fi-usar-ow { display: none; }
+html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
 .fi-usar-recado { width: 100%; margin: 0; font-size: var(--fs-md); color: var(--text-mid); }
 .fi-usar-recado--erro { color: var(--carmim); }
 /* o recado no cartão DOBRADO (quem clicou foi o selo ⚔ do cabeçalho) ocupa a linha inteira da grade */
