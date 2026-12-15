@@ -978,6 +978,20 @@ test('lógica: 🎯 alcance e resistência como o livro escreve', async () => {
   assert.deepEqual(json(L.lerResistencia('Vontade desacredita')), { teste: 'vontade', passou: 'nada' }, 'a ilusão desacreditada não faz nada');
   assert.deepEqual(json(L.lerResistencia('Fortitude parcial')), { teste: 'fortitude', passou: 'metade' }, 'parcial: metade, o mestre acerta');
   assert.deepEqual(json(L.lerResistencia('')), { teste: '', passou: 'metade' });
+  //  (12/12/2026, da mesa dele) o sopro do dragão: a metade é do DANO, o "evita" é da condição
+  assert.deepEqual(json(L.lerResistencia('Reflexos reduz à metade e evita a condição')), { teste: 'reflexos', passou: 'metade' });
+  assert.deepEqual(json(L.lerResistencia('Fortitude reduz o dano à metade e anula a condição')), { teste: 'fortitude', passou: 'metade' });
+  assert.deepEqual(json(L.lerResistencia('Fort evita')), { teste: '', passou: 'nada' }, 'sem metade escrita, o "evita" continua valendo');
+});
+test('lógica: 🌀 a condição de quem falha viaja com a área (o Em Chamas do sopro, 12/12/2026)', async () => {
+  const L = await logica();
+  const p = L.areaDoPedido({ n: 'Sopro de Fogo', q: 'Dragão Adulto', a: 'cone de 18m', r: 'Reflexos reduz à metade e evita a condição', d: '12d12', ti: 'fogo', cd: 32, co: 'Em Chamas' });
+  assert.deepEqual(json(p.hora), { dano: '12d12', tipo: 'fogo', cura: '', temp: 0, cond: 'Em Chamas', teste: 'reflexos', cd: 32, passou: 'metade', quem: 'todos' });
+  assert.equal(L.resumoDaHora(p.hora), '💥 12d12 de fogo · 🌀 Em Chamas · Reflexos CD 32 reduz à metade e evita a condição');
+  //  só condição, sem dano: o teste EVITA (não há o que reduzir)
+  const r = L.areaDoPedido({ n: 'Rugido', a: 'cone de 9m', r: 'Vontade parcial', cd: 18, co: 'Abalado' });
+  assert.equal(L.resumoDaHora(r.hora), '🌀 Abalado · Vontade CD 18 evita');
+  assert.equal(r.hora.quem, 'todos');
 });
 test('lógica: 🎯 o pedido da ficha — o que se desenha, o que faz na hora, e o modelo das ⚡ Rápidas', async () => {
   const L = await logica();

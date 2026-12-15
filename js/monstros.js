@@ -8713,7 +8713,8 @@
       .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
     return t.split(/\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
-  function areaDaLinha(linha) {
+  //  `magia`/`cabMag`: a linha é do bloco das magias (a CD dela é a do cabeçalho)
+  function areaDaLinha(linha, magia, cabMag) {
     const s = String(linha || '').replace(/^[•·\-–]\s*/, '');
     const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s);
     const nome = cab ? cab[1].trim() : (/^([^.]{2,50})\.\s/.exec(s) || [])[1];
@@ -8741,6 +8742,17 @@
       const t = /^ref/i.test(rs[1]) ? 'Reflexos' : /^fort/i.test(rs[1]) ? 'Fortitude' : 'Vontade';
       o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
       if (rs[2]) o.cd = Number(rs[2]);
+    }
+    //  (12/12/2026, da mesa dele) o leitor do painel 🐉 (37b) conhece mais jeitos
+    //  de o livro escrever o teste ("teste de Reflexos (CD 35)", no meio de outro
+    //  parêntese) e a CONDIÇÃO de quem falha: o sopro no mapa deixava de mandar o
+    //  Em Chamas. A condição só vai quando a frase do teste fala dela ("evita a
+    //  condição", "reduz para abalada"); "reduz à metade" sozinho é do dano, e a
+    //  condição do texto pode ser de outro (o corcel que fica imóvel e explode).
+    const te = testeDaHabilidade({ n: nome, t: corpo, mg: !!magia }, cabMag, '', !!magia);
+    if (te) {
+      if (!o.r) { o.r = ({ reflexos: 'Reflexos', fortitude: 'Fortitude', vontade: 'Vontade' }[te.s] + ' ' + (te.r || '')).trim().slice(0, 60); if (te.cd) o.cd = te.cd; }
+      if (te.co && /\b(?:evita|anula|nega|(?:reduz|muda|diminui) (?:para|a dura[çc][ãa]o))\b/.test(te.r || '')) o.co = te.co;
     }
     const pm = /(\d+)\s*PM\b/i.exec(meta);
     if (pm) o.pm = Number(pm[1]);
@@ -8998,7 +9010,7 @@
     const cdMag = (/\bCD\s*(\d+)/i.exec(cr.magiasCab || '') || [])[1];
     const vistos = {}, out = [];
     hab.concat(mag).forEach((l, k) => {
-      const o = areaDaLinha(l);
+      const o = areaDaLinha(l, k >= hab.length, cr.magiasCab);
       if (!o || vistos[o.n]) return;
       if (o.r && !o.cd && k >= hab.length && cdMag) o.cd = Number(cdMag);
       vistos[o.n] = 1;

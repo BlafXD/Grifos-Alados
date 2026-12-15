@@ -176,7 +176,7 @@
     if (!a || typeof a !== 'object' || !a.n || !a.a) return null;
     const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
     const cd = Math.round(Number(a.cd)), pm = Math.round(Number(a.pm));
-    return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40),
+    return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40), co: t(a.co, 40),
       cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined });
   }
   function efeitosParaMapa() {

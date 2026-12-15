@@ -286,6 +286,13 @@ test('🎯 a CD das magias: o cabeçalho, a segunda CD das marcadas com * e o "+
   assert.equal(mg('Medo', 'Ficam apavorados (Von reduz para abalado).', 'Como uma bruxa de 9º nível (CD 24). Foco: +2 na CD de encantamento*').cd, 24, 'sem *, a CD de base');
   assert.deepEqual(mg('Fantoche*', 'Controla o corpo de um alvo; ele faz um teste de Fortitude no início dos turnos dele.', 'CD 20'), { s: 'fortitude', cd: 20, c: '' }, 'a magia que diz "teste de X" sem CD');
   assert.deepEqual(mg('Enfraquecer', 'Os alvos ficam exaustos (Fort reduz para fatigado).', ''), { s: 'fortitude', cd: null, c: '', r: 'reduz para fatigado', co: 'Exausto' }, 'sem cabeçalho: a CD fica para o mestre');
+  //  🦉 (12/12/2026) a ÁREA do mapa lê com o mesmo leitor: teste escrito por extenso, CD e condição
+  const ar = (l, mag, cab) => j(C._areaDaLinha(l, mag, cab));
+  let a = ar('Sopro (Padrão) O dragão sopra um cone de 9m. Criaturas na área sofrem 6d12 pontos de dano de fogo e ficam em chamas (Ref CD 25 reduz à metade e evita a condição).');
+  assert.deepEqual([a.a, a.d, a.ti, a.r, a.cd, a.co], ['cone de 9m', '6d12', 'fogo', 'Reflexos reduz à metade e evita a condição', 25, 'Em Chamas']);
+  a = ar('Explosão (Padrão) Numa esfera com 6m de raio, todos sofrem 4d6 pontos de dano de fogo (Ref CD 20 reduz à metade). O corcel fica imóvel.');
+  assert.deepEqual([a.r, a.co], ['Reflexos reduz à metade', undefined], 'a condição de OUTRO não vai: a frase do teste só fala da metade');
+  assert.equal(ar('Onda (Padrão) Cone de 9m, 2d6 pontos de dano de frio.').co, undefined);
   assert.equal(j(C._testeDaHabilidade({ n: 'Teia', t: 'Ficam enredados (Ref evita).' }, 'CD 30')).cd, null, 'habilidade comum não pega a CD das magias');
 });
 

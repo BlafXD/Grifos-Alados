@@ -381,7 +381,7 @@ export function resumoDaHora(h, rolado) {
   if (hora.cura) p.push('✚ ' + (r.cura ? r.cura.t : hora.cura) + ' PV');
   if (hora.temp) p.push('🛡 ' + hora.temp + ' PV temporários');
   if (hora.cond) p.push('🌀 ' + hora.cond);
-  if (hora.teste) p.push(TESTES_AREA[hora.teste] + ' CD ' + hora.cd + (hora.passou === 'nada' ? ' evita' : ' reduz à metade'));
+  if (hora.teste) p.push(TESTES_AREA[hora.teste] + ' CD ' + hora.cd + (!hora.dano || hora.passou === 'nada' ? ' evita' : hora.cond ? ' reduz à metade e evita a condição' : ' reduz à metade'));
   return p.join(' · ');
 }
 
@@ -476,17 +476,21 @@ export function lerAlcanceTexto(txt) {
 //  "Vontade anula" (e "desacredita", da ilusão) → passou: 'nada'. "Parcial" e
 //  "veja texto" ficam com a metade — o mestre acerta no ⚡ resolver, que é
 //  sugestão de qualquer jeito.
+//  (12/12/2026, da mesa dele) "Reflexos reduz à metade E EVITA a condição": o
+//  "evita" é da condição; o dano é a METADE. Lido como "nada", quem passava no
+//  sopro de quase todo dragão não recebia nem o dano nem o pop-up.
 export function lerResistencia(txt) {
   const s = semAcento(txt);
   const teste = /fortitude/.test(s) ? 'fortitude' : /reflexos/.test(s) ? 'reflexos' : /vontade/.test(s) ? 'vontade' : '';
-  return { teste, passou: /\b(?:anula|evita|desacredita)\b/.test(s) ? 'nada' : 'metade' };
+  return { teste, passou: !/\bmetade\b/.test(s) && /\b(?:anula|evita|desacredita)\b/.test(s) ? 'nada' : 'metade' };
 }
 //  o pedido como ele viaja (vem do banco e da sala: conferido)
-//  { n: nome, q: quem lança, a: área, al: alcance, r: resistência, d: dano, ti: tipo, cu: cura, cd }
+//  { n: nome, q: quem lança, a: área, al: alcance, r: resistência, d: dano, ti: tipo, cu: cura, cd,
+//    co: a condição de quem falha ("Em Chamas"; 12/12/2026) }
 export function limparPedidoArea(ar) {
   if (!ar || typeof ar !== 'object') return null;
   const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-  const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu), du: txt(ar.du, 40) };
+  const o = { n: txt(ar.n, 60), q: txt(ar.q, 40), a: txt(ar.a, 80), al: txt(ar.al, 30), r: txt(ar.r, 60), d: exprDado(ar.d), ti: txt(ar.ti, 20), cu: exprDado(ar.cu), du: txt(ar.du, 40), co: txt(ar.co, 40) };
   const cd = inteiro(ar.cd, 1, 99), pmN = Math.round(Number(ar.pm)), pm = pmN >= 1 && pmN <= 99 ? pmN : 0;
   if (!o.n || !lerAreaTexto(o.a)) return null;
   for (const k of Object.keys(o)) if (!o[k]) delete o[k];
@@ -512,8 +516,8 @@ export function areaDoPedido(ar) {
   if (!p) return null;
   const f = lerAreaTexto(p.a), res = lerResistencia(p.r);
   const alcance = saiDeQuemLanca(f.forma) ? '' : lerAlcanceTexto(p.al);
-  const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '',
-    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.d ? 'todos' : p.cu ? 'aliados' : 'todos' });
+  const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '', cond: p.co || '',
+    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.d || p.co ? 'todos' : p.cu ? 'aliados' : 'todos' });
   const o = { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora, du: lerDuracaoTexto(p.du) };
   if (f.n) o.n = f.n;
   if (f.alt) o.alt = f.alt;
