@@ -17726,6 +17726,15 @@
     //  treino, metade do nível, atributo, os ∑ do painel ⚡ e as lesões).
     //  A ficha mora NESTE aparelho? (só o dono aplica o que chega de fora)
     ehDaqui: function (fichaId) { return (dados.fichas || []).some(x => x.id === fichaId); },
+    //  💥 (12/12/2026, ideia 50) o pop-up do dano: o PV de agora, para mostrar
+    //  em quanto ele fica; e trazer a ficha que está na conta ou na mesa, mas
+    //  não neste aparelho (o dano dela chegava aqui e sumia sem aviso)
+    vidaDe: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      return f ? { atual: pvAtual(f), temp: Number(f.pv.temp) || 0, max: pvMax(f) } : null;
+    },
+    podeTrazer: fichaId => !(dados.fichas || []).some(x => x.id === fichaId) && !!(gaveta[fichaId] || (remotas[meuUid] || {})[fichaId]),
+    trazer: function (fichaId) { if (gaveta[fichaId]) trazerDaGaveta(fichaId); else trazerDaMesa(fichaId); return (dados.fichas || []).some(x => x.id === fichaId); },
     bonusTeste: function (fichaId, alvo) {
       const f = (dados.fichas || []).find(x => x.id === fichaId);
       if (!f || !alvo) return null;

@@ -724,6 +724,22 @@ export function textoDoResultado(d) {
   return '✔ ' + res.nome + ': aplicada em ' + res.itens.length + (conta ? ' — ' + conta : '');
 }
 
+// ── 💥 O AVISO DE QUEM LEVOU (12/12/2026, ideia 50) ───────────────────
+//  O dano e o teste vão para a ficha do jogador, no site — que pode estar em
+//  outra aba enquanto ele olha o mapa. Quem disse "🙋 sou eu" naquela ficha vê o
+//  recado aqui também. Devolve { f: a ficha, x: o texto } ou null.
+const NOME_TESTE = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+export function avisoDoPedido(p) {
+  const a = p && p.alvo;
+  if (!a || a.t !== 'f' || !a.id) return null;
+  const s = (v, n) => String(v == null ? '' : v).trim().slice(0, n), de = s(p.porQue, 60), n = Math.max(0, Math.round(Number(p.valor) || 0));
+  let x = '';
+  if (p.tipo === 'dano' && n) x = '💥 ' + n + ' de dano' + (p.tipoDano ? ' de ' + s(p.tipoDano, 30) : '') + (de ? ' (' + de + ')' : '') + ': confira na sua ficha do Grifos';
+  else if (p.tipo === 'teste' && NOME_TESTE[p.teste]) x = '🎯 ' + NOME_TESTE[p.teste] + ' CD ' + Math.round(Number(p.cd) || 0) + (de ? ' (' + de + ')' : '') + ': role na sua ficha do Grifos';
+  else if (p.tipo === 'cond' && !p.tirar && p.cond) x = '🌀 ' + s(p.cond, 40) + ' entrou na sua ficha' + (de ? ' (' + de + ')' : '');
+  return x ? { f: s(a.id, 80), x } : null;
+}
+
 // ── 🙋 VOCÊ (02/12/2026): o personagem de quem joga neste aparelho ──────
 //  O jogador diz uma vez qual ficha é a dele (ou aprende sozinho no 1º 🎯 da
 //  ficha): a área sai do token dele sem selecionar, a magia mandada pela

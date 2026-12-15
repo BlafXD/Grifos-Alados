@@ -85,6 +85,13 @@ OBR.onReady(async () => {
     OBR.broadcast.sendMessage(L.ID + '/resultado-chegou', {}, { destination: 'LOCAL' }).catch(() => {});
     if (prefs(papel).avisarRol) OBR.notification.show(L.textoDoResultado(res), 'SUCCESS').catch(() => {});
   });
+  //  💥 (12/12/2026, ideia 50) o dano ou o teste foi para a MINHA ficha: o pop-up
+  //  abre no site, e o recado aqui chama quem está olhando o mapa
+  OBR.broadcast.onMessage(L.ID + '/na-ficha', ev => {
+    const d = ev && ev.data, v = papel === 'GM' ? null : voce();
+    if (!d || typeof d.x !== 'string' || !v || v.t !== 'f' || v.id !== d.f || !prefs(papel).avisar) return;
+    OBR.notification.show(d.x.slice(0, 180), 'WARNING').catch(() => {});
+  });
   //  ✨ alguém pôs uma área com dano/teste: o aviso chega a todos
   OBR.broadcast.onMessage(L.ID + '/rolou', ev => {
     const t = ev && ev.data && typeof ev.data.txt === 'string' ? ev.data.txt.slice(0, 200) : '';

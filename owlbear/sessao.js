@@ -81,7 +81,11 @@ export function sessao(aoMudar) {
 async function quem() { try { return String(await OBR.player.getName()).slice(0, 40); } catch (e) { return ''; } }
 export async function pedir(st, p) {
   if (!st || !st.cod) throw new Error('sem o código da mesa');
-  return mandar(st.base, caminhoDa(st.cod) + '/pedidos', 'POST', Object.assign({ em: AGORA, de: await quem() }, p));
+  const r = await mandar(st.base, caminhoDa(st.cod) + '/pedidos', 'POST', Object.assign({ em: AGORA, de: await quem() }, p));
+  //  💥 (12/12/2026, ideia 50) o que vai para a ficha de um jogador avisa o mapa dele
+  const aviso = L.avisoDoPedido(p);
+  if (aviso) try { OBR.broadcast.sendMessage(L.ID + '/na-ficha', aviso, { destination: 'REMOTE' }).catch(() => {}); } catch (e) {}
+  return r;
 }
 export async function marcarVisto(st) {
   if (!st || !st.cod) return null;

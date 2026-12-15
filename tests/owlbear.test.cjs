@@ -36,6 +36,14 @@ test('lógica: o código da mesa e o nome que ajuda (sem decidir)', async () => 
   assert.equal(L.parecido('Maria', 'MARIA!'), 1);
   assert.ok(L.parecido('Ogro', 'Goblin 1') < 0.6);
 });
+test('lógica: 💥 o que vai para a ficha de um jogador vira recado no mapa dele (ideia 50)', async () => {
+  const L = await logica(), al = { t: 'f', id: 'ma', n: 'Maria' }, x = p => (L.avisoDoPedido(Object.assign({ alvo: al }, p)) || {}).x;
+  assert.equal(x({ tipo: 'dano', valor: 28, tipoDano: 'fogo', porQue: 'Sopro (de Dragão)' }), '💥 28 de dano de fogo (Sopro (de Dragão)): confira na sua ficha do Grifos');
+  assert.equal(x({ tipo: 'teste', teste: 'reflexos', cd: 25, valor: 57, porQue: 'Sopro' }), '🎯 Reflexos CD 25 (Sopro): role na sua ficha do Grifos');
+  assert.equal(x({ tipo: 'cond', cond: 'Caído' }), '🌀 Caído entrou na sua ficha');
+  assert.equal(L.avisoDoPedido({ tipo: 'dano', valor: 5, alvo: al }).f, 'ma');
+  for (const p of [{ tipo: 'cond', cond: 'Caído', tirar: true }, { tipo: 'dano', valor: 0 }, { tipo: 'teste', teste: 'x', cd: 5 }, { tipo: 'cura', valor: 5 }, { tipo: 'dano', valor: 9, alvo: { t: 'c', id: 'g1' } }, { tipo: 'passar', alvo: null }]) assert.equal(L.avisoDoPedido(Object.assign({ alvo: al }, p)), null, JSON.stringify(p));
+});
 test('lógica: sugestões — um a um, em grupo, e empate não adivinha', async () => {
   const L = await logica();
   const ents = L.entidades(MESA);
@@ -934,7 +942,7 @@ test('disparos: o teste respondido decide sozinho — falhou leva tudo e a condi
     seFalhar: { dano: 35, tipoDano: 'fogo', condicao: 'Em Chamas' }, sePassar: { dano: 17, tipoDano: 'fogo' } });
   assert.deepEqual([passouNoTeste(d(18)), passouNoTeste(d(17)), passouNoTeste(d())], [true, false, false], 'empatar com a CD é passar');
   assert.deepEqual(json(acaoDoTeste(d(12))), { porQue: 'Sopro (de Lucas) — falhou', dano: 35, tipoDano: 'fogo', condicao: 'Em Chamas' });
-  assert.deepEqual(json(acaoDoTeste(d(25))), { porQue: 'Sopro (de Lucas) — passou', dano: 17, tipoDano: 'fogo' });
+  assert.deepEqual(json(acaoDoTeste(d(25))), { porQue: 'Sopro (de Lucas) — passou', dano: 17, tipoDano: 'fogo', meiaDe: 35 });
   assert.deepEqual(json(acaoDoTeste(Object.assign(d(25), { sePassar: undefined }))), { porQue: 'Sopro (de Lucas) — passou' }, 'passou no "evita": nada');
   assert.equal(acaoDoTeste(Object.assign(d(2), { seFalhar: { dano: -5 } })).dano, undefined, 'dano negativo não vira cura');
 });

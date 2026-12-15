@@ -51,7 +51,7 @@
 /* ── os botões ── */
 .gd-btn { font-family: var(--ga-fonte-corpo); font-size: 0.98rem; cursor: pointer; border-radius: var(--raio, 4px);
   border: 1px solid var(--gold-dim, var(--gold)); background: var(--parchment2); color: var(--ink); padding: 0.4rem 0.8rem; min-height: 40px; }
-.gd-btn--forte { background: var(--faixa); color: var(--faixa-tinta); border-color: var(--faixa); font-weight: 700; }
+.gd-btn--forte { background: var(--faixa); color: var(--faixa-tinta); border-color: var(--gold); font-weight: 700; }
 .gd-btn:disabled { opacity: 0.55; cursor: default; }
 
 /* ── a pilha de pop-ups na tela do jogador: no alto, grande, sem travar a página ── */
@@ -185,3 +185,17 @@
 .gd-vivo-linha .gd-vivo-cond small b { color: var(--rust-dark); }
 .gd-vivo-cond--sem { opacity: 0.7; }
 .gd-vivo-nv { padding: 0.18rem 0; font-size: 0.8rem; }
+
+/* ═══ 💥 O DANO QUE ESPERA (12/12/2026, ideia 50) ══════════════════
+   O botão no alto que guarda o que ficou sem decisão (o ✕ e o "Depois" não
+   perdem mais o dano). Só aparece com a pilha vazia, no mesmo lugar dela. */
+.gd-espera { position: fixed; top: 0.8rem; left: 50%; transform: translateX(-50%); z-index: 8990;
+  width: max-content; max-width: min(92vw, 30rem); min-height: 44px; padding: 0.4rem 1rem; border-radius: 999px; cursor: pointer;
+  font-family: var(--ga-fonte-corpo); font-size: var(--fs-md); font-weight: 700; line-height: 1.25;
+  background: var(--faixa); color: var(--faixa-tinta); border: 1px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); transition: opacity 0.15s ease; }
+.gd-espera:hover { opacity: 0.92; }
+.gd-espera:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+.gd-pop-meia { margin: 0 0 0.25rem; font-weight: 600; color: var(--verde-dark, var(--verde)); }
+.gd-pop-previa { margin: -0.25rem 0 0.5rem; font-size: var(--fs-md); font-weight: 600; color: var(--text-mid); min-height: 1.2em; }
+.gd-pop-erro { margin: 0 0 0.5rem; font-weight: 600; color: var(--carmim); }

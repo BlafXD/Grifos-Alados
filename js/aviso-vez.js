@@ -79,6 +79,14 @@
     if (document.hidden) notificar('⏳ Você é o próximo', nome ? nome + ' joga logo depois deste turno.' : '');
   }
 
+  //  📨 (12/12/2026, ideia 50) o mestre mandou algo que espera resposta (um dano,
+  //  um teste) e o jogador está em outra aba: o mesmo aviso da vez, com o texto dele
+  function chegou(titulo, corpo) {
+    tremer([160, 80, 160]);
+    piscarTitulo(titulo);
+    if (document.hidden) notificar(titulo, corpo || '');
+  }
+
   // ── A CONFIGURAÇÃO ────────────────────────────────────────────────
   let janela = null;
   function estadoNotif() {
@@ -129,5 +137,5 @@
   //  primeiro toque depois de carregar resolve
   acender();
   document.addEventListener('pointerdown', () => acender(), { once: true });
-  window.GA_AvisoVez = { vez: vez, proximo: proximo, abrir: abrir, pref: () => Object.assign({}, pref) };
+  window.GA_AvisoVez = { vez: vez, proximo: proximo, chegou: chegou, abrir: abrir, pref: () => Object.assign({}, pref) };
 })();

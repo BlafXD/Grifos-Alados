@@ -134,9 +134,9 @@
       const d = caixa[id];
       if (!d || d.tipo !== 'rolagem' || !(d.seFalhar || d.sePassar) || d.aplicado || tratados.has('cons:' + id)) return;
       if (!d.resposta || typeof d.resposta.total !== 'number' || !recente(d)) return;
-      if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) return;
-      tratados.add('cons:' + id);
       const acao = acaoDoTeste(d);
+      if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) { avisarLonge(id, d, acao); return; }
+      tratados.add('cons:' + id);
       if (!acao.dano && !acao.condicao) {
         reivindicar(id, 'aplicado', { em: Date.now(), msg: 'passou: nada acontece', danoPendente: false });
         return;
@@ -154,11 +154,83 @@
     //  Respondido em OUTRA aba (ou apagado pelo mestre): o cartão daqui some.
     Object.keys(abertos).forEach(id => {
       const c = abertos[id], d = caixa[id];
+      if (id.indexOf('longe:') === 0) { const dl = caixa[id.slice(6)]; if (!dl || dl.aplicado) { fecharCartao(c); delete abertos[id]; } return; }
       if (c._respondiAqui) return;
       const idReal = id.indexOf('sug:') === 0 ? id.slice(4) : id, dr = caixa[idReal];
       if (id !== idReal) { if (!dr || dr.danoDecidido) { fecharCartao(c); delete abertos[id]; } return; }
       if (!d || d.resposta || d.aplicado) { fecharCartao(c); delete abertos[id]; }
     });
+    pintarEspera();
+  }
+
+  // ── 💥 O QUE FICOU SEM DECISÃO (12/12/2026, ideia 50) ──────────────
+  //  Da mesa dele: "o pop-up do dano só apareceu uma vez". O ✕ fechava o cartão
+  //  sem decidir, e o dano só voltava no F5. Agora o que falta (o dano a aplicar,
+  //  o teste a rolar) fica num botão no alto da tela, que reabre o cartão.
+  function esperandoAqui() {
+    const F = window.GA_Ficha, aqui = d => !!(F && F.ehDaqui && F.ehDaqui(d.fichaId)), out = [];
+    Object.keys(caixa).forEach(id => {
+      const d = caixa[id];
+      if (!d || typeof d !== 'object' || !recente(d)) return;
+      if (d.tipo !== 'aplicar' && d.tipo !== 'rolagem') return;
+      if (d.aplicado && d.aplicado.danoPendente && !d.danoDecidido) {
+        if (!abertos['sug:' + id] && aqui(d)) out.push({ id: id, d: d, acao: acaoDe(d) });
+      } else if (d.tipo === 'rolagem' && !d.resposta && tratados.has(id) && !abertos[id]) out.push({ id: id, d: d, acao: null });
+    });
+    return out;
+  }
+  const acaoDe = d => (d.tipo === 'rolagem' ? acaoDoTeste(d) : (d.acao || {}));
+  function textoDaEspera(lista) {
+    if (lista.length > 1) return '💥 ' + lista.length + ' pedidos do mestre esperando você';
+    const x = lista[0], quem = String(x.d.fichaNome || 'sua ficha').slice(0, 30);
+    return x.acao ? '💥 ' + x.acao.dano + ' de dano' + (x.acao.tipoDano ? ' de ' + x.acao.tipoDano : '') + ' esperando em ' + quem
+      : '🎲 Teste de ' + ((x.d.alvo && x.d.alvo.rotulo) || 'resistência') + ' esperando ' + quem;
+  }
+  function reabrirEspera() {
+    esperandoAqui().forEach(x => { if (x.acao) mostrarAplicado(x.id, x.d, x.acao, ''); else popupRolagem(x.id, x.d); });
+    pintarEspera();
+  }
+  function pintarEspera() {
+    const p = document.getElementById('gdPilha'), lista = p && p.querySelector('.gd-pop') ? [] : esperandoAqui();
+    let el = document.getElementById('gdEspera');
+    if (!lista.length) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('button');
+      el.type = 'button'; el.id = 'gdEspera'; el.className = 'gd-espera';
+      el.title = 'Abrir de novo';
+      el.addEventListener('click', reabrirEspera);
+      document.body.appendChild(el);
+    }
+    const t = textoDaEspera(lista);
+    if (el.textContent !== t) el.textContent = t;
+  }
+  //  A ficha não está NESTE aparelho: quem aplica é o outro (o celular, a outra
+  //  aba). Se em alguns segundos ninguém aplicou, o jogador fica sabendo — antes
+  //  o dano sumia sem dizer nada.
+  const ESPERA_LONGE = 5000;
+  const longe = {};
+  function oQueVem(acao) {
+    return [acao.dano ? acao.dano + ' de dano' + (acao.tipoDano ? ' de ' + acao.tipoDano : '') : '', acao.condicao || '', acao.cura ? acao.cura + ' PV de cura' : ''].filter(Boolean).join(' e ');
+  }
+  function avisarLonge(id, d, acao) {
+    const txt = oQueVem(acao || {});
+    if (longe[id] || !txt) return;
+    longe[id] = setTimeout(() => {
+      const a = caixa[id], F = window.GA_Ficha;
+      if (!a || a.aplicado || !recente(a)) return;
+      if (F && F.ehDaqui && F.ehDaqui(a.fichaId)) { tratarMinhaCaixa(); return; }
+      const pode = F && F.podeTrazer && F.podeTrazer(a.fichaId);
+      const c = cartao(`
+        <p class="gd-pop-de">💥 ${esc(a.deNome || 'O mestre')}${(acao && acao.porQue) ? ' — ' + esc(acao.porQue) : ''}</p>
+        <h3 class="gd-pop-tit">${esc(a.fichaNome || 'Sua ficha')}</h3>
+        <p class="gd-pop-quem">${esc(txt)}</p>
+        <p class="gd-pop-motivo">Esta ficha não está neste aparelho, então nada entrou nela ainda.${pode ? '' : ' Abra o site no aparelho onde ela está, ou traga-a em 🗂 Minhas fichas.'}</p>
+        <div class="gd-pop-acoes">${pode ? '<button type="button" class="gd-btn gd-btn--forte" data-gd-trazer data-gd-foco>⬇ Trazer a ficha e aplicar</button>' : ''}
+          <button type="button" class="gd-btn" data-gd-ok>Entendi</button></div>`, 'gd-pop--aplicado', 'longe:' + id);
+      c.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
+      const tz = c.querySelector('[data-gd-trazer]');
+      if (tz) tz.addEventListener('click', () => { F.trazer(a.fichaId); fecharCartao(c); tratarMinhaCaixa(); });
+    }, ESPERA_LONGE);
   }
   //  O que o teste respondido manda fazer: passou → `sePassar`, falhou → `seFalhar`
   //  20 natural sempre passa e 1 natural sempre falha, em qualquer teste
@@ -171,18 +243,22 @@
     const acao = { porQue: (String(d.porQue || (d.alvo && d.alvo.rotulo) || 'Teste').slice(0, 60) + (passou ? ' — passou' : ' — falhou')).slice(0, 80) };
     if (n(c.dano)) { acao.dano = n(c.dano); if (c.tipoDano) acao.tipoDano = String(c.tipoDano).slice(0, 30); }
     if (c.condicao) acao.condicao = String(c.condicao).slice(0, 40);
+    //  quem passou já recebe a metade pronta: o cartão diz de quanto, e não oferece
+    //  o ½ de novo (12/12: "precisa do sopro pela metade do dano")
+    const todo = n((d.seFalhar || {}).dano);
+    if (passou && acao.dano && todo > acao.dano && acao.dano === Math.floor(todo / 2)) acao.meiaDe = todo;
     return acao;
   }
   //  REIVINDICAR, não só escrever: com a página aberta em duas abas (ou no
   //  celular e no computador), as duas recebem o mesmo pedido. A transação
   //  deixa só a PRIMEIRA gravar — e só quem gravou rola/aplica. Sem isto, o
   //  dano do mestre entraria duas vezes na ficha.
-  function reivindicar(id, campo, valor) {
+  function reivindicar(id, campo, valor, aoErro) {
     const b = db(); if (!b) return Promise.resolve(false);
     return b.ref(base() + '/' + meuUid() + '/' + id + '/' + campo)
       .transaction(atual => (atual ? undefined : valor))
       .then(r => !!(r && r.committed))
-      .catch(e => { console.warn('[disparos] reivindicar:', e && e.message); return false; });
+      .catch(e => { console.warn('[disparos] reivindicar:', e && e.message); if (aoErro) aoErro(e); return false; });
   }
   function completar(id, campo, extra) {
     const b = db(); if (!b) return;
@@ -208,6 +284,12 @@
     //  a trava da página dos jogadores (modo-jogador.js) barra clique dentro de
     //  <section> que não seja livre — o 🎲 do pop-up ficava mudo.
     const c = document.createElement('div');
+    //  o teste JÁ respondido sai da frente: no celular o dano nascia embaixo dele
+    pilha().querySelectorAll('.gd-pop--rolagem').forEach(v => {
+      if (!v._respondiAqui || !v._respondidoEm) return;
+      const falta = 2500 - (Date.now() - v._respondidoEm);
+      if (falta <= 0) fecharCartao(v); else setTimeout(() => { if (v.isConnected) fecharCartao(v); }, falta);
+    });
     if (id) abertos[id] = c;
     c.className = 'gd-pop' + (classe ? ' ' + classe : '');
     c.setAttribute('role', 'dialog');
@@ -221,7 +303,7 @@
       fecharCartao(c);
     });
     pilha().appendChild(c);
-    contarPilha();
+    contarPilha(); pintarEspera();
     //  o foco fica no PRIMEIRO pedido: focar o segundo rolava a pilha e
     //  escondia o topo do primeiro
     const foco = c.querySelector('[data-gd-foco]');
@@ -245,7 +327,10 @@
     if (c && c.parentNode) c.parentNode.removeChild(c);
     contarPilha();
     Object.keys(abertos).forEach(k => { if (abertos[k] === c) delete abertos[k]; });
+    pintarEspera();
   }
+  //  📳 o aviso para quem está em outra aba (o mesmo do "é a sua vez")
+  function chamar(titulo, corpo) { const A = window.GA_AvisoVez; if (A && A.chegou) { try { A.chegou(titulo, corpo); } catch (e) {} } }
 
   function popupRolagem(id, d) {
     const alvo = d.alvo || {};
@@ -266,6 +351,7 @@
       </div>
       <div class="gd-pop-dado" data-gd-dado hidden></div>
       <p class="gd-pop-res" data-gd-res hidden></p>`, 'gd-pop--rolagem', id);
+    if (id !== 'demo') chamar('🎲 O mestre pede um teste', (alvo.rotulo || 'Teste') + (d.fichaNome ? ' — ' + d.fichaNome : ''));
     c.querySelector('[data-gd-rolar]').addEventListener('click', async function () {
       const extra = parseInt(c.querySelector('[data-gd-extra]').value, 10) || 0;
       const d20 = rolarD20();
@@ -296,7 +382,7 @@
       const acoes = c.querySelector('.gd-pop-acoes');
       acoes.innerHTML = '<button type="button" class="gd-btn" data-gd-ok>Fechar</button>';
       acoes.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
-      c._respondiAqui = true;
+      c._respondiAqui = true; c._respondidoEm = Date.now();
       if (id === 'demo') { res.innerHTML = res.innerHTML.replace('enviado ao mestre', 'demonstração — nada foi enviado'); return; }
       reivindicar(id, 'resposta', { d20: d20, bonus: bonus, extra: extra, total: total, em: Date.now() }).then(ok => {
         if (!ok) { res.innerHTML = 'Este pedido já foi respondido em outra aba ou aparelho.'; return; }
@@ -319,15 +405,33 @@
   function aplicarDoMestre(id, d) {
     const acao = d.acao || {};
     //  a ficha precisa estar AQUI: sem ela, outra aba/aparelho do jogador aplica
-    if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) { tratados.delete(id); return; }
+    if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) { tratados.delete(id); avisarLonge(id, d, acao); return; }
     tratados.add('sug:' + id);   // o cartão de sugestão é este — o laço do "pendente" não abre outro
-    reivindicar(id, 'aplicado', { em: Date.now(), msg: '', danoPendente: !!acao.dano }).then(ok => {
-      if (!ok) { tratados.delete('sug:' + id); return; }
+    let erro = false;
+    reivindicar(id, 'aplicado', { em: Date.now(), msg: '', danoPendente: !!acao.dano }, () => { erro = true; }).then(ok => {
+      if (!ok) {
+        tratados.delete('sug:' + id);
+        //  o banco não respondeu: tenta de novo (3 vezes) em vez de o dano sumir até o F5
+        if (erro && (tentativas[id] = (tentativas[id] || 0) + 1) <= 3) setTimeout(() => { tratados.delete(id); tratados.delete('cons:' + id); tratarMinhaCaixa(); }, 4000);
+        return;
+      }
       const semDano = Object.assign({}, acao); delete semDano.dano; delete semDano.tipoDano;
       const msg = window.GA_Ficha.aplicarDeFora(d.fichaId, semDano) || '';
       completar(id, 'aplicado', { msg: msg });
       mostrarAplicado(id, d, acao, msg);
     });
+  }
+  const tentativas = {};
+  //  em quanto o PV fica com este dano (os temporários saem primeiro, p. 105)
+  function textoDaPrevia(vida, valor) {
+    if (!vida) return '';
+    const t = Math.min(vida.temp, valor), depois = vida.atual - (valor - t);
+    return 'PV ' + vida.atual + ' → ' + depois + (t ? ' (' + t + ' saem dos temporários)' : '') + (depois <= 0 && vida.atual > 0 ? ' · cai' : '');
+  }
+  //  o teste que o jogador acabou de rolar, no próprio cartão do dano
+  function textoDoTeste(d) {
+    const r = d.tipo === 'rolagem' ? d.resposta : null;
+    return !r || typeof r.total !== 'number' ? '' : ((d.alvo && d.alvo.rotulo) || 'Teste') + ': ' + r.total + (typeof d.cd === 'number' ? ' contra CD ' + d.cd + (passouNoTeste(d) ? ' — ✔ passou' : ' — ✖ falhou') : '');
   }
   function mostrarAplicado(id, d, acao, msg) {
     const temDano = !!acao.dano;
@@ -341,17 +445,23 @@
       ${acao.condicao && !(d.aplicado && d.aplicado.condRecusada) ? `<div class="gd-pop-acoes gd-pop-cond">
           <button type="button" class="gd-btn" data-gd-sem-cond title="Passou na resistência, é imune, ou uma habilidade evita: a condição sai da ficha e o mestre é avisado">🛡 Não sofrer a condição</button>
         </div>` : ''}
-      ${temDano ? `<p class="gd-pop-conta">💥 Sugestão de dano: ${acao.dano}${acao.tipoDano ? ' de ' + esc(acao.tipoDano) : ''}</p>
-        <p class="gd-pop-motivo">O dano acima <strong>ainda não foi aplicado</strong> na sua ficha. Confira RD, magias, poderes e ajuda dos aliados, ajuste o número e aplique.</p>
+      ${temDano ? `${textoDoTeste(d) ? '<p class="gd-pop-quem">🎲 ' + esc(textoDoTeste(d)) + '</p>' : ''}
+        <p class="gd-pop-conta">💥 ${acao.dano} de dano${acao.tipoDano ? ' de ' + esc(acao.tipoDano) : ''}</p>
+        ${acao.meiaDe ? '<p class="gd-pop-meia">½ Já é a metade de ' + esc(acao.meiaDe) + '.</p>' : ''}
+        <p class="gd-pop-motivo">Ainda <strong>não saiu</strong> do seu PV, e a sua RD não foi descontada. Tire o que reduz e aplique.</p>
         <div class="gd-pop-reduz">
-          <label class="gd-pop-extra">🛡 Reduzir dano em <small>(RD, resistência, magia…)</small>
+          <label class="gd-pop-extra">🛡 Reduzir em <small>(RD, resistência, magia…)</small>
             <input type="number" min="0" step="1" value="0" inputmode="numeric" data-gd-reduz></label>
-          <button type="button" class="gd-btn" data-gd-metade title="Passou no teste de resistência e o efeito diz &quot;metade do dano&quot;">½ Metade</button>
+          <label class="gd-pop-extra">Dano a aplicar
+            <input type="number" min="0" step="1" inputmode="numeric" value="${acao.dano}" data-gd-valor></label>
+          ${acao.meiaDe ? '' : '<button type="button" class="gd-btn" data-gd-metade title="Passou no teste de resistência e o efeito diz &quot;metade do dano&quot;">½ Metade</button>'}
         </div>
-        <label class="gd-pop-extra">Dano a aplicar <input type="number" min="0" step="1" value="${acao.dano}" data-gd-valor></label>
+        <p class="gd-pop-previa" data-gd-previa aria-live="polite"></p>
+        <p class="gd-pop-erro" data-gd-erro role="alert" hidden></p>
         <div class="gd-pop-acoes">
           <button type="button" class="gd-btn gd-btn--forte" data-gd-aplicar-dano data-gd-foco>Aplicar na ficha</button>
           <button type="button" class="gd-btn" data-gd-ignorar>Não aplicar (já resolvi)</button>
+          <button type="button" class="gd-btn" data-gd-depois title="Fecha o cartão; um botão no alto guarda o dano até você decidir">Depois</button>
         </div>` : '<div class="gd-pop-acoes">' + (sobe ? '<button type="button" class="gd-btn gd-btn--forte" data-gd-subir data-gd-foco>⬆ Subir para o nível ' + sobe + '</button>' : '') +
           '<button type="button" class="gd-btn" data-gd-ok' + (sobe ? '' : ' data-gd-foco') + '>Entendi</button></div>'}`, 'gd-pop--aplicado', temDano ? 'sug:' + id : null);
     //  🛡 não sofrer a condição: tira da ficha e avisa o mestre (no próprio registro)
@@ -375,12 +485,30 @@
     //  🛡 reduzir: o "Dano a aplicar" acompanha (sugestão − redução, nunca < 0)
     const base = Math.max(0, parseInt(acao.dano, 10) || 0);
     const inReduz = c.querySelector('[data-gd-reduz]'), inValor = c.querySelector('[data-gd-valor]');
-    const recalcular = () => { inValor.value = String(Math.max(0, base - (Math.max(0, parseInt(inReduz.value, 10) || 0)))); };
+    const pre = c.querySelector('[data-gd-previa]'), erro = c.querySelector('[data-gd-erro]');
+    const previa = () => { pre.textContent = textoDaPrevia(F && F.vidaDe ? F.vidaDe(d.fichaId) : null, Math.max(0, parseInt(inValor.value, 10) || 0)); };
+    const recalcular = () => { inValor.value = String(Math.max(0, base - (Math.max(0, parseInt(inReduz.value, 10) || 0)))); previa(); };
+    previa();
     inReduz.addEventListener('input', recalcular);
-    c.querySelector('[data-gd-metade]').addEventListener('click', () => { inReduz.value = String(base - Math.floor(base / 2)); recalcular(); });
+    inValor.addEventListener('input', previa);
+    const meia = c.querySelector('[data-gd-metade]');
+    if (meia) meia.addEventListener('click', () => { inReduz.value = String(base - Math.floor(base / 2)); recalcular(); });
+    c.querySelector('[data-gd-depois]').addEventListener('click', () => fecharCartao(c));
+    if (id !== 'demo') chamar('💥 ' + acao.dano + ' de dano' + (acao.tipoDano ? ' de ' + acao.tipoDano : ''), (d.fichaNome || 'Sua ficha') + ': confira e aplique');
     c._respondiAqui = true;
     const decidir = (valor) => {
-      reivindicar(id, 'danoDecidido', { valor: valor, em: Date.now() }).then(ok => {
+      const bts = Array.from(c.querySelectorAll('[data-gd-aplicar-dano], [data-gd-ignorar]'));
+      let falhou = false;
+      bts.forEach(b => { b.disabled = true; });
+      erro.hidden = true;
+      reivindicar(id, 'danoDecidido', { valor: valor, em: Date.now() }, () => { falhou = true; }).then(ok => {
+        //  o banco não gravou: o cartão FICA, com o número que o jogador escreveu
+        if (falhou) {
+          bts.forEach(b => { b.disabled = false; });
+          erro.hidden = false;
+          erro.textContent = '⚠ Não deu para gravar agora, e nada saiu do PV. Confira a internet e toque de novo.';
+          return;
+        }
         if (ok && valor > 0) {
           const m = window.GA_Ficha.aplicarDeFora(d.fichaId, { dano: valor, tipoDano: acao.tipoDano || '', porQue: acao.porQue || '' });
           completar(id, 'danoDecidido', { msg: m || '' });
@@ -556,7 +684,7 @@
             <label>dano por turno <input type="text" class="gd-in-curto" data-gd-turno-dado placeholder="ex.: 1d12" aria-label="Dano por turno da condição" value="${esc(sg.turnoDado || '')}"></label>
             <label>por <input type="number" min="0" step="1" class="gd-in-mini" data-gd-turnos placeholder="turnos" aria-label="Quantos turnos" value="${esc(sg.turnos || '')}"> turnos</label>
             <span class="gd-mini">O dano vai como sugestão: o jogador confere RD e magias antes de aplicar.</span>
-            <button type="button" class="gd-btn gd-btn--forte" data-gd-aplicar="${esc(l.id)}">Aplicar</button>
+            ${botoesAplicar(l)}
           </div>`}
         </div>`;
     }).join('');
@@ -787,7 +915,11 @@
       const cl = e.target.closest('[data-gd-clima]');
       if (cl) return enviarClima(el, cl.dataset.gdClima === 'normal');
       const ap = e.target.closest('[data-gd-aplicar]');
-      if (ap) return aplicarLote(ap.closest('.gd-lote'), ap.dataset.gdAplicar);
+      if (ap) {
+        const deNovo = ap.dataset.gdTodosDeNovo === '1';
+        if (deNovo && !window.confirm('Mandar o dano e a condição de novo a TODOS que rolaram, até a quem já recebeu?')) return;
+        return aplicarLote(ap.closest('.gd-lote'), ap.dataset.gdAplicar, deNovo);
+      }
       if (e.target.closest('[data-gd-limpar]')) {
         const lp = patchDeLimpar(todas);
         if (!window.confirm('Apagar todos os pedidos e respostas desta mesa? (As fichas não mudam; a intensidade volta ao normal.)' +
@@ -797,6 +929,15 @@
           .catch(err => console.warn('[disparos] limpar:', err && err.message));
       }
     });
+  }
+
+  //  O botão do passo 3: aplicar · aplicar só a quem faltou · mandar de novo a todos
+  function botoesAplicar(l) {
+    const ja = l.aplicados.length || Object.keys(feitos[l.id] || {}).length, faltam = quemFalta(l);
+    const bt = (rot, forte, deNovo) => '<button type="button" class="gd-btn' + (forte ? ' gd-btn--forte' : '') + '" data-gd-aplicar="' + esc(l.id) + '"' + (deNovo ? ' data-gd-todos-de-novo="1"' : '') + '>' + rot + '</button>';
+    if (!ja) return bt('Aplicar', true);
+    return (faltam.length ? bt('Aplicar a quem faltou (' + esc(faltam.map(d => d.fichaNome || 'ficha').join(', ').slice(0, 60)) + ')', true)
+      : '<span class="gd-mini">✔ Todos que rolaram já receberam.</span>') + bt('↻ De novo a todos', false, true);
   }
 
   //  A ABINHA da coluna é só o botão que chama: o controlador em si abre
@@ -940,10 +1081,17 @@
   //  O dano é rolado UMA vez para o grupo (é assim que o efeito em área
   //  funciona na mesa) e repartido: total, metade (para baixo) ou nada,
   //  conforme quem passou ou falhou. A condição vai só para quem falhou.
-  function aplicarLote(el, loteId) {
+  //  (12/12/2026, ideia 50) quem rolou DEPOIS do "Aplicar" ficava de fora, e
+  //  aplicar de novo mandava o dano outra vez a todos. Agora o segundo clique vai
+  //  só para quem faltou, com o MESMO dano já rolado (é um efeito só).
+  const feitos = {}, rolados = {};       // lote → fichas já tratadas · lote → o dano rolado
+  const quemRolou = l => l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number');
+  const quemFalta = l => quemRolou(l).filter(d => !(feitos[l.id] && feitos[l.id][d.fichaId]) && !l.aplicados.some(a => a.fichaId === d.fichaId));
+  function aplicarLote(el, loteId, todos) {
     if (!el) return;
     const l = lotes().find(x => x.id === loteId);
     if (!l) return;
+    const alvos = todos ? quemRolou(l) : quemFalta(l);
     const danoTxt = (el.querySelector('[data-gd-dano]').value || '').trim();
     const tipo = el.querySelector('[data-gd-tipo]').value;
     const fFalhou = parseFloat(el.querySelector('[data-gd-falhou]').value);
@@ -955,9 +1103,11 @@
     if (turnoDado && window.GA_Dados) { try { window.GA_Dados.avaliar(turnoDado); } catch (e) { window.alert('Dano por turno inválido: ' + (e && e.message)); return; } }
     let dano = 0, danoRot = '';
     if (danoTxt) {
+      const ja = !todos && rolados[l.id];
       if (/^\d+$/.test(danoTxt)) dano = parseInt(danoTxt, 10);
+      else if (ja && ja.txt === danoTxt) dano = ja.total;
       else if (window.GA_Dados) {
-        try { const r = window.GA_Dados.avaliar(danoTxt); dano = Math.max(0, Math.round(r.total)); danoRot = danoTxt + ' = ' + dano; }
+        try { const r = window.GA_Dados.avaliar(danoTxt); dano = Math.max(0, Math.round(r.total)); danoRot = danoTxt + ' = ' + dano; rolados[l.id] = { txt: danoTxt, total: dano }; }
         catch (e) { window.alert('Dano inválido: ' + (e && e.message)); return; }
       }
     }
@@ -965,13 +1115,12 @@
     const motivo = (l.itens[0] && l.itens[0].motivo) || ((l.itens[0] && l.itens[0].alvo && l.itens[0].alvo.rotulo) || '');
     const cd = cdDe(l.itens[0] || {});
     const patch = {};
-    l.itens.forEach(d => {
+    alvos.forEach(d => {                                        // quem não rolou fica de fora
       const r = d.resposta;
-      if (!r || typeof r.total !== 'number') return;            // quem não rolou fica de fora
       const passou = cd != null && passa(r.total, r.d20, cd);
       const fator = passou ? fPassou : fFalhou;
       const acao = { porQue: motivo };
-      if (dano && fator > 0) { acao.dano = Math.floor(dano * fator); if (tipo) acao.tipoDano = tipo; }
+      if (dano && fator > 0) { acao.dano = Math.floor(dano * fator); if (tipo) acao.tipoDano = tipo; if (fator === 0.5) acao.meiaDe = dano; }
       if (condicao && (condTodos || !passou)) {
         acao.condicao = condicao;
         if (turnoDado) acao.condTurno = { dado: turnoDado, turnos: turnos };
@@ -983,9 +1132,11 @@
     });
     if (!Object.keys(patch).length) { window.alert('Ninguém para aplicar: espere os jogadores rolarem.'); return; }
     const b = db(); if (!b) return;
+    const foi = feitos[l.id] = feitos[l.id] || {};
+    alvos.forEach(d => { foi[d.fichaId] = true; });
     b.ref(base()).update(patch)
       .then(() => { if (danoRot) { try { window.GA_Rolagens && window.GA_Rolagens.publicar({ criatura: '💥 ' + (motivo || 'Dano'), pericia: tipo || '', formula: esc(danoRot), tipo: 'disparo' }); } catch (e) {} } })
-      .catch(err => console.warn('[disparos] aplicar:', err && err.message));
+      .catch(err => { alvos.forEach(d => { delete foi[d.fichaId]; }); console.warn('[disparos] aplicar:', err && err.message); avisar(); });
   }
 
   // ═══ 🐉 O GOLPE DE UMA CRIATURA NUM JOGADOR (37a, 11/12/2026) ══════
@@ -1155,6 +1306,8 @@
     mandarAplicar: mandarAplicar,
     darXp: darXp, xpDados: xpDados, cancelarXp: cancelarXp,
     _xp: { temXp: temXp, xpPendente: xpPendente, patchDeLimpar: patchDeLimpar },
+    _dano: { acaoDoTeste: acaoDoTeste, textoDaPrevia: textoDaPrevia, textoDoTeste: textoDoTeste, textoDaEspera: textoDaEspera, oQueVem: oQueVem,
+      quemFalta: quemFalta, aplicarLote: aplicarLote, por: c => { caixa = c || {}; }, esperando: esperandoAqui, tratar: tratarMinhaCaixa },
     _teste: { passa: passa, passouNoTeste: passouNoTeste },   // para os testes: o 20/1 natural (p. 221)
     _climaDaCaixa: () => Object.keys(caixa).filter(k => k.indexOf('clima-') === 0).map(k => caixa[k]),
     abrirAjuda: abrirAjuda,
@@ -1186,7 +1339,10 @@
       if (tXp) return;
       tXp = setTimeout(() => {
         tXp = 0;
-        if (Object.keys(caixa).some(id => xpPendente(caixa[id]) && !tratados.has(id))) tratarMinhaCaixa();
+        //  (12/12/2026) e o dano ou a condição que esperava a ficha chegar a este aparelho
+        if (Object.keys(caixa).some(id => caixa[id] && caixa[id].tipo !== 'efeito' && !caixa[id].aplicado && !tratados.has(id) && !tratados.has('cons:' + id)
+          && (xpPendente(caixa[id]) || caixa[id].tipo === 'aplicar'))) tratarMinhaCaixa();
+        else pintarEspera();
       }, 400);
     });
   }
