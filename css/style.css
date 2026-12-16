@@ -3195,6 +3195,11 @@ html.ga-sem-movimento .ga-brilho-novo.ga-brilho-bom, html.ga-sem-movimento .ga-b
 .aa-acoes--res { margin-top: 0.1rem; }
 .aa-res { padding: 0.25rem 0.6rem; font-size: 0.72rem; }
 .aa-res[aria-pressed="true"] { background: var(--faixa); color: var(--faixa-tinta); }
+/* (16/12/2026, ideia 55) à noite o --faixa do apertado fica quase igual ao
+   fundo, e o passou/falhou escolhido sumia entre os dois: ganha o fio de ouro
+   da faixa (como o chip ligado da ficha) e, nos dois modos, o ✓ na frente */
+.aa-res[aria-pressed="true"]::before { content: '✓ '; }
+html.ga-noturno .aa-res[aria-pressed="true"] { border-color: var(--faixa-ouro); box-shadow: inset 0 0 0 1px var(--faixa-ouro); }
 /* 🎯 (15/12/2026, ideia 53) a magia em várias criaturas: o cabeçalho do grupo,
    com as ações em lote; cada criatura segue no seu cartão logo abaixo */
 .aa-grupo { padding: 0.5rem 0.75rem; border: 1px dashed var(--roxo); border-radius: var(--raio); background: var(--parchment2); }
