@@ -5290,7 +5290,7 @@
   //  Transformação Repugnante (as abas ficam todas no DOM: o id muda)
   function blocoVarios(f, daForma) {
     const A = AA(), ops = A && A.variosDe ? A.opcoes() : [];
-    if (!f || !ops.length || !(daForma ? temPid(f, 'druida--transformacao-repugnante') : (f.magias || []).some(m => magiaDeVarios(m)))) return '';
+    if (!f || !ops.length || !(daForma ? temPid(f, 'druida--transformacao-repugnante') : (f.magias || []).some(m => magiaDeVarios(m) || danoEmArea(m)))) return '';
     const sel = A.variosDe(f.id).map(x => x.l), rot = 'fi-varios-rot' + (daForma ? '-forma' : '');
     return '<span class="fi-alvo-rot" id="' + rot + '">🎯 Na área</span>' +
       '<span class="fi-sit-grupo" role="group" aria-labelledby="' + rot + '">' +
@@ -5371,6 +5371,15 @@
   //  (o que o 🎯 do Owlbear também usa: owDaMagia, com os aprimoramentos
   //  ligados — o que dá mais alvos tira a magia daqui). O 🎲 de dano vai à
   //  fila do mestre com a resistência que o livro pede e a CD desta ficha.
+  //  🐉 (15/12/2026, ideia 48) A MAGIA PESSOAL CUJO DANO É EM ÁREA: o sopro da
+  //  Transformação em Dragão (cone de 9 m, Reflexos reduz à metade; Ameaças de
+  //  Arton). Ela continua pessoal (o ⚡ em mim põe os bônus); o 🎲 do sopro vai
+  //  ao mestre com quem foi marcado nos 🎯 Na área, um teste para cada um
+  const DANO_EM_AREA = { 'transformacao-em-dragao': { a: 'cone de 9m', r: 'Reflexos reduz à metade' } };
+  function danoEmArea(m) {
+    const b = daBase(m && m.mid), x = b && DANO_EM_AREA[b.id];
+    return x ? Object.assign({}, owDaMagia(m, b), { a: x.a, r: x.r }) : null;
+  }
   function magiaDeUmAlvo(m) {
     const b = daBase(m && m.mid);
     if (!b) return null;
@@ -5409,7 +5418,7 @@
   function alvosDaMagia(f, m) {
     const A = AA();
     if (!A || !f || !m) return null;
-    const um = magiaDeUmAlvo(m), varios = um ? null : magiaDeVarios(m);
+    const da = danoEmArea(m), um = da ? null : magiaDeUmAlvo(m), varios = da || (um ? null : magiaDeVarios(m));
     const lista = um ? [A.alvoDe(f.id)].filter(Boolean) : varios && A.variosDe ? A.variosDe(f.id) : [];
     return lista.length ? { ow: um || varios, lista: lista } : null;
   }
@@ -5422,7 +5431,7 @@
     const x = d && !/cura|tempor/i.test(d.rotulo || '') ? alvosDaMagia(f, m) : null;
     if (!x) return undefined;
     return { alvo: alvosDaRolagem(x.lista),
-      atq: Object.assign(atqDaMagia(f, m, x.ow), { td: d.rotulo && d.rotulo !== 'dano' ? d.rotulo : '' }) };
+      atq: Object.assign(atqDaMagia(f, m, x.ow), { td: d.rotulo && d.rotulo !== 'dano' ? d.rotulo : TIPOS_DANO.indexOf(String(m.esc || '')) >= 0 ? m.esc : '' }) };
   }
   //  🌀 (15/12/2026, ideia 53) A MAGIA SEM DANO QUE PEDE TESTE: "tudo que pede
   //  teste de resistência ele selecionar quem da cena (para que eu mestre possa
@@ -12643,8 +12652,9 @@
   //  "+2d6" ligado 1× vira 6d6+2d6; ligado 2×, 6d6+4d6.
   //  Devolve { bases:[{expr, rotulo}], bonus:'+2d6' }.
   function bonusDadoApr(a, n) {
-    const x = /\+(\d+)(d\d+)/.exec((a && a.texto) || '');   // exige o "d" (dado)
-    return x ? '+' + (parseInt(x[1], 10) * (n || 1)) + x[2] : '';
+    //  (15/12/2026, ideia 45) o "+1d8+1" leva o +1 junto, uma vez por aumento
+    const x = /\+(\d+)(d\d+)(?:\+(\d+))?/.exec((a && a.texto) || '');   // exige o "d" (dado)
+    return x ? '+' + (parseInt(x[1], 10) * (n || 1)) + x[2] + (x[3] ? '+' + parseInt(x[3], 10) * (n || 1) : '') : '';
   }
   //  Os tipos de dano do T20, para nomear cada 🎲 quando uma magia tem
   //  VÁRIOS (Momento de Tormenta tem quatro: ácido, veneno, eletricidade,
@@ -12665,7 +12675,10 @@
     const desc = b ? (b.descricao || []).join(' ') : (m.resumo || '');
     const bases = [];
     const vistosDado = {};
-    const re = /(\d+d\d+)/g;
+    //  (15/12/2026, ideia 45) o "+K" faz parte do dado: Curar Ferimentos é 2d8+2, o
+    //  sopro do dragão 8d6+8 (eram 17 magias rolando sem ele). Sem espaço, como o
+    //  livro escreve; "1d4+1 rodadas" continua fora (o depois diz que é duração)
+    const re = /(\d+d\d+(?:\+\d+)?)/g;
     let mm;
     while ((mm = re.exec(desc))) {
       const expr = mm[1];

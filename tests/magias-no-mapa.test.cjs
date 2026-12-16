@@ -91,8 +91,9 @@ test('🎯 a área da ficha leva o que a magia soma, para quem, e quem fica de f
   m('bencao').eu = true;
   assert.equal(area('bencao').fo, undefined, '☑ eu também');
   assert.deepEqual([area('perdicao').ba, area('perdicao').bi], [undefined, '−1 em ataque e dano']);
-  assert.deepEqual([area('toque-da-morte').d, area('toque-da-morte').lq], ['10d8', 'inimigos'], 'o grupo com dano: os inimigos');
-  assert.deepEqual([area('curar-ferimentos').cu, area('curar-ferimentos').lq], ['2d8', undefined], 'a cura: quem escolhe é a regra de sempre (aliados)');
+  //  (15/12/2026, ideia 45) com o +K do livro: 10d8+10 e 2d8+2 (antes ia sem)
+  assert.deepEqual([area('toque-da-morte').d, area('toque-da-morte').lq], ['10d8+10', 'inimigos'], 'o grupo com dano: os inimigos');
+  assert.deepEqual([area('curar-ferimentos').cu, area('curar-ferimentos').lq], ['2d8+2', undefined], 'a cura: quem escolhe é a regra de sempre (aliados)');
   //  o dano por turno não sai na hora de pôr; o texto longo vai em dois pedaços de 80
   const tp = area('tempestade-divina');
   assert.deepEqual([tp.d, tp.ba, tp.ba2], ['', '−5 em ataques à distância · −5 em Percepção · 2d6 de dano de impacto por turno', undefined]);
