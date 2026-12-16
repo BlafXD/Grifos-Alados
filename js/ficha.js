@@ -241,6 +241,9 @@
     //  🦶 metros a mais (ou a menos) de deslocamento — Velocidade, Asas, o +9 m
     //  da cena que a mesa dava de cabeça (02/12/2026). Soma no "agora".
     { v: 'deslocamento', r: 'Deslocamento (m)' },
+    //  (15/12/2026, ideia 48) categorias de tamanho a mais (ou a menos): a Potência
+    //  Divina. Fora da lista, o normalizar faria dela um +1 em «tudo»
+    { v: 'tamanho', r: 'Categoria de tamanho' },
   ];
   const EFEITO_DURACOES = [
     { v: 'cena',       r: 'Cena' },
@@ -4661,7 +4664,15 @@
     const o2 = x.f2 && x.f2 !== x.f && F.formas[x.f2] && F.formas[x.f2].p[x.pat] ? F.formas[x.f2] : null;
     return { F: F, o: o, o2: o2, p: o2 ? juntarFormas(p0, o2.p[x.pat]) : p0, x: x, xs: extrasDaForma(F, x), nome: nomeDaForma(F, o, x.pat, o2) };
   }
-  function tamanhoAgora(f) { const a = formaAtiva(f); return (a && a.p.tam) || f.tamanho; }
+  //  (15/12/2026, ideia 48) a forma dá o tamanho; a magia que "aumenta uma
+  //  categoria de tamanho" (Potência Divina, Alterar Tamanho) anda a partir
+  //  dele na Tabela 1-21 (Tormenta20 p. 107). Magias não se acumulam (p. 228):
+  //  duas que aumentam valem uma
+  function tamanhoAgora(f) {
+    const a = formaAtiva(f), base = (a && a.p.tam) || f.tamanho, n = bonusEmJogo(f, 'tamanho');
+    const L = D.TAMANHOS || [], i = L.indexOf(base);
+    return !n || i < 0 ? base : L[Math.max(0, Math.min(L.length - 1, i + n))];
+  }
   //  🐾 (15/12/2026, ideia 48) A FERA PRIMAL (Tormenta20 p. 62): com a Forma
   //  Primal, os benefícios de DOIS tipos de animal. Bônus iguais não se
   //  acumulam: de cada um (o mesmo atributo, a Defesa, a RD, o deslocamento)
@@ -4782,6 +4793,32 @@
     const r = rolar(n + 'd' + A.d, quem(f) + ' · Transformação Repugnante — ' + n + 'd' + A.d + ' ' + A.td + ' (' + teste + ')', 'forma:rep', '😖 Repugnante', extra);
     return { n: n, cd: cd, total: r ? r.total : 0, alvos: lista.length };
   }
+  //  🍖 (15/12/2026, ideia 48) O BANQUETE SELVAGEM (Heróis de Arton p. 66): em
+  //  forma selvagem, devorar um pedaço de uma criatura caída (0 PV ou menos;
+  //  nem construto nem incorpórea) dá +2 em Força, +5 em Intimidação e 2 PV
+  //  temporários por nível até o fim da cena — mesmo se a forma acabar antes
+  //  (o 🧹 da cena tira). O lacaio devorado morre: isso é com o mestre. Valendo,
+  //  de novo não soma (é o mesmo efeito); os PV temporários: fica o maior.
+  const BANQUETE = { pid: 'druida--banquete-selvagem', fonte: 'Banquete Selvagem' };
+  function banqueteAtivo(f) { return (f.efeitosEmJogo || []).some(x => x && x.fonte === BANQUETE.fonte && x.ativo); }
+  function banquete(f) {
+    if (!temPid(f, BANQUETE.pid)) return { erro: 'a ficha não tem o poder Banquete Selvagem' };
+    if (!formaAtiva(f)) return { erro: 'o Banquete Selvagem é em forma selvagem' };
+    if (banqueteAtivo(f)) return { erro: 'o Banquete Selvagem já vale até o fim da cena: de novo, não soma' };
+    const linha = (alcance, valor, pericia) => ({ id: novoId(), fonte: BANQUETE.fonte, valor: valor, alcance: alcance, pericia: pericia,
+      duracao: 'cena', somar: true, ativo: true, deArea: '' });
+    if (!Array.isArray(f.efeitosEmJogo)) f.efeitosEmJogo = [];
+    f.efeitosEmJogo.push(linha('atributo', 2, 'for'), linha('pericia', 5, 'intimidacao'));
+    const pt = 2 * nivel(f), novo = pt > (Number(f.pv.temp) || 0);
+    if (novo) { f.pv.temp = pt; sujar(f.id, 'pv'); }
+    sujar(f.id, 'efeitosEmJogo');
+    return { pt: pt, novo: novo };
+  }
+  function blocoBanquete(f) {
+    if (!temPid(f, BANQUETE.pid)) return '';
+    return banqueteAtivo(f) ? '<p class="fi-nota fi-forma-nota">🍖 Banquete Selvagem: Força +2 e Intimidação +5 até o fim da cena (no «⚡ O que está me afetando agora»).</p>'
+      : '<button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-banquete" title="Ação padrão: devorar um pedaço de uma criatura com 0 PV ou menos (nem construto nem incorpórea). Se for um lacaio, ela morre.">🍖 Banquete Selvagem</button>';
+  }
   function sairDaForma(f) {
     const a = formaAtiva(f), nome = a ? a.nome : '';
     f.efeitosEmJogo = (f.efeitosEmJogo || []).filter(x => !x.forma);
@@ -4799,6 +4836,7 @@
         <p class="fi-forma-agora">Em <strong>${esc(a.nome)}</strong>: ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}</p>
         ${pvAtual(f) <= 0 ? '<p class="fi-forma-aviso" role="alert">⚠ Com 0 PV ou menos: se você ficou inconsciente, a forma acabou — volte ao normal.</p>' : ''}
         <button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button>
+        ${blocoBanquete(f)}
         ${linhaRecadoUso(f, 'forma', 'cartao')}
       </div>`;
     const ok = patamaresDe(f, F), c = escolhaForma[f.id] || {};
@@ -15066,6 +15104,13 @@
       render();
       const b = secao && secao.querySelector('[data-acao="forma-extra"][data-x="' + k + '"]');
       if (b) b.focus({ preventScroll: true });
+    },
+    //  🍖 (ideia 48) o Banquete Selvagem, só transformado
+    'forma-banquete'(e, btn, acao, f) {
+      const r = banquete(f);
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🍖 Banquete Selvagem: Força +2 e Intimidação +5 até o fim da cena; ' +
+        (r.novo ? r.pt + ' PV temporários' : 'os PV temporários que você já tinha são mais que ' + r.pt + ' (fica o maior)') + '. Se a criatura era um lacaio, ela morre.', !!r.erro, 'forma', 'cartao');
+      salvar(); render();
     },
     'forma-sair'(e, btn, acao, f) {
       const r = sairDaForma(f);

@@ -7,7 +7,10 @@
 //   2. a Transformação Repugnante: o dano vai ao mestre com quem foi marcado;
 //   3. a fera primal (Forma Primal, Tormenta20 p. 62): duas formas juntas, e
 //      de cada bônus igual fica o maior;
-//   4. as Presas Afiadas (p. 63) em toda arma natural, também nas da forma.
+//   4. as Presas Afiadas (p. 63) em toda arma natural, também nas da forma;
+//   5. o Banquete Selvagem (Heróis p. 66): +2 Força, +5 Intimidação e PV
+//      temporários até o fim da cena, só em forma selvagem;
+//   6. a categoria de tamanho das magias (Potência Divina, Alterar Tamanho).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
@@ -32,7 +35,7 @@ function ficha(poderes, extra, alvos) {
   for (const a of ['ficha-data.js', 'habilidades-classe-data.js', 'poderes-data.js', 'poderes-auto-data.js', 'ficha-tormenta.js', 'ficha.js']) {
     let s = ler(a);
     if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { entrarNaForma, sairDaForma, formaAtiva, blocoForma, linhaFormaEmJogo, tamanhoAgora, ' +
-      'atr, defesa, rdTotal, rdEmJogo, deslocamento, pmAtual, totalDaTormenta, margemAtq, normalizar, aoClicar }; window.GA_Ficha = {');
+      'atr, defesa, rdTotal, rdEmJogo, deslocamento, pmAtual, totalDaTormenta, margemAtq, normalizar, aoClicar, banquete, valorPericia }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   window.GA_Ficha.criarEabrir(Object.assign({ id: 'd', nome: 'Ravi', classes: [{ classe: 'druida', nivel: 18 }],
@@ -174,4 +177,49 @@ test('🐾 o normalizador guarda a segunda forma, as do Heróis e o tipo; o lixo
   assert.deepEqual(json(g.forma), { id: 'forma-selvagem', f: 'feroz', pat: 0, esc: 0, f2: 'agil', x: ['elemental', 'aberrante'], elem: 'fogo' });
   const h = t.normalizar({ forma: { id: 'forma-selvagem', f: 'feroz', f2: 'feroz', x: 'elemental', elem: '<i>' } });
   assert.deepEqual(json(h.forma), { id: 'forma-selvagem', f: 'feroz', pat: 0, esc: 0 }, 'a mesma forma duas vezes, x que não é lista e o tipo estranho saem');
+});
+
+// ═══ 6. O BANQUETE SELVAGEM ══════════════════════════════════════
+test('🍖 Banquete Selvagem: só em forma; Força +2, Intimidação +5 e 2 PV temporários por nível até o fim da cena', () => {
+  const { t, f } = ficha([FS, 'druida--banquete-selvagem']);
+  assert.match(t.banquete(f).erro, /em forma selvagem/);
+  t.entrarNaForma(f, 'forma-selvagem', 'feroz', 0, 0);
+  const for0 = t.atr(f, 'for'), int0 = t.valorPericia(f, 'intimidacao');
+  assert.deepEqual(json(t.banquete(f)), { pt: 36, novo: true }, '2 PV temporários × nível 18');
+  assert.equal(f.pv.temp, 36);
+  assert.equal(t.atr(f, 'for'), for0 + 2);
+  assert.equal(t.valorPericia(f, 'intimidacao'), int0 + 5, 'Intimidação é de Carisma: a Força não mexe nela');
+  assert.match(t.banquete(f).erro, /já vale/, 'de novo não soma');
+  assert.ok(f.efeitosEmJogo.filter(x => x.fonte === 'Banquete Selvagem').every(x => x.duracao === 'cena' && !x.forma));
+  t.sairDaForma(f);
+  assert.equal(t.atr(f, 'for'), for0 - 3 + 2, 'a forma saiu (Força +3), o banquete fica até o fim da cena');
+  //  os PV temporários que já eram maiores ficam
+  const h = ficha([FS, 'druida--banquete-selvagem']);
+  h.t.entrarNaForma(h.f, 'forma-selvagem', 'feroz', 0, 0);
+  h.f.pv.temp = 50;
+  assert.equal(h.t.banquete(h.f).novo, false);
+  assert.equal(h.f.pv.temp, 50);
+  //  sem o poder, nada
+  const s = ficha([FS]);
+  s.t.entrarNaForma(s.f, 'forma-selvagem', 'feroz', 0, 0);
+  assert.match(s.t.banquete(s.f).erro, /não tem o poder/);
+});
+
+// ═══ 7. A CATEGORIA DE TAMANHO DAS MAGIAS ═════════════════════════
+test('📏 "aumenta uma categoria de tamanho" (Potência Divina) anda uma casa na Tabela 1-21; magias não se acumulam', () => {
+  const { w, t, f } = ficha([FS, AP]);
+  const D = w.GA_FichaData;
+  assert.deepEqual(json(D.lerEfeito('+4 em Força · RD 10 · aumenta uma categoria de tamanho')),
+    [{ alc: 'atributo', v: 4, qual: 'for' }, { alc: 'rd', v: 10, qual: '' }, { alc: 'tamanho', v: 1, qual: '' }]);
+  assert.deepEqual(json(D.lerEfeito('+2 em Destreza · diminui uma categoria de tamanho')).pop(), { alc: 'tamanho', v: -1, qual: '' });
+  assert.equal(D.textoDoEfeito([{ alc: 'tamanho', v: 1 }]), 'aumenta uma categoria de tamanho', 'e volta ao mesmo texto');
+  const linha = (fonte, v) => ({ id: fonte, fonte, valor: v, alcance: 'tamanho', pericia: '', duracao: 'cena', somar: true, ativo: true, magia: 1 });
+  f.efeitosEmJogo = [linha('Potência Divina', 1)];
+  assert.equal(t.tamanhoAgora(f), 'Grande', 'Médio + 1');
+  f.efeitosEmJogo.push(linha('Alterar Tamanho', 1));
+  assert.equal(t.tamanhoAgora(f), 'Grande', 'duas magias que aumentam valem uma (Tormenta20 p. 228)');
+  t.entrarNaForma(f, 'forma-selvagem', 'feroz', 1, 0);
+  assert.equal(t.tamanhoAgora(f), 'Enorme', 'a forma dá Grande, a magia anda mais uma');
+  //  o normalizar guarda o alcance (fora da lista fechada, virava +1 em «tudo»)
+  assert.equal(t.normalizar(json(f)).efeitosEmJogo.find(x => x.fonte === 'Potência Divina').alcance, 'tamanho');
 });

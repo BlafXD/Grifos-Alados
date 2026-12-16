@@ -769,6 +769,12 @@
       const t = m[1] || m[3] || '', tipo = t ? EF_TIPOS.find(x => efPlano(x) === t) : '', v = val('+', m[2]);
       return v && (!t || tipo) ? [{ alc: 'rd', v: v, qual: tipo || '' }] : null;
     }
+    //  (15/12/2026, ideia 48) "aumenta uma categoria de tamanho" (Potência
+    //  Divina, Alterar Tamanho): o tamanho de agora anda uma casa na Tabela 1-21
+    if ((m = /^(aumenta|diminui) (uma|duas|\d) categorias? de tamanho$/.exec(s))) {
+      const n = m[2] === 'uma' ? 1 : m[2] === 'duas' ? 2 : Number(m[2]);
+      return n ? [{ alc: 'tamanho', v: m[1] === 'aumenta' ? n : -n, qual: '' }] : null;
+    }
     //  "RD 10 contra ácido, fogo e frio": uma RD para cada tipo dito
     if ((m = /^(?:rd|reducao(?: de dano)?) (\d+) (?:a|de|contra) ([a-z, ]+)$/.exec(s))) {
       const ts = m[2].split(/, | e /).map(t => EF_TIPOS.find(x => efPlano(x) === t.trim())), v = val('+', m[1]);
@@ -810,6 +816,7 @@
       const v = Number(m && m.v);
       if (!v) return;
       if (m.alc === 'rd') return void out.push('RD ' + (m.qual ? m.qual + ' ' : '') + Math.abs(v));
+      if (m.alc === 'tamanho') return void out.push((v > 0 ? 'aumenta ' : 'diminui ') + (Math.abs(v) > 1 ? Math.abs(v) + ' categorias' : 'uma categoria') + ' de tamanho');
       if (m.alc === 'atributo' || m.alc === 'pericia') {
         const l = m.alc === 'atributo' ? ATRIBUTOS : PERICIAS, x = l.find(k => k.chave === m.qual);
         if (!x) return;
@@ -830,6 +837,7 @@
     if (alvo === 'defesa') return alc === 'defesa';
     if (alvo === 'desloc') return alc === 'deslocamento';
     if (alvo === 'atributo') return alc === 'atributo' && qual === chave;
+    if (alvo === 'tamanho') return alc === 'tamanho';
     return false;
   }
   //  Efeitos de MAGIA não se acumulam entre si: conta o melhor bônus e a pior
