@@ -359,7 +359,9 @@
     'clerigo--liturgia-marcial': [{ a: 'ataque', alc: 'cac', v: 2, c: 1 }, { a: 'dano', alc: 'cac', v: 2, c: 1 }],   // Liturgia Marcial — Heróis de Arton p. 65 (o site cita a 64, onde a lista do clérigo começa)
     'druida--forca-dos-penhascos': [{ a: 'pericia', k: 'fortitude', v: 2 }],   // Força dos Penhascos — Tormenta20 p. 62
     'druida--liberdade-da-pradaria': [{ a: 'pericia', k: 'reflexos', v: 2 }],   // Liberdade da Pradaria — Tormenta20 p. 62
-    'druida--presas-afiadas': [{ a: 'margem', v: 2, e: 'ataque' }],   // Presas Afiadas — Tormenta20 p. 63
+    //  (15/12/2026, ideia 48) "suas armas naturais": todas, também as que a forma põe
+    //  (cada transformação cria armas novas, e a escolha de uma arma ficava para trás)
+    'druida--presas-afiadas': [{ a: 'margem', v: 2, alc: 'natural' }],   // Presas Afiadas — Tormenta20 p. 63
     'druida--tranquilidade-dos-lagos': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Tranquilidade dos Lagos — Tormenta20 p. 63
     'druida--banquete-selvagem': [{ a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Banquete Selvagem — Heróis de Arton p. 65
     'druida--xama-mistico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Xamã Místico — Heróis de Arton p. 66
@@ -716,6 +718,8 @@
   //    mov   o outro deslocamento que ela dá (lembrete)
   //    armas as armas naturais (d: o dano; m: a margem de ameaça)
   //    esc   "um dos benefícios a seguir": t o deslocamento, d os metros
+  //  (15/12/2026) primal: o poder da fera primal (duas formas juntas) ·
+  //  extras: as formas do Heróis de Arton que se somam a esta (ver lá)
   window.GA_FORMAS = {
     //  Tormenta20 p. 62–63
     'forma-selvagem': { nome: 'Forma Selvagem', poder: 'druida--forma-selvagem',
@@ -743,6 +747,38 @@
           { atr: { des: 2 }, armas: [{ d: '1d6' }], esc: [{ t: 'deslocamento', d: 15 }, { t: 'escalada', d: 9 }, { t: 'natação', d: 9 }] },
           { atr: { des: 4 }, armas: [{ d: '1d6' }], esc: [{ t: 'deslocamento', d: 18 }, { t: 'escalada', d: 12 }, { t: 'natação', d: 12 }] },
           { atr: { des: 6 }, armas: [{ d: '1d6' }], esc: [{ t: 'natação', d: 18 }, { t: 'voo', d: 24 }] }] },
+      },
+      //  (15/12/2026, ideia 48) a fera primal (Tormenta20 p. 62): com o poder, a
+      //  forma junta os benefícios de DOIS tipos de animal (a conta: juntarFormas)
+      primal: 'druida--forma-primal',
+      //  (15/12/2026, ideia 48) as formas do Heróis de Arton (p. 66–67): o druida
+      //  devoto que tem o poder soma a dele à Forma Selvagem, pagando o PM a mais.
+      //  Só o que é número entra na conta; o resto é lembrete curto (o texto é o
+      //  do livro, no cartão de cada poder).
+      //    pm        o PM a mais        tormenta  conta como N poderes da Tormenta a mais
+      //    rd        [{ v, t }]: RD contra o tipo t; sem t, contra tudo, e `passa`
+      //              é o que a atravessa (a "RD 5/corte ou fogo" da Vegetal)
+      //    elem      os tipos que se escolhem: as armas naturais causam o dano dele.
+      //              `oposto`: o par de cada um, o do próprio Heróis de Arton
+      //              (p. 54, Apoteose Dracônica: fogo e frio, ácido e eletricidade)
+      //    area      ao transformar, o dano nos inimigos em alcance curto: d6 por
+      //              poder da Tormenta, a resistência, a CD (pelo atributo) e a
+      //              condição de quem falha
+      //    lembra    o lembrete ({E}: o tipo escolhido; {O}: o oposto)
+      extras: {
+        aberrante: { n: 'Aberrante', poder: 'druida--forma-aberrante', pm: 2, tormenta: 2,
+          lembra: 'conta como dois poderes da Tormenta a mais (não na perda de Carisma)' },
+        cardume: { n: 'Cardume', poder: 'druida--forma-de-cardume', pm: 1,
+          lembra: 'sustentada; imune a manobras; metade do dano de armas; entra no espaço de inimigos, e quem está no seu fica em condição ruim para lançar magias' },
+        elemental: { n: 'Elemental', poder: 'druida--forma-elemental', pm: 2, elem: ['ácido', 'eletricidade', 'fogo', 'frio'],
+          oposto: { 'ácido': 'eletricidade', 'eletricidade': 'ácido', 'fogo': 'frio', 'frio': 'fogo' },
+          lembra: 'imune a {E} e vulnerável a {O}; as armas naturais causam {E} e alcançam +1,5 m' },
+        esqueletica: { n: 'Esquelética', poder: 'druida--forma-esqueletica', pm: 2, rd: [{ v: 5, t: 'corte' }, { v: 5, t: 'frio' }, { v: 5, t: 'perfuração' }],
+          lembra: 'tipo morto-vivo; imune a cansaço, metabólicos e veneno; cura mágica de luz fere (Vontade reduz à metade) e dano de trevas cura' },
+        vegetal: { n: 'Vegetal', poder: 'druida--forma-vegetal', pm: 2, rd: [{ v: 5, passa: 'corte e fogo' }],
+          lembra: 'imune a atordoamento e metamorfose; o que afeta plantas monstruosas afeta você (sem teste, Fortitude)' },
+        repugnante: { n: 'Repugnante', poder: 'druida--transformacao-repugnante', pm: 2,
+          area: { d: 6, td: 'psíquico', rs: 'von', ef: 'metade', cd: 'sab', co: 'Alquebrado e Frustrado' } },
       },
       nota: 'na forma você não fala, não empunha itens nem lança magias (a Magia Natural deixa); o equipamento some, mas o que está vestido continua valendo; a forma acaba se você ficar inconsciente ou morrer' },
   };

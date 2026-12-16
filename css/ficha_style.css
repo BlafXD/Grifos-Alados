@@ -5479,6 +5479,10 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   border: 1px solid var(--parchment3); background: var(--parchment); color: var(--text); }
 .fi-sit:hover { border-color: var(--rust); }
 .fi-sit--on { background: var(--faixa); border-color: var(--faixa); color: var(--faixa-tinta); }
+/* (15/12/2026) à noite o --parchment escurece até perto do --faixa, e o chip
+   ligado sumia entre os desligados: ganha o fio de ouro da faixa (que não
+   inverte; o ouro aqui é fio, não letra) */
+html.ga-noturno .fi-sit--on { border-color: var(--faixa-ouro); }
 .fi-sit-limpar { font: inherit; font-size: 0.78rem; background: none; border: 0; text-decoration: underline; cursor: pointer; color: var(--text-dim, inherit); }
 
 /* Seletor de ficha com filtro (ideia 12, js/seletor-ficha.js) — 26/11/2026 */

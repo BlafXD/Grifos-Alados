@@ -359,8 +359,12 @@
     //  🐾 a forma em que a ficha está (ideia 48): o id da tabela, a forma, o
     //  patamar e o benefício escolhido
     if (f.forma && typeof f.forma === 'object' && /^[a-z-]{2,40}$/.test(String(f.forma.id)) && /^[a-z]{2,20}$/.test(String(f.forma.f))) {
-      f.forma = { id: String(f.forma.id), f: String(f.forma.f), pat: Math.max(0, Math.min(2, parseInt(f.forma.pat, 10) || 0)),
-        esc: Math.max(0, Math.min(5, parseInt(f.forma.esc, 10) || 0)) };
+      const v = f.forma, xs = Array.isArray(v.x) ? v.x.map(String).filter((k, i, l) => /^[a-z]{2,20}$/.test(k) && l.indexOf(k) === i).slice(0, 8) : [];
+      f.forma = Object.assign({ id: String(v.id), f: String(v.f), pat: Math.max(0, Math.min(2, parseInt(v.pat, 10) || 0)),
+        esc: Math.max(0, Math.min(5, parseInt(v.esc, 10) || 0)) },
+        //  (15/12/2026, ideia 48) a segunda forma da fera primal, as formas do Heróis e o tipo da Elemental
+        typeof v.f2 === 'string' && /^[a-z]{2,20}$/.test(v.f2) && v.f2 !== v.f ? { f2: v.f2 } : {}, xs.length ? { x: xs } : {},
+        typeof v.elem === 'string' && /^[a-zà-ú]{2,20}$/.test(v.elem) ? { elem: v.elem } : {});
     } else delete f.forma;
     //  as linhas do 🔆 que o jogador tirou (✕): não voltam sozinhas
     if (Array.isArray(f.areaNao) && f.areaNao.length) f.areaNao = f.areaNao.map(x => String(x).slice(0, 80)).slice(-40); else delete f.areaNao;
@@ -4651,51 +4655,132 @@
   function patamaresDe(f, F) { return F.pat.map((p, i) => i === 0 || !p.poder || temPid(f, p.poder)); }
   function nomeDaForma(F, o, pat) { return o.n + (F.pat[pat] && F.pat[pat].n ? ' ' + F.pat[pat].n : ''); }
   function formaAtiva(f) {
-    const x = f && f.forma, F = x && formaTab(x.id), o = F && F.formas[x.f], p = o && o.p[x.pat];
-    return p ? { F: F, o: o, p: p, x: x, nome: nomeDaForma(F, o, x.pat) } : null;
+    const x = f && f.forma, F = x && formaTab(x.id), o = F && F.formas[x.f], p0 = o && o.p[x.pat];
+    if (!p0) return null;
+    //  (15/12/2026, ideia 48) a fera primal junta a segunda forma, no mesmo patamar
+    const o2 = x.f2 && x.f2 !== x.f && F.formas[x.f2] && F.formas[x.f2].p[x.pat] ? F.formas[x.f2] : null;
+    return { F: F, o: o, o2: o2, p: o2 ? juntarFormas(p0, o2.p[x.pat]) : p0, x: x, xs: extrasDaForma(F, x), nome: nomeDaForma(F, o, x.pat, o2) };
   }
   function tamanhoAgora(f) { const a = formaAtiva(f); return (a && a.p.tam) || f.tamanho; }
+  //  🐾 (15/12/2026, ideia 48) A FERA PRIMAL (Tormenta20 p. 62): com a Forma
+  //  Primal, os benefícios de DOIS tipos de animal. Bônus iguais não se
+  //  acumulam: de cada um (o mesmo atributo, a Defesa, a RD, o deslocamento)
+  //  fica o maior. O tamanho é o da primeira forma (o da segunda, se a primeira
+  //  não muda o tamanho): para usar o da outra, troque a ordem. As armas
+  //  naturais são as das duas.
+  function juntarFormas(a, b) {
+    const atr = Object.assign({}, a.atr || {}), mx = k => Math.max(a[k] || 0, b[k] || 0), mov = [a.mov, b.mov].filter(Boolean).join(' · ');
+    Object.keys(b.atr || {}).forEach(k => { atr[k] = Math.max(atr[k] || 0, b.atr[k]); });
+    return Object.assign({}, a, { atr: atr, def: mx('def'), rd: mx('rd'), desl: mx('desl'), tam: a.tam || b.tam, esc: a.esc || b.esc,
+      mov: mov || undefined, armas: (a.armas || []).concat(b.armas || []) });
+  }
+  //  🐾 (15/12/2026, ideia 48) as formas do Heróis de Arton escolhidas, na ordem da tabela
+  function extrasDaForma(F, x) {
+    const E = (F && F.extras) || {}, l = (x && x.x) || [];
+    return Object.keys(E).filter(k => l.indexOf(k) >= 0).map(k => ({ k: k, E: E[k], elem: k === 'elemental' ? (x && x.elem) || '' : '' }));
+  }
+  function nomeDaForma(F, o, pat, o2) {
+    return o.n + (o2 ? ' e ' + o2.n.replace(/^Forma /, '') : '') + (F.pat[pat] && F.pat[pat].n ? ' ' + F.pat[pat].n : '');
+  }
   //  o que a forma dá, em palavras (o resumo do cartão e o do «afetando agora»)
   const NOME_ATR_FORMA = { for: 'Força', des: 'Destreza', con: 'Constituição', int: 'Inteligência', sab: 'Sabedoria', car: 'Carisma' };
-  function resumoDaForma(p, esc) {
-    const e = p.esc && p.esc[esc || 0], a = p.armas || [];
+  //  a RD de uma forma do Heróis: a que corte e fogo atravessam, e a de um tipo
+  function rdDoExtra(l) {
+    const t = (l || []).filter(r => r.t), o = (l || []).filter(r => !r.t);
+    return o.map(r => 'RD ' + r.v + (r.passa ? ' (' + r.passa + ' atravessam)' : ''))
+      .concat(t.length ? ['RD ' + t[0].v + ' contra ' + t.map(r => r.t).join(', ').replace(/, ([^,]*)$/, (s, u) => ' e ' + u)] : []);
+  }
+  //  o lembrete de uma forma do Heróis: {E} o tipo escolhido, {O} o oposto dele
+  function lembreteExtra(x) {
+    return String(x.E.lembra || '').replace(/\{E\}/g, () => x.elem || 'o tipo escolhido')
+      .replace(/\{O\}/g, () => (x.E.oposto && x.E.oposto[x.elem]) || 'o tipo oposto');
+  }
+  function resumoDaForma(p, esc, xs) {
+    const e = p.esc && p.esc[esc || 0], gs = [];
+    //  as armas naturais iguais juntas ("2 armas naturais de 1d6"); na fera primal, as de cada forma
+    (p.armas || []).forEach(a => { const k = a.d + '|' + (a.m || ''), g = gs.find(y => y.k === k); if (g) g.n++; else gs.push({ k: k, n: 1, a: a }); });
     return [].concat(
       Object.keys(p.atr || {}).map(k => NOME_ATR_FORMA[k] + ' ' + sinal(p.atr[k])),
       p.def ? [sinal(p.def) + ' na Defesa'] : [], p.rd ? ['RD ' + p.rd] : [],
       p.desl ? [sinal(p.desl) + ' m de deslocamento'] : [],
       e ? [e.t + ' ' + e.d + ' m'] : [], p.mov ? [p.mov] : [], p.tam ? ['tamanho ' + p.tam] : [],
-      a.length ? [(a.length > 1 ? a.length + ' armas naturais de ' : 'arma natural de ') + a[0].d + (a[0].m ? ' (margem ' + a[0].m + ')' : '')] : []
+      gs.map(g => (g.n > 1 ? g.n + ' armas naturais de ' : 'arma natural de ') + g.a.d + (g.a.m ? ' (margem ' + g.a.m + ')' : '')),
+      (xs || []).map(x => { const d = rdDoExtra(x.E.rd).concat(x.E.lembra ? [lembreteExtra(x)] : []).join('; ');
+        return x.E.n + (x.elem ? ' (' + x.elem + ')' : '') + (d ? ': ' + d : ''); })
     ).join(' · ');
   }
-  function entrarNaForma(f, id, fid, pat, esc) {
-    const F = formaTab(id), o = F && F.formas[fid], p = o && o.p[pat];
-    if (!p) return { erro: 'escolha a forma' };
+  //  `opc` (ideia 48): { f2: a segunda forma da fera primal, x: as formas do
+  //  Heróis ligadas, elem: o tipo da Forma Elemental }
+  function entrarNaForma(f, id, fid, pat, esc, opc) {
+    const F = formaTab(id), o = F && F.formas[fid], p0 = o && o.p[pat];
+    if (!p0) return { erro: 'escolha a forma' };
     if (!temPid(f, F.poder)) return { erro: 'a ficha não tem o poder ' + F.nome };
     if (!patamaresDe(f, F)[pat]) return { erro: F.pat[pat].n + ' pede o poder ' + F.nome + ' ' + F.pat[pat].n };
     const ja = formaAtiva(f);
     if (ja) return { erro: 'você já está em ' + ja.nome + ': volte ao normal antes' };
-    const pm = F.pat[pat].pm, resta = pmAtual(f) + (f.pm.temp || 0), nome = nomeDaForma(F, o, pat);
-    if (pm > resta) return { erro: 'faltam PM: ' + nome + ' custa ' + pm + ' e você tem ' + resta };
+    //  🐾 (15/12/2026, ideia 48) a segunda forma (Forma Primal) e as formas do
+    //  Heróis: só as que a ficha tem o poder, cada uma com o seu PM a mais
+    const op = opc || {}, E = F.extras || {};
+    const f2 = op.f2 && op.f2 !== fid && F.formas[op.f2] && F.primal && temPid(f, F.primal) ? op.f2 : '';
+    const xs = Object.keys(E).filter(k => (op.x || []).indexOf(k) >= 0 && temPid(f, E[k].poder));
+    const elem = xs.indexOf('elemental') >= 0 && (E.elemental.elem || []).indexOf(op.elem) >= 0 ? op.elem : '';
+    if (xs.indexOf('elemental') >= 0 && !elem) return { erro: 'escolha o tipo da Forma Elemental' };
+    const o2 = f2 ? F.formas[f2] : null, p = o2 ? juntarFormas(p0, o2.p[pat]) : p0, nome = nomeDaForma(F, o, pat, o2);
+    const pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0), resta = pmAtual(f) + (f.pm.temp || 0);
+    const comExtras = nome + (xs.length ? ' · ' + xs.map(k => E[k].n).join(', ') : '');
+    if (pm > resta) return { erro: 'faltam PM: ' + comExtras + ' custa ' + pm + ' e você tem ' + resta };
     const e = p.esc ? p.esc[Math.min(p.esc.length - 1, Math.max(0, esc || 0))] : null;
-    aplicarDano(f, 'pm', pm, F.nome + ' (' + nome + ')', 'poder');
+    aplicarDano(f, 'pm', pm, F.nome + ' (' + comExtras + ')', 'poder');
     const linha = (alcance, valor, pericia) => ({ id: novoId(), fonte: nome, valor: valor, alcance: alcance, pericia: pericia || '',
       duracao: 'outro', somar: true, ativo: true, deArea: '', forma: 1 });
     if (!Array.isArray(f.efeitosEmJogo)) f.efeitosEmJogo = [];
     Object.keys(p.atr || {}).forEach(k => f.efeitosEmJogo.push(linha('atributo', p.atr[k], k)));
     if (p.def) f.efeitosEmJogo.push(linha('defesa', p.def));
     if (p.rd) f.efeitosEmJogo.push(linha('rd', p.rd));
-    //  "deslocamento 15 m" (a Veloz) é o deslocamento NA forma: entra o que falta
-    const desl = (p.desl || 0) + (e && e.t === 'deslocamento' ? Math.max(0, e.d - deslocamento(f)) : 0);
+    //  a RD das formas do Heróis: a de um tipo (a Esquelética) e a que corte e fogo atravessam (a Vegetal)
+    xs.forEach(k => (E[k].rd || []).forEach(r => f.efeitosEmJogo.push(Object.assign(linha('rd', r.v, r.t || ''),
+      { fonte: nome + ' · ' + E[k].n + (r.passa ? ' (' + r.passa + ' atravessam)' : '') }))));
+    //  "deslocamento 15 m" (a Veloz) é o deslocamento NA forma: entra o que falta.
+    //  Na fera primal, o maior dos dois (bônus iguais não se acumulam)
+    const desl = Math.max(p.desl || 0, e && e.t === 'deslocamento' ? Math.max(0, e.d - deslocamento(f)) : 0);
     if (desl) f.efeitosEmJogo.push(linha('deslocamento', desl));
     //  as armas naturais: o dano escrito leva a Força, como o das outras armas
-    //  (e já a da forma: as linhas acima entram antes da conta)
+    //  (e já a da forma: as linhas acima entram antes da conta). Na Forma
+    //  Elemental o dano é do tipo escolhido, e o alcance cresce 1,5 m (lembrete)
     const For = atr(f, 'for'), mod = For ? sinal(For) : '';
-    (p.armas || []).forEach((a, i, l) => f.ataques.push({ id: novoId(), nome: '🐾 Arma natural' + (l.length > 1 ? ' ' + (i + 1) : '') + ' (' + nome + ')',
-      pericia: 'luta', extra: 0, dano: a.d + mod, passos: 0, critico: a.m ? String(a.m) : '', tipo: '', alcance: '', notas: o.nota || '',
+    const armas = (p0.armas || []).map(a => ({ a: a, o: o })).concat(o2 ? (o2.p[pat].armas || []).map(a => ({ a: a, o: o2 })) : []);
+    armas.forEach((w, i, l) => f.ataques.push({ id: novoId(), nome: '🐾 Arma natural' + (l.length > 1 ? ' ' + (i + 1) : '') + ' (' + nome + ')',
+      pericia: 'luta', extra: 0, dano: w.a.d + mod, passos: 0, critico: w.a.m ? String(w.a.m) : '', tipo: elem, alcance: '',
+      notas: [w.o.nota, elem ? 'alcance +1,5 m (Forma Elemental)' : ''].filter(Boolean).join('; '),
       aberto: false, danoExtra: [], fav: false, municao: { item: '', gasta: true }, forma: 1 }));
-    f.forma = { id: id, f: fid, pat: pat, esc: e ? p.esc.indexOf(e) : 0 };
+    f.forma = Object.assign({ id: id, f: fid, pat: pat, esc: e ? p.esc.indexOf(e) : 0 }, f2 ? { f2: f2 } : {}, xs.length ? { x: xs } : {}, elem ? { elem: elem } : {});
     sujar(f.id, 'forma'); sujar(f.id, 'efeitosEmJogo'); sujar(f.id, 'ataques');
-    return { pm: pm, nome: nome };
+    const r = { pm: pm, nome: comExtras };
+    if (xs.indexOf('repugnante') >= 0) r.rep = repugnante(f, E.repugnante);
+    return r;
+  }
+  //  "CD Sab": 10 + metade do nível + o atributo (Tormenta20 p. 227), mais o
+  //  «outros» das CDs de habilidade
+  function cdPeloAtributo(f, k) { return 10 + Math.floor(nivel(f) / 2) + atr(f, k) + (f.cdHabOutros || 0); }
+  //  😖 (15/12/2026, ideia 48) A TRANSFORMAÇÃO REPUGNANTE (Heróis de Arton
+  //  p. 67): ao transformar, os inimigos em alcance curto sofrem 1d6 psíquico
+  //  por poder da Tormenta (com a Forma Aberrante junto, os dois dela contam)
+  //  e ficam alquebrados e frustrados; Vontade reduz à metade e evita as
+  //  condições. Vai ao mestre com quem foi marcado nos 🎯 Na área, como a
+  //  magia de área (ideia 53): um teste para cada um. Sem poder da Tormenta,
+  //  o dano é zero e só o teste vai.
+  function repugnante(f, E) {
+    const A = E && E.area, R = window.GA_Rolagens;
+    if (!A || !R) return null;
+    const n = totalDaTormenta(f), cd = cdPeloAtributo(f, A.cd), aa = AA(), lista = aa && aa.variosDe ? aa.variosDe(f.id) : [];
+    const atq = Object.assign({ k: 'mag', a: 'Transformação Repugnante', q: 'rep', f: f.id, fn: quem(f), cd: cd, rs: A.rs, ef: A.ef, co: A.co, td: A.td }, n ? {} : { sd: 1 });
+    const extra = lista.length ? { alvo: alvosDaRolagem(lista), atq: atq } : undefined, teste = 'Vontade CD ' + cd + ' reduz à metade e evita alquebrado e frustrado';
+    if (!n) {
+      if (extra && R.publicar) R.publicar({ criatura: '😖 ' + quem(f) + ' · Transformação Repugnante → ' + nomesDoAlvo(extra.alvo), pericia: teste, formula: '', tipo: 'chat', alvo: extra.alvo, atq: atq });
+      return { n: 0, cd: cd, alvos: lista.length };
+    }
+    const r = rolar(n + 'd' + A.d, quem(f) + ' · Transformação Repugnante — ' + n + 'd' + A.d + ' ' + A.td + ' (' + teste + ')', 'forma:rep', '😖 Repugnante', extra);
+    return { n: n, cd: cd, total: r ? r.total : 0, alvos: lista.length };
   }
   function sairDaForma(f) {
     const a = formaAtiva(f), nome = a ? a.nome : '';
@@ -4711,29 +4796,48 @@
     if (!F) return '';
     const a = formaAtiva(f), cab = '<p class="fi-forma-tit">🐾 ' + esc(F.nome) + '</p>';
     if (a) return `<div class="fi-forma" role="group" aria-label="${esc(F.nome)}">${cab}
-        <p class="fi-forma-agora">Em <strong>${esc(a.nome)}</strong>: ${esc(resumoDaForma(a.p, a.x.esc))}</p>
+        <p class="fi-forma-agora">Em <strong>${esc(a.nome)}</strong>: ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}</p>
         ${pvAtual(f) <= 0 ? '<p class="fi-forma-aviso" role="alert">⚠ Com 0 PV ou menos: se você ficou inconsciente, a forma acabou — volte ao normal.</p>' : ''}
         <button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button>
+        ${linhaRecadoUso(f, 'forma', 'cartao')}
       </div>`;
     const ok = patamaresDe(f, F), c = escolhaForma[f.id] || {};
-    const fid = F.formas[c.f] ? c.f : Object.keys(F.formas)[0], pat = ok[c.pat] ? c.pat : 0, o = F.formas[fid], p = o.p[pat];
-    const esc0 = p.esc ? Math.min(p.esc.length - 1, c.esc || 0) : 0, pm = F.pat[pat].pm;
+    const fid = F.formas[c.f] ? c.f : Object.keys(F.formas)[0], pat = ok[c.pat] ? c.pat : 0, o = F.formas[fid];
+    //  (ideia 48) a segunda forma da fera primal e as formas do Heróis que a ficha tem
+    const primal = !!(F.primal && temPid(f, F.primal)), f2 = primal && c.f2 && c.f2 !== fid && F.formas[c.f2] ? c.f2 : '';
+    const o2 = f2 ? F.formas[f2] : null, p = o2 ? juntarFormas(o.p[pat], o2.p[pat]) : o.p[pat];
+    const E = F.extras || {}, tem = Object.keys(E).filter(k => temPid(f, E[k].poder)), xs = tem.filter(k => (c.x || []).indexOf(k) >= 0);
+    const elem = xs.indexOf('elemental') >= 0 && (E.elemental.elem || []).indexOf(c.elem) >= 0 ? c.elem : '';
+    const esc0 = p.esc ? Math.min(p.esc.length - 1, c.esc || 0) : 0, pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0);
     const opt = (v, t, sel) => `<option value="${esc(String(v))}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+    const notas = [o.nota, o2 && o2.nota].filter(Boolean);
+    const chips = tem.length ? `<span class="fi-sit-grupo fi-forma-extras" role="group" aria-label="Formas do Heróis de Arton">${tem.map(k => {
+      const on = xs.indexOf(k) >= 0;
+      return `<button type="button" class="fi-sit${on ? ' fi-sit--on' : ''}" data-acao="forma-extra" data-x="${esc(k)}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(E[k].n)} <small>+${esc(String(E[k].pm))} PM</small></button>`;
+    }).join('')}</span>` : '';
+    //  😖 a Repugnante: quantos dados (com a Aberrante junto, os dois dela) e quem o mestre testa
+    const nRep = xs.indexOf('repugnante') >= 0 ? totalDaTormenta(f) + (xs.indexOf('aberrante') >= 0 ? E.aberrante.tormenta || 0 : 0) : -1;
+    const rep = nRep < 0 ? '' : `<p class="fi-nota fi-forma-nota">😖 Ao transformar: ${nRep ? nRep + 'd' + E.repugnante.area.d + ' psíquico' : 'nenhum dano (sem poder da Tormenta)'} nos inimigos em alcance curto, Vontade CD ${cdPeloAtributo(f, E.repugnante.area.cd)} (reduz à metade e evita alquebrado e frustrado). Quem você marcar abaixo vai ao mestre, um teste para cada.</p>${lugarDoAlvo(f, 'varios-forma')}`;
     return `<div class="fi-forma" role="group" aria-label="${esc(F.nome)}">${cab}
         <div class="fi-forma-escolha">
           <label>Forma <select class="fi-sel fi-sel--mini" data-forma-sel="f">${Object.keys(F.formas).map(k => opt(k, F.formas[k].n, k === fid)).join('')}</select></label>
+          ${primal ? `<label>Segunda forma <select class="fi-sel fi-sel--mini" data-forma-sel="f2" title="Forma Primal (Tormenta20 p. 62): os benefícios de dois tipos de animal; bônus iguais não se acumulam">${opt('', '— nenhuma —', !f2)}${Object.keys(F.formas).filter(k => k !== fid).map(k => opt(k, F.formas[k].n, k === f2)).join('')}</select></label>` : ''}
           ${ok.filter(Boolean).length > 1 ? `<label>Patamar <select class="fi-sel fi-sel--mini" data-forma-sel="pat">${F.pat.map((x, i) => ok[i] ? opt(i, (x.n || 'Normal') + ' · ' + x.pm + ' PM', i === pat) : '').join('')}</select></label>` : ''}
           ${p.esc ? `<label>Benefício <select class="fi-sel fi-sel--mini" data-forma-sel="esc">${p.esc.map((e, i) => opt(i, e.t + ' ' + e.d + ' m', i === esc0)).join('')}</select></label>` : ''}
+          ${xs.indexOf('elemental') >= 0 ? `<label>Tipo da Elemental <select class="fi-sel fi-sel--mini" data-forma-sel="elem">${opt('', '— escolha —', !elem)}${(E.elemental.elem || []).map(t => opt(t, t, t === elem)).join('')}</select></label>` : ''}
         </div>
-        <p class="fi-forma-agora">${esc(resumoDaForma(p, esc0))}${o.nota ? ' <em>(' + esc(o.nota) + ')</em>' : ''}</p>
+        ${chips}
+        <p class="fi-forma-agora">${esc(resumoDaForma(p, esc0, xs.map(k => ({ k: k, E: E[k], elem: k === 'elemental' ? elem : '' }))))}${notas.length ? ' <em>(' + esc(notas.join('; ')) + ')</em>' : ''}</p>
+        ${rep}
         <button type="button" class="ga-btn-principal fi-forma-btn" data-acao="forma-entrar" data-forma="${esc(id)}">🐾 Transformar · ${pm} PM</button>
         <p class="fi-nota fi-forma-nota">${esc(F.nota)}.</p>
+        ${linhaRecadoUso(f, 'forma', 'cartao')}
       </div>`;
   }
   //  🐾 a forma no alto do «⚡ O que está me afetando agora», com o ↩
   function linhaFormaEmJogo(f) {
     const a = formaAtiva(f);
-    return a ? `<p class="fi-forma-agora fi-forma-efj">🐾 Em <strong>${esc(a.nome)}</strong> — ${esc(resumoDaForma(a.p, a.x.esc))}
+    return a ? `<p class="fi-forma-agora fi-forma-efj">🐾 Em <strong>${esc(a.nome)}</strong> — ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}
         <button type="button" class="fi-mini fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button></p>` : '';
   }
   function tamMod(f) { return D.tamanhoMod(tamanhoAgora(f)); }
@@ -5124,7 +5228,7 @@
   //  token selecionado no 🦉 Owlbear) é o js/ataques-alvo.js.
   const AA = () => window.GA_AtaquesAlvo || null;
   function blocoAlvo(f, onde) {
-    if (onde === 'varios') return blocoVarios(f);
+    if (onde === 'varios' || onde === 'varios-forma') return blocoVarios(f, onde === 'varios-forma');
     const A = AA(), ops = A ? A.opcoes() : [];
     if (!f || !ops.length) return '';
     const a = A.alvoDe(f.id);
@@ -5144,30 +5248,39 @@
   //  as criaturas da iniciativa em chips, para a magia de área, de grupo ou de
   //  mais de um alvo. O 🎲 do dano (e o PM da sem dano que pede teste) vai ao
   //  mestre com todas: um teste de resistência e um "aplicar" para cada uma.
-  function blocoVarios(f) {
+  //  (ideia 48) `daForma`: os mesmos chips no bloco da Forma Selvagem, para a
+  //  Transformação Repugnante (as abas ficam todas no DOM: o id muda)
+  function blocoVarios(f, daForma) {
     const A = AA(), ops = A && A.variosDe ? A.opcoes() : [];
-    if (!f || !ops.length || !(f.magias || []).some(m => magiaDeVarios(m))) return '';
-    const sel = A.variosDe(f.id).map(x => x.l);
-    return '<span class="fi-alvo-rot" id="fi-varios-rot">🎯 Na área</span>' +
-      '<span class="fi-sit-grupo" role="group" aria-labelledby="fi-varios-rot">' +
+    if (!f || !ops.length || !(daForma ? temPid(f, 'druida--transformacao-repugnante') : (f.magias || []).some(m => magiaDeVarios(m)))) return '';
+    const sel = A.variosDe(f.id).map(x => x.l), rot = 'fi-varios-rot' + (daForma ? '-forma' : '');
+    return '<span class="fi-alvo-rot" id="' + rot + '">🎯 Na área</span>' +
+      '<span class="fi-sit-grupo" role="group" aria-labelledby="' + rot + '">' +
       ops.slice(0, 24).map(l => '<button type="button" class="fi-sit' + (sel.indexOf(l.id) >= 0 ? ' fi-sit--on' : '') + '" data-acao="alvo-varios" data-l="' + esc(l.id) + '" aria-pressed="' + (sel.indexOf(l.id) >= 0) + '">' + esc(l.nome) + '</button>').join('') +
       (sel.length ? '<button type="button" class="fi-sit-limpar" data-acao="alvo-varios-limpar">limpar</button>' : '') + '</span>' +
-      '<small class="fi-alvo-nota">' + (sel.length
+      '<small class="fi-alvo-nota">' + (daForma ? (sel.length ? 'a Transformação Repugnante vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': a Vontade de cada uma'
+        : 'marque os inimigos em alcance curto: o mestre testa a Vontade de cada um') : sel.length
         ? 'a magia de área ou de várias criaturas vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': um teste de resistência para cada uma'
         : 'marque quem a magia de área (ou de várias criaturas) pega: o mestre testa cada uma na hora') +
       (document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('ga-com-owlbear') ? ' · no 🦉 Owlbear, mirar a área já acha quem está dentro' : '') + '</small>';
   }
+  function lugarDoBotao(btn) { const l = btn && btn.closest ? btn.closest('[data-alvo-lugar]') : null; return l ? l.dataset.alvoLugar : ''; }
   function lugarDoAlvo(f, onde) {
     const h = blocoAlvo(f, onde);
     return '<div class="fi-alvo" data-alvo-lugar="' + (onde || '') + '"' + (h ? '' : ' hidden') + '>' + h + '</div>';
   }
   //  o chip clicado tem o foco, e o pintarAlvo não mexe onde há foco: aqui o
   //  pedaço se refaz e o foco volta ao mesmo chip (ou ao primeiro, depois do limpar)
-  function repintarVarios(f, l) {
-    const el = secao && secao.querySelector('[data-alvo-lugar="varios"]');
+  //  (ideia 48) os dois lugares dos chips (o das Magias e o da forma) se refazem;
+  //  o foco volta no lugar `onde` do clique
+  function repintarVarios(f, l, onde) {
+    let el = null;
+    if (secao) secao.querySelectorAll('[data-alvo-lugar^="varios"]').forEach(x => {
+      const h = blocoAlvo(f, x.dataset.alvoLugar);
+      x.innerHTML = h; x.hidden = !h;
+      if (x.dataset.alvoLugar === (onde || 'varios')) el = x;
+    });
     if (!el) return;
-    const h = blocoVarios(f);
-    el.innerHTML = h; el.hidden = !h;
     const q = window.CSS && CSS.escape ? CSS.escape(l) : String(l).replace(/["\\]/g, '\\$&');
     const b = el.querySelector(l ? '[data-l="' + q + '"]' : '[data-acao="alvo-varios"]');
     if (b) b.focus({ preventScroll: true });
@@ -11046,8 +11159,12 @@
     return f.poderes.filter(p => p.grupo !== 'tormenta' && p.contaTormenta);
   }
   function totalDaTormenta(f) {
-    return somaTormenta(poderesDaTormenta(f)) + marcadosComoTormenta(f).length + (f.tormentaConta || 0);
+    return somaTormenta(poderesDaTormenta(f)) + marcadosComoTormenta(f).length + (f.tormentaConta || 0) + tormentaDaForma(f);
   }
+  //  🐾 (15/12/2026, ideia 48) a Forma Aberrante conta como dois poderes da
+  //  Tormenta a mais, exceto para a perda de Carisma (Heróis de Arton p. 67):
+  //  entra na escala e na CD, como a Deformidade; o Carisma conta só os de verdade
+  function tormentaDaForma(f) { const a = formaAtiva(f); return a ? a.xs.reduce((s, x) => s + (x.E.tormenta || 0), 0) : 0; }
 
   function blocoTormenta(f) {
     const T = window.GA_FICHA_TORMENTA;
@@ -11056,7 +11173,7 @@
     const soltos = f.tormentaConta || 0;
     if (!meus.length && !marcados.length && !soltos) return '';
     const reais = somaTormenta(meus);
-    const n = reais + marcados.length + soltos;
+    const n = reais + marcados.length + soltos + tormentaDaForma(f);
     const falhos = carismaDosFalhos(f);
     const car = (T ? T.carismaPerdido(reais) : 0) + falhos;
     //  os pré-requisitos (tantos outros poderes da Tormenta) contam pelo PESO:
@@ -14494,9 +14611,13 @@
     if (el && el.dataset && el.dataset.formaSel) {
       const f = fichaAberta(); if (!f) return;
       const c = escolhaForma[f.id] || (escolhaForma[f.id] = {}), k = el.dataset.formaSel;
-      c[k] = k === 'f' ? String(el.value) : Math.max(0, parseInt(el.value, 10) || 0);
-      if (k !== 'esc') c.esc = 0;
-      return render();
+      c[k] = k === 'f' || k === 'f2' || k === 'elem' ? String(el.value) : Math.max(0, parseInt(el.value, 10) || 0);
+      if (k !== 'esc' && k !== 'elem') c.esc = 0;
+      render();
+      //  o seletor que mudou continua com o foco (o render refez o cartão)
+      const s = secao && /^[a-z0-9]{1,6}$/.test(k) && secao.querySelector('[data-forma-sel="' + k + '"]');
+      if (s) s.focus({ preventScroll: true });
+      return;
     }
     //  🔨 (ideia 38) a arma do golpe montado, e o elemento ou o círculo de um efeito
     if (el && el.dataset && (el.dataset.montaArma || el.dataset.montaParam)) {
@@ -14928,14 +15049,27 @@
     'forma-entrar'(e, btn, acao, f) {
       const c = escolhaForma[f.id] || {}, F = formaTab(btn.dataset.forma || ''), ok = F ? patamaresDe(f, F) : [];
       const fid = F && F.formas[c.f] ? c.f : F ? Object.keys(F.formas)[0] : '', pat = ok[c.pat] ? c.pat : 0;
-      const r = entrarNaForma(f, btn.dataset.forma || '', fid, pat, c.esc || 0);
-      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🐾 ' + r.nome + ': ' + r.pm + ' PM gastos; a forma está no «⚡ O que está me afetando agora» e as armas naturais nos Ataques', !!r.erro, '', 'cartao');
+      const r = entrarNaForma(f, btn.dataset.forma || '', fid, pat, c.esc || 0, { f2: c.f2 || '', x: c.x || [], elem: c.elem || '' });
+      //  😖 a Repugnante foi ao mestre (ou só rolou, sem ninguém marcado)
+      const rep = r.rep ? ' · 😖 Repugnante: ' + (r.rep.n ? r.rep.n + 'd6 psíquico' : 'sem dano') + ', Vontade CD ' + r.rep.cd +
+        (r.rep.alvos ? ' — foi ao mestre com ' + r.rep.alvos + (r.rep.alvos > 1 ? ' criaturas' : ' criatura') : r.rep.n ? ' — rolado (sem ninguém nos 🎯 Na área)' : '') : '';
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🐾 ' + r.nome + ': ' + r.pm + ' PM gastos; a forma está no «⚡ O que está me afetando agora» e as armas naturais nos Ataques' + rep, !!r.erro, 'forma', 'cartao');
       if (!r.erro) delete escolhaForma[f.id];
       salvar(); render();
     },
+    //  🐾 (15/12/2026, ideia 48) uma forma do Heróis de Arton: liga e desliga antes de transformar
+    'forma-extra'(e, btn, acao, f) {
+      const k = String(btn.dataset.x || '');
+      if (!/^[a-z]{2,20}$/.test(k)) return;
+      const c = escolhaForma[f.id] || (escolhaForma[f.id] = {}), l = c.x || (c.x = []), i = l.indexOf(k);
+      if (i >= 0) l.splice(i, 1); else l.push(k);
+      render();
+      const b = secao && secao.querySelector('[data-acao="forma-extra"][data-x="' + k + '"]');
+      if (b) b.focus({ preventScroll: true });
+    },
     'forma-sair'(e, btn, acao, f) {
       const r = sairDaForma(f);
-      recadoDoUso(f, '↩ ' + (r.nome || 'a forma') + ' acabou: os números voltaram ao normal', false, '', 'cartao');
+      recadoDoUso(f, '↩ ' + (r.nome || 'a forma') + ' acabou: os números voltaram ao normal', false, 'forma', 'cartao');
       salvar(); render();
     },
     //  👥 (12/12/2026, ideia 47) o uso de grupo: pelo mapa ou pela janela do 🔆
@@ -15138,14 +15272,17 @@
     'alvo-varios'(e, btn, acao, f) {
       const A = AA();
       if (!A || !A.marcarVarios) return;
-      const l = btn.dataset.l || '';
+      //  o lugar ANTES de marcar: o marcarVarios avisa a ficha na hora (pintarAlvo), e o
+      //  chip clicado, sem o foco (clique por roteiro, leitor de tela), sai da página
+      const l = btn.dataset.l || '', onde = lugarDoBotao(btn);
       A.marcarVarios(f.id, l, btn.getAttribute('aria-pressed') !== 'true');
-      return repintarVarios(f, l);
+      return repintarVarios(f, l, onde);
     },
     'alvo-varios-limpar'(e, btn, acao, f) {
       const A = AA();
+      const onde = lugarDoBotao(btn);
       if (A && A.marcarVarios) A.marcarVarios(f.id, null);
-      return repintarVarios(f, '');
+      return repintarVarios(f, '', onde);
     },
     'owlbear-magia'(e, btn, acao, f) {
       const m = magiaDoBotao(f, btn);
