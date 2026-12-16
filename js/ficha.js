@@ -7913,15 +7913,14 @@
         return;
       }
       if (ac === 'turno-dano' || ac === 'turno-crit') {
-        const a = f.ataques[+btn.dataset.i];
+        const i = +btn.dataset.i, a = f.ataques[i];
         if (!a || !String(a.dano || '').trim()) return;
-        const mult = multAtq(f, a);
-        const crit = ac === 'turno-crit';
-        const r = rolar(crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr,
-                    quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + rotuloExtras(a, f),
-                    'turno');
-        dizer((crit ? '💥 crítico ×' + mult + ' de ' : '💥 dano de ') + (a.nome || 'ataque') + rotuloExtras(a, f), r);
-        if (r && usoPrende(f, a)) { usoMudou(f); repintarAtaquesTurno(); }   // ⚔ (ideia 35)
+        //  (15/12/2026) a MESMA conta do cartão: o 🗡 alvo vai junto. Rolado
+        //  daqui sem ele, a fila do mestre recebia o 🎯 e esperava o dano para sempre
+        const crit = ac === 'turno-crit', x = rolarDanoFicha(f, i, crit, 'turno');
+        if (!x) return;
+        dizer((crit ? '' : '💥 ') + x.nome + rotuloExtras(a, f), x.r);
+        if (usoPrende(f, a)) repintarAtaquesTurno();   // ⚔ (ideia 35): o rolarDanoFicha já marcou
         return;
       }
       if (ac === 'turno-magia-pm') {
@@ -7943,10 +7942,11 @@
         const dd = dadosDaMagia(m);
         const d = dd.bases[+btn.dataset.b || 0];
         if (!d) return;
+        const xa = extraAlvoMagia(f, m, d);       // 🔮 com o alvo, igual ao 🎲 do cartão
         dizer('🎲 ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : ''),
               rolar(d.expr + dd.bonus,
                     quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') +
-                    (dd.bonus ? ' (aprimorada)' : ''), 'turno'));
+                    (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa), 'turno', '🎲 ' + m.nome, xa));
         return;
       }
       if (ac === 'turno-pm') {
