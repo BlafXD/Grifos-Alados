@@ -1002,6 +1002,14 @@
         const n = parseInt(x.n, 10);
         if (n >= 0) limpo[k].n = Math.min(20, n);
         if (limpo[k].n != null && typeof x.nk === 'string' && x.nk) limpo[k].nk = x.nk.slice(0, 80);
+        //  🩹 (16/12/2026, ideia 56) o poder que põe condição em você: os usos
+        //  nesta cena (c), o −1 PM guardado para a próxima magia (r) e o que o
+        //  último 💪 Usar fez nas condições (v), para o ✓ desfazer
+        const c = parseInt(x.c, 10);
+        if (c > 0) limpo[k].c = Math.min(20, c);
+        if (x.r === 1) limpo[k].r = 1;
+        const v = limpaEmVoce(x.v);
+        if (v) limpo[k].v = v;
       });
       //  a versão do meio fica a mesma (a 3, com a 4 de hoje): só não passa da de hoje
       f.auto = a.ver ? { ver: Math.max(1, Math.min(VER_AUTO, parseInt(a.ver, 10) || 1)), f: limpo } : { f: limpo };
@@ -1017,13 +1025,19 @@
     //  `restou` é o que sobrou DEPOIS do gasto (atual + temporários), que
     //  é o número que se confere contra a barra.
     if (!Array.isArray(f.pmLog)) f.pmLog = [];
-    f.pmLog = f.pmLog.slice(0, PMLOG_MAX).map(x => ({
-      quando: (x && typeof x.quando === 'number') ? x.quando : 0,
-      quanto: Math.max(0, parseInt((x && x.quanto), 10) || 0),
-      de:     String((x && x.de) || ''),        // "Bola de Fogo", "Fúria", "poção"
-      tipo:   String((x && x.tipo) || 'outro'), // magia | poder | habilidade | sustentar | outro
-      restou: (x && typeof x.restou === 'number') ? x.restou : 0,
-    }));
+    f.pmLog = f.pmLog.slice(0, PMLOG_MAX).map(x => {
+      const l = {
+        quando: (x && typeof x.quando === 'number') ? x.quando : 0,
+        quanto: Math.max(0, parseInt((x && x.quanto), 10) || 0),
+        de:     String((x && x.de) || ''),        // "Bola de Fogo", "Fúria", "poção"
+        tipo:   String((x && x.tipo) || 'outro'), // magia | poder | habilidade | sustentar | outro
+        restou: (x && typeof x.restou === 'number') ? x.restou : 0,
+      };
+      //  🩹 (16/12/2026, ideia 56) o que o uso fez nas suas condições: o ↩ desfaz
+      const ev = limpaEmVoce(x && x.ev);
+      if (ev) l.ev = ev;
+      return l;
+    });
 
     if (!Array.isArray(f.ataques)) f.ataques = [];
     f.ataques = f.ataques.map(a => ({
@@ -1078,6 +1092,10 @@
       ...((a && a.forma) ? { forma: 1 } : {}),
       //  🐉 (16/12/2026) a que a magia deu: o id do 🔆 dela; sai quando ele acaba
       ...((a && a.ea) ? { ea: String(a.ea).slice(0, 60) } : {}),
+      //  🐉 (16/12/2026, ideia 56) a que a ficha já tinha e a magia cresceu
+      //  (no lugar de dar outra): o id do 🔆, o nome dele e os passos
+      ...((a && a.eap && typeof a.eap === 'object' && a.eap.i) ? { eap: { i: String(a.eap.i).slice(0, 60), n: String(a.eap.n || '').slice(0, 60),
+        v: Math.max(1, Math.min(4, parseInt(a.eap.v, 10) || 2)) } } : {}),
     }));
 
     // ── MÃOS OCUPADAS (22/10/2026) ───────────────────────────────────
@@ -3184,7 +3202,9 @@
     return n > 0 ? Math.max(0, Math.min(n, atr(f, 'des'))) : 0;
   }
   //  Os passos de dano que o item dá ao ataque (adamante, o escudo espinhoso)
-  function passosAutoAtq(f, a) { return f && a ? somaAuto(autoAtq(f, a, 'passo')) : 0; }
+  function passosAutoAtq(f, a) { return f && a ? somaAuto(autoAtq(f, a, 'passo')) + passosDaMagia(a) : 0; }
+  //  🐉 (ideia 56) a arma natural que a magia cresceu (a mordida que já existia)
+  function passosDaMagia(a) { return a && a.eap ? a.eap.v || 2 : 0; }
   //  Os dados extras ligados (o fogo da Flamejante) entram como um dano extra
   //  a mais, que NÃO multiplica no crítico (Tormenta20 p. 231: no crítico só
   //  os dados da arma se multiplicam; bônus e dados extras ficam como estão).
@@ -4014,6 +4034,8 @@
     });
     //  ×N (ideia 45): a cena acabou, a conta também
     fontesAuto(f).forEach(fo => { if (pilhaDe(fo) && zeraPilha(f, fo)) { n++; sujar(f.id, 'auto'); } });
+    //  🩹 (ideia 56) a conta dos usos na cena e o −1 PM que nenhuma magia gastou
+    n += zerarEmVoce(f);
     return { n: n, devolveu: devolveu };
   }
   //  Os usos de agora, para o 🧹 e para o «⚡ O que está me afetando agora»
@@ -4021,6 +4043,132 @@
     const l = [];
     fontesUsaveis(f).forEach(fo => usosDe(f, fo.chave).forEach(x => l.push({ fo: fo, x: x })));
     return l;
+  }
+
+  // ═══ 🩹 O PODER QUE PÕE CONDIÇÃO EM VOCÊ (16/12/2026, ideia 56) ═══
+  //  Pedido dele: tudo automático e fácil de aplicar. O 🔥 do cartão (e o do
+  //  painel do turno) gasta o PM e põe a condição que o livro manda
+  //  (GA_PODERES_EM_VOCE, em js/poderes-auto-data.js); o que não custa PM
+  //  ganha o 💪 Usar. O que o uso fez vai junto da linha do mini-log, e o ↩
+  //  dela desfaz (a condição sai, a que ela trocou volta, a conta da cena
+  //  desce). A ficha não procura imunidade: o Vazio diz que o fatigado pega
+  //  mesmo assim, e a ficha do jogador não tem imunidade a condição.
+  function emVoceTab(pid) { const T = window.GA_PODERES_EM_VOCE; return (pid && T && T[pid]) || null; }
+  function emVoceDe(f, chave) {
+    const p = (f.poderes || []).find(x => chavePmPoder(x) === chave), T = p && emVoceTab(p.pid);
+    return T ? { T: T, p: p, nome: p.nome || '' } : null;
+  }
+  function usosNaCena(f, chave) { const st = estadoAuto(f, chave); return (st && parseInt(st.c, 10)) || 0; }
+  //  Usa: conta o uso da cena e põe a condição (crescendo, se for o caso).
+  //  Devolve o que fez ({ k, p, t, c, ja }) ou null quando o poder não é destes
+  function usarEmVoce(f, chave) {
+    const E = emVoceDe(f, chave);
+    if (!E) return null;
+    const T = E.T, ev = { k: chave };
+    if (T.desde) {
+      const st = estadoParaUso(f, chave);
+      st.c = Math.min(20, (parseInt(st.c, 10) || 0) + 1); ev.c = 1;
+      sujar(f.id, 'auto');
+      if (st.c < T.desde) return ev;
+    }
+    if (!Array.isArray(f.condicoes)) f.condicoes = [];
+    const m = condQueCresce(f.condicoes, T.cond, T.cresce);
+    if (m.t) tiraCond(f, m.t);
+    if (m.p && acharCond(m.p)) f.condicoes.push(m.p);
+    if (m.p || m.t) { ev.p = m.p; ev.t = m.t; sujar(f.id, 'condicoes'); }
+    else ev.ja = m.ja;
+    return ev;
+  }
+  //  O ↩: a condição que o uso pôs sai, a que ela trocou volta, a conta desce;
+  //  na linha da magia (r), o −1 PM guardado volta para a próxima
+  function desfazerEmVoce(f, ev) {
+    if (!ev || !ev.k) return false;
+    let mudou = false;
+    if (!Array.isArray(f.condicoes)) f.condicoes = [];
+    if (ev.p) { const i = f.condicoes.indexOf(ev.p); if (i >= 0) { f.condicoes.splice(i, 1); mudou = true; } }
+    if (ev.t && f.condicoes.indexOf(ev.t) < 0 && acharCond(ev.t)) { f.condicoes.push(ev.t); mudou = true; }
+    if (mudou) sujar(f.id, 'condicoes');
+    const st = estadoAuto(f, ev.k);
+    if (ev.c && st && st.c) { st.c = Math.max(0, st.c - 1); if (!st.c) delete st.c; sujar(f.id, 'auto'); mudou = true; }
+    if (ev.r && emVoceDe(f, ev.k)) { estadoParaUso(f, ev.k).r = 1; sujar(f.id, 'auto'); mudou = true; }
+    return mudou;
+  }
+  //  O recado do uso: o que entrou, o que a ficha não faz
+  function fraseEmVoce(f, ev) {
+    const E = ev && emVoceDe(f, ev.k);
+    if (!E) return '';
+    const T = E.T, n = usosNaCena(f, ev.k), partes = [];
+    if (T.menosPm) partes.push('−' + T.menosPm + ' PM na próxima magia desta cena');
+    if (ev.p) partes.push('você ficou ' + nomeCond(ev.p) + (ev.t ? ' (no lugar de ' + nomeCond(ev.t) + ')' : ''));
+    else if (ev.ja) partes.push('você já estava ' + nomeCond(ev.ja));
+    else if (T.desde && n < T.desde) partes.push(n + 'º uso nesta cena; do ' + T.desde + 'º em diante, ' + nomeCond(chaveCond(T.cond)));
+    if (T.nota) partes.push(T.nota);
+    return '🩹 ' + E.nome + ': ' + partes.join(' · ');
+  }
+  //  Os da cena: os que contam usos e o −1 PM ainda guardado (o 🧹 zera)
+  function emVoceNaCena(f) {
+    return (f.poderes || []).map(p => {
+      const T = emVoceTab(p.pid), k = chavePmPoder(p), st = T && estadoAuto(f, k);
+      return st && (st.c || st.r) ? { p: p, T: T, k: k, c: parseInt(st.c, 10) || 0, r: !!st.r } : null;
+    }).filter(Boolean);
+  }
+  //  🧹 o fim da cena: a conta volta a zero e o −1 PM não gasto se perde
+  function zerarEmVoce(f) {
+    const l = emVoceNaCena(f);
+    l.forEach(x => { const st = estadoAuto(f, x.k); delete st.c; delete st.r; delete st.v; });
+    if (l.length) sujar(f.id, 'auto');
+    return l.length;
+  }
+  //  A magia paga leva o −1 PM guardado (ele já entrou no total pela
+  //  reducoesDaMagia); a linha do mini-log dela guarda isso, e o ↩ devolve
+  function pagouMagia(f) {
+    const l = emVoceNaCena(f).filter(x => x.r && x.T.menosPm);
+    if (!l.length) return;
+    l.forEach(x => { delete estadoAuto(f, x.k).r; });
+    sujar(f.id, 'auto');
+    if (f.pmLog && f.pmLog[0]) { f.pmLog[0].ev = { k: l[0].k, r: 1 }; sujar(f.id, 'pmLog'); }
+  }
+  //  Depois do 🔥: o que o uso fez vai junto da linha do mini-log que o
+  //  aplicarDano acabou de escrever
+  function emVoceAoGastar(f, chave) {
+    const ev = usarEmVoce(f, chave), v = limpaEmVoce(ev);
+    if (v && f.pmLog && f.pmLog[0]) { f.pmLog[0].ev = v; sujar(f.id, 'pmLog'); }
+    return ev;
+  }
+  //  O 💪 Usar do poder que não custa PM (o Exercitar os Músculos Arcanos)
+  function seloEmVoce(f, p) {
+    const T = emVoceTab(p.pid);
+    if (!T || !T.menosPm) return '';
+    const k = chavePmPoder(p), st = estadoAuto(f, k) || {};
+    if (st.r) return `<button type="button" class="fi-pm-selo fi-pm-selo--pronto" data-acao="em-voce-tira" data-k="${esc(k)}" aria-pressed="true"
+            title="${esc('A próxima magia desta cena custa −' + T.menosPm + ' PM. Clique para desfazer o uso.')}">💪 ✓ −${T.menosPm} PM</button>`;
+    const cansa = T.desde && usosNaCena(f, k) + 1 >= T.desde ? condQueCresce(f.condicoes, T.cond, T.cresce).p : '';
+    return `<button type="button" class="fi-pm-selo" data-acao="em-voce-usar" data-k="${esc(k)}" aria-pressed="false"
+            title="${esc('Usar ' + (p.nome || '') + ': a próxima magia desta cena custa −' + T.menosPm + ' PM' + (cansa ? '. Este uso deixa você ' + nomeCond(cansa) + '.' : '.'))}">💪 Usar</button>`;
+  }
+  //  A linha do cartão: o que o uso põe em você e a conta da cena
+  function faixaEmVoce(f, p) {
+    const T = emVoceTab(p.pid);
+    if (!T) return '';
+    const k = chavePmPoder(p), n = usosNaCena(f, k), l = correnteDe(T.cond), quem = T.menosPm ? 'o 💪 Usar' : 'o 🔥';
+    const fo = fonteAuto(f, k);
+    //  «O 🔥 põe caído em você.» · «Do 2º uso na cena em diante, o 🔥 põe…» ·
+    //  «O 💪 Usar baixa 1 PM da próxima magia desta cena; do 2º uso…, põe…»
+    const cab = (T.menosPm ? quem + ' baixa ' + T.menosPm + ' PM da próxima magia desta cena; ' : '') +
+      (T.desde ? 'do ' + T.desde + 'º uso na cena em diante, ' : '') + (T.menosPm ? 'põe' : quem + ' põe');
+    return `<p class="fi-pod-emvoce">🩹 ${esc(cab.charAt(0).toUpperCase() + cab.slice(1))} <strong>${esc(nomeCond(l[0]))}</strong> em você${T.cresce && l.length > 1
+          ? esc(' (de novo: ' + l.slice(1).map(nomeCond).join(', depois ') + ')') : ''}.${T.desde ? ' ' + esc(n ? 'Usado ' + n + '× nesta cena.' : 'Ainda não usado nesta cena.') : ''}
+          <em>${esc(T.menosPm ? 'O ✓ desfaz.' : 'O ↩ do mini-log de PM desfaz.')}</em></p>${fo && usoTab(fo) ? '' : linhaRecadoUso(f, k, 'cartao')}`;
+  }
+  //  As linhas do «⚡ O que está me afetando agora»
+  function linhasEmVoce(f) {
+    return emVoceNaCena(f).map(x => {
+      const prox = x.T.desde && x.c + 1 >= x.T.desde ? condQueCresce(f.condicoes, x.T.cond, x.T.cresce).p : '';
+      const txt = [x.r ? '−' + x.T.menosPm + ' PM na próxima magia' : '', x.c ? 'usado ' + x.c + '× nesta cena' : ''].filter(Boolean).join(' · ');
+      return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">🩹 <strong>${esc(x.p.nome)}</strong> ${esc(txt)}${prox
+          ? ' <em>' + esc('o próximo uso deixa você ' + nomeCond(prox)) + '</em>' : ''}</span>${x.r ? `<button type="button" class="fi-mini fi-mini--x fi-uso-x"
+          data-acao="em-voce-tira" data-k="${esc(x.k)}" title="${esc('Desfazer o uso de ' + x.p.nome + ': o −' + x.T.menosPm + ' PM sai da próxima magia')}" aria-label="${esc('Desfazer o uso de ' + x.p.nome)}">✕</button>` : ''}</li>`;
+    });
   }
   //  O custo do uso: o do livro (lido do texto, como o 🔥 do cartão) ou o
   //  que o jogador escreveu no «⚡ Custo em PM» do cartão; mais os a mais.
@@ -5659,7 +5807,7 @@
     const nomeAmp = amp ? f.armado.nome : '';
     if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
     // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
-    if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
+    if (p.total + extraAmp) { aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia'); pagouMagia(f); }
     //  🌀 (ideia 53) a sem dano que pede teste vai à fila do mestre com os alvos
     const fila = lancarNaFila(f, m);
     //  ⚗ o catalisador escolhido sai da mochila (ideia 46)
@@ -8749,6 +8897,7 @@
           const p = m ? pmDaMagia(f, m) : null;
           if (!p || !p.total) return;
           aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+          pagouMagia(f);                                                       // 🩹 (ideia 56)
           const cat = gastarCatalisador(f, m), fila = lancarNaFila(f, m);      // 🌀 (ideia 53)
           dizer('🔥 ' + m.nome + ' — ' + p.total + ' PM' + (cat ? ' (⚗ gastou 1 ' + cat + ')' : '') + ', sobraram ' +
                 (pmAtual(f) + (f.pm.temp || 0)) + (fila && fila.txt ? ' · ' + fila.txt : ''), null);
@@ -8780,8 +8929,10 @@
         if (!c.total) return;
         aplicarDano(f, 'pm', c.total, btn.dataset.pmnome || 'habilidade',
                     btn.dataset.pmtipo || 'outro');
+        const ev = emVoceAoGastar(f, chave);      // 🩹 (ideia 56) a condição em você
         dizer('🔥 ' + (btn.dataset.pmnome || 'habilidade') + ' — ' + c.total + ' PM, sobraram ' +
-              (pmAtual(f) + (f.pm.temp || 0)), null);
+              (pmAtual(f) + (f.pm.temp || 0)) + (ev ? ' · ' + fraseEmVoce(f, ev).replace(/^🩹 [^:]*: /, '🩹 ') : ''), null);
+        if (ev) { salvar(); render(); }
         repintarVitais(); pintarPmLog();
         return;
       }
@@ -9224,7 +9375,7 @@
   function pilhasContando(f) { return fontesAuto(f).filter(fo => pilhaDe(fo) && pilhaContando(f, fo)); }
   function blocoEfeitosEmJogo(f) {
     const lista = f.efeitosEmJogo || [];
-    const usos = linhasUsoEmJogo(f).concat(linhasPilhaEmJogo(f)), emUso = usosEmJogo(f).length + pilhasContando(f).length;
+    const usos = linhasUsoEmJogo(f).concat(linhasPilhaEmJogo(f), linhasEmVoce(f)), emUso = usosEmJogo(f).length + pilhasContando(f).length + emVoceNaCena(f).length;
     const ativos = lista.filter(ef => ef.ativo).length + usos.length;
     return `
       <div class="fi-cartao fi-bloco fi-efj">
@@ -10248,7 +10399,10 @@
       (au.length ? ' · ' + au.map(x => rotFonteAuto(x) + ' ' + sinal(x.v)).join(', ') : '');
   }
   //  ⚒ a linha dos passos do ataque, com os que vêm do item (adamante…)
-  function fontesPassosAuto(f, a) { return autoAtq(f, a, 'passo').map(x => rotFonteAuto(x) + ' ' + sinal(x.v)).join(', '); }
+  function fontesPassosAuto(f, a) {
+    return autoAtq(f, a, 'passo').map(x => rotFonteAuto(x) + ' ' + sinal(x.v))
+      .concat(passosDaMagia(a) ? ['🔆 ' + (a.eap.n || 'a magia') + ' ' + sinal(passosDaMagia(a))] : []).join(', ');
+  }
   function spanPassosAtq(f, a, i) {
     const pa = passosAutoAtq(f, a);
     return '<span class="fi-atq-passos' + (avisoDePassos(a, pa) ? ' fi-atq-passos--aviso' : '') + '" data-der="passos:' + i + '"' +
@@ -10411,6 +10565,42 @@
   //  estabiliza) — por isso as condições entram e saem sozinhas, dizendo o que
   //  fizeram. Chegar ao limite marca 💀 (fora de combate); desmarcar é à mão.
   function poeCond(f, nome) { const k = chaveCond(nome); if (acharCond(k) && f.condicoes.indexOf(k) < 0) { f.condicoes.push(k); return true; } return false; }
+  //  🩹 (16/12/2026, ideia 56) A MESMA CONDIÇÃO DE NOVO vira a seguinte
+  //  (Tormenta20 p. 394–395). A seguinte toma o lugar da que cresceu, que ela
+  //  já contém (debilitado é o fraco maior; exausto, o fatigado maior); a
+  //  inconsciente entra junto e não tira nada. Ter a maior conta como ter a
+  //  menor: o terceiro uso da Explosão Óssea (Heróis de Arton p. 87) acha o
+  //  debilitado e deixa inconsciente.
+  const COND_CRESCE = { fraco: 'debilitado', debilitado: 'inconsciente', fatigado: 'exausto', exausto: 'inconsciente', abalado: 'apavorado', frustrado: 'esmorecido' };
+  function correnteDe(nome) {
+    const l = [chaveCond(nome)];
+    while (COND_CRESCE[l[l.length - 1]] && l.length < 6) l.push(COND_CRESCE[l[l.length - 1]]);
+    return l;
+  }
+  //  O que muda nas condições `conds` (as chaves da ficha): { p: a que entra,
+  //  t: a que sai, ja: a que já estava e segura tudo }. Função pura
+  function condQueCresce(conds, nome, cresce) {
+    const tem = k => (conds || []).indexOf(k) >= 0, l = cresce ? correnteDe(nome) : [chaveCond(nome)];
+    let i = l.length - 1;
+    while (i >= 0 && !tem(l[i])) i--;
+    if (i === l.length - 1) return { p: '', t: '', ja: l[i] };      // já está no fim (ou já tem a que não cresce)
+    if (i < 0) return { p: l[0], t: '', ja: '' };
+    return { p: l[i + 1], t: l[i + 1] === 'inconsciente' ? '' : l[i], ja: '' };
+  }
+  function nomeCond(k) { return ((acharCond(k) || {}).nome || k).toLowerCase(); }
+  //  O registro do que o uso fez: { k: a chave do poder, p: a condição que
+  //  entrou, t: a que saiu, c: 1 se contou na cena, r: 1 se a magia gastou o
+  //  −1 PM guardado }. Só passa chave de condição (letras e hífen). Função pura
+  function limpaEmVoce(ev) {
+    if (!ev || typeof ev !== 'object' || typeof ev.k !== 'string' || !/^(poder|fixa):/.test(ev.k)) return null;
+    const cond = s => typeof s === 'string' && /^[a-z][a-z-]{1,29}$/.test(s);
+    const o = { k: ev.k.slice(0, 80) };
+    if (cond(ev.p)) o.p = ev.p;
+    if (cond(ev.t)) o.t = ev.t;
+    if (ev.c === 1) o.c = 1;
+    if (ev.r === 1) o.r = 1;
+    return Object.keys(o).length > 1 ? o : null;
+  }
   function tiraCond(f, nome) { const i = f.condicoes.indexOf(chaveCond(nome)); if (i >= 0) { f.condicoes.splice(i, 1); return true; } return false; }
   function transicaoVital(f, antes) {
     const agora = pvAtual(f), lim = limiteMorte(pvMax(f)), ditos = [];
@@ -11741,6 +11931,7 @@
                     ? 'Favorito — fica no topo da gaveta e aparece no «⭐ só favoritos». Clique para tirar.'
                     : 'Marcar favorito — sobe na gaveta e aparece no «⭐ só favoritos» do combate.'}">${p.fav ? '⭐' : '☆'}</button>
           ${seloPm(f, kPm, montagemDe(p) && !montagemDe(p).forma ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
+          ${seloEmVoce(f, p)}
           ${p.pid ? '' : `<button type="button" class="fi-mini" data-acao="editar-poder" data-i="${i}"
                   title="Editar este poder escrito à mão">✍</button>`}
           ${p.grupo === 'tormenta' ? '' : `<button type="button" class="fi-mini fi-pod-conta-btn${p.contaTormenta ? ' fi-mini--on' : ''}"
@@ -11767,9 +11958,10 @@
           ${escala ? `<p class="fi-pod-agora"><strong>Agora:</strong> ${esc(escala.txt)}
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
           ${faixaAuto(f, kPm)}
+          ${faixaEmVoce(f, p)}
           ${p.pid ? blocoForma(f, p.pid) : ''}
           ${blocoMonta(f, p, i)}
-          ${montagemDe(p) ? '' : cPm.caixa}
+          ${montagemDe(p) || (emVoceTab(p.pid) || {}).menosPm ? '' : cPm.caixa}
           <input class="fi-txt fi-pod-obs" type="text" value="${esc(p.obs)}" data-campo="poderes.${i}.obs"
                  placeholder="sua anotação (quando usou, com o que combina…)" autocomplete="off">
         </div>`}
@@ -12643,6 +12835,10 @@
     //  ⚗ o catalisador escolhido no cartão, se ainda há na mochila
     const cat = f && m && catalisadorDaMagia(f, m);
     if (cat) acum.push({ de: '⚗ ' + cat.nome, v: 1, cat: true });
+    //  🩹 (16/12/2026, ideia 56) o −1 PM que o Exercitar os Músculos Arcanos
+    //  guardou para a próxima magia da cena (acumula com as outras reduções:
+    //  Heróis de Arton p. 177). Sai quando a magia é paga (pagouMagia)
+    if (f && m) emVoceNaCena(f).forEach(x => { if (x.r && x.T.menosPm) acum.push({ de: '💪 ' + x.p.nome, v: x.T.menosPm }); });
     const maior = nao.reduce((a, x) => (!a || x.v > a.v ? x : a), null);
     return { total: (maior ? maior.v : 0) + acum.reduce((s, x) => s + x.v, 0), maior: maior, nao: nao, acum: acum };
   }
@@ -15472,6 +15668,30 @@
     },
     //  ⚔ (ideia 35) usar o poder no próximo ataque; o ✕ (ou clicar de novo
     //  no botão aceso) desfaz o pronto e encerra o preso
+    //  🩹 (16/12/2026, ideia 56) o 💪 Usar do poder que não custa PM: guarda o
+    //  −1 PM para a próxima magia da cena e, do 2º uso em diante, cansa
+    'em-voce-usar'(e, btn, acao, f) {
+      const k = btn.dataset.k || '', E = emVoceDe(f, k);
+      if (!E || !E.T.menosPm || (estadoAuto(f, k) || {}).r) return;
+      const ev = usarEmVoce(f, k), st = estadoParaUso(f, k), v = limpaEmVoce(ev);
+      st.r = 1;
+      if (v) st.v = v; else delete st.v;
+      sujar(f.id, 'auto');
+      recadoDoUso(f, fraseEmVoce(f, ev), false, k, ondeDoUso(btn));
+      salvar(); render(); focarUso(secao, btn);
+    },
+    'em-voce-tira'(e, btn, acao, f) {
+      const k = btn.dataset.k || '', st = estadoAuto(f, k), E = emVoceDe(f, k);
+      if (!st || !st.r || !E) return;
+      delete st.r;
+      const v = st.v;
+      delete st.v;
+      desfazerEmVoce(f, v);
+      sujar(f.id, 'auto');
+      recadoDoUso(f, '↩ ' + E.nome + ': uso desfeito (a próxima magia volta ao custo de antes' +
+        (v && v.p ? ', e ' + nomeCond(v.p) + ' saiu' : '') + ')', false, k, ondeDoUso(btn));
+      salvar(); render(); focarUso(secao, btn);
+    },
     'usar-poder'(e, btn, acao, f) {
       const r = usarPoder(f, btn.dataset.k || '');
       //  deu certo: o botão aceso já diz, e o aviso velho ("faltam PM") sai.
@@ -15744,7 +15964,7 @@
         marcar: grupo ? { jog: bonus ? 'aliado' : '', cri: contra ? 'inimigo' : '' } : {},
         aoCriar: (id, pagar) => {
           const fx = (dados.fichas || []).find(x => x.id === fid) || f;
-          if (pagar && p.total) aplicarDano(fx, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
+          if (pagar && p.total) { aplicarDano(fx, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia'); pagouMagia(fx); }
           if (/^\s*sustentad/i.test(du)) { const mx = fx.magias.find(x => x.id === m.id) || m; sustentarEfeito(fx, mx, id); }
           salvar(); render(); pintarPmLog();
         },
@@ -15766,7 +15986,7 @@
         id = E.lancarEm({ nome: m.nome, magia: b.nome, bonus: bonus, duracao: du, de: quem(f), alvo: { fichaId: f.id, nome: f.nome, uid: donoDe(f.id) || '' } },
           err => { if (err) avisoNaMagia(m, err, true); });
       }
-      if (p.total) { aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia'); gastarCatalisador(f, m); }
+      if (p.total) { aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia'); pagouMagia(f); gastarCatalisador(f, m); }
       //  ❤ os PV temporários: os do livro (Campo de Força 30) ou rolados (Vitalidade
       //  Fantasma 2d10, no log da mesa). Magias não se acumulam entre si (p. 228): fica o maior
       let pt = ef.pt || 0;
@@ -16365,18 +16585,21 @@
       const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
       //  ×N (ideia 45) a conta dos que crescem na mesa
       const pilhas = pilhasContando(f).filter(fo => nomes.indexOf(fo.nome) < 0);
+      //  🩹 (ideia 56) a conta da cena dos poderes que põem condição em você
+      const emVoce = emVoceNaCena(f).filter(x => nomes.indexOf(x.p.nome) < 0);
       //  🔆 (ideia 49) as magias de cena que este personagem lançou acabam para todos
       const lancou = meusCenaDe(f);
-      if (!n && !usos.length && !pilhas.length && !lancou) return;
+      if (!n && !usos.length && !pilhas.length && !lancou && !emVoce.length) return;
       const partes = [];
       if (lancou) partes.push(lancou === 1 ? 'a magia de «Cena» que você lançou (para todos)' : 'as ' + lancou + ' magias de «Cena» que você lançou (para todos)');
       if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
       if (nomes.length) partes.push('o uso de ' + nomes.join(', '));
       if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
+      if (emVoce.length) partes.push('a conta da cena de ' + emVoce.map(x => x.p.nome).join(', '));
       if (!confirm('Tirar ' + partes.join(' e ') + '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.' +
         (pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
       if (n) { recusarDeArea(f, f.efeitosEmJogo.filter(ef => ef.duracao === 'cena')); f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
-      if (usos.length || pilhas.length) fimDaCena(f);
+      if (usos.length || pilhas.length || emVoce.length) fimDaCena(f);
       if (lancou && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarCenaDe) window.GA_EfeitosArea.encerrarCenaDe(quem(f));
       salvar(); return render();
     },
@@ -16651,6 +16874,18 @@
       if (!c.total) return;
       aplicarDano(f, 'pm', c.total, btn.dataset.pmnome || 'habilidade',
                   btn.dataset.pmtipo || 'outro');
+      //  🩹 (16/12/2026, ideia 56) o poder que põe condição em você: a condição
+      //  entra, o recado diz qual, e o foco volta ao mesmo 🔥
+      const ev = emVoceAoGastar(f, chave);
+      if (ev) {
+        recadoDoUso(f, fraseEmVoce(f, ev) + ' · o ↩ do mini-log de PM desfaz', false, chave, ondeDoUso(btn));
+        const sel = '[data-acao="gastar-pm"][data-pmchave="' + (window.CSS && CSS.escape ? CSS.escape(chave) : chave) + '"]' +
+          (btn.classList.contains('fi-pm-selo') ? '.fi-pm-selo' : '.fi-pmc-gastar');
+        salvar(); render();
+        const de = secao && secao.querySelector(sel);
+        if (de) de.focus({ preventScroll: true });
+        return;
+      }
       pintarPmLog();
       return;
     },
@@ -16675,9 +16910,11 @@
       curarPontos(f, 'pm', x.quanto);
       //  ⚔ devolvido o PM de um uso, o uso não aconteceu (ideia 35)
       const tirou = usoDaLinhaPm(f, x);
+      //  🩹 (ideia 56) e a condição que ele pôs em você sai
+      const desfez = desfazerEmVoce(f, x.ev);
       f.pmLog.splice(i, 1);
       sujar(f.id, 'pm'); sujar(f.id, 'pmLog');
-      if (tirou) { pmLogAberto = true; salvar(); return render(); }
+      if (tirou || desfez) { pmLogAberto = true; salvar(); return render(); }
       salvar(); pintarPmLog();
       return;
     },
@@ -19431,6 +19668,8 @@
         const nome = String(acao.magia || porQue || 'magia').slice(0, 60);
         const faltou = n(acao.gastaPm) > pmAtual(f) + (f.pm.temp || 0);
         aplicarDano(f, 'pm', n(acao.gastaPm), nome, 'magia');
+        //  🩹 (ideia 56) o custo do 🎯 já descontava o −1 PM guardado: ele sai
+        if (acao.magia) pagouMagia(f);
         //  🪄 a magia do mapa saiu ampliada (o custo já trazia o PM do armado): desarma
         if (f.armado && acao.magia) {
           const mm = (f.magias || []).find(x => x.nome === String(acao.magia)), bb = mm && daBase(mm.mid);
@@ -19557,20 +19796,31 @@
   //  ficha que está nele ganha a linha nos Ataques, presa ao id dele (`ea`), e
   //  a perde quando ele acaba. O dano leva a Força de agora, como o das outras
   //  armas — já com a da própria magia, que as linhas acima puseram antes.
-  const ARMA_DA_AREA = /arma natural de ([a-zà-ú]+) \((\d+d\d+), crítico (?:(\d+)\/)?×(\d+), ([a-zà-ú]+)\)/i;
+  //  🐉 (16/12/2026, ideia 56) «; se já tiver, +2 passos»: quem já tem uma
+  //  arma natural com esse nome não ganha outra linha; a dela sobe os passos
+  //  enquanto a magia durar (a mordida do dragão: Ameaças de Arton p. 405)
+  const ARMA_DA_AREA = /arma natural de ([a-zà-ú]+) \((\d+d\d+), crítico (?:(\d+)\/)?×(\d+), ([a-zà-ú]+)(?:; se já tiver, \+(\d) passos)?\)/i;
   function armaDaArea(texto) {
     const m = ARMA_DA_AREA.exec(String(texto || ''));
-    return m ? { n: m[1], d: m[2], mg: m[3] || '', x: Number(m[4]) || 2, t: m[5] } : null;
+    return m ? { n: m[1], d: m[2], mg: m[3] || '', x: Number(m[4]) || 2, t: m[5], ja: Number(m[6]) || 0 } : null;
+  }
+  //  a arma natural de mesmo nome que a ficha já tem (a da raça, a das Presas
+  //  Primordiais, a da forma), e não a que outra magia deu
+  function mesmaArmaNatural(a, n) {
+    return !a.ea && ehArmaNatural(a) && semAcento(String(a.nome || '')).replace(/[^a-z ]+/g, ' ').trim().split(' ')[0] === semAcento(n);
   }
   function acertarArmasDaArea(f, daqui) {
     const antes = f.ataques || [], quer = {};
     (daqui || []).forEach(e => { const w = e.rel !== 'inimigo' && armaDaArea(e.texto); if (w) quer[e.id] = Object.assign(w, { de: e.nome }); });
     const l = antes.filter(a => !a.ea || quer[a.ea]);
     let mudou = l.length !== antes.length;
+    //  a que a magia cresceu volta ao dano de sempre quando ela acaba
+    l.forEach(a => { if (a.eap && !quer[a.eap.i]) { delete a.eap; mudou = true; } });
     const For = atr(f, 'for');
     Object.keys(quer).forEach(id => {
-      if (l.some(a => a.ea === id)) return;
-      const w = quer[id];
+      if (l.some(a => a.ea === id || (a.eap && a.eap.i === id))) return;
+      const w = quer[id], ja = w.ja ? l.find(a => !a.eap && mesmaArmaNatural(a, w.n)) : null;
+      if (ja) { ja.eap = { i: id, n: String(w.de).slice(0, 60), v: w.ja }; mudou = true; return; }
       l.push({ id: novoId(), nome: w.n.charAt(0).toUpperCase() + w.n.slice(1) + ' (' + String(w.de).slice(0, 60) + ')', pericia: 'luta', extra: 0,
         dano: w.d + (For ? sinal(For) : ''), passos: 0, critico: [w.mg, w.x !== 2 ? 'x' + w.x : ''].filter(Boolean).join('/'), tipo: w.t, alcance: '',
         notas: 'uma vez por rodada, ao agredir com outra arma: 1 PM para um ataque corpo a corpo extra com ela',

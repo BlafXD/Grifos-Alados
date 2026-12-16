@@ -3810,6 +3810,16 @@ html.ga-com-owlbear .fi-mag-ow { display: inline-block; }
   font-size: var(--fs-md);
   color: var(--ink-faded);
 }
+/* 🩹 (16/12/2026, ideia 56) o que o uso põe em você: a mesma nota de fio de
+   ouro, que a ficha faz sozinha; o «desfaz» em itálico, mais apagado */
+.fi-pod-emvoce {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 2px solid var(--gold-deep);
+  font-size: var(--fs-md);
+  color: var(--ink);
+}
+.fi-pod-emvoce em { color: var(--ink-faded); }
 
 /* ── a busca: os filtros de grupo (as sub-árvores) ─────────────── */
 .fi-pod-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.5rem; }

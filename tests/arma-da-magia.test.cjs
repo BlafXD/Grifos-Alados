@@ -33,7 +33,8 @@ test('🐉 a conta: a mordida só com o aprimoramento dela, o voo com o das asas
   const { D, T } = ficha();
   const dr = T['transformacao-em-dragao'];
   assert.doesNotMatch(D.efeitoDaMagia(dr, { apr: [], esc: 'fogo' }).a, /arma natural|voo/);
-  assert.match(D.efeitoDaMagia(dr, { apr: [3], esc: 'fogo' }).a, / · arma natural de mordida \(1d6, crítico ×2, corte\)$/);
+  //  (ideia 56) quem já tem mordida: a dela sobe dois passos (tests/poder-em-voce.test.cjs)
+  assert.match(D.efeitoDaMagia(dr, { apr: [3], esc: 'fogo' }).a, / · arma natural de mordida \(1d6, crítico ×2, corte; se já tiver, \+2 passos\)$/);
   assert.match(D.efeitoDaMagia(dr, { apr: [2], esc: 'fogo' }).a, / · deslocamento de voo 18m$/);
   const mg = T['toque-de-megalokk'];
   assert.match(D.efeitoDaMagia(mg, {}).a, /arma natural de chifre \(1d6, crítico ×2, perfuração\)$/, 'sem escolher, a primeira do livro');

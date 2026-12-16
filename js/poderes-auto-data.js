@@ -888,4 +888,26 @@
       'dist-gigante-terremoto-da-furia': 'Terremoto da Fúria: movimento e 3 PM para a onda de choque de 9 m',
     },
   };
+
+  //  ═══ 🩹 O PODER QUE PÕE CONDIÇÃO EM VOCÊ (16/12/2026, ideia 56) ═══
+  //  Pedido dele: tudo automático e fácil de aplicar. Medidos os poderes e as
+  //  habilidades, 12 dizem que você fica com uma condição; estes 4 dependem só
+  //  de usar o poder. O 🔥 do cartão (e o do painel do turno) gasta o PM e põe
+  //  a condição; o que não custa PM ganha o 💪 Usar. O ↩ do mini-log (ou o ✓
+  //  do Usar) desfaz. Os outros 8 dependem da cena (perto de um penhasco, o
+  //  companheiro morrer, um alvo passar no teste) e ficam no texto do cartão.
+  //    cond     a condição (o nome em js/condicoes-data.js)
+  //    cresce   a mesma de novo vira a seguinte, como o livro manda (fraco,
+  //             debilitado, inconsciente; fatigado, exausto, inconsciente:
+  //             Tormenta20 p. 394–395)
+  //    desde    só a partir deste uso NA CENA (o 🧹 Fim da cena zera a conta)
+  //    nota     o que a ficha não faz (vai no recado)
+  //    menosPm  não custa PM: o 💪 Usar baixa tanto a próxima magia da cena
+  //             (acumula com as outras reduções, e a magia ainda custa 1 PM)
+  window.GA_PODERES_EM_VOCE = {
+    'ladino--rolamento-defensivo': { cond: 'Caído', nota: 'o dano que provocou o uso cai à metade (tire à mão, no PV)' },   // Tormenta20 p. 74
+    'explosao-ossea': { cond: 'Fraco', cresce: 1, nota: 'o dano que provocou o uso cai à metade (tire à mão, no PV); a condição fica até você recolher os ossos (ação completa) ou o fim do dia' },   // Heróis de Arton p. 87
+    'dist-vazio-conhecimento-obscuro': { cond: 'Fatigado', cresce: 1, desde: 2, nota: 'o teste sai com Misticismo no lugar da perícia, mesmo sem treino nela' },   // Heróis de Arton p. 177
+    'dist-vazio-exercitar-os-musculos-arcanos': { cond: 'Fatigado', cresce: 1, desde: 2, menosPm: 1 },   // Heróis de Arton p. 177
+  };
 })();

@@ -43,7 +43,9 @@
 //   nat   a arma natural que a magia dá (16/12/2026, ideia 48): { n: o nome
 //         ({E} = a escolha), d: o dado, x: o multiplicador, t: o tipo, ap: só
 //         com aquele aprimoramento, mg: o aprimoramento que soma +1 na margem
-//         de ameaça, ps: o que sobe o dano um passo }. Vira um pedaço do
+//         de ameaça, ps: o que sobe o dano um passo, ja: quem já tem uma
+//         arma natural dessas não ganha outra, a dela sobe tantos passos
+//         (ideia 56) }. Vira um pedaço do
 //         texto («arma natural de mordida (1d6, crítico ×2, corte)»), e a
 //         ficha que está na área a põe nos Ataques enquanto o efeito dura
 // ═══════════════════════════════════════════════════════════════════
@@ -114,7 +116,7 @@
     'paixao-de-marah': { n: 'Paixão de Marah', a: '+2 em Adestramento, Atuação, Diplomacia, Enganação e Jogatina', ap: { 1: { ma: '+1 em Carisma' } } },
     'concentracao-de-combate': { n: 'Concentração de Combate', a: 'rola dois dados no ataque e usa o melhor', ap: { 3: { ma: '+10 na Defesa · +10 em Reflexos' } } },
     'transformacao-em-dragao': { n: 'Transformação em Dragão', a: '+2 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30', esc: { r: 'Elemento', o: ENERGIAS },
-      nat: { n: 'mordida', d: '1d6', x: 2, t: 'corte', ap: 3 }, ap: { 1: { a: [0, 1] }, 2: { ma: 'deslocamento de voo 18m' }, 4: { a: '+4 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30' } } },
+      nat: { n: 'mordida', d: '1d6', x: 2, t: 'corte', ap: 3, ja: 2 }, ap: { 1: { a: [0, 1] }, 2: { ma: 'deslocamento de voo 18m' }, 4: { a: '+4 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30' } } },
     'ossos-de-adamante': { n: 'Ossos de Adamante', a: 'RD impacto 5 · fortificação 25%', ap: { 0: { a: 'RD 5 · fortificação 50%' } } },
     'punho-de-mitral': { n: 'Punho de Mitral', a: '+1 em testes de ataque e na margem de ameaça desarmado', ap: { 0: { a: '+2 em testes de ataque e na margem de ameaça desarmado' } } },
     'voo': { n: 'Voo', a: 'deslocamento de voo 12m' },
