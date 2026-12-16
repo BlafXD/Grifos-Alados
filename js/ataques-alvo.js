@@ -248,7 +248,7 @@
   }
   const PURO = { tiposDe: tiposDe, lerDefesas: lerDefesas, danoFinal: danoFinal, danoUm: danoUm, danoPartes: danoPartes, tiposDasPartes: tiposDasPartes, veredito: veredito, golpes: golpes,
     defesaComCobertura: defesaComCobertura, alvosDaLinha: alvosDaLinha };
-  window.GA_AtaquesAlvo = { _puro: PURO, opcoes: () => [], alvoDe: () => null, escolher: () => {}, variosDe: () => [], marcarVarios: () => {} };
+  window.GA_AtaquesAlvo = { _puro: PURO, opcoes: () => [], alvoDe: () => null, escolher: () => {}, variosDe: () => [], marcarVarios: () => {}, definirVarios: () => {} };
   if (typeof document === 'undefined') return;
 
   // ── A ESCOLHA DE CADA FICHA ───────────────────────────────────────
@@ -334,7 +334,15 @@
     if (v.length) varios[fichaId] = { ls: v.slice(0, 12), em: Date.now() }; else delete varios[fichaId];
     guardarEscolhas(); avisarFicha();
   }
-  Object.assign(window.GA_AtaquesAlvo, { opcoes: opcoes, alvoDe: alvoDe, escolher: escolher, variosDe: variosDe, marcarVarios: marcarVarios });
+  //  🗡 (16/12/2026, ideias 57 e 58) a listinha do botão confirma a seleção
+  //  inteira de uma vez (um aviso só à ficha, não um por criatura)
+  function definirVarios(fichaId, lista) {
+    if (!fichaId) return;
+    const v = (Array.isArray(lista) ? lista : []).map(String).filter((l, i, a) => l && a.indexOf(l) === i).slice(0, 12);
+    if (v.length) varios[fichaId] = { ls: v, em: Date.now() }; else delete varios[fichaId];
+    guardarEscolhas(); avisarFicha();
+  }
+  Object.assign(window.GA_AtaquesAlvo, { opcoes: opcoes, alvoDe: alvoDe, escolher: escolher, variosDe: variosDe, marcarVarios: marcarVarios, definirVarios: definirVarios });
 
   // ── A MESA ────────────────────────────────────────────────────────
   let mesa = {}, salaOuvida = '', refAlvos = null, cbAlvos = null;

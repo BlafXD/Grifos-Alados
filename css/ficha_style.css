@@ -5725,6 +5725,30 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 @media (pointer: coarse) {
   #ficha-content [data-alvo-lugar="varios"] :is(.fi-sit, .fi-sit-limpar) { min-height: 2.75rem; }
 }
+/* 🗡 a listinha de alvos do botão (16/12/2026, ideias 57 e 58): o popover do ⓘ
+   (.fi-bd) com as criaturas da Iniciativa; a marcada usa a cor do chip ligado */
+/* por cima dos avisos de baixo (o 🎲 que acabou de rolar, a sala): a lista
+   nasce do clique e some no próximo, não fica parada na frente de nada */
+.fi-alvo-pop { min-width: 13rem; max-width: min(22rem, 94vw); font-size: var(--fs-md); z-index: 10150; }
+.fi-alvo-pop-cab { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.fi-alvo-pop-cab small { font-weight: 400; }
+.fi-alvo-pop-x { font: inherit; background: none; border: 0; padding: 0 0.25rem; color: inherit; cursor: pointer; }
+.fi-alvo-pop-nota { margin: 0.25rem 0 0.5rem; font-size: var(--fs-sm); }
+.fi-alvo-pop-lista { display: flex; flex-direction: column; gap: 0.25rem; max-height: min(50vh, 18rem); overflow-y: auto; margin-top: 0.25rem; }
+.fi-alvo-op { font: inherit; text-align: left; padding: 0.25rem 0.5rem; border: 1px solid var(--parchment3); border-radius: var(--raio);
+  background: var(--parchment); color: var(--ink); cursor: pointer; }
+.fi-alvo-op:hover:not([disabled]) { border-color: var(--rust); }
+.fi-alvo-op small { font-size: var(--fs-sm); }
+.fi-alvo-op--on { background: var(--faixa); border-color: var(--faixa); color: var(--faixa-tinta); }
+html.ga-noturno .fi-alvo-op--on { border-color: var(--faixa-ouro); }
+/* marcada também sem depender da cor (à noite o fundo dela fica perto do das outras) */
+.fi-alvo-op[aria-pressed="true"]::before { content: '✓ '; }
+.fi-alvo-op[disabled] { opacity: 0.5; cursor: not-allowed; }
+.fi-alvo-pop-conta { margin: 0.5rem 0 0; font-size: var(--fs-sm); }
+.fi-alvo-pop-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+@media (max-width: 820px) {
+  .fi-alvo-op, .fi-alvo-pop-x, .fi-alvo-pop-acoes button { min-height: 2.75rem; }
+}
 
 /* ── 🖨 A FOLHA DE PAPEL (09/12/2026, ideia 14) ─────────────────────
    A folha que o 🖨 do rodapé (e o Ctrl+P com a ficha aberta) monta em

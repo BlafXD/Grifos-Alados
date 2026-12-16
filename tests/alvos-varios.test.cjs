@@ -16,14 +16,18 @@ function ambiente(alvo) {
     GA_RegrasMesa: { vale: () => false },
     GA_Rolagens: { rolarEPublicar: (expr, rotulo, extra) => { rolagens.push({ expr, rotulo, extra: j(extra || null) }); return { total: 9, detalhe: '[9]' }; } },
     GA_abrirModal: () => ({ isConnected: true, querySelector: () => null, querySelectorAll: () => [], addEventListener: (t, fn) => { modal.h[t] = fn; } }),
-    GA_AtaquesAlvo: { alvoDe: () => (alvo ? Object.assign({ ow: false }, alvo) : null), opcoes: () => (alvo ? [{ id: alvo.l, nome: alvo.n }] : []) } };
+    GA_AtaquesAlvo: { alvoDe: () => (alvo ? Object.assign({ ow: false }, alvo) : null), opcoes: () => (alvo ? [{ id: alvo.l, nome: alvo.n }] : []), escolher() {} },
+    removeEventListener() {} };
+  //  (16/12/2026, ideia 58) a listinha de alvos é um popover filho do <body>
+  const el = () => ({ innerHTML: '', style: {}, hidden: false, querySelector: () => null, querySelectorAll: () => [], firstElementChild: null,
+    setAttribute() {}, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0, width: 0, height: 0 }), contains: () => false, focus() {} });
   const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null,
-    createElement: () => ({ innerHTML: '', querySelector: () => null, firstElementChild: null }) },
+    createElement: el, body: { appendChild() {}, contains: () => true } },
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {} });
   window.window = window;
   for (const a of ['ficha-data.js', 'habilidades-classe-data.js', 'magias-data.js', 'magias-efeitos-data.js', 'ficha.js']) {
     let s = fs.readFileSync(path.join(__dirname, '../js', a), 'utf8');
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { extraAlvoMagia, blocoAlvo, setaAlvo, lancarNaFila, cdDaMagia }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { extraAlvoMagia, blocoAlvo, setaAlvo, lancarNaFila, cdDaMagia, escolherDaLista, listaAberta: () => _alvoCfg }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   return { api: window.GA_Ficha, t: window.__t, w: window, rolagens, modal };
@@ -36,7 +40,8 @@ function ficha(alvo, extra) {
     magias: [{ mid: 'toque-chocante', nome: 'Toque Chocante', circulo: 1 }] }, extra));
   const f = h.api.minhasFichas()[0];
   //  o 🌀 painel do turno, aberto como o botão do cartão Vida & Mana abre
-  const clicar = (acao, dataset) => h.modal.h.click({ target: { closest: s => (s === '[data-acao]' ? { dataset: Object.assign({ acao }, dataset), closest: () => null } : null) } });
+  const clicar = (acao, dataset) => h.modal.h.click({ target: { closest: s => (s === '[data-acao]' ? { dataset: Object.assign({ acao }, dataset), closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }), contains: () => false } : null) } });
   return Object.assign(h, { f, clicar, abrirTurno: () => h.api.avisoTurno(f.id, 1) });
 }
 
@@ -69,6 +74,10 @@ test('🌀 a magia de um alvo rolada no painel do turno também leva o alvo, a r
   const h = ficha(GOB);
   h.abrirTurno();
   h.clicar('turno-magia-rolar', { i: '0', b: '0' });
+  //  (16/12/2026, ideia 58) a listinha pergunta antes, com o alvo de agora marcado
+  assert.equal(h.rolagens.length, 0, 'nada rola antes da escolha');
+  assert.deepEqual(j(h.t.listaAberta().sel), ['l2']);
+  h.t.escolherDaLista(['l2']);
   const r = h.rolagens[0];
   assert.deepEqual(r.extra.alvo, GOB);
   assert.equal(r.extra.atq.k, 'mag');

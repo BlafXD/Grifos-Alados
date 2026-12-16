@@ -142,6 +142,9 @@ ul.feito li + li { margin-top: 2px; }
 .ficha-cr > summary small { color: var(--obr-apagado); font-weight: 400; }
 .fcr-topo { margin: 0 0 4px; }
 .fcr-alvo { margin: 0 0 8px; font-size: 13px; }
+/* 🎯 a listinha de quem ela ataca (16/12/2026, ideia 57) */
+.fcr-alvos { margin: -4px 0 8px; }
+.fcr-alvos .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
 .fcr-testes { margin-bottom: 6px; }
 .fcr-testes .chip-ef small, .fcr-atq .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
 .fcr-sec { margin: 10px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ouro); }

@@ -292,6 +292,32 @@ function htmlVez(m) {
 //  O ALVO: com a criatura na vez, o token selecionado; com a criatura
 //  selecionada, o OUTRO token selecionado — o 🎯 já diz se acerta a Defesa dele.
 const TESTES_CR = [['f', 'fortitude', 'Fort'], ['r', 'reflexos', 'Ref'], ['v', 'vontade', 'Von'], ['i', 'iniciativa', 'Inic'], ['p', 'percepcao', 'Perc']];
+//  🎯 (16/12/2026, ideia 57) "no botão de ataque aparecer uma listinha de quem
+//  ele quer atacar": sem o outro token selecionado, o card lista quem está
+//  ligado no mapa (os personagens primeiro) e o clique escolhe o alvo — o
+//  mesmo que selecionar o token dele. Fica guardado por criatura (a da vez
+//  seguinte tem o dela); o token que sai do mapa leva a escolha junto.
+const alvoDoCard = {};
+function alvosDoMapa(m, idAt) {
+  const vistos = new Set(), out = [];
+  for (const t of toks) {
+    const l = L.ligacao(t);
+    if (!l || (l.t === 'c' && l.id === idAt) || vistos.has(l.t + ':' + l.id)) continue;
+    vistos.add(l.t + ':' + l.id);
+    const d = defesaDoAlvo(m, l);
+    if (d && d.d != null) out.push({ t: l.t, id: l.id, n: d.n, d: d.d });
+  }
+  return out.sort((a, b) => (a.t === 'f' ? 0 : 1) - (b.t === 'f' ? 0 : 1)).slice(0, 16);
+}
+function htmlAlvosDoCard(m, idAt, atual) {
+  const l = alvosDoMapa(m, idAt);
+  if (!l.length) return '';
+  return '<div class="chips-ef fcr-alvos" role="group" aria-label="Quem ela ataca">' + l.map(x => {
+    const on = !!(atual && atual.t === x.t && atual.id === x.id);
+    return '<button type="button" class="chip-ef' + (on ? ' on' : '') + '" data-a="cr-alvo" data-at="' + esc(idAt) + '" data-t="' + x.t + '" data-id="' + esc(x.id) + '" data-n="' + esc(x.n) + '" aria-pressed="' + on + '"'
+      + ' title="' + esc(on ? 'Clique de novo para tirar o alvo' : 'Atacar ' + x.n + ' (Defesa ' + x.d + ')') + '">' + (x.t === 'f' ? '🧝 ' : '🐉 ') + esc(x.n) + ' <small>· Def ' + x.d + '</small></button>';
+  }).join('') + '</div>';
+}
 function quemNaFicha(m) {
   const crs = (m && m.criaturas) || {};
   const ligs = sel.map(id => { const t = toks.find(x => x.id === id); return t ? L.ligacao(t) : null; }).filter(Boolean);
@@ -299,8 +325,10 @@ function quemNaFicha(m) {
   const vez = m && m.ini && m.ini.vez && m.ini.vez.t === 'c' && crs[m.ini.vez.id] && crs[m.ini.vez.id].fx ? m.ini.vez : null;
   const at = selCr[0] || vez;
   if (!at) return null;
-  const alvo = ligs.find(l => !(l.t === at.t && l.id === at.id)) || null;
-  return { at: { t: 'c', id: at.id }, cr: crs[at.id], alvo: alvo, daVez: !selCr.length || (vez && vez.id === at.id) };
+  const doMapa = ligs.find(l => !(l.t === at.t && l.id === at.id)) || null;
+  //  🎯 (ideia 57) sem o outro token selecionado, vale o da listinha (se o token dele continua no mapa)
+  const daLista = !doMapa && alvoDoCard[at.id] && toks.some(t => L.mesmaRef(L.ligacao(t), alvoDoCard[at.id])) ? alvoDoCard[at.id] : null;
+  return { at: { t: 'c', id: at.id }, cr: crs[at.id], alvo: doMapa || daLista, daLista: !!daLista, daVez: !selCr.length || (vez && vez.id === at.id) };
 }
 function defesaDoAlvo(m, a) {
   if (!a) return null;
@@ -338,7 +366,9 @@ function htmlFichaCriatura(m) {
   h += '<p class="fcr-alvo">' + (alvo ? '🎯 Alvo: <b>' + esc(alvo.n) + '</b>' + (alvo.d != null ? ' (Defesa ' + alvo.d + (cob === 'leve' ? ' + 5 de cobertura = <b>' + defAtq + '</b>' : '') + ') — o ataque já diz se acerta' : ' — sem Defesa no Grifos')
     + (cob === 'leve' ? '<br><small>🧱 Cobertura leve: parede ou criatura no caminho entre os cantos (p. 239)</small>'
       : cob === 'total' ? '<br><small class="fcr-nota">🧱 Cobertura total: nenhuma linha livre de parede até o alvo — pelo livro, não dá para atacá-lo (p. 239)</small>' : '')
-    : '<span class="apagado">🎯 Sem alvo: ' + (q.daVez ? 'selecione o token de quem ela ataca' : 'selecione também o token de quem ela ataca (Shift+clique)') + ' e o ataque já diz se acerta.</span>') + '</p>';
+    : '<span class="apagado">🎯 Sem alvo: escolha abaixo ' + (q.daVez ? '(ou selecione o token de quem ela ataca)' : '(ou selecione também o token de quem ela ataca, Shift+clique)') + ' e o ataque já diz se acerta.</span>') + '</p>'
+    //  🎯 (ideia 57) a listinha: sem alvo, ou com o alvo que veio dela (para trocar)
+    + (!q.alvo || q.daLista ? htmlAlvosDoCard(m, id, q.daLista ? q.alvo : null) : '');
   const ct = alvo && alvo.d != null ? ' data-ct="' + esc(q.alvo.id) + '"' + (L.letraDaCobertura(cob) ? ' data-cob="' + L.letraDaCobertura(cob) + '"' : '') : '';
   //  🎲 os testes
   const ts = fx.ts || {};
@@ -984,6 +1014,14 @@ async function clicar(ev) {
   const a = b.dataset.a;
   try {
     if (a === 'ir') return await irAte(b.dataset.tok);
+    //  🎯 (16/12/2026, ideia 57) o alvo da criatura escolhido na listinha do card; de novo tira
+    if (a === 'cr-alvo') {
+      const at = b.dataset.at || '', x = alvoDoCard[at];
+      if (!at) return;
+      if (x && x.t === b.dataset.t && x.id === b.dataset.id) delete alvoDoCard[at];
+      else alvoDoCard[at] = { t: b.dataset.t === 'f' ? 'f' : 'c', id: String(b.dataset.id || ''), n: String(b.dataset.n || '').slice(0, 60) };
+      return render();
+    }
     if (a === 'versao-fechar') { versaoFechada = versaoNova ? versaoNova.v : ''; return render(); }
     if (a === 'passar') { await pedir(st, { tipo: 'passar' }); return dizer('▶ Pedido enviado ao Grifos'); }
     if (a === 'montar') { await pedir(st, { tipo: 'montar' }); return dizer('⚔ Pedido enviado: o Grifos monta a iniciativa e espera os jogadores rolarem'); }
