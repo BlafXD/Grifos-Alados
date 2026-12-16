@@ -353,6 +353,15 @@
     if (c && c.length <= 80) o.c = c;
     //  🧱 (09/12/2026, ideia 21) a cobertura que o mapa mediu: 'l' leve, 't' total
     if (a.cob === 'l' || a.cob === 't') o.cob = a.cob;
+    //  🎯 (15/12/2026, ideia 53) a magia de área ou de várias criaturas: os
+    //  outros alvos vão em l2…l12 (com c e n). Cada um é um campo curto, que a
+    //  regra `alvo/$k` do banco já aceita — nenhuma regra nova
+    for (let j = 2; j <= 12; j++) {
+      const lj = String(a['l' + j] || ''), cj = String(a['c' + j] || '');
+      if (!/^[A-Za-z0-9_-]{1,60}$/.test(lj)) break;
+      o['l' + j] = lj; o['n' + j] = String(a['n' + j] || '').slice(0, 60);
+      if (cj && cj.length <= 80) o['c' + j] = cj;
+    }
     return o;
   }
   //  🗡 o que a fila do mestre precisa do ataque: k = atq | dano | crit; a = o
@@ -383,6 +392,10 @@
       if (['fort', 'ref', 'von'].indexOf(a.rs) >= 0) o.rs = a.rs;
       if (['metade', 'anula', 'parcial'].indexOf(a.ef) >= 0) o.ef = a.ef;
       if (cd !== undefined) o.cd = cd;
+      //  (ideia 53) sd: a magia SEM dano, que vai à fila ao ser lançada só pelo
+      //  teste; co: a condição de quem falha (o mestre aplica com um clique)
+      if (a.sd) o.sd = 1;
+      if (a.co) o.co = String(a.co).slice(0, 40);
     }
     return o;
   }

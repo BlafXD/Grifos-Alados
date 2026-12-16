@@ -4910,11 +4910,13 @@
   //  token selecionado no 🦉 Owlbear) é o js/ataques-alvo.js.
   const AA = () => window.GA_AtaquesAlvo || null;
   function blocoAlvo(f, onde) {
+    if (onde === 'varios') return blocoVarios(f);
     const A = AA(), ops = A ? A.opcoes() : [];
     if (!f || !ops.length) return '';
     const a = A.alvoDe(f.id);
     //  (ideia 23) no cartão de Magias: só a magia de UM alvo vai com ele
-    const vai = onde === 'mag' ? 'o 🎲 da magia de um alvo só vai ao mestre com o alvo, a resistência e a sua CD' : 'o 🎯 e o dano vão ao mestre com o alvo';
+    //  (15/12/2026, ideia 53) e a sem dano que pede teste, quando o PM sai
+    const vai = onde === 'mag' ? 'a magia de um alvo só vai ao mestre com o alvo, a resistência e a sua CD (o 🎲 do dano; a sem dano, ao gastar o PM)' : 'o 🎯 e o dano vão ao mestre com o alvo';
     return '<label class="fi-alvo-rot">🗡 Alvo <select class="fi-sel fi-sel--mini" data-alvo-sel aria-label="Quem este personagem ataca">' +
       '<option value="">— nenhum: o 🎲 só rola —</option>' +
       ops.map(l => '<option value="' + esc(l.id) + '"' + (a && a.l === l.id ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('') +
@@ -4923,9 +4925,38 @@
           : a.cob === 't' ? (onde === 'mag' ? '🧱 parede no caminho pelo mapa: sem linha de efeito, a magia não chega · ' : '🧱 cobertura total pelo mapa: pelo livro, não dá para atacá-lo · ') : '') + vai
         : 'escolha a criatura: o mestre recebe o ataque pronto para aplicar') + '</small>';
   }
+  //  🎯 (15/12/2026, ideia 53) "algo para os jogadores selecionarem as
+  //  criaturas (quando menciona que seleciona criaturas, ou é efeito em área)":
+  //  as criaturas da iniciativa em chips, para a magia de área, de grupo ou de
+  //  mais de um alvo. O 🎲 do dano (e o PM da sem dano que pede teste) vai ao
+  //  mestre com todas: um teste de resistência e um "aplicar" para cada uma.
+  function blocoVarios(f) {
+    const A = AA(), ops = A && A.variosDe ? A.opcoes() : [];
+    if (!f || !ops.length || !(f.magias || []).some(m => magiaDeVarios(m))) return '';
+    const sel = A.variosDe(f.id).map(x => x.l);
+    return '<span class="fi-alvo-rot" id="fi-varios-rot">🎯 Na área</span>' +
+      '<span class="fi-sit-grupo" role="group" aria-labelledby="fi-varios-rot">' +
+      ops.slice(0, 24).map(l => '<button type="button" class="fi-sit' + (sel.indexOf(l.id) >= 0 ? ' fi-sit--on' : '') + '" data-acao="alvo-varios" data-l="' + esc(l.id) + '" aria-pressed="' + (sel.indexOf(l.id) >= 0) + '">' + esc(l.nome) + '</button>').join('') +
+      (sel.length ? '<button type="button" class="fi-sit-limpar" data-acao="alvo-varios-limpar">limpar</button>' : '') + '</span>' +
+      '<small class="fi-alvo-nota">' + (sel.length
+        ? 'a magia de área ou de várias criaturas vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': um teste de resistência para cada uma'
+        : 'marque quem a magia de área (ou de várias criaturas) pega: o mestre testa cada uma na hora') +
+      (document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('ga-com-owlbear') ? ' · no 🦉 Owlbear, mirar a área já acha quem está dentro' : '') + '</small>';
+  }
   function lugarDoAlvo(f, onde) {
     const h = blocoAlvo(f, onde);
     return '<div class="fi-alvo" data-alvo-lugar="' + (onde || '') + '"' + (h ? '' : ' hidden') + '>' + h + '</div>';
+  }
+  //  o chip clicado tem o foco, e o pintarAlvo não mexe onde há foco: aqui o
+  //  pedaço se refaz e o foco volta ao mesmo chip (ou ao primeiro, depois do limpar)
+  function repintarVarios(f, l) {
+    const el = secao && secao.querySelector('[data-alvo-lugar="varios"]');
+    if (!el) return;
+    const h = blocoVarios(f);
+    el.innerHTML = h; el.hidden = !h;
+    const q = window.CSS && CSS.escape ? CSS.escape(l) : String(l).replace(/["\\]/g, '\\$&');
+    const b = el.querySelector(l ? '[data-l="' + q + '"]' : '[data-acao="alvo-varios"]');
+    if (b) b.focus({ preventScroll: true });
   }
   //  A iniciativa mudou (ou o mapa escolheu): só o pedaço do alvo se refaz
   //  (o seletor mora no cartão de Ataques e em cima das armas do melhor amigo)
@@ -4951,10 +4982,22 @@
     return { alvo: alvoDaRolagem(alvo),
       atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemAtq(f, a), x: mult || multAtq(f, a), td: String(a.tipo || ''), ex: ex } };
   }
-  const setaAlvo = x => (x ? ' → ' + x.alvo.n : '');
+  //  os nomes do alvo da rolagem: o primeiro e, na magia de várias criaturas, os outros (n2…)
+  function nomesDoAlvo(a) {
+    const out = [a.n];
+    for (let j = 2; j <= 12 && a['l' + j]; j++) out.push(a['n' + j]);
+    return out.filter(Boolean).join(', ');
+  }
+  const setaAlvo = x => (x ? ' → ' + nomesDoAlvo(x.alvo) : '');
   //  o alvo que vai na rolagem — 🧱 (ideia 21) com a cobertura que o mapa mediu
   function alvoDaRolagem(alvo) {
     return Object.assign({ l: alvo.l, c: alvo.c, n: alvo.n }, alvo.cob === 'l' || alvo.cob === 't' ? { cob: alvo.cob } : {});
+  }
+  //  (ideia 53) vários: o primeiro em l/c/n, os outros em l2…l12 (js/rolagens.js)
+  function alvosDaRolagem(lista) {
+    const o = alvoDaRolagem(lista[0]);
+    lista.slice(1, 12).forEach((a, k) => { o['l' + (k + 2)] = a.l; o['n' + (k + 2)] = a.n; if (a.c) o['c' + (k + 2)] = a.c; });
+    return o;
   }
   //  🔮 (08/12/2026, ideia 23) A MAGIA DE ALVO ÚNICO: sem área e com 1 alvo
   //  (o que o 🎯 do Owlbear também usa: owDaMagia, com os aprimoramentos
@@ -4966,6 +5009,27 @@
     const ow = owDaMagia(m, b);
     return ow.alvos === 1 ? ow : null;
   }
+  //  🎯 (15/12/2026, ideia 53) A MAGIA DE VÁRIAS CRIATURAS: a de área que o mapa
+  //  desenha, a de grupo ("criaturas escolhidas", "aliados") e a de mais de um
+  //  alvo — o mesmo owDaMagia do 🎯 do Owlbear, com os aprimoramentos ligados
+  function magiaDeVarios(m) {
+    const b = daBase(m && m.mid);
+    if (!b) return null;
+    const ow = owDaMagia(m, b);
+    if (ow.alvos === 1) return null;
+    return ow.alvos > 1 || ow.grupo || areaDesenhavelOw(ow.a) ? ow : null;
+  }
+  //  a resistência que vale NESTA ficha: o aprimoramento que acrescenta ou tira
+  //  ganha do livro (o mesmo do pedido de área do Owlbear)
+  function resistenciaNaFicha(f, m, ow) {
+    const ef = efeitoDaMagiaNaFicha(f, m);
+    return ef && ef.rs ? (/^nenhum/i.test(ef.rs) ? '' : ef.rs) : ow.r;
+  }
+  //  a condição de quem falha, quando a tabela das magias a conhece (e já escolhida)
+  function condicaoDaMagia(f, m) {
+    const ef = efeitoDaMagiaNaFicha(f, m);
+    return ef && ef.co && !ef.falta && !/[{}]/.test(ef.co) ? String(ef.co).slice(0, 40) : '';
+  }
   //  "Fortitude reduz à metade" → { rs: 'fort', ef: 'metade' }
   function resistenciaDaMagia(txt) {
     const r = semAcento(String(txt || '')).toLowerCase();
@@ -4973,15 +5037,43 @@
     const ef = !rs ? '' : /metade/.test(r) ? 'metade' : /anula/.test(r) ? 'anula' : /parcial/.test(r) ? 'parcial' : '';
     return { rs: rs, ef: ef };
   }
+  //  quem a magia pega: o 🗡 Alvo (a de um alvo) ou os chips 🎯 Na área (ideia 53)
+  function alvosDaMagia(f, m) {
+    const A = AA();
+    if (!A || !f || !m) return null;
+    const um = magiaDeUmAlvo(m), varios = um ? null : magiaDeVarios(m);
+    const lista = um ? [A.alvoDe(f.id)].filter(Boolean) : varios && A.variosDe ? A.variosDe(f.id) : [];
+    return lista.length ? { ow: um || varios, lista: lista } : null;
+  }
+  function atqDaMagia(f, m, ow) {
+    const r = resistenciaDaMagia(resistenciaNaFicha(f, m, ow)), i = f.magias.indexOf(m), co = condicaoDaMagia(f, m);
+    return Object.assign({ k: 'mag', a: m.nome || 'magia', i: i >= 0 && i < 100 ? i : 0, q: 'mag', f: f.id, fn: quem(f), cd: cdDaMagia(f, m) },
+      r.rs ? { rs: r.rs } : {}, r.ef ? { ef: r.ef } : {}, co ? { co: co } : {});
+  }
   function extraAlvoMagia(f, m, d) {
-    const A = AA(), alvo = A && m && d ? A.alvoDe(f.id) : null;
-    if (!alvo || /cura|tempor/i.test(d.rotulo || '')) return undefined;
-    const ow = magiaDeUmAlvo(m);
-    if (!ow) return undefined;
-    const r = resistenciaDaMagia(ow.r), i = f.magias.indexOf(m);
-    return { alvo: alvoDaRolagem(alvo),
-      atq: Object.assign({ k: 'mag', a: m.nome || 'magia', i: i >= 0 && i < 100 ? i : 0, q: 'mag', f: f.id, fn: quem(f),
-        td: d.rotulo && d.rotulo !== 'dano' ? d.rotulo : '', cd: cdDaMagia(f, m) }, r.rs ? { rs: r.rs } : {}, r.ef ? { ef: r.ef } : {}) };
+    const x = d && !/cura|tempor/i.test(d.rotulo || '') ? alvosDaMagia(f, m) : null;
+    if (!x) return undefined;
+    return { alvo: alvosDaRolagem(x.lista),
+      atq: Object.assign(atqDaMagia(f, m, x.ow), { td: d.rotulo && d.rotulo !== 'dano' ? d.rotulo : '' }) };
+  }
+  //  🌀 (15/12/2026, ideia 53) A MAGIA SEM DANO QUE PEDE TESTE: "tudo que pede
+  //  teste de resistência ele selecionar quem da cena (para que eu mestre possa
+  //  fazer o teste já na hora)". Lançada (o PM saiu), vai à fila 🗡 do mestre
+  //  com quem foi escolhido, a resistência, a CD e a condição de quem falha.
+  //  A magia com dado (dano ou cura) fica de fora: o 🎲 dela é que vai.
+  function lancarNaFila(f, m) {
+    const R = window.GA_Rolagens;
+    if (!R || !R.publicar || !m || dadosDaMagia(m).bases.length) return null;
+    const x = alvosDaMagia(f, m);
+    if (!x) return null;
+    const atq = Object.assign(atqDaMagia(f, m, x.ow), { sd: 1 });
+    if (!atq.rs) return null;
+    const alvo = alvosDaRolagem(x.lista), RS = { fort: 'Fortitude', ref: 'Reflexos', von: 'Vontade' };
+    const teste = RS[atq.rs] + ' CD ' + atq.cd;
+    const s = R.publicar({ criatura: '🔮 ' + quem(f) + ' · ' + m.nome + ' → ' + nomesDoAlvo(alvo), pericia: teste + (atq.co ? ' · quem falha: ' + atq.co : ''),
+      formula: '', tipo: 'chat', alvo: alvo, atq: atq });
+    return { s: s, txt: s === 'ok' ? '🌀 foi ao mestre: ' + teste + ' de ' + nomesDoAlvo(alvo)
+      : s === 'escondida' ? '🙈 as suas rolagens estão escondidas: o teste ficou só aqui (desligue o 🙈 para o mestre receber)' : '' };
   }
   //  🗡 (08/12/2026, ideia 22) o golpe do MELHOR AMIGO mira o alvo da ficha:
   //  q = 'am' + o índice dele (a fila não mistura o 🎯 dele com o do dono)
@@ -7929,9 +8021,9 @@
         const p = pmDaMagia(f, m);
         if (!p.total) return;
         aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
-        const cat = gastarCatalisador(f, m);
+        const cat = gastarCatalisador(f, m), fila = lancarNaFila(f, m);      // 🌀 (ideia 53)
         dizer('🔥 ' + m.nome + ' — ' + p.total + ' PM' + (cat ? ' (⚗ gastou 1 ' + cat + ')' : '') + ', sobraram ' +
-              (pmAtual(f) + (f.pm.temp || 0)), null);
+              (pmAtual(f) + (f.pm.temp || 0)) + (fila && fila.txt ? ' · ' + fila.txt : ''), null);
         if (cat) salvar();
         repintarVitais(); pintarPmLog();
         return;
@@ -11631,7 +11723,7 @@
               ＋ Adicionar magia</button>
           </span>
         </h2>
-        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) + blocoArmar(f) + lugarDoAlvo(f, 'mag') : ''}
+        ${total ? blocoLimitePm(f) + blocoReducaoPm(f) + blocoArmar(f) + lugarDoAlvo(f, 'mag') + lugarDoAlvo(f, 'varios') : ''}
         ${total > 1 ? `
         <div class="fi-mag-filtro">
           <span class="fi-mag-filtro-lupa" aria-hidden="true">🔍</span>
@@ -14781,10 +14873,12 @@
       if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
       // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
       if (p.total + extraAmp) aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia');
+      //  🌀 (ideia 53) a sem dano que pede teste vai à fila do mestre com os alvos
+      const fila = lancarNaFila(f, m);
       //  ⚗ o catalisador escolhido sai da mochila (ideia 46)
-      if ((p.total + extraAmp) && gastarCatalisador(f, m)) { salvar(); return render(); }
-      if (amp) render();
-      pintarPmLog();
+      if ((p.total + extraAmp) && gastarCatalisador(f, m)) { salvar(); render(); }
+      else { if (amp) render(); pintarPmLog(); }
+      if (fila && fila.txt) avisoNaMagia(m, fila.txt, fila.s !== 'ok');
       return;
     },
     'mag-cat'(e, btn, acao, f) {
@@ -14805,6 +14899,19 @@
             quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa),
             'magia:' + m.id, '🎲 ' + m.nome, xa);
       return;
+    },
+    //  🎯 (15/12/2026, ideia 53) as criaturas da magia de área: liga/desliga, limpa
+    'alvo-varios'(e, btn, acao, f) {
+      const A = AA();
+      if (!A || !A.marcarVarios) return;
+      const l = btn.dataset.l || '';
+      A.marcarVarios(f.id, l, btn.getAttribute('aria-pressed') !== 'true');
+      return repintarVarios(f, l);
+    },
+    'alvo-varios-limpar'(e, btn, acao, f) {
+      const A = AA();
+      if (A && A.marcarVarios) A.marcarVarios(f.id, null);
+      return repintarVarios(f, '');
     },
     'owlbear-magia'(e, btn, acao, f) {
       const m = magiaDoBotao(f, btn);

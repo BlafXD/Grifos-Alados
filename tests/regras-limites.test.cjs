@@ -175,6 +175,13 @@ test('rolagem: os campos que o js/rolagens.js monta, e mais nada', { skip: SEM }
   const soma = { ba: X(80), ba2: X(80), bi: '−1 em ataque e dano', co: 'Lento', lq: 'inimigos', fx: 1, au: 1, fo: 1 };
   assert(escrever('mesas/m/rolagens/r5', { ...linha, area: { ...linha.area, ...soma } }, 'ana', b), 'o que a magia soma passa');
   assert(!escrever('mesas/m/rolagens/r5', { ...linha, area: { ...linha.area, ...soma, ba: X(81) } }, 'ana', b), 'pedaço acima de 80 não');
+  // 🎯 (15/12/2026, ideia 53) a magia em várias criaturas (l2…l12) e a sem dano
+  // que vai pelo teste (sd, co): campos curtos que a regra de hoje já aceita
+  const varios = { ...linha.alvo };
+  for (let k = 2; k <= 12; k++) Object.assign(varios, { ['l' + k]: 'lin_' + k, ['n' + k]: X(60), ['c' + k]: 'card_' + k });
+  assert(escrever('mesas/m/rolagens/r6', { ...linha, alvo: varios }, 'ana', b), '12 alvos passam sem regra nova');
+  assert(escrever('mesas/m/rolagens/r7', { ...linha, tipo: 'chat', formula: '', atq: { k: 'mag', a: 'Teia', f: 'f_abc', fn: 'Heliantor', i: 2, q: 'mag', cd: 17, rs: 'ref', ef: 'anula', sd: 1, co: 'Enredado e Imóvel' } }, 'ana', b),
+    'a magia sem dano (sd) com a condição de quem falha passa');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, alvo: { ...linha.alvo, n: X(81) } }, 'ana', b), 'nome do alvo gigante não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, atq: { ...linha.atq, p: [{ t: 1, td: 'x', z: 1 }] } }, 'ana', b), 'parte de dano com campo a mais não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, uid: 'bia' }, 'ana', b), 'em nome de outro, nunca (regra de antes)');

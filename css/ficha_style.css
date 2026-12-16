@@ -5716,6 +5716,11 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
 .fi-alvo-rot { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.88rem; }
 .fi-alvo-rot select { max-width: 14rem; }
 .fi-alvo-nota { font-size: 0.8rem; opacity: 0.8; }
+/* 🎯 (15/12/2026, ideia 53) as criaturas da magia de área: os chips da 🎯
+   Situação; no dedo, alvo de 44 px (a fileira apertada não deixa o ::after crescer) */
+@media (pointer: coarse) {
+  #ficha-content [data-alvo-lugar="varios"] :is(.fi-sit, .fi-sit-limpar) { min-height: 2.75rem; }
+}
 
 /* ── 🖨 A FOLHA DE PAPEL (09/12/2026, ideia 14) ─────────────────────
    A folha que o 🖨 do rodapé (e o Ctrl+P com a ficha aberta) monta em
