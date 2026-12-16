@@ -12664,7 +12664,10 @@
     //  «pergaminhos permitem gastar +1 PM em aprimoramentos» (Oficina
     //  Esotérica) é o que o item deixa fazer, não o preço do poder
     const antes = i => t.slice(0, i).split(/[.!?•]/).pop();
-    const re = /\b(?:gastar|gaste|gasta|pagar|pague|custa)\s+(?:(?:uma\s+(?:a[çc][ãa]o\s+(?:de\s+movimento|padr[ãa]o|completa)|hora)|(?:um|\d+)\s+minutos?|alguns\s+minutos(?:\s+de\s+[a-zçãâéêíóôõú]+)?)\s*(?:,|\s+e)\s+)?\+?(\d+)\s*PM/gi;
+    //  (15/12/2026, ideia 45, a conferência medida) «gastar 1 hora e 1 PM» (a
+    //  Pedagogia Mágica) e o «Custo: +2 PM» do poder de aprimoramento (a Magia
+    //  Traiçoeira) também saíam a 0: eram os dois únicos textos assim
+    const re = /\b(?:gastar|gaste|gasta|pagar|pague|custa|custo:)\s+(?:(?:uma\s+(?:a[çc][ãa]o\s+(?:de\s+movimento|padr[ãa]o|completa)|hora)|(?:um|\d+)\s+(?:minutos?|horas?)|alguns\s+minutos(?:\s+de\s+[a-zçãâéêíóôõú]+)?)\s*(?:,|\s+e)\s+)?\+?(\d+)\s*PM/gi;
     while ((m = re.exec(t))) {
       if (/permitem?\s+$/i.test(antes(m.index))) continue;
       if (/\+\s*\d+\s*PM$/i.test(m[0]) && /\ba cada\b/i.test(antes(m.index))) continue;
@@ -13052,7 +13055,10 @@
       o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
       if (rs[2]) o.cd = Number(rs[2]);
     }
-    const pm = /\bgast(?:ar|a)\b[^.]{0,60}?\b(\d+)\s*PM\b/i.exec(s);
+    //  (15/12/2026, ideia 45, a conferência medida) as classes variantes escrevem
+    //  «Gaste … 2 PM»: a aura da Ladainha de Combate do santo saía sem cobrar.
+    //  O preço por unidade («1 PM por aliado») continua de fora: não é um número só
+    const pm = /\bgast(?:ar|a|e)\b[^.]{0,60}?\b(\d+)\s*PM\b(?!\s+por\b)/i.exec(s);
     if (pm) o.pm = Number(pm[1]);
     if (/\bsustentad/i.test(s)) o.du = 'sustentada';
     else if (/at[eé] o fim da cena/i.test(s)) o.du = 'cena';
@@ -13126,6 +13132,24 @@
     //  🐉 uma linha por passo de PM a mais (o custo e o dado já somados)
     const passos = [];
     out.forEach(x => {
+      //  (15/12/2026, ideia 45, a conferência medida) dois dados que dependem da ficha:
+      //  «1d6 … para cada poder da Tormenta» (a Transformação Repugnante, Heróis
+      //  p. 67) rolava 1d6 fixo; sem poder da Tormenta, sobra só o teste. E o
+      //  «2d6 … por gole» do Bafo de Dragão (p. 184): uma linha por gole, até o
+      //  número de poderes da distinção (o mesmo limite do texto)
+      const porT = x.o.d && /(\d+)d(\d+)\s+pontos de dano[^.]{0,40}?para cada poder da Tormenta/i.exec(x.t || '');
+      if (porT) {
+        const nT = totalDaTormenta(f);
+        x = Object.assign({}, x, { o: Object.assign({}, x.o, { d: nT ? (Number(porT[1]) * nT) + 'd' + porT[2] : '' }) });
+        if (!nT) delete x.o.d;
+      }
+      const pod = /\bpor gole\b/i.test(x.t || '') && x.o.d ? (f.poderes || []).find(p => p.id === x.k) : null;
+      if (pod) {
+        const goles = Math.max(1, nDistincao(f, pod.distincao));
+        for (let i = 0; i < goles; i++) passos.push(Object.assign({}, x, { k: x.k + 'g' + (i + 1),
+          o: Object.assign({}, x.o, { n: (x.o.n + ' (' + (i + 1) + (i ? ' goles' : ' gole') + ')').slice(0, 60), d: somarPassos(x.o.d, x.o.d, i) }) }));
+        return;
+      }
       const ps = x.o.d && x.o.pm ? passosDoPoder(f, x.t) : null;
       passos.push(x);
       for (let i = 1; ps && i <= ps.ate; i++) passos.push(Object.assign({}, x, { k: x.k + 'x' + i,
@@ -13139,6 +13163,11 @@
       if (ca) {
         const k = ca[1].toLowerCase();
         o.cd = 10 + Math.floor(nivel(f) / 2) + (x.drac && feiticeiroDraconico(f) ? Math.max(atr(f, k), atr(f, 'car')) : atr(f, k));
+        //  (15/12/2026, ideia 45) «CD Con + número de poderes da distinção» (o Bafo)
+        if (/\bCD (?:For|Des|Con|Int|Sab|Car)[a-zà-ú]*\s*\+\s*n[úu]mero de poderes da distin[çc][ãa]o/i.test(o.r)) {
+          const pod = (f.poderes || []).find(p => p.id === String(x.k).replace(/g\d+$/, ''));
+          o.cd += pod ? nDistincao(f, pod.distincao) : 0;
+        }
         o.r = o.r.replace(/\s*CD (?:For|Des|Con|Int|Sab|Car)[a-zà-ú]*[^,]*?(?= reduz| evita| anula|,|$)/i, '').trim();
       }
       if (o.r && !o.cd && /fortitude|reflexos|vontade/i.test(o.r)) o.cd = cdHabilidades(f);
