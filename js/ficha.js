@@ -3014,7 +3014,7 @@
   //  no 🎒 do ✎, a munição escolhida); os do PORTADOR, com o item em uso.
   //  🔨 (ideia 38) golpe: o marcador do golpe montado · preciso: dois d20, fica o
   //  melhor · ignRd: pontos da RD do alvo que o dano ignora (vão ao mestre)
-  const ALVO_ATQ = { ataque: 1, dano: 1, margem: 1, mult: 1, margemX2: 1, passo: 1, passoCrit: 1, danoDado: 1, danoCrit: 1, golpe: 1, preciso: 1, ignRd: 1 };
+  const ALVO_ATQ = { ataque: 1, dano: 1, margem: 1, mult: 1, margemX2: 1, passo: 1, passoCrit: 1, danoDado: 1, danoCrit: 1, golpe: 1, preciso: 1, ignRd: 1, area: 1 };
   const NOME_TIPO_ITEM = { m: 'melhoria', x: 'material especial', e: 'encanto' };
   //  O nome como o ⚒ grava → a linha da tabela: o exato, sem o parêntese
   //  ("Espinhoso (escudo)") e, por último, sem o gênero ("Banhada a ouro" é
@@ -3186,7 +3186,7 @@
   function extrasDoItemAuto(f, a) {
     if (!f || !a) return [];
     //  🔨 o Brutal do golpe montado é do tipo da arma (o nome da fonte leva o da arma, que pode ter «fogo»)
-    return autoAtq(f, a, 'danoDado').map(x => ({ dado: dadoExtraDe(f, a, x.d || x.ef.d), fonte: x.nome, tipo: x.ef.d === 'arma' ? 'arma' : x.ef.t || (x.ef.e === 'energia' ? x.esc || '' : ''), ativo: true, critico: false, auto: true }));
+    return autoAtq(f, a, 'danoDado').map(x => ({ dado: dadoExtraDe(f, a, x.d || x.ef.d, x.ef.n), fonte: x.nome, tipo: x.ef.d === 'arma' ? 'arma' : x.ef.t || (x.ef.e === 'energia' ? x.esc || '' : ''), ativo: true, critico: false, auto: true }));
   }
   //  "⚒ Certeira" / "⚡ Esquiva" — o nome com o ícone de onde veio; com
   //  `comItem`, o item entre parênteses (na Defesa, onde não se vê qual é)
@@ -3572,11 +3572,12 @@
   function notaCurtaMontada(f, a) {
     return golpesNoAtaque(f, a).map(x => x.nome + (x.ef.rot && x.ef.rot !== 'o golpe montado' ? ': ' + x.ef.rot : '')).join(' · ').slice(0, 120);
   }
-  //  Brutal: um dado da arma, já com os passos (Tabela 3-2); 2d6 dá 1d6
-  function dadoExtraDe(f, a, d) {
+  //  Brutal: um dado da arma, já com os passos (Tabela 3-2); 2d6 dá 1d6.
+  //  `n` (16/12/2026): quantos (a Erupção Elemental: dois dados de dano extras)
+  function dadoExtraDe(f, a, d, n) {
     if (d !== 'arma') return d;
     const m = /(\d*)d(\d+)/.exec(danoDoAtaque(a, passosAutoAtq(f, a)).expr || '');
-    return m ? '1d' + m[2] : '';
+    return m ? Math.max(1, Math.min(10, Number(n) || 1)) + 'd' + m[2] : '';
   }
   //  Mexer na montagem: ligar/tirar um efeito, mais um, menos um. Devolve se mudou.
   function mexerMonta(p, id, acao) {
@@ -3746,6 +3747,8 @@
   function noUso(fo, i) { const U = usoTab(fo); return !U || !U.so || U.so.indexOf(i) >= 0; }
   function usoServe(f, fo) {
     if ((usoTab(fo) || {}).monta) return !faltaMontado(f, fo);
+    //  🌋 (16/12/2026) a Erupção Elemental só existe em forma elemental
+    if ((usoTab(fo) || {}).forma && !emFormaDo(f, usoTab(fo).forma)) return false;
     return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q));
   }
   function usoTab(fo) {
@@ -4034,6 +4037,7 @@
     if (!poeDur && us.some(x => !x.atq)) return { erro: fo.nome + ' já está pronto para o próximo ataque' };
     //  🔨 (ideia 38) o golpe sem montar, sem arma, longe da morte, acima do limite
     if (U.monta) { const falta = faltaMontado(f, fo) || travaMontado(f, fo); if (falta) return { erro: falta }; }
+    if (U.forma && !emFormaDo(f, U.forma)) return { erro: fo.nome + ': só em forma ' + U.forma + ' (a Forma Selvagem com a forma do Heróis de Arton ativa)' };
     if (!usoServe(f, fo)) return { erro: fo.nome + ' não muda nada agora' };
     const pr = prefUso(f, fo), pm = custoDoUso(f, fo, pr.mais), resta = pmAtual(f) + (f.pm.temp || 0);
     if (pm > resta) return { erro: 'faltam PM: ' + fo.nome + ' custa ' + pm + ' e você tem ' + resta };
@@ -4214,7 +4218,8 @@
       //  ⚒ os que só os itens têm
       case 'passo':     return s + ' passo' + (Math.abs(v) === 1 ? '' : 's') + ' no dano' + alc;
       case 'passoCrit': return s + ' passos no dano do crítico';
-      case 'danoDado':  { const t = ef.t || (ef.e === 'energia' ? escolha : ''); return '+' + (ef.d === 'arma' ? 'um dado da arma' : ef.d) + (t ? ' de ' + nomeTipoExtra(t) : '') + ' no dano' + alc; }
+      case 'danoDado':  { const t = ef.t || (ef.e === 'energia' ? escolha : ''); return '+' + (ef.d === 'arma' ? (ef.n > 1 ? ef.n + ' dados da arma' : 'um dado da arma') : ef.d) + (t ? ' de ' + nomeTipoExtra(t) : '') + ' no dano' + alc; }
+      case 'area':      return 'o ataque vira área (' + (ef.rot || 'as criaturas marcadas') + '): um teste só, contra a Defesa de cada uma' + alc;
       case 'golpe':     return ef.rot || 'o golpe montado';
       case 'preciso':   return 'dois d20 no ataque (fica o melhor)';
       case 'ignRd':     return 'ignora ' + v + ' da RD';
@@ -4694,6 +4699,8 @@
   //  os patamares que esta ficha alcança (o poder de cada um)
   function patamaresDe(f, F) { return F.pat.map((p, i) => i === 0 || !p.poder || temPid(f, p.poder)); }
   function nomeDaForma(F, o, pat) { return o.n + (F.pat[pat] && F.pat[pat].n ? ' ' + F.pat[pat].n : ''); }
+  //  🌋 (16/12/2026) a forma do Heróis de Arton está ativa? ('elemental')
+  function emFormaDo(f, k) { const a = formaAtiva(f); return !!(a && a.xs.some(e => e.k === k)); }
   function formaAtiva(f) {
     const x = f && f.forma, F = x && formaTab(x.id), o = F && F.formas[x.f], p0 = o && o.p[x.pat];
     if (!p0) return null;
@@ -4874,6 +4881,7 @@
         ${pvAtual(f) <= 0 ? '<p class="fi-forma-aviso" role="alert">⚠ Com 0 PV ou menos: se você ficou inconsciente, a forma acabou — volte ao normal.</p>' : ''}
         <button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button>
         ${blocoBanquete(f)}
+        ${temPid(f, 'druida--erupcao-elemental') && emFormaDo(f, 'elemental') ? '<p class="fi-nota fi-forma-nota">🌋 Erupção Elemental: o ⚔ Usar dela (no cartão dela ou no de Ataques) põe o próximo ataque natural num cone de 6 m, com dois dados a mais. Marque quem está no cone:</p>' + lugarDoAlvo(f, 'varios-forma') : ''}
         ${linhaRecadoUso(f, 'forma', 'cartao')}
       </div>`;
     const ok = patamaresDe(f, F), c = escolhaForma[f.id] || {};
@@ -5303,7 +5311,7 @@
   //  token selecionado no 🦉 Owlbear) é o js/ataques-alvo.js.
   const AA = () => window.GA_AtaquesAlvo || null;
   function blocoAlvo(f, onde) {
-    if (onde === 'varios' || onde === 'varios-forma') return blocoVarios(f, onde === 'varios-forma');
+    if (onde === 'varios' || onde === 'varios-forma' || onde === 'varios-atq') return blocoVarios(f, onde);
     const A = AA(), ops = A ? A.opcoes() : [];
     if (!f || !ops.length) return '';
     const a = A.alvoDe(f.id);
@@ -5325,15 +5333,32 @@
   //  mestre com todas: um teste de resistência e um "aplicar" para cada uma.
   //  (ideia 48) `daForma`: os mesmos chips no bloco da Forma Selvagem, para a
   //  Transformação Repugnante (as abas ficam todas no DOM: o id muda)
-  function blocoVarios(f, daForma) {
+  //  🌋 (16/12/2026) `onde`: 'varios' (Magias), 'varios-forma' (a Repugnante ao
+  //  transformar; a Erupção Elemental na forma elemental) e 'varios-atq' (o
+  //  cartão de Ataques, com um ataque em área armado pelo ⚔ Usar)
+  function areaArmada(f) {
+    for (const fo of fontesUsaveis(f)) {
+      const n = fo.efs.findIndex(ef => ef.a === 'area');
+      if (n >= 0 && noUso(fo, n) && usosDe(f, fo.chave).some(x => !x.dur)) return { nome: fo.nome, rot: fo.efs[n].rot || '' };
+    }
+    return null;
+  }
+  function blocoVarios(f, onde) {
+    const daForma = onde === 'varios-forma' || onde === true, doAtq = onde === 'varios-atq';
     const A = AA(), ops = A && A.variosDe ? A.opcoes() : [];
-    if (!f || !ops.length || !(daForma ? temPid(f, 'druida--transformacao-repugnante') : (f.magias || []).some(m => magiaDeVarios(m) || danoEmArea(m)))) return '';
-    const sel = A.variosDe(f.id).map(x => x.l), rot = 'fi-varios-rot' + (daForma ? '-forma' : '');
+    if (!f || !ops.length) return '';
+    const erupcao = daForma && !!formaAtiva(f), ar = doAtq ? areaArmada(f) : null;
+    if (!(doAtq ? ar : erupcao ? temPid(f, 'druida--erupcao-elemental') && emFormaDo(f, 'elemental')
+      : daForma ? temPid(f, 'druida--transformacao-repugnante') : (f.magias || []).some(m => magiaDeVarios(m) || danoEmArea(m)))) return '';
+    const sel = A.variosDe(f.id).map(x => x.l), rot = 'fi-varios-rot' + (daForma ? '-forma' : doAtq ? '-atq' : '');
+    const qts = sel.length > 1 ? 'as ' + sel.length : 'a criatura';
     return '<span class="fi-alvo-rot" id="' + rot + '">🎯 Na área</span>' +
       '<span class="fi-sit-grupo" role="group" aria-labelledby="' + rot + '">' +
       ops.slice(0, 24).map(l => '<button type="button" class="fi-sit' + (sel.indexOf(l.id) >= 0 ? ' fi-sit--on' : '') + '" data-acao="alvo-varios" data-l="' + esc(l.id) + '" aria-pressed="' + (sel.indexOf(l.id) >= 0) + '">' + esc(l.nome) + '</button>').join('') +
       (sel.length ? '<button type="button" class="fi-sit-limpar" data-acao="alvo-varios-limpar">limpar</button>' : '') + '</span>' +
-      '<small class="fi-alvo-nota">' + (daForma ? (sel.length ? 'a Transformação Repugnante vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': a Vontade de cada uma'
+      '<small class="fi-alvo-nota">' + (doAtq || erupcao ? (sel.length ? (ar ? ar.nome : 'Erupção Elemental') + ': o próximo ' + (ar ? '🎯' : '🎯 natural') + ' vai ao mestre com ' + qts + ', um teste só contra a Defesa de cada uma'
+        : 'marque quem ' + (ar ? 'a área de ' + ar.nome + (ar.rot ? ' (' + ar.rot + ')' : '') : 'o cone de 6 m da Erupção Elemental') + ' pega: um 🎯 só, o mestre compara com a Defesa de cada um')
+        : daForma ? (sel.length ? 'a Transformação Repugnante vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': a Vontade de cada uma'
         : 'marque os inimigos em alcance curto: o mestre testa a Vontade de cada um') : sel.length
         ? 'a magia de área ou de várias criaturas vai ao mestre com ' + (sel.length > 1 ? 'as ' + sel.length : 'a criatura') + ': um teste de resistência para cada uma'
         : 'marque quem a magia de área (ou de várias criaturas) pega: o mestre testa cada uma na hora') +
@@ -5377,13 +5402,21 @@
     return v >= 2 && v <= 20 ? v : 20;
   }
   //  O que vai junto da rolagem quando há alvo: `k` = atq | dano | crit
+  //  🌋 (16/12/2026) O ATAQUE EM ÁREA: a Erupção Elemental (um cone de 6 m) e o
+  //  Amplo do Golpe Pessoal (alcance curto) fazem UM teste de ataque, comparado
+  //  com a Defesa de cada criatura na área (Heróis de Arton p. 66, Tormenta20
+  //  p. 66). Quem está na área são os marcados nos 🎯 Na área; o 🎯 e o dano vão
+  //  ao mestre com todos (a fila abre um golpe para cada um). Sem ninguém
+  //  marcado, vale o 🗡 Alvo de sempre.
+  function areaNoAtaque(f, a) { return a ? autoAtq(f, a, 'area')[0] || null : null; }
   function extraAlvo(f, i, k, mult) {
-    const A = AA(), a = f && f.ataques[i], alvo = A && a ? A.alvoDe(f.id) : null;
+    const A = AA(), a = f && f.ataques[i], ar = areaNoAtaque(f, a), lista = ar && A && A.variosDe ? A.variosDe(f.id) : [];
+    const alvo = lista.length ? lista[0] : A && a ? A.alvoDe(f.id) : null;
     if (!alvo) return undefined;
     const ex = k === 'atq' ? '' : extrasAtivos(a, f).map(x => sinalDeExtra(x.dado).replace(/^\+/, '') + (x.fonte ? ' ' + x.fonte : '')).join(', ');
     //  🔨 (ideia 38) o Penetrante (ignora RD) e o que o golpe deixa com a mesa
     const ir = k === 'atq' ? 0 : somaAuto(autoAtq(f, a, 'ignRd')), nt = notaCurtaMontada(f, a);
-    return { alvo: alvoDaRolagem(alvo),
+    return { alvo: lista.length > 1 ? alvosDaRolagem(lista) : alvoDaRolagem(alvo),
       atq: Object.assign({ k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemAtq(f, a), x: mult || multAtq(f, a), td: String(a.tipo || ''), ex: ex },
         ir ? { ir: ir } : {}, nt ? { nt: nt } : {}) };
   }
@@ -9678,7 +9711,7 @@
         ${f.ataques.length > 1 ? barraBusca('ataques', filtroAtaques, 'buscar arma, tipo, dano, alcance…', true, soFavAtaques) : ''}
         ${f.ataques.length ? blocoSituacao(f) : ''}
         ${f.ataques.length ? blocoUsar(f) : ''}
-        ${f.ataques.length ? lugarDoAlvo(f) : ''}
+        ${f.ataques.length ? lugarDoAlvo(f) + lugarDoAlvo(f, 'varios-atq') : ''}
         ${blocoRegrasAtaque(f)}
         <div class="fi-atq-cab">
           <span>Arma</span><span>Perícia</span><span>Extra</span><span>Ataque</span>

@@ -31,7 +31,10 @@
 //          passo (passos no dado de dano, Tabela 3-2) · danoDado (dados
 //          extras no dano, com d: '1d8'; não multiplicam no crítico; com
 //          req e dReq, o dado vira dReq quando a ficha tem um poder que
-//          tem req de pré-requisito — a Escaramuça e a Superior)
+//          tem req de pré-requisito — a Escaramuça e a Superior; d: 'arma'
+//          é o dado da própria arma, n deles) · area (16/12/2026: o ataque
+//          vira área — um teste só, contra a Defesa de cada criatura
+//          marcada nos 🎯 Na área; rot diz qual área)
 //    alc   só para ataque/dano/margem/mult: cac (corpo a corpo, Luta) ·
 //          dist (à distância, Pontaria) · cacArr (corpo a corpo e de
 //          arremesso)
@@ -362,6 +365,7 @@
     //  (15/12/2026, ideia 48) "suas armas naturais": todas, também as que a forma põe
     //  (cada transformação cria armas novas, e a escolha de uma arma ficava para trás)
     'druida--presas-afiadas': [{ a: 'margem', v: 2, alc: 'natural' }],   // Presas Afiadas — Tormenta20 p. 63
+    'druida--erupcao-elemental': [{ a: 'danoDado', d: 'arma', n: 2, alc: 'natural', c: 1 }, { a: 'area', v: 1, alc: 'natural', c: 1, rot: 'cone de 6 m' }],   // Erupção Elemental — Heróis de Arton p. 66
     'druida--tranquilidade-dos-lagos': [{ a: 'pericia', k: 'vontade', v: 2 }],   // Tranquilidade dos Lagos — Tormenta20 p. 63
     'druida--banquete-selvagem': [{ a: 'pericia', k: 'intimidacao', v: 5, c: 1 }],   // Banquete Selvagem — Heróis de Arton p. 65
     'druida--xama-mistico': [{ a: 'pm', v: 0, p: 1, x: 'classe', cada: 1 }],   // Xamã Místico — Heróis de Arton p. 66
@@ -506,6 +510,8 @@
   //           turno de quem ataca e vale dali, sem esperar o da ficha
   //    so     os efeitos (pela posição) que o uso põe, quando a fonte tem
   //           outros (o Feroz do orc é um dos seis efeitos da raça)
+  //    forma  (16/12/2026) só se usa nesta forma do Heróis de Arton, ativa
+  //           na Forma Selvagem (a Erupção Elemental: 'elemental')
   //  O custo em PM é o do livro (lido do texto, como o 🔥 do cartão) ou o
   //  que o jogador escreveu no «⚡ Custo em PM» do cartão.
   window.GA_PODERES_USO = {
@@ -518,6 +524,9 @@
     'dist-cav-khalmyr-vitoria-da-ordem': { q: 'ataque' },   // Deuses de Arton p. 78
     'dist-chapeu-bala-nas-costas': { q: 'ataque' },         // Heróis de Arton p. 147: o primeiro ataque contra cada oponente na cena
     'clerigo--liturgia-marcial': { q: 'ataque', fim: 'turno' },   // Heróis de Arton p. 65: o próximo ataque corpo a corpo nesse turno
+    //  🌋 (16/12/2026, ideia 48) em forma elemental, o próximo ataque natural da
+    //  cena vira um cone: um teste só, contra a Defesa de cada criatura na área
+    'druida--erupcao-elemental': { q: 'ataque', forma: 'elemental' },   // Heróis de Arton p. 66
     //  ⏱ POR TURNO (35b). Os sem PM são a escolha do jogador ao agir (agredir
     //  com duas armas, mirar, movimentar-se); a Torre Armada é reação.
     'combate-defensivo': { q: 'turno', fim: 'proximo' },         // Tormenta20 p. 125: até o seu próximo turno
@@ -627,7 +636,8 @@
   //      perde   PV perdidos a cada uso (saem quando o golpe é usado)
   window.GA_MONTAGENS = {
     'guerreiro--golpe-pessoal': { min: 1, arma: 1, opcoes: [   // Tormenta20 p. 66
-      { id: 'amplo', nome: 'Amplo', pm: 3, nota: 'atinge todas as criaturas em alcance curto, aliados também (não você): um teste de ataque contra a Defesa de cada uma' },
+      //  (16/12/2026) um teste só, comparado com a Defesa de cada criatura: o 🎯 vai com os marcados nos 🎯 Na área
+      { id: 'amplo', nome: 'Amplo', pm: 3, nota: 'atinge todas as criaturas em alcance curto, aliados também (não você): um único teste de ataque, comparado com a Defesa de cada uma', efs: [{ a: 'area', v: 1, rot: 'alcance curto' }] },
       { id: 'atordoante', nome: 'Atordoante', pm: 2, nota: 'quem sofrer dano fica atordoado por 1 rodada (uma vez por cena; Fortitude CD {cdFor} anula)' },
       { id: 'brutal', nome: 'Brutal', pm: 1, efs: [{ a: 'danoDado', d: 'arma' }] },
       { id: 'conjurador', nome: 'Conjurador', pm: 1, circ: 1, nota: 'acertando, lança como ação livre a magia de {circ}º círculo escolhida, na criatura atingida ou com a área no ponto atingido' },

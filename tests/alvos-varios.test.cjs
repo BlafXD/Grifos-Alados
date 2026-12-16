@@ -95,7 +95,9 @@ test('🎯 a magia em várias criaturas vira um golpe por criatura, todos com o 
   assert.deepEqual(j(g.map(x => x.alvo.n)), ['Goblin 1', 'Goblin 2', 'Lobo']);
   assert.ok(g.every(x => x.dano.atq.t === 20 && x.grupo === 'm1' && x.nGrupo === 3 && !x.atq));
   assert.equal(P.golpes([Object.assign({}, BOLA, { alvo: { l: 'l1', c: 'c1', n: 'Goblin 1' } })]).length, 1, 'a de um alvo segue sozinha');
-  assert.equal(P.golpes([Object.assign({}, BOLA, { atq: Object.assign({}, BOLA.atq, { k: 'dano' }) })]).length, 1, 'só a magia se abre em várias');
+  //  (16/12/2026) o dano com vários alvos também se abre: é o do ataque em área
+  //  (a Erupção Elemental, o Amplo), um golpe por criatura
+  assert.equal(P.golpes([Object.assign({}, BOLA, { atq: Object.assign({}, BOLA.atq, { k: 'dano' }) })]).length, 3, 'o dano em área também se abre');
 });
 
 function rolagens() {

@@ -179,7 +179,8 @@ test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alv
   const { window } = ambiente();
   const T = window.GA_PODERES_AUTO, H = window.GA_HABILIDADES_CLASSE, D = window.GA_FichaData;
   const ALVOS = ['pericia', 'pericias', 'resist', 'ataque', 'dano', 'margem', 'mult', 'defesa', 'pv', 'pm', 'desloc', 'rd', 'carga', 'penArm', 'passo', 'danoDado',
-    'cd', 'pmMagia'];   // (12/12/2026, ideia 46) a Força da Natureza e o desconto de PM das magias
+    'cd', 'pmMagia',   // (12/12/2026, ideia 46) a Força da Natureza e o desconto de PM das magias
+    'area'];           // (16/12/2026, ideia 48) a Erupção Elemental: o ataque vira área
   const pericias = new Set(D.PERICIAS.map(p => p.chave));
   for (const [k, efs] of Object.entries(T)) {
     if (k.startsWith('fixa:')) {
@@ -190,8 +191,10 @@ test('a tabela: toda chave é poder do livro ou habilidade de classe, e todo alv
     for (const ef of efs) {
       assert.ok(ALVOS.includes(ef.a), k + ': alvo ' + ef.a);
       if (ef.a === 'pericia' && !ef.e) assert.ok(pericias.has(ef.k), k + ': perícia ' + ef.k);
-      //  o dano extra é um dado (Vitória da Ordem: +1d8), não um número
-      if (ef.a === 'danoDado') assert.match(ef.d, /^\d+d\d+$/, k + ': dado');
+      //  o dano extra é um dado (Vitória da Ordem: +1d8), não um número; ou os
+      //  dados da própria arma (`d: 'arma'`, `n` deles: a Erupção Elemental)
+      if (ef.a === 'danoDado' && ef.d === 'arma') assert.ok(Number.isInteger(ef.n) && ef.n >= 1 && ef.n <= 10, k + ': quantos dados da arma');
+      else if (ef.a === 'danoDado') assert.match(ef.d, /^\d+d\d+$/, k + ': dado');
       else assert.equal(typeof ef.v, 'number', k);
     }
   }

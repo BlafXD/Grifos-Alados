@@ -205,10 +205,27 @@
         //  🎯 (ideia 53) a magia em várias criaturas: um golpe por alvo, todos com
         //  o MESMO dano rolado (o livro rola uma vez para a área inteira); cada
         //  um tem a sua resistência e o seu "aplicar"
-        const vs = r.atq.k === 'mag' ? alvosDaLinha(r.alvo) : [];
-        if (vs.length > 1) {
+        const vs = alvosDaLinha(r.alvo);
+        if (r.atq.k === 'mag' && vs.length > 1) {
           vs.forEach((al, k) => out.push({ id: k ? r.id + '~' + (k + 1) : r.id, chave: r.id, alvo: al, atq: null, dano: r, em: r._q,
             autor: r.autor || '', grupo: r.id, nGrupo: vs.length }));
+          return;
+        }
+        //  🌋 (16/12/2026) o ATAQUE em área (a Erupção Elemental, o Amplo do Golpe
+        //  Pessoal): um teste só, comparado com a Defesa de cada criatura; o dano
+        //  que vem depois (com os mesmos alvos) vai a cada golpe aberto
+        if (vs.length > 1) {
+          const a = r.atq;
+          vs.forEach((al, k) => {
+            const chave = [r.uid || '', a.f || '', a.q || '', a.i == null ? '' : a.i, al.l].join('|'), id = k ? r.id + '~' + (k + 1) : r.id;
+            if (a.k === 'atq') {
+              const g = { id: id, chave: chave, alvo: al, atq: r, dano: null, em: r._q, autor: r.autor || '', grupo: r.id, nGrupo: vs.length };
+              out.push(g); abertos[chave] = g; return;
+            }
+            const g = abertos[chave];
+            if (g && !g.dano && r._q - g.em <= JANELA) { g.dano = r; return; }
+            out.push({ id: id, chave: chave, alvo: al, atq: null, dano: r, em: r._q, autor: r.autor || '', grupo: r.id, nGrupo: vs.length });
+          });
           return;
         }
         const a = r.atq, chave = [r.uid || '', a.f || '', a.q || '', a.i == null ? '' : a.i, r.alvo.l].join('|');   // q: o melhor amigo (ideia 22)
@@ -479,7 +496,15 @@
   //  o cabeçalho da magia em várias criaturas: rolar todas as resistências e
   //  aplicar em todas de uma vez (cada golpe continua com o seu número e o seu botão)
   function htmlGrupo(b, crs) {
-    const xs = b.gs.map(g => info(g, crs)), d = xs[0].d, n = b.gs.length, gid = esc(b.grupo);
+    const xs0 = b.gs.map(g => info(g, crs));
+    //  🌋 (16/12/2026) o ataque em área: aplicar o dano em quem o 🎯 acertou
+    if (xs0.some(x => x.a)) {
+      const base = (xs0.find(x => x.a) || {}).a, ok = xs0.filter(x => x.cr && x.d && !(x.ver && x.ver.k === 'erro')).length;
+      const errou = xs0.filter(x => x.cr && x.ver && x.ver.k === 'erro').length;
+      return `<li class="aa-grupo"><p class="aa-cab">⚔ <strong>${esc(base.fn || b.gs[0].autor || 'alguém')}</strong> · ${esc(base.a || 'ataque')} em <strong>${b.gs.length} criaturas</strong> <span class="aa-det">· um 🎯 só, contra a Defesa de cada uma</span></p>
+        ${ok || errou ? '<div class="aa-acoes"><button type="button" class="ga-btn-principal" data-aa="aplicar-todos" data-grupo="' + esc(b.grupo) + '">' + (ok ? 'Aplicar ' + (ok > 1 ? 'nos ' + ok + ' acertados' : 'no acertado') : 'Marcar os erros') + (errou ? ' · ' + errou + (errou > 1 ? ' erraram' : ' errou') : '') + '</button></div>' : ''}</li>`;
+    }
+    const xs = xs0, d = xs[0].d, n = b.gs.length, gid = esc(b.grupo);
     const rolaveis = xs.filter(x => x.res && x.res.mod != null && !x.res.salva).length;
     const comCr = xs.filter(x => x.cr).length, falhou = xs.filter(x => x.cr && x.res && x.res.salva && x.res.salva.s === 'falhou').length;
     const btns = [];
@@ -575,7 +600,16 @@
     if (k === 'res-todos' || k === 'aplicar-todos' || k === 'cond-todos') {
       const gs = pendentes().filter(x => x.grupo && x.grupo === b.dataset.grupo);
       if (k === 'res-todos') { gs.forEach(x => { const r = info(x).res; if (r && r.mod != null && !r.salva) rolarResistencia(x.id, true); }); return pintarModal(); }
-      if (k === 'aplicar-todos') { gs.forEach(x => { if (info(x).cr) aplicar(x.id); }); return; }
+      //  🌋 no ataque em área, quem o 🎯 errou sai como erro (sem dano)
+      if (k === 'aplicar-todos') {
+        gs.forEach(x => {
+          const i = info(x);
+          if (!i.cr) return;
+          if (i.a && i.ver && i.ver.k === 'erro') { marcar(x.id, 'erro', 'errou'); contar(x, 'errou'); return; }
+          if (i.d) aplicar(x.id);
+        });
+        return;
+      }
       gs.forEach(x => {
         const r = info(x).res, s = r && r.salva && r.salva.s;
         if (s === 'falhou') porCondicao(x.id);
