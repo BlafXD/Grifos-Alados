@@ -553,7 +553,7 @@
   ] },
 
   // ── HABILIDADES DE RAÇA · Heróis de Arton, Cap. 1 "Novas Raças" (p. 8–15) ──
-  { id: 'raca-duende', nome: 'Duende', grupo: 'raca-hab', livro: 'herois', pagina: 8,
+  { id: 'raca-duende', nome: 'Duende', grupo: 'raca-hab', livro: 'herois', pagina: 9,
     tags: 'fada', deus: null, magica: false, preReq: null, custo: null, quadro: null,
     texto: [
     'Nenhum conjunto pré-determinado de habilidades representa os diferentes membros desta raça; para criar um duende, você faz as escolhas abaixo.',
@@ -797,13 +797,13 @@
   //  o texto do livro (o "Agora:" na ficha faz a conta sozinho).
   //
   //  Aeronauta Goblin (p. 105–108) — 1 marca + 5 poderes.
-  { id: 'dist-aeronauta-cabeca-nas-nuvens', nome: 'Cabeça nas Nuvens', grupo: 'distincao', livro: 'herois', pagina: 106,
+  { id: 'dist-aeronauta-cabeca-nas-nuvens', nome: 'Cabeça nas Nuvens', grupo: 'distincao', livro: 'herois', pagina: 107,
     tags: 'Aeronauta Goblin', distincao: 'aeronauta-goblin', marca: false, deus: null, magica: false,
     preReq: 'Int 2, treinado em Ofício (artesão) e Pilotagem', custo: null, quadro: null, texto: [
     'O aeronauta goblin se sente em casa nos céus, sua mente inspirada pela liberdade de voar.',
     'Quando está pilotando uma aeronave, você recebe +1 em testes de perícia, rolagens de dano e na CD das suas habilidades e itens. Esse bônus aumenta em +1 para cada dois outros poderes da distinção que você possui.',
   ] },
-  { id: 'dist-aeronauta-engenharia-aeronautica', nome: 'Engenharia Aeronáutica', grupo: 'distincao', livro: 'herois', pagina: 106,
+  { id: 'dist-aeronauta-engenharia-aeronautica', nome: 'Engenharia Aeronáutica', grupo: 'distincao', livro: 'herois', pagina: 107,
     tags: 'Aeronauta Goblin', distincao: 'aeronauta-goblin', marca: false, deus: null, magica: false,
     preReq: 'Cabeça nas Nuvens, Engenhoqueiro', custo: null,
     quadro: { titulo: 'Ornitópteros goblins', texto: [
@@ -814,19 +814,19 @@
     'Tendo “dominado” a fabricação de aeronaves, é hora de aprimorar o ornitóptero.',
     'Você pode fabricar ornitópteros superiores (veja adiante) e acoplar até duas engenhocas neles, seguindo as regras normais de engenhocas. Elas não contam em seu limite de engenhocas e não precisam ser empunhadas ou vestidas, mas só podem ser ativadas se você estiver pilotando o ornitóptero.',
   ] },
-  { id: 'dist-aeronauta-estou-bem-pessoal', nome: 'Estou Bem, Pessoal!', grupo: 'distincao', livro: 'herois', pagina: 106,
+  { id: 'dist-aeronauta-estou-bem-pessoal', nome: 'Estou Bem, Pessoal!', grupo: 'distincao', livro: 'herois', pagina: 107,
     tags: 'Aeronauta Goblin', distincao: 'aeronauta-goblin', marca: false, deus: null, magica: false,
     preReq: 'Cabeça nas Nuvens', custo: null, quadro: null, texto: [
     'Mais do que aprender a pilotar, um bom aeronauta aprende a se acidentar.',
     'Você recebe redução de fogo e impacto 5 e sofre apenas metade do dano de quedas.',
   ] },
-  { id: 'dist-aeronauta-manobras-defensivas', nome: 'Manobras Defensivas', grupo: 'distincao', livro: 'herois', pagina: 107,
+  { id: 'dist-aeronauta-manobras-defensivas', nome: 'Manobras Defensivas', grupo: 'distincao', livro: 'herois', pagina: 108,
     tags: 'Aeronauta Goblin', distincao: 'aeronauta-goblin', marca: false, deus: null, magica: false,
     preReq: 'treinado em Reflexos, Estou Bem, Pessoal!', custo: null, quadro: null, texto: [
     'Às vezes, mais importante que preservar a própria vida é proteger a aeronave!',
     'Você soma sua Inteligência na Defesa de qualquer aeronave que estiver pilotando. Além disso, quando você ou a aeronave que você está pilotando sofre dano, você pode gastar 2 PM para fazer um teste de Pilotagem e subtrair o resultado do dano sofrido.',
   ] },
-  { id: 'dist-aeronauta-senhor-dos-ceus', nome: 'Senhor dos Céus', grupo: 'distincao', livro: 'herois', pagina: 107,
+  { id: 'dist-aeronauta-senhor-dos-ceus', nome: 'Senhor dos Céus', grupo: 'distincao', livro: 'herois', pagina: 108,
     tags: 'Aeronauta Goblin', distincao: 'aeronauta-goblin', marca: false, deus: null, magica: false,
     preReq: 'Manobras Defensivas, derrotar cinco aeronaves e/ou inimigos voadores enquanto pilota uma aeronave', custo: null, quadro: null, texto: [
     'Tendo derrotado inimigos suficientes, o aeronauta se tornou um verdadeiro ás.',
@@ -882,13 +882,13 @@
   ] },
 
   //  Amazona (p. 112–114) — 1 marca + 6 poderes.
-  { id: 'dist-amazona-armadura-das-amazonas', nome: 'Armadura das Amazonas', grupo: 'distincao', livro: 'herois', pagina: 113,
+  { id: 'dist-amazona-armadura-das-amazonas', nome: 'Armadura das Amazonas', grupo: 'distincao', livro: 'herois', pagina: 114,
     tags: 'Amazona', distincao: 'amazona', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Orgulhosas, as amazonas vestem sua autoconfiança como uma verdadeira armadura.',
     'Se não estiver usando armadura pesada, você recebe +2 na Defesa.',
   ] },
-  { id: 'dist-amazona-predadora', nome: 'Predadora', grupo: 'distincao', livro: 'herois', pagina: 113,
+  { id: 'dist-amazona-predadora', nome: 'Predadora', grupo: 'distincao', livro: 'herois', pagina: 114,
     tags: 'Amazona', distincao: 'amazona', marca: false, deus: null, magica: false,
     preReq: 'treinada em Sobrevivência', custo: null, quadro: null, texto: [
     'Improvise. Adapte. Supere.',
@@ -912,7 +912,7 @@
     'A amazona é uma guerreira rápida, versátil e letal.',
     'Uma vez por rodada, quando faz um ataque corpo a corpo, se uma de suas mãos estiver livre ou empunhando um escudo leve, você pode gastar 2 PM para fazer um ataque adicional com uma arma de arremesso com essa mão.',
   ] },
-  { id: 'dist-amazona-nunca-ceder', nome: 'Nunca Ceder', grupo: 'distincao', livro: 'herois', pagina: 113,
+  { id: 'dist-amazona-nunca-ceder', nome: 'Nunca Ceder', grupo: 'distincao', livro: 'herois', pagina: 114,
     tags: 'Amazona', distincao: 'amazona', marca: false, deus: null, magica: false,
     preReq: 'Estilo da Amazona', custo: null, quadro: null, texto: [
     'Amazonas não se dobram às ferramentas dos opressores.',
@@ -949,25 +949,25 @@
     'Combinando o ambiente e seus próprios mecanismos, o armadilheiro produz armadilhas em um piscar de olhos.',
     'Escolha duas armadilhas entre as de armadilheiro e as de caçador. Uma vez feita, essa escolha não pode ser mudada. Você pode preparar as armadilhas escolhidas conforme as regras de Armadilhas (Tormenta20, p. 51), mas não precisa estar em um ambiente propício (porque usa seus próprios materiais) e pode usar Inteligência como atributo-chave da CD para encontrar, desarmar e evitar essas armadilhas. A cada novo poder da distinção, você pode escolher uma nova armadilha.',
   ] },
-  { id: 'dist-armadilheiro-armadilha-distante', nome: 'Armadilha Distante', grupo: 'distincao', livro: 'herois', pagina: 116,
+  { id: 'dist-armadilheiro-armadilha-distante', nome: 'Armadilha Distante', grupo: 'distincao', livro: 'herois', pagina: 117,
     tags: 'Armadilheiro Mestre', distincao: 'armadilheiro-mestre', marca: false, deus: null, magica: false,
     preReq: 'Des 1, Armadilha Instantânea', custo: null, quadro: null, texto: [
     'Se o alvo não vem até a armadilha, a armadilha vai até o alvo.',
     'Quando prepara uma armadilha, você pode gastar 1 PM para preparar essa armadilha em qualquer espaço desocupado em alcance curto.',
   ] },
-  { id: 'dist-armadilheiro-armadilha-furtiva', nome: 'Armadilha Furtiva', grupo: 'distincao', livro: 'herois', pagina: 116,
+  { id: 'dist-armadilheiro-armadilha-furtiva', nome: 'Armadilha Furtiva', grupo: 'distincao', livro: 'herois', pagina: 117,
     tags: 'Armadilheiro Mestre', distincao: 'armadilheiro-mestre', marca: false, deus: null, magica: false,
     preReq: 'Armadilha Instantânea, Ataque Furtivo', custo: null, quadro: null, texto: [
     'O armadilheiro prepara surpresas particularmente letais.',
     'A CD para encontrar, desarmar e resistir às suas armadilhas aumenta em +5 e você adiciona o dano de seu Ataque Furtivo ao dano que elas causam. Este poder não funciona contra criaturas que não fiquem desprevenidas ou surpreendidas.',
   ] },
-  { id: 'dist-armadilheiro-armadilha-recarregavel', nome: 'Armadilha Recarregável', grupo: 'distincao', livro: 'herois', pagina: 116,
+  { id: 'dist-armadilheiro-armadilha-recarregavel', nome: 'Armadilha Recarregável', grupo: 'distincao', livro: 'herois', pagina: 117,
     tags: 'Armadilheiro Mestre', distincao: 'armadilheiro-mestre', marca: false, deus: null, magica: false,
     preReq: 'Armadilha Instantânea', custo: null, quadro: null, texto: [
     'As armadilhas do armadilheiro continuam perigosas mesmo após serem disparadas.',
     'Quando uma de suas armadilhas em alcance médio é disparada, você pode gastar 1 PM. Se fizer isso, a armadilha é rearmada automaticamente no início do seu próximo turno.',
   ] },
-  { id: 'dist-armadilheiro-aumentar-complexidade', nome: 'Aumentar Complexidade', grupo: 'distincao', livro: 'herois', pagina: 116,
+  { id: 'dist-armadilheiro-aumentar-complexidade', nome: 'Aumentar Complexidade', grupo: 'distincao', livro: 'herois', pagina: 117,
     tags: 'Armadilheiro Mestre', distincao: 'armadilheiro-mestre', marca: false, deus: null, magica: false,
     preReq: 'Armadilha Instantânea', custo: null, quadro: null, texto: [
     'Mais complexas, mais engenhosas, mais perigosas, mais mortais.',
@@ -1090,13 +1090,13 @@
     'O caçador de cabeças se move tão silenciosamente que parece se teleportar.',
     'Uma vez por rodada, você pode gastar uma ação de movimento e 2 PM para fazer um teste de Furtividade oposto à Percepção de uma criatura em alcance curto. Se vencer o teste, você “surge” adjacente ao alvo e é considerado invisível contra ele até o início do seu próximo turno. Esta habilidade exige liberdade de movimentos; você não pode usá-la se estiver de armadura pesada ou na condição imóvel.',
   ] },
-  { id: 'dist-cacador-cabecas-arsenal-do-cacador', nome: 'Arsenal do Caçador', grupo: 'distincao', livro: 'herois', pagina: 125,
+  { id: 'dist-cacador-cabecas-arsenal-do-cacador', nome: 'Arsenal do Caçador', grupo: 'distincao', livro: 'herois', pagina: 126,
     tags: 'Caçador de Cabeças', distincao: 'cacador-de-cabecas', marca: false, deus: null, magica: false,
     preReq: 'Predador Alfa, Saque Rápido', custo: null, quadro: null, texto: [
     'Além de furtividade, o caçador de cabeças emprega uma variedade de itens alquímicos.',
     'Você soma sua Sabedoria na CD e nas rolagens de dano (ou de perda de vida) dos preparados alquímicos e venenos que usa, e o alcance em que pode arremessá-los aumenta em uma categoria (de curto para médio e de médio para longo). Além disso, se o item exigir uma ação de movimento para ser preparado (como acender o pavio de uma bomba ou aplicar um veneno em sua arma), você pode fazer isso como uma ação livre.',
   ] },
-  { id: 'dist-cacador-cabecas-camuflagem-do-cacador', nome: 'Camuflagem do Caçador', grupo: 'distincao', livro: 'herois', pagina: 125,
+  { id: 'dist-cacador-cabecas-camuflagem-do-cacador', nome: 'Camuflagem do Caçador', grupo: 'distincao', livro: 'herois', pagina: 126,
     tags: 'Caçador de Cabeças', distincao: 'cacador-de-cabecas', marca: false, deus: null, magica: false,
     preReq: 'Camuflagem, Predador Alfa', custo: null, quadro: null, texto: [
     'Quando está oculto, o caçador de cabeças é capaz de apagar completamente sua presença.',
@@ -1116,31 +1116,31 @@
   ] },
 
   //  Caçador de Dragões (p. 126–129) — 1 marca + 5 poderes.
-  { id: 'dist-cacador-dragoes-escama-da-honra', nome: 'Escama da Honra', grupo: 'distincao', livro: 'herois', pagina: 128,
+  { id: 'dist-cacador-dragoes-escama-da-honra', nome: 'Escama da Honra', grupo: 'distincao', livro: 'herois', pagina: 129,
     tags: 'Caçador de Dragões', distincao: 'cacador-de-dragoes', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Como símbolo de sua iniciação, cada caçador de dragões ostenta um amuleto feito de uma escama do primeiro dragão que derrotou.',
     'Você recebe um amuleto de escama da honra, um item de vestuário que não ocupa espaço nem conta em seu limite de itens vestidos. Enquanto estiver usando esse amuleto, uma vez por rodada, quando causa dano com um ataque corpo a corpo, você pode causar +1d6 pontos de dano de um tipo escolhido entre os dos sopros dos dragões que você já derrotou. Se perder seu amuleto, você pode confeccionar outro em um processo que demora 1 dia e exige uma escama de um dragão que você tenha matado há menos de 30 dias.',
   ] },
-  { id: 'dist-cacador-dragoes-destemor-inflamado', nome: 'Destemor Inflamado', grupo: 'distincao', livro: 'herois', pagina: 128,
+  { id: 'dist-cacador-dragoes-destemor-inflamado', nome: 'Destemor Inflamado', grupo: 'distincao', livro: 'herois', pagina: 129,
     tags: 'Caçador de Dragões', distincao: 'cacador-de-dragoes', marca: false, deus: null, magica: false,
     preReq: 'treinado em Vontade', custo: null, quadro: null, texto: [
     'A presença de um dragão é suficiente para destruir a coragem de muitos, mas não de um caçador de dragões.',
     'Você é imune a medo (exceto fobias raciais). Além disso, quando um inimigo usa um efeito de medo contra você, você recebe +2 em testes de perícia e rolagens de dano até o fim da cena. Para cada dois outros poderes da distinção que você possuir, esse bônus aumenta em +1.',
   ] },
-  { id: 'dist-cacador-dragoes-alcar-aos-ceus', nome: 'Alçar aos Céus', grupo: 'distincao', livro: 'herois', pagina: 128,
+  { id: 'dist-cacador-dragoes-alcar-aos-ceus', nome: 'Alçar aos Céus', grupo: 'distincao', livro: 'herois', pagina: 129,
     tags: 'Caçador de Dragões', distincao: 'cacador-de-dragoes', marca: false, deus: null, magica: false,
     preReq: 'treinado em Atletismo, Destemor Inflamado', custo: null, quadro: null, texto: [
     'O caçador pega impulso, dando um salto impressionante para reduzir a distância até seu alvo, acertando-o com um ataque fulminante.',
     'Você pode gastar 2 PM e uma ação completa para fazer uma investida saltando sobre uma criatura em alcance médio. Esse ataque causa um dado extra de dano, mais um dado extra para cada dois outros poderes da distinção. Se o alvo for um dragão, esses dados extras são dobrados. Após o ataque, você aterrissa em um espaço desocupado adjacente à criatura. Se a criatura for maior que você, você pode aterrissar sobre ela (nas costas, no dorso etc.) enquanto faz o ataque.',
   ] },
-  { id: 'dist-cacador-dragoes-danificar-as-asas', nome: 'Danificar as Asas', grupo: 'distincao', livro: 'herois', pagina: 128,
+  { id: 'dist-cacador-dragoes-danificar-as-asas', nome: 'Danificar as Asas', grupo: 'distincao', livro: 'herois', pagina: 129,
     tags: 'Caçador de Dragões', distincao: 'cacador-de-dragoes', marca: false, deus: null, magica: false,
     preReq: 'Destemor Inflamado', custo: null, quadro: null, texto: [
     'Com um ataque certeiro, o caçador de dragões atrapalha os movimentos do dragão.',
     'Quando você faz um ataque, pode gastar 2 PM para machucar as asas ou outro membro locomotor do alvo. Se você acertar o ataque, o alvo fica caído e lento (Fort CD For ou Des reduz para lento por 1 rodada e a criatura não pode mais ser afetada por este poder nessa cena). Para cada poder da distinção, a CD aumenta em +1. Esse aumento é dobrado contra dragões.',
   ] },
-  { id: 'dist-cacador-dragoes-entortar-escamas', nome: 'Entortar Escamas', grupo: 'distincao', livro: 'herois', pagina: 128,
+  { id: 'dist-cacador-dragoes-entortar-escamas', nome: 'Entortar Escamas', grupo: 'distincao', livro: 'herois', pagina: 129,
     tags: 'Caçador de Dragões', distincao: 'cacador-de-dragoes', marca: false, deus: null, magica: false,
     preReq: 'Destemor Inflamado, outro poder da distinção', custo: null, quadro: null, texto: [
     'O caçador sabe enfraquecer aos poucos sua presa dracônica.',
@@ -1154,37 +1154,37 @@
   ] },
 
   //  Campeão de Dojo (p. 130–132) — 1 marca + 5 poderes.
-  { id: 'dist-campeao-dojo-foco-marcial', nome: 'Foco Marcial', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-foco-marcial', nome: 'Foco Marcial', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. O campeão de dojo aprende a concentrar sua mente em um único ataque.',
     'Você pode gastar uma ação de movimento para receber +1d8 na rolagem de dano de seu próximo ataque desarmado feito nessa rodada.',
   ] },
-  { id: 'dist-campeao-dojo-golpe-concentrado', nome: 'Golpe Concentrado', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-golpe-concentrado', nome: 'Golpe Concentrado', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: false, deus: null, magica: false,
     preReq: 'Sab 2, Briga', custo: null, quadro: null, texto: [
     'A primeira técnica dominada pelo campeão é canalizar sua energia em seus golpes.',
     'Você pode gastar uma ação de movimento e 2 PM para se concentrar em seus golpes. Quando faz isso, até o fim da cena você recebe +1d8 em suas rolagens de dano desarmado.',
   ] },
-  { id: 'dist-campeao-dojo-caminho-da-mao-armada', nome: 'Caminho da Mão Armada', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-caminho-da-mao-armada', nome: 'Caminho da Mão Armada', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: false, deus: null, magica: false,
     preReq: 'Golpe Concentrado', custo: null, quadro: null, texto: [
     'O treinamento de um campeão por vezes envolve dominar as armas tradicionais de seu dojo.',
     'Escolha três armas corpo a corpo com as quais tenha proficiência. Para você, essas armas contam como ataques desarmados para efeitos que interagem com eles de qualquer forma e, quando ataca com uma delas, você pode usar o dano básico da arma ou seu dano desarmado, o que for melhor.',
   ] },
-  { id: 'dist-campeao-dojo-caminhar-do-dragao', nome: 'Caminhar do Dragão', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-caminhar-do-dragao', nome: 'Caminhar do Dragão', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: false, deus: null, magica: false,
     preReq: 'treinado em Atletismo, Golpe Concentrado', custo: null, quadro: null, texto: [
     'O treinamento do campeão de dojo torna seus passos mais leves que o ar.',
     'Você recebe +5 em Atletismo e pode gastar 1 PM para “correr no ar” por 1 rodada, como se tivesse deslocamento de voo igual ao seu deslocamento base. Você deve terminar seu movimento sobre o chão ou outra superfície firme, ou cairá ao solo.',
   ] },
-  { id: 'dist-campeao-dojo-controlar-a-respiracao', nome: 'Controlar a Respiração', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-controlar-a-respiracao', nome: 'Controlar a Respiração', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: false, deus: null, magica: false,
     preReq: 'Golpe Concentrado', custo: null, quadro: null, texto: [
     'Graças a seu treinamento intenso, o campeão de dojo se torna mestre do próprio corpo.',
     'Você pode gastar uma ação de movimento e uma quantidade de PM limitada por sua Sabedoria. Para cada PM que gastar, recupera 2d6 pontos de vida. Para cada dois outros poderes da distinção que você possui, cada dado de cura aumenta em um passo.',
   ] },
-  { id: 'dist-campeao-dojo-sentidos-do-tigre', nome: 'Sentidos do Tigre', grupo: 'distincao', livro: 'herois', pagina: 131,
+  { id: 'dist-campeao-dojo-sentidos-do-tigre', nome: 'Sentidos do Tigre', grupo: 'distincao', livro: 'herois', pagina: 132,
     tags: 'Campeão de Dojo', distincao: 'campeao-de-dojo', marca: false, deus: null, magica: false,
     preReq: 'Golpe Concentrado', custo: null, quadro: null, texto: [
     'Aprimorados por anos de treinamento, os sentidos do campeão protegem-no de qualquer ameaça.',
@@ -1192,7 +1192,7 @@
   ] },
 
   //  Capitão do Conclave Pirata (p. 132–135) — 1 marca + 5 poderes.
-  { id: 'dist-conclave-membro-do-conclave', nome: 'Membro do Conclave', grupo: 'distincao', livro: 'herois', pagina: 134,
+  { id: 'dist-conclave-membro-do-conclave', nome: 'Membro do Conclave', grupo: 'distincao', livro: 'herois', pagina: 135,
     tags: 'Capitão do Conclave Pirata', distincao: 'capitao-do-conclave-pirata', marca: true, deus: null, magica: false,
     preReq: null, custo: null,
     quadro: { titulo: 'Solidariedade Pirata', texto: [
@@ -1203,25 +1203,25 @@
     'Marca da distinção. Quando enfrenta um capitão do Conclave, você enfrenta todos.',
     'Você recebe +2 em Acrobacia e Pilotagem e não sofre as penalidades por atacar à distância ou lançar magias a bordo de um veículo (Tormenta20, p. 243). Além disso, pode recorrer à Solidariedade Pirata (veja o quadro).',
   ] },
-  { id: 'dist-conclave-icar-a-bandeira-preta', nome: 'Içar a Bandeira Preta', grupo: 'distincao', livro: 'herois', pagina: 134,
+  { id: 'dist-conclave-icar-a-bandeira-preta', nome: 'Içar a Bandeira Preta', grupo: 'distincao', livro: 'herois', pagina: 135,
     tags: 'Capitão do Conclave Pirata', distincao: 'capitao-do-conclave-pirata', marca: false, deus: null, magica: false,
     preReq: 'treinado em Intimidação e Pilotagem, Audácia', custo: null, quadro: null, texto: [
     'A bandeira do Conclave Pirata inspira medo nos inimigos e esperança nos aliados.',
     'Uma vez por cena, você pode gastar uma ação de movimento e 5 PM para motivar seus aliados e assustar seus inimigos. Aliados em alcance curto recebem 5 PV e 1 PM temporários para cada poder da distinção que você possui, que duram até o fim da cena. Inimigos em alcance curto ficam abalados por 1d4 rodadas (Vontade CD Car evita). Caso sua bandeira já esteja visível no começo da cena, você pode usar este poder gastando apenas uma ação livre e 3 PM.',
   ] },
-  { id: 'dist-conclave-lingua-afiada', nome: 'Língua Afiada', grupo: 'distincao', livro: 'herois', pagina: 134,
+  { id: 'dist-conclave-lingua-afiada', nome: 'Língua Afiada', grupo: 'distincao', livro: 'herois', pagina: 135,
     tags: 'Capitão do Conclave Pirata', distincao: 'capitao-do-conclave-pirata', marca: false, deus: null, magica: false,
     preReq: 'Içar a Bandeira Preta', custo: null, quadro: null, texto: [
     'Certos insultos doem mais do que golpes de espada.',
     'Quando vence um teste oposto de Enganação contra uma criatura inteligente (Int –3 ou maior), para cada poder da distinção que possuir você também pode causar 2d6 pontos de dano psíquico não letal a ela (apenas uma vez por cena). Além disso, se você usar Audácia em testes de Enganação, Diplomacia ou Intimidação, seu custo diminui em –1 PM.',
   ] },
-  { id: 'dist-conclave-lutar-sujo', nome: 'Lutar Sujo', grupo: 'distincao', livro: 'herois', pagina: 134,
+  { id: 'dist-conclave-lutar-sujo', nome: 'Lutar Sujo', grupo: 'distincao', livro: 'herois', pagina: 135,
     tags: 'Capitão do Conclave Pirata', distincao: 'capitao-do-conclave-pirata', marca: false, deus: null, magica: false,
     preReq: 'Içar a Bandeira Preta', custo: null, quadro: null, texto: [
     'Um pirata não tem nenhum pudor sobre chutar ferimentos ou enfiar dedos em olhos. Qualquer coisa vale a pena para vencer.',
     'Você pode fazer um teste de manobra (Tormenta20, p. 234) para executar um truque sujo contra um inimigo. Se vencer, o inimigo sofre uma condição a sua escolha entre cego, enjoado, lento ou surdo por 1 rodada — ou até ele usar uma ação padrão para se recompor.',
   ] },
-  { id: 'dist-conclave-sentenca-de-bolso', nome: 'Sentença de Bolso', grupo: 'distincao', livro: 'herois', pagina: 134,
+  { id: 'dist-conclave-sentenca-de-bolso', nome: 'Sentença de Bolso', grupo: 'distincao', livro: 'herois', pagina: 135,
     tags: 'Capitão do Conclave Pirata', distincao: 'capitao-do-conclave-pirata', marca: false, deus: null, magica: false,
     preReq: 'proficiência com armas de fogo, Içar a Bandeira Preta', custo: null, quadro: null, texto: [
     'Os canhões do Sentença são os mais terríveis de toda Arton. A mera menção de seu poder deixa qualquer marujo com as pernas bambas.',
@@ -1235,37 +1235,37 @@
   ] },
 
   //  Carteador (p. 135–138) — 1 marca + 5 poderes.
-  { id: 'dist-carteador-sorte-de-principiante', nome: 'Sorte de Principiante', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-sorte-de-principiante', nome: 'Sorte de Principiante', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Sorte grande, não é?',
     'Você aprende e pode lançar Orientação, mas apenas em você mesmo e apenas para testes de Jogatina. Alternativamente, se possuir o suplemento Deuses de Arton, você aprende e pode lançar Sorriso da Fortuna (atributo-chave Carisma, p. 64) e pode usá-la em jogos mágicos. Em ambos os casos, esta não é uma habilidade mágica e provém de sua capacidade de sutilmente torcer as regras do jogo a seu favor (veja “Magias Simuladas”, p. 44).',
   ] },
-  { id: 'dist-carteador-dado-viciado', nome: 'Dado Viciado', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-dado-viciado', nome: 'Dado Viciado', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: false, deus: null, magica: false,
     preReq: 'treinado em Jogatina', custo: null, quadro: null, texto: [
     'A realidade é só mais uma mesa de jogo, onde vence quem tem os melhores dados.',
     'No início de cada cena, você recebe 1d6 como dado de auxílio, +1d6 para cada outros dois poderes da distinção que possua. Quando faz um teste de perícia, você pode pagar 1 PM para cada dado de auxílio que quiser gastar, e soma o resultado deles como bônus no teste. Além disso, sempre que rolar mais de um dado de auxílio e o resultado de pelo menos dois deles for igual, você ganha 1 PM temporário por dado igual.',
   ] },
-  { id: 'dist-carteador-as-na-manga', nome: 'Ás na Manga', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-as-na-manga', nome: 'Ás na Manga', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: false, deus: null, magica: false,
     preReq: 'Dado Viciado', custo: null, quadro: null, texto: [
     'O arsenal de trapaças de um carteador é praticamente infinito.',
     'Quando você faz um teste de perícia, pode gastar 2 PM para usar Jogatina no lugar dessa perícia. Você só pode fazer isso uma vez para cada perícia a cada cena.',
   ] },
-  { id: 'dist-carteador-jogo-perigoso', nome: 'Jogo Perigoso', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-jogo-perigoso', nome: 'Jogo Perigoso', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: false, deus: null, magica: true,
     preReq: 'treinado em Misticismo, Ás na Manga', custo: null, quadro: null, texto: [
     'Só um tolo joga com as cartas que lhe foram dadas.',
     'Você pode gastar uma ação completa para fazer uma aposta com uma entidade sobrenatural. Escolha uma magia de 1º círculo, arcana ou divina, e faça um teste de Jogatina (CD 20 + o custo em PM da magia). Se passar, até o fim da cena, ou até usar este poder novamente, você pode lançar essa magia (atributo-chave Carisma) e pode usar seus aprimoramentos como se tivesse acesso aos mesmos círculos de magia que um bardo do seu nível. Se falhar, você perde 2 PM para cada círculo da magia. A cada dois outros poderes da distinção, você pode escolher magias de um círculo acima do 1º.',
   ] },
-  { id: 'dist-carteador-resultado-destinado', nome: 'Resultado Destinado', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-resultado-destinado', nome: 'Resultado Destinado', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: false, deus: null, magica: false,
     preReq: 'Jogo Perigoso, 17º nível de personagem', custo: null, quadro: null, texto: [
     'Um carteador é capaz de trapacear com seus inimigos, com os deuses e com o próprio destino.',
     'Uma vez por cena, você pode pagar 5 PM. Escolha uma habilidade de classe de até 5º nível de uma classe que não seja a sua. Você recebe essa habilidade e pode usá-la como se tivesse 5 níveis nessa classe (se escolher a habilidade Magias, você aprende uma única magia, mas não soma o atributo-chave da habilidade em seu total de PM) até o fim da cena. Seu atributo-chave para a habilidade é Carisma. Você não pode escolher a mesma habilidade de classe duas vezes na mesma aventura.',
   ] },
-  { id: 'dist-carteador-seduzir-a-sorte', nome: 'Seduzir a Sorte', grupo: 'distincao', livro: 'herois', pagina: 137,
+  { id: 'dist-carteador-seduzir-a-sorte', nome: 'Seduzir a Sorte', grupo: 'distincao', livro: 'herois', pagina: 138,
     tags: 'Carteador', distincao: 'carteador', marca: false, deus: null, magica: false,
     preReq: 'Dado Viciado', custo: null, quadro: null, texto: [
     'Contam-se histórias sobre um carteador capaz de rolar um 7 num dado de 6 faces.',
@@ -1273,7 +1273,7 @@
   ] },
 
   //  Cavaleiro do Corvo (p. 138–141) — 1 marca + 7 poderes.
-  { id: 'dist-corvo-nao-tenho-nome', nome: 'Não Tenho Nome', grupo: 'distincao', livro: 'herois', pagina: 140,
+  { id: 'dist-corvo-nao-tenho-nome', nome: 'Não Tenho Nome', grupo: 'distincao', livro: 'herois', pagina: 141,
     tags: 'Cavaleiro do Corvo', distincao: 'cavaleiro-do-corvo', marca: true, deus: null, magica: false,
     preReq: null, custo: null,
     quadro: { titulo: 'A Língua dos Corvos', texto: [
@@ -1283,19 +1283,19 @@
     'Marca da distinção. O treinamento de um Cavaleiro do Corvo é potencialmente letal, mas eficiente.',
     'Você aprende a Língua dos Corvos (veja o quadro) e recebe imunidade a medo. Além disso, perde a habilidade Código de Honra (caso a tenha).',
   ] },
-  { id: 'dist-corvo-reconhecimento-e-infiltracao', nome: 'Reconhecimento e Infiltração', grupo: 'distincao', livro: 'herois', pagina: 140,
+  { id: 'dist-corvo-reconhecimento-e-infiltracao', nome: 'Reconhecimento e Infiltração', grupo: 'distincao', livro: 'herois', pagina: 141,
     tags: 'Cavaleiro do Corvo', distincao: 'cavaleiro-do-corvo', marca: false, deus: null, magica: false,
     preReq: 'treinado em Furtividade e Guerra, proficiência com armaduras pesadas', custo: null, quadro: null, texto: [
     'Para cumprir sua missão, o Corvo deve se mover de forma rápida e silenciosa mesmo equipado.',
     'Seu deslocamento aumenta em +3m, você não sofre penalidade por armadura e a penalidade que você sofre por fazer uma ação chamativa quando usa Furtividade muda para –10.',
   ] },
-  { id: 'dist-corvo-a-qualquer-custo', nome: 'A Qualquer Custo', grupo: 'distincao', livro: 'herois', pagina: 140,
+  { id: 'dist-corvo-a-qualquer-custo', nome: 'A Qualquer Custo', grupo: 'distincao', livro: 'herois', pagina: 141,
     tags: 'Cavaleiro do Corvo', distincao: 'cavaleiro-do-corvo', marca: false, deus: null, magica: false,
     preReq: 'Reconhecimento e Infiltração', custo: null, quadro: null, texto: [
     'Para um Cavaleiro do Corvo, nada é mais importante que o sucesso da missão.',
     'Você pode declarar um determinado objetivo como sua missão. Esse objetivo deve ser algo específico, como “eliminar o dragão da Floresta dos Cem Olhos” ou “resgatar o sacerdote capturado pelos bandidos de estrada”. A preparação para a missão leva 1 dia, exige o gasto de T$ 500 em materiais e serviços (mapas, informantes etc.) e fornece um dos benefícios abaixo. Para cada outros dois poderes da distinção, fornece um benefício adicional diferente. • Busca e Destruição: uma de suas armas se torna uma arma anticriatura contra um tipo a sua escolha. • Guerra Não Convencional: você se torna treinado em duas perícias a sua escolha. • Inteligência Militar: você pode usar Guerra no lugar de duas perícias a sua escolha entre Conhecimento, Intuição, Investigação, Percepção e Sobrevivência. Você só pode ter uma missão de cada vez.',
   ] },
-  { id: 'dist-corvo-atras-das-linhas-inimigas', nome: 'Atrás das Linhas Inimigas', grupo: 'distincao', livro: 'herois', pagina: 140,
+  { id: 'dist-corvo-atras-das-linhas-inimigas', nome: 'Atrás das Linhas Inimigas', grupo: 'distincao', livro: 'herois', pagina: 141,
     tags: 'Cavaleiro do Corvo', distincao: 'cavaleiro-do-corvo', marca: false, deus: null, magica: false,
     preReq: 'Reconhecimento e Infiltração', custo: null, quadro: null, texto: [
     'O Cavaleiro do Corvo aprende a sobreviver em território dominado pelo inimigo.',
@@ -1330,31 +1330,31 @@
   //  artistas élficos da extinta Ordem Perene. Escalam Arte Élfica (círculo),
   //  Armadura da Floresta (melhorias), Flagelo dos Duyshidakk (+dano) e
   //  Lâminas Feéricas (margem). Só Arma da Floresta é mágica (✦).
-  { id: 'dist-feerico-conexao-feerica', nome: 'Conexão Feérica', grupo: 'distincao', livro: 'herois', pagina: 143,
+  { id: 'dist-feerico-conexao-feerica', nome: 'Conexão Feérica', grupo: 'distincao', livro: 'herois', pagina: 144,
     tags: 'Cavaleiro Feérico', distincao: 'cavaleiro-feerico', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. O cavaleiro feérico vive em harmonia com o mundo natural.',
     'Você recebe a habilidade Empatia Selvagem (Tormenta20, p. 21) e +1 PM para cada poder da distinção que possuir.',
   ] },
-  { id: 'dist-feerico-arte-elfica', nome: 'Arte Élfica', grupo: 'distincao', livro: 'herois', pagina: 143,
+  { id: 'dist-feerico-arte-elfica', nome: 'Arte Élfica', grupo: 'distincao', livro: 'herois', pagina: 144,
     tags: 'Cavaleiro Feérico', distincao: 'cavaleiro-feerico', marca: false, deus: null, magica: false,
     preReq: 'habilidade de classe Magias, treinado em Atuação e Luta, Foco em Arma (espada longa ou florete)', custo: null, quadro: null, texto: [
     'Cada tinir da espada é um acorde. Cada rugido de batalha é um verso. O esplendor de cada vitória é uma canção.',
     'Uma vez por rodada, quando acerta um ataque com espada longa ou florete, você pode gastar 2 PM para ativar uma Música de bardo ou lançar uma magia arcana com execução de ação de movimento ou padrão como uma ação livre. O círculo máximo de magias que você pode lançar com este poder é limitado pela quantidade de poderes da distinção que possui.',
   ] },
-  { id: 'dist-feerico-arma-da-floresta', nome: 'Arma da Floresta', grupo: 'distincao', livro: 'herois', pagina: 143,
+  { id: 'dist-feerico-arma-da-floresta', nome: 'Arma da Floresta', grupo: 'distincao', livro: 'herois', pagina: 144,
     tags: 'Cavaleiro Feérico', distincao: 'cavaleiro-feerico', marca: false, deus: null, magica: true,
     preReq: 'Arte Élfica', custo: null, quadro: null, texto: [
     'Os espíritos da natureza tornam a elegante lâmina do cavaleiro feérico ainda mais letal.',
     'Você pode gastar 1 PM para invocar elementos naturais, como madeira, folhas ou pólen, para cobrir uma espada longa ou florete. O dano da arma é considerado mágico e aumenta em um passo até o fim da cena. Caso você use este poder em uma floresta, o efeito dura 1 dia — ou até você sair dela.',
   ] },
-  { id: 'dist-feerico-armadura-da-floresta', nome: 'Armadura da Floresta', grupo: 'distincao', livro: 'herois', pagina: 143,
+  { id: 'dist-feerico-armadura-da-floresta', nome: 'Armadura da Floresta', grupo: 'distincao', livro: 'herois', pagina: 144,
     tags: 'Cavaleiro Feérico', distincao: 'cavaleiro-feerico', marca: false, deus: null, magica: false,
     preReq: 'Arte Élfica', custo: null, quadro: null, texto: [
     'O tributo do candidato retorna ao cavaleiro na forma da mais magnífica das armaduras.',
     'Você recebe uma armadura completa feita de madeira levíssima, folhas e flores. Essa armadura não reduz seu deslocamento, e com ela você pode somar sua Destreza na Defesa e lançar magias arcanas sem necessidade de testes de Misticismo. A cada dois outros poderes da distinção que você possui, a armadura recebe uma melhoria a sua escolha, cujos pré-requisitos ela cumpra (exceto material especial). Se outra criatura tentar vestir essa armadura, ela murcha e morre em instantes. Se a armadura for destruída, renasce ao seu redor em 1 dia.',
   ] },
-  { id: 'dist-feerico-flagelo-dos-duyshidakk', nome: 'Flagelo dos Duyshidakk', grupo: 'distincao', livro: 'herois', pagina: 143,
+  { id: 'dist-feerico-flagelo-dos-duyshidakk', nome: 'Flagelo dos Duyshidakk', grupo: 'distincao', livro: 'herois', pagina: 144,
     tags: 'Cavaleiro Feérico', distincao: 'cavaleiro-feerico', marca: false, deus: null, magica: false,
     preReq: 'Arte Élfica', custo: null, quadro: null, texto: [
     'Dez deles por um dos nossos.',
@@ -1376,7 +1376,7 @@
   //  Chapéu-Preto (p. 145–147) — 1 marca + 7 poderes. A maldição da pólvora,
   //  amargurados que dominam o medo. A marca traz o quadro do objeto
   //  amaldiçoado. Escalam Olhos de Chumbo e Rápido ou Morto. Nenhum ✦.
-  { id: 'dist-chapeu-esse-maldito-chapeu', nome: 'Esse Maldito Chapéu', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-esse-maldito-chapeu', nome: 'Esse Maldito Chapéu', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: true, deus: null, magica: false,
     preReq: null, custo: null,
     quadro: { titulo: 'A Maldição do Chapéu Preto', texto: [
@@ -1388,31 +1388,31 @@
     'Marca da distinção. Você recebe um “chapéu preto”, um item que representa sua maldição (veja o quadro).',
     'Você recebe +2 em Intimidação e na CD dos seus efeitos de medo, mas sofre –2 em Adestramento, Atuação e Diplomacia.',
   ] },
-  { id: 'dist-chapeu-coracao-duro', nome: 'Coração Duro', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-coracao-duro', nome: 'Coração Duro', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: false, deus: null, magica: false,
     preReq: 'treinado em Luta ou Pontaria, Presença Aterradora', custo: null, quadro: null, texto: [
     'Não é fácil abalar o chapéu-preto, pois ele próprio já cometeu todo tipo de atrocidades.',
     'Você recebe +2 em rolagens de dano com armas e imunidade a medo (ou +2 em Vontade, se já for imune a medo). Este poder não elimina fobias raciais, como o medo de altura dos minotauros.',
   ] },
-  { id: 'dist-chapeu-bala-nas-costas', nome: 'Bala nas Costas', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-bala-nas-costas', nome: 'Bala nas Costas', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: false, deus: null, magica: false,
     preReq: 'Coração Duro, dois outros poderes da distinção', custo: null, quadro: null, texto: [
     'Se um chapéu-preto realmente hábil quiser matá-lo, você não ficará sabendo — já estará morto.',
     'Sempre que atacar um oponente pela primeira vez na cena, você pode gastar 1 PM para receber +10 na margem de ameaça desse ataque.',
   ] },
-  { id: 'dist-chapeu-congelar-o-inferno', nome: 'Congelar o Inferno', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-congelar-o-inferno', nome: 'Congelar o Inferno', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: false, deus: null, magica: false,
     preReq: 'Coração Duro, dois outros poderes da distinção', custo: null, quadro: null, texto: [
     'Quando surge um bandido realmente assustador, o tempo esfria, o sol empalidece, os animais fogem e até as pedras tremem de medo. Os mais infames chapéus-pretos podem fazer uma estátua baixar os olhos.',
     'Quando usa um efeito de medo, você pode gastar 2 PM para ignorar quaisquer imunidades a medo e efeitos mentais dos alvos.',
   ] },
-  { id: 'dist-chapeu-dance', nome: 'Dance!', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-dance', nome: 'Dance!', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: false, deus: null, magica: false,
     preReq: 'Coração Duro', custo: null, quadro: null, texto: [
     'Todos os gestos do chapéu-preto inspiram ameaça.',
     'Quando faz um teste de Intimidação, você pode gastar 2 PM para fazer uma demonstração de habilidade com sua arma como parte desse teste. Se fizer isso, você recebe um bônus em seu teste de Intimidação igual ao atributo-chave de ataque com a arma que está usando.',
   ] },
-  { id: 'dist-chapeu-olhos-de-chumbo', nome: 'Olhos de Chumbo', grupo: 'distincao', livro: 'herois', pagina: 146,
+  { id: 'dist-chapeu-olhos-de-chumbo', nome: 'Olhos de Chumbo', grupo: 'distincao', livro: 'herois', pagina: 147,
     tags: 'Chapéu-Preto', distincao: 'chapeu-preto', marca: false, deus: null, magica: false,
     preReq: 'Coração Duro, ser procurado pelas autoridades por um crime', custo: null, quadro: null, texto: [
     'Quando um chapéu-preto chega à cidade, é melhor fugir. E quando ele olha em seus olhos, você logo precisa de uma calça limpa.',
@@ -1475,7 +1475,7 @@
     'Como um verdadeiro experimento, a cobaia recebe a vanguarda dos procedimentos do Grêmio.',
     'Escolha uma magia de até 2º círculo com alvo você ou 1 criatura. Você recebe um implante que permite lançar essa magia seguindo as regras de engenhocas (Tormenta20, p. 70), mas você usa Constituição e Fortitude respectivamente no lugar de Inteligência e Ofício (engenhoqueiro) e só pode ter você como alvo. Este é um efeito orgânico e não é afetado por efeitos que afetem especificamente engenhocas.',
   ] },
-  { id: 'dist-cobaia-implante-exclusivo', nome: 'Implante Exclusivo', grupo: 'distincao', livro: 'herois', pagina: 149,
+  { id: 'dist-cobaia-implante-exclusivo', nome: 'Implante Exclusivo', grupo: 'distincao', livro: 'herois', pagina: 150,
     tags: 'Cobaia dos Médicos Monstros', distincao: 'cobaia-medicos-monstros', marca: false, deus: null, magica: false,
     preReq: 'Enxerto Experimental', custo: null, quadro: null, texto: [
     'Uma cobaia tem acesso a serviços exclusivos, reservados apenas aos melhores clientes do Grêmio.',
@@ -1488,37 +1488,37 @@
   //  Afinidade Dracônica (redução 3 por poder) e Memória Dracônica
   //  (magias memorizadas = total de poderes). ✦: Majestade Elemental
   //  e Verdadeiro Poder.
-  { id: 'dist-dracomante-mestre-draconico', nome: 'Mestre Dracônico', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-mestre-draconico', nome: 'Mestre Dracônico', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Um dracomante real não serve, ele almeja.',
     'Escolha um Dragão-Real para ser seu mestre, entre Behluga (escolha entre frio ou luz), Benthos (ácido), Hydora (eletricidade), Mzzileyn (trevas), Sckhar (fogo), Tarso (trevas) e Zadbblein (veneno). Uma vez feita, essa escolha não pode ser mudada. Quando você lança uma magia de dano ou perda de PV do mesmo tipo da essência de seu mestre, ela causa +2 pontos de dano ou perda de PV.',
   ] },
-  { id: 'dist-dracomante-afinidade-draconica', nome: 'Afinidade Dracônica', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-afinidade-draconica', nome: 'Afinidade Dracônica', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: false, deus: null, magica: false,
     preReq: '5º nível de Mago', custo: null, quadro: null, texto: [
     'O primeiro passo de um dracomante real é dominar o elemento regido por seu mestre.',
     'Você recebe +2 na CD de suas magias que causam dano do tipo da essência dracônica do seu mestre e, para cada poder da distinção, recebe redução 3 contra esse tipo de dano.',
   ] },
-  { id: 'dist-dracomante-dracomancia', nome: 'Dracomancia', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-dracomancia', nome: 'Dracomancia', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: false, deus: null, magica: false,
     preReq: 'Afinidade Dracônica', custo: null, quadro: null, texto: [
     'Ao usar seu poder, o dracomante real se aproxima da forma de seu mestre.',
     'Quando lança uma magia, você recebe redução de dano 5 e resistência a magia +5 até o início de seu próximo turno.',
   ] },
-  { id: 'dist-dracomante-majestade-elemental', nome: 'Majestade Elemental', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-majestade-elemental', nome: 'Majestade Elemental', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: false, deus: null, magica: true,
     preReq: 'lançar magias arcanas de 3º círculo, Dracomancia', custo: null, quadro: null, texto: [
     'Assim como a fúria de um Dragão-Real, o poder do dracomante não pode ser detido.',
     'Suas magias que causam dano do mesmo tipo da essência dracônica do seu mestre ignoram até 20 pontos de RD e, contra criaturas imunes, ainda causam metade do dano.',
   ] },
-  { id: 'dist-dracomante-verdadeiro-poder', nome: 'Verdadeiro Poder', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-verdadeiro-poder', nome: 'Verdadeiro Poder', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: false, deus: null, magica: true,
     preReq: 'lançar magias arcanas de 4º círculo, quatro poderes da distinção', custo: null, quadro: null, texto: [
     'O ápice do poder dracônico é se tornar um dragão.',
     'Você aprende e pode lançar Metamorfose e, enquanto estiver sob efeito dessa magia, pode lançar magias normalmente. Alternativamente, se tiver o suplemento Ameaças de Arton, em vez disso aprende e pode lançar Transformação em Dragão (p. 405) e não precisa de componente material para se transformar em um dragão do tipo da essência dracônica de seu mestre. Se você aprender a magia fornecida por este poder novamente, seu custo diminui em –1 PM.',
   ] },
-  { id: 'dist-dracomante-memoria-draconica', nome: 'Memória Dracônica', grupo: 'distincao', livro: 'herois', pagina: 152,
+  { id: 'dist-dracomante-memoria-draconica', nome: 'Memória Dracônica', grupo: 'distincao', livro: 'herois', pagina: 153,
     tags: 'Dracomante Real', distincao: 'dracomante-real', marca: false, deus: null, magica: false,
     preReq: 'Dracomancia', custo: null, quadro: null, texto: [
     'Assim como um verdadeiro dragão, o dracomante usa seu elemento de forma natural e instintiva.',
@@ -1531,31 +1531,31 @@
   //  Escalam quatro poderes (Curandeira Exímia, Aspersão Curativa,
   //  Laboratório Natural, Perfume Intoxicante) + as receitas de Remédios
   //  da Floresta. Nenhum ✦.
-  { id: 'dist-drogadora-tradicao-da-cura', nome: 'Tradição da Cura', grupo: 'distincao', livro: 'herois', pagina: 155,
+  { id: 'dist-drogadora-tradicao-da-cura', nome: 'Tradição da Cura', grupo: 'distincao', livro: 'herois', pagina: 156,
     tags: 'Drogadora', distincao: 'drogadora', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Para uma drogadora, o preparo de remédios e poções é um ato instintivo e natural.',
     'Você pode usar Sabedoria como atributo-chave de Ofício (alquimista) em vez de Inteligência. Se já faz isso por outro efeito, em vez disso recebe +2 nessa perícia.',
   ] },
-  { id: 'dist-drogadora-curandeira-exima', nome: 'Curandeira Exímia', grupo: 'distincao', livro: 'herois', pagina: 155,
+  { id: 'dist-drogadora-curandeira-exima', nome: 'Curandeira Exímia', grupo: 'distincao', livro: 'herois', pagina: 156,
     tags: 'Drogadora', distincao: 'drogadora', marca: false, deus: null, magica: false,
     preReq: 'treinada em Cura e Ofício (alquimista), Vitalidade', custo: null, quadro: null, texto: [
     'A drogadora aprende técnicas curativas que usam seu próprio corpo para fortalecer remédios.',
     'Seu corpo conta como uma maleta de medicamentos e instrumentos de Ofício (alquimista) e fornece um bônus nessas perícias igual ao total de poderes da distinção que você possui. Além disso, quando usa um preparado de cura que você mesma tenha fabricado, você soma sua Constituição no total de pontos de vida recuperados pelo item.',
   ] },
-  { id: 'dist-drogadora-aspersao-curativa', nome: 'Aspersão Curativa', grupo: 'distincao', livro: 'herois', pagina: 155,
+  { id: 'dist-drogadora-aspersao-curativa', nome: 'Aspersão Curativa', grupo: 'distincao', livro: 'herois', pagina: 156,
     tags: 'Drogadora', distincao: 'drogadora', marca: false, deus: null, magica: false,
     preReq: 'Curandeira Exímia', custo: null, quadro: null, texto: [
     'As emanações corporais da drogadora atuam como medicamentos poderosos sob seu controle.',
     'Você pode gastar uma ação padrão e 3 PV (que não podem ser temporários) para secretar um líquido curativo sobre outra criatura adjacente. A criatura cura 3d6+3 pontos de vida ou uma de suas condições entre abalado, apavorado, alquebrado, atordoado, cego, confuso, debilitado, enjoado, envenenado, esmorecido, exausto, fascinado, fatigado, fraco, frustrado, lento, ofuscado, paralisado, pasmo ou surdo. Para cada outros dois poderes da distinção, você pode gastar mais 3 PV quando usa este poder para curar mais 3d6+3 PV ou mais uma condição (em qualquer combinação de efeitos). Pontos de vida gastos dessa forma só podem ser recuperados com descanso.',
   ] },
-  { id: 'dist-drogadora-laboratorio-natural', nome: 'Laboratório Natural', grupo: 'distincao', livro: 'herois', pagina: 155,
+  { id: 'dist-drogadora-laboratorio-natural', nome: 'Laboratório Natural', grupo: 'distincao', livro: 'herois', pagina: 156,
     tags: 'Drogadora', distincao: 'drogadora', marca: false, deus: null, magica: false,
     preReq: 'Remédios da Floresta', custo: null, quadro: null, texto: [
     'O corpo da drogadora se torna um laboratório natural, capaz de converter ingredientes em fórmulas como um processo biológico.',
     'Um número de vezes por dia igual ao seu número de poderes da distinção, você pode fazer um teste de Ofício (alquimista) para fabricar um item alquímico ou uma poção, sem gastar tempo (mas você ainda gasta as matérias-primas).',
   ] },
-  { id: 'dist-drogadora-perfume-intoxicante', nome: 'Perfume Intoxicante', grupo: 'distincao', livro: 'herois', pagina: 155,
+  { id: 'dist-drogadora-perfume-intoxicante', nome: 'Perfume Intoxicante', grupo: 'distincao', livro: 'herois', pagina: 156,
     tags: 'Drogadora', distincao: 'drogadora', marca: false, deus: null, magica: false,
     preReq: 'Curandeira Exímia', custo: null, quadro: null, texto: [
     'A drogadora aprende a metabolizar feromônios em seu corpo, capazes de marcar perigos e preparar seus aliados contra eles.',
@@ -1577,13 +1577,13 @@
   //  A marca já traz a regra da explosão. Escalam Aprimorar Bugiganga
   //  (gambiarras por engenhoca; traz o quadro Gambiarras), Autodestruição
   //  (PM na explosão) e Manutenção Precária (1d3 + engenhocas). Nenhum ✦.
-  { id: 'dist-engenhoqueiro-engenhocaria-goblinoide', nome: 'Engenhocaria Goblinoide', grupo: 'distincao', livro: 'herois', pagina: 157,
+  { id: 'dist-engenhoqueiro-engenhocaria-goblinoide', nome: 'Engenhocaria Goblinoide', grupo: 'distincao', livro: 'herois', pagina: 158,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Um bom engenhoqueiro aprende a tirar bobagens como segurança do caminho de seu ofício.',
     'Você gasta 1 dia e metade do custo em tibares para fabricar uma engenhoca. Entretanto, você nunca pode escolher 0, 10 ou 20 para ativar uma engenhoca e, se falhar no teste de ativação por 5 ou mais (ou se rolar 1 no dado), a engenhoca explode e causa 2d6 pontos de dano de impacto por círculo da magia em você e todas as criaturas a até 3m (Reflexos CD da engenhoca reduz à metade).',
   ] },
-  { id: 'dist-engenhoqueiro-aprimorar-bugiganga', nome: 'Aprimorar Bugiganga', grupo: 'distincao', livro: 'herois', pagina: 158,
+  { id: 'dist-engenhoqueiro-aprimorar-bugiganga', nome: 'Aprimorar Bugiganga', grupo: 'distincao', livro: 'herois', pagina: 159,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: false, deus: null, magica: false,
     preReq: 'Engenhoqueiro, Vitalidade', custo: null,
     quadro: { titulo: 'Gambiarras', texto: [
@@ -1597,25 +1597,25 @@
     'Aceitando uma explosão ocasional, o engenhoqueiro fica livre para tentar criações ainda “melhores”.',
     'Você pode gastar 1 hora de trabalho e T$ 100 para instalar uma das gambiarras a seguir (veja o quadro) em uma de suas engenhocas. Cada engenhoca pode ter uma gambiarra para cada poder da distinção que você possui. Por sua natureza experimental, cada gambiarra aumenta o valor de falha automática da engenhoca em 1 (uma engenhoca com duas gambiarras falha automaticamente se você rolar 1, 2 ou 3 no teste de ativação). Gambiarras iguais não se acumulam, mas seus efeitos se acumulam com os de aparatos (veja p. 235). O efeito de cada gambiarra é rolado a cada uso da engenhoca.',
   ] },
-  { id: 'dist-engenhoqueiro-abandonar-geringonca', nome: 'Abandonar Geringonça', grupo: 'distincao', livro: 'herois', pagina: 158,
+  { id: 'dist-engenhoqueiro-abandonar-geringonca', nome: 'Abandonar Geringonça', grupo: 'distincao', livro: 'herois', pagina: 159,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: false, deus: null, magica: false,
     preReq: 'Aprimorar Bugiganga, deve ter sofrido dano de uma de suas engenhocas que falhou em ativar pelo menos uma vez', custo: null, quadro: null, texto: [
     'Acostumado a ver seus inventos explodindo, o engenhoqueiro goblin sabe reconhecer os sinais de mau funcionamento e pular fora na hora certa.',
     'Quando falha na ativação de uma engenhoca por 5 ou mais (ou rola uma falha automática), você pode gastar 1 PM para arremessar a engenhoca em um ponto em alcance curto antes que ela exploda.',
   ] },
-  { id: 'dist-engenhoqueiro-autodestruicao', nome: 'Autodestruição', grupo: 'distincao', livro: 'herois', pagina: 158,
+  { id: 'dist-engenhoqueiro-autodestruicao', nome: 'Autodestruição', grupo: 'distincao', livro: 'herois', pagina: 159,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: false, deus: null, magica: false,
     preReq: 'Abandonar Geringonça', custo: null, quadro: null, texto: [
     'O engenhoqueiro conhece muito bem a dor de uma explosão na cara. E está mais do que disposto a compartilhar esse conhecimento.',
     'Você pode gastar uma ação completa e uma quantidade de PM limitada pelo total de poderes da distinção que possui para forçar uma falha crítica em uma engenhoca (veja Engenhocaria Goblinoide) e arremessá-la em um ponto em alcance curto para que exploda. A explosão atinge uma esfera com 1d4 x 1,5m de raio e seu dano aumenta em +2d6 pontos por PM gasto.',
   ] },
-  { id: 'dist-engenhoqueiro-enjambracao', nome: 'Enjambração', grupo: 'distincao', livro: 'herois', pagina: 158,
+  { id: 'dist-engenhoqueiro-enjambracao', nome: 'Enjambração', grupo: 'distincao', livro: 'herois', pagina: 159,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: false, deus: null, magica: false,
     preReq: 'Aprimorar Bugiganga, outro poder da distinção', custo: null, quadro: null, texto: [
     'Um engenhoqueiro precavido sempre tem a ferramenta certa. Já um engenhoqueiro goblin improvisa.',
     'Você pode gastar uma ação completa para fabricar uma engenhoca com uma magia qualquer de até um círculo abaixo do círculo máximo de engenhocas que você pode fabricar. Você não gasta tibares para fabricar essa engenhoca, mas gasta os PM da magia para ativá-la (mesmo se falhar no teste de ativação). A engenhoca não conta em seu limite, dura até o fim da cena e sua chance de falha automática aumenta em +1d6.',
   ] },
-  { id: 'dist-engenhoqueiro-manutencao-precaria', nome: 'Manutenção Precária', grupo: 'distincao', livro: 'herois', pagina: 158,
+  { id: 'dist-engenhoqueiro-manutencao-precaria', nome: 'Manutenção Precária', grupo: 'distincao', livro: 'herois', pagina: 159,
     tags: 'Engenhoqueiro Goblin', distincao: 'engenhoqueiro-goblin', marca: false, deus: null, magica: false,
     preReq: 'Aprimorar Bugiganga', custo: null, quadro: null, texto: [
     'Se algo se move e não devia, basta amarrar. Se não se move e devia, é só passar óleo.',
@@ -1627,38 +1627,38 @@
   //  despercebidos. Escalam Aparência Insignificante (+CD do poder
   //  Aparência Inofensiva) e Peguei um Bobo (CD do Comando simulado).
   //  Nenhum ✦ (Peguei um Bobo é magia SIMULADA, não mágica).
-  { id: 'dist-escapista-vantagem-secreta', nome: 'Vantagem Secreta', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-vantagem-secreta', nome: 'Vantagem Secreta', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     //  sem frase de abertura: o livro não tem; a que estava aqui fora inventada (11/12/2026)
     'Marca da distinção.',
     'Escolha uma de suas fontes de penalidades (como uma habilidade racial, um poder da Tormenta ou uma complicação). Você não sofre as penalidades da fonte escolhida.',
   ] },
-  { id: 'dist-escapista-nao-ha-ninguem-aqui', nome: 'Não Há Ninguém Aqui', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-nao-ha-ninguem-aqui', nome: 'Não Há Ninguém Aqui', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: false, deus: null, magica: false,
     preReq: 'Aparência Inofensiva, Escapista', custo: null, quadro: null, texto: [
     'Até mesmo os inimigos do escapista esquecem que ele existe.',
     'Você pode gastar 2 PM para se esconder mesmo sem camuflagem ou cobertura disponível. Se tiver o poder Camuflagem, além disso a penalidade em Furtividade para se esconder quando realiza uma ação chamativa é reduzida à metade (aplicado depois de outras reduções).',
   ] },
-  { id: 'dist-escapista-aparencia-insignificante', nome: 'Aparência Insignificante', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-aparencia-insignificante', nome: 'Aparência Insignificante', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: false, deus: null, magica: false,
     preReq: 'Não Há Ninguém Aqui', custo: null, quadro: null, texto: [
     '“Eu queria atacar o escapista, mas só estou vendo esse garotinho...”',
     'Você soma seu total de poderes da distinção na CD para resistir ao seu poder Aparência Inofensiva. Além disso, a cada cena, pode usar esse poder uma vez contra cada inimigo (em vez de apenas uma vez).',
   ] },
-  { id: 'dist-escapista-fujao', nome: 'Fujão', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-fujao', nome: 'Fujão', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: false, deus: null, magica: false,
     preReq: 'treinado em Acrobacia, Não Há Ninguém Aqui', custo: null, quadro: null, texto: [
     'A maior proeza de um escapista é nunca estar onde seus inimigos esperam.',
     'Quando é atingido por um ataque ou um efeito que exija um teste de resistência, você pode gastar 2 PM para fazer uma pirueta defensiva. Faça um teste de Acrobacia para escapar e use esse resultado no lugar de sua Defesa contra esse ataque, ou do teste de resistência contra o efeito.',
   ] },
-  { id: 'dist-escapista-mao-leve', nome: 'Mão Leve', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-mao-leve', nome: 'Mão Leve', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: false, deus: null, magica: false,
     preReq: 'Não Há Ninguém Aqui', custo: null, quadro: null, texto: [
     'Um escapista afana até mesmo itens nas mãos de seus oponentes!',
     'Quando faz a manobra desarmar, você pode gastar 2 PM para substituir o teste de Luta por Ladinagem. Se vencer o teste de manobra e estiver com ao menos uma mão livre, pode ficar com o item na mão.',
   ] },
-  { id: 'dist-escapista-peguei-um-bobo', nome: 'Peguei um Bobo', grupo: 'distincao', livro: 'herois', pagina: 161,
+  { id: 'dist-escapista-peguei-um-bobo', nome: 'Peguei um Bobo', grupo: 'distincao', livro: 'herois', pagina: 162,
     tags: 'Escapista Magnífico', distincao: 'escapista-magnifico', marca: false, deus: null, magica: false,
     preReq: 'Aparência Insignificante', custo: null, quadro: null, texto: [
     'Os inimigos do escapista ficam tão confusos e enervados que acabam agindo como ele quer.',
@@ -1669,31 +1669,31 @@
   //  devoram o coração de gigantes para crescer em fúria. Escala só a
   //  Fúria dos Gigantes (categorias de tamanho, e é ✦). Os demais crescem
   //  com o TAMANHO, não com o nº de poderes — ficam no texto.
-  { id: 'dist-gigante-desprezar-os-pequenos', nome: 'Desprezar os Pequenos', grupo: 'distincao', livro: 'herois', pagina: 164,
+  { id: 'dist-gigante-desprezar-os-pequenos', nome: 'Desprezar os Pequenos', grupo: 'distincao', livro: 'herois', pagina: 165,
     tags: 'Gigante Furioso', distincao: 'gigante-furioso', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Ao passar pelo ritual de transformação, o gigante furioso adquire uma resistência sobrenatural contra seres menores.',
     'Contra atacantes menores que você, você recebe redução de dano 2 por categoria de tamanho de diferença entre os dois (por exemplo, se for Enorme, você recebe RD 6 contra ataques de criaturas Pequenas).',
   ] },
-  { id: 'dist-gigante-furia-dos-gigantes', nome: 'Fúria dos Gigantes', grupo: 'distincao', livro: 'herois', pagina: 164,
+  { id: 'dist-gigante-furia-dos-gigantes', nome: 'Fúria dos Gigantes', grupo: 'distincao', livro: 'herois', pagina: 165,
     tags: 'Gigante Furioso', distincao: 'gigante-furioso', marca: false, deus: null, magica: true,
     preReq: 'Con 3, treinado em Fortitude, Fúria', custo: null, quadro: null, texto: [
     'O gigante transcende a simples fúria mental e passa a encarnar o desejo de destruição em seu corpo, tornando-se um avatar da ira.',
     'Quando entra em fúria, você pode gastar 2 PM para aumentar seu tamanho em uma categoria; isso aumenta sua Força em +2 e faz com que seu equipamento aumente para o tamanho adequado. O aumento de tamanho dura até sua fúria terminar. Para cada dois outros poderes da distinção, você pode gastar +2 PM para aumentar seu tamanho em uma categoria adicional, aumentando o bônus na Força em +2. Seu tamanho com este poder nunca pode ser maior que o da maior criatura que você já matou.',
   ] },
-  { id: 'dist-gigante-arremesso-de-rochas', nome: 'Arremesso de Rochas', grupo: 'distincao', livro: 'herois', pagina: 164,
+  { id: 'dist-gigante-arremesso-de-rochas', nome: 'Arremesso de Rochas', grupo: 'distincao', livro: 'herois', pagina: 165,
     tags: 'Gigante Furioso', distincao: 'gigante-furioso', marca: false, deus: null, magica: false,
     preReq: 'Fúria dos Gigantes', custo: null, quadro: null, texto: [
     'Qualquer oponente que tente correr de um gigante furioso descobrirá rapidamente que eles são letais a qualquer distância.',
     'Enquanto estiver em fúria, você pode gastar uma ação de movimento e 1 PM para arrancar uma rocha do chão e arremessá-la contra seus oponentes. Trate essa rocha como uma arma de arremesso com alcance médio (dano 1d12 impacto, crítico x2) que atinge todas as criaturas em um quadrado com 4,5m de lado. Para atacar com a rocha, faça um ataque à distância e compare-o com a Defesa de cada criatura na área. Então faça uma única rolagem de dano e aplique-a em cada inimigo atingido. Para cada categoria de tamanho que você tiver acima de Médio, o dano da rocha aumenta em +1d12.',
   ] },
-  { id: 'dist-gigante-golpes-pesados', nome: 'Golpes Pesados', grupo: 'distincao', livro: 'herois', pagina: 164,
+  { id: 'dist-gigante-golpes-pesados', nome: 'Golpes Pesados', grupo: 'distincao', livro: 'herois', pagina: 165,
     tags: 'Gigante Furioso', distincao: 'gigante-furioso', marca: false, deus: null, magica: false,
     preReq: 'Fúria dos Gigantes', custo: null, quadro: null, texto: [
     'O tamanho e o volume do gigante são tão grandes que seus oponentes mal conseguem aguentar parados!',
     'Quando faz um ataque corpo a corpo em fúria, você pode gastar 1 PM. Se fizer isso e acertar o ataque, além do dano você faz uma manobra empurrar contra o alvo como uma ação livre (use o resultado do ataque como o teste de manobra). Se houver uma parede ou outro objeto sólido (não uma criatura) no caminho do alvo, ele sofre 1d12 pontos de dano de impacto para cada 3m que for empurrado. Se você possuir o poder Ataque Pesado e usá-lo nesse ataque para empurrar, você executa uma única manobra, mas recebe +5 no teste de manobra.',
   ] },
-  { id: 'dist-gigante-salto-tectonico', nome: 'Salto Tectônico', grupo: 'distincao', livro: 'herois', pagina: 164,
+  { id: 'dist-gigante-salto-tectonico', nome: 'Salto Tectônico', grupo: 'distincao', livro: 'herois', pagina: 165,
     tags: 'Gigante Furioso', distincao: 'gigante-furioso', marca: false, deus: null, magica: false,
     preReq: 'treinamento em Atletismo, Terremoto da Fúria', custo: null, quadro: null, texto: [
     'Os saltos poderosos do gigante desencadeiam terremotos onde ele cai.',
@@ -1710,7 +1710,7 @@
   //  do reino dos ventos e seu "irmão cavalo". A marca traz o quadro
   //  Irmão Cavalo. NÃO há escala pelo motor: os poderes crescem com o
   //  NÍVEL do parceiro montaria, não com o nº de poderes. Nenhum ✦.
-  { id: 'dist-ginete-amalkhan', nome: 'Amalkhan', grupo: 'distincao', livro: 'herois', pagina: 167,
+  { id: 'dist-ginete-amalkhan', nome: 'Amalkhan', grupo: 'distincao', livro: 'herois', pagina: 168,
     tags: 'Ginete de Namalkah', distincao: 'ginete-de-namalkah', marca: true, deus: null, magica: false,
     preReq: null, custo: null,
     quadro: { titulo: 'Irmão Cavalo', texto: [
@@ -1720,25 +1720,25 @@
     'Marca da distinção. Esse termo é uma das palavras que forma o nome do reino dos cavalos, e descreve ao mesmo tempo saudade de casa e ânsia por explorar.',
     'Você e seu irmão cavalo desenvolvem um profundo laço de irmandade. Ele passa a fornecer +1 na Defesa e em Reflexos, além de seus outros benefícios.',
   ] },
-  { id: 'dist-ginete-irmao-campestre', nome: 'Irmão Campestre', grupo: 'distincao', livro: 'herois', pagina: 167,
+  { id: 'dist-ginete-irmao-campestre', nome: 'Irmão Campestre', grupo: 'distincao', livro: 'herois', pagina: 168,
     tags: 'Ginete de Namalkah', distincao: 'ginete-de-namalkah', marca: false, deus: null, magica: false,
     preReq: 'Ginete, ter um irmão cavalo (veja o quadro)', custo: null, quadro: null, texto: [
     'Nascido no lombo do cavalo, o ginete sabe contornar todos os problemas quando está junto de seu irmão.',
     'Quando faz um teste de perícia enquanto está montado em seu irmão cavalo, você pode gastar 1 PM para receber um bônus de +2 nesse teste. Para cada nível de parceiro da montaria acima de iniciante, você pode gastar +1 PM para aumentar esse bônus em +2.',
   ] },
-  { id: 'dist-ginete-caminho-das-coxilhas', nome: 'Caminho das Coxilhas', grupo: 'distincao', livro: 'herois', pagina: 167,
+  { id: 'dist-ginete-caminho-das-coxilhas', nome: 'Caminho das Coxilhas', grupo: 'distincao', livro: 'herois', pagina: 168,
     tags: 'Ginete de Namalkah', distincao: 'ginete-de-namalkah', marca: false, deus: null, magica: false,
     preReq: 'Cavaleiro Rústico', custo: null, quadro: null, texto: [
     'O corredor é estreito demais, mal é possível um humano adulto passar andando normalmente. Espere... ele está passando por aqui com um cavalo!?',
     'O nível de parceiro de seu irmão cavalo aumenta em um (de iniciante para veterano ou de veterano para mestre). Se ele já for um parceiro mestre, esse aumento se aplica a outro de seus tipos. Além disso, enquanto estiver montando seu irmão cavalo, você pode substituir testes de perícias originalmente baseadas em Destreza por testes de Cavalgar.',
   ] },
-  { id: 'dist-ginete-cavaleiro-rustico', nome: 'Cavaleiro Rústico', grupo: 'distincao', livro: 'herois', pagina: 167,
+  { id: 'dist-ginete-cavaleiro-rustico', nome: 'Cavaleiro Rústico', grupo: 'distincao', livro: 'herois', pagina: 168,
     tags: 'Ginete de Namalkah', distincao: 'ginete-de-namalkah', marca: false, deus: null, magica: false,
     preReq: 'Sab 1, Irmão Campestre', custo: null, quadro: null, texto: [
     'Um verdadeiro ginete de Namalkah não teme nada e não precisa de um monte de metal para defendê-lo.',
     'Você soma sua Sabedoria na Defesa e seu irmão cavalo recebe os benefícios de um parceiro guardião iniciante. Este poder exige liberdade de movimentos; você não pode usá-lo se estiver de armadura pesada ou imóvel.',
   ] },
-  { id: 'dist-ginete-coice', nome: 'Coice', grupo: 'distincao', livro: 'herois', pagina: 167,
+  { id: 'dist-ginete-coice', nome: 'Coice', grupo: 'distincao', livro: 'herois', pagina: 168,
     tags: 'Ginete de Namalkah', distincao: 'ginete-de-namalkah', marca: false, deus: null, magica: false,
     preReq: 'treinado em Luta ou Pontaria, Irmão Campestre', custo: null, quadro: null, texto: [
     'Quando lutam juntos, cavalo e ginete agem como se fossem um só — a fúria dos ventos encarnada.',
@@ -1754,37 +1754,37 @@
   //  Guerreiro Mágico (p. 168–171) — 1 marca + 5 poderes. Arcanistas que
   //  unem magia e aço, treinados na Academia Arcana. Escala Estilo de
   //  Combate Arcano (bônus do estilo). ✦: Fogo e Aço.
-  { id: 'dist-guerreiro-magico-arma-arcana', nome: 'Arma Arcana', grupo: 'distincao', livro: 'herois', pagina: 169,
+  { id: 'dist-guerreiro-magico-arma-arcana', nome: 'Arma Arcana', grupo: 'distincao', livro: 'herois', pagina: 170,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Para o guerreiro mágico, esgrima e magia se unem no mesmo movimento.',
     'Quando lança uma magia empunhando uma arma corpo a corpo, você recebe +2 na rolagem de dano da magia e pode usar a mão que empunha a arma para executar os gestos dela.',
   ] },
-  { id: 'dist-guerreiro-magico-estilo-de-combate-arcano', nome: 'Estilo de Combate Arcano', grupo: 'distincao', livro: 'herois', pagina: 170,
+  { id: 'dist-guerreiro-magico-estilo-de-combate-arcano', nome: 'Estilo de Combate Arcano', grupo: 'distincao', livro: 'herois', pagina: 171,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: false, deus: null, magica: false,
     preReq: 'habilidade de classe Magias, treinado em Luta', custo: null, quadro: null, texto: [
     'Leves ou pesadas, armaduras fazem parte do treinamento de um guerreiro mágico.',
     'Escolha um estilo de combate entre Encouraçado Místico e Dançarino Marcial. Uma vez feita, essa escolha não pode ser mudada. Se escolher Encouraçado Místico, você pode lançar magias arcanas vestindo armaduras sem precisar de testes de Misticismo e recebe +1 em testes de resistência se estiver de armadura. Se escolher Dançarino Marcial, você recebe +1 na Defesa e em rolagens de dano com armas. Em ambos os casos, os bônus aumentam em +1 para cada outro poder da distinção que você tiver.',
   ] },
-  { id: 'dist-guerreiro-magico-aparar-magia', nome: 'Aparar Magia', grupo: 'distincao', livro: 'herois', pagina: 170,
+  { id: 'dist-guerreiro-magico-aparar-magia', nome: 'Aparar Magia', grupo: 'distincao', livro: 'herois', pagina: 171,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: false, deus: null, magica: false,
     preReq: 'Fogo e Aço', custo: null, quadro: null, texto: [
     'Com um golpe, o guerreiro mágico corta o fluxo da magia.',
     'Uma vez por rodada, quando falha em um teste de resistência contra uma habilidade mágica, você pode gastar 2 PM para fazer um teste de ataque e usar seu resultado como o valor do teste de resistência. Se o resultado do ataque superar a CD do efeito por 10 ou mais, você evita totalmente o efeito e o reflete contra a fonte, que passa a ser afetada em seu lugar (outras partes do efeito, como outros alvos ou o resto de sua área, não são afetadas).',
   ] },
-  { id: 'dist-guerreiro-magico-ataque-arcano', nome: 'Ataque Arcano', grupo: 'distincao', livro: 'herois', pagina: 170,
+  { id: 'dist-guerreiro-magico-ataque-arcano', nome: 'Ataque Arcano', grupo: 'distincao', livro: 'herois', pagina: 171,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: false, deus: null, magica: false,
     preReq: 'Fogo e Aço', custo: null, quadro: null, texto: [
     'A magia flui através dos golpes do guerreiro mágico.',
     'Uma vez por rodada, quando faz um ataque corpo a corpo, você pode gastar 2 PM para desferir um ataque arcano. Se fizer isso e acertar o ataque, você pode lançar uma magia que tenha como alvo uma criatura ou que afete uma área como ação livre, tendo como alvo ou centro de sua área a criatura atingida. Apenas magias com execução de movimento ou padrão podem ser lançadas dessa forma.',
   ] },
-  { id: 'dist-guerreiro-magico-fogo-e-aco', nome: 'Fogo e Aço', grupo: 'distincao', livro: 'herois', pagina: 170,
+  { id: 'dist-guerreiro-magico-fogo-e-aco', nome: 'Fogo e Aço', grupo: 'distincao', livro: 'herois', pagina: 171,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: false, deus: null, magica: true,
     preReq: 'Estilo de Combate Arcano', custo: null, quadro: null, texto: [
     'Armas servem à magia, magia serve às armas.',
     'Quando lança uma magia, você recebe um bônus em testes de ataque e rolagens de dano com armas igual ao círculo da magia lançada até o fim do seu próximo turno.',
   ] },
-  { id: 'dist-guerreiro-magico-preparacao-veloz', nome: 'Preparação Veloz', grupo: 'distincao', livro: 'herois', pagina: 170,
+  { id: 'dist-guerreiro-magico-preparacao-veloz', nome: 'Preparação Veloz', grupo: 'distincao', livro: 'herois', pagina: 171,
     tags: 'Guerreiro Mágico', distincao: 'guerreiro-magico', marca: false, deus: null, magica: false,
     preReq: 'Fogo e Aço', custo: null, quadro: null, texto: [
     'De seu treinamento marcial, o guerreiro mágico desenvolveu sua prontidão arcana.',
@@ -1795,43 +1795,43 @@
   //  arcanos do Reino da Magia (a lendária Ylena Elohim). Escala Trapaça
   //  Arcana (círculo e magias conhecidas). ✦: Ladinagem Mágica (marca)
   //  e Criar Armadilha Mágica.
-  { id: 'dist-infiltrador-ladinagem-magica', nome: 'Ladinagem Mágica', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-ladinagem-magica', nome: 'Ladinagem Mágica', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: true, deus: null, magica: true,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Tudo surge no lugar certo na hora certa... quando você dispõe da magia certa.',
     'Você cria um fluxo de energia capaz de manipular pequenos itens próximos. Você pode gastar uma ação de movimento para mover um objeto em alcance curto até 9m em qualquer direção (você só pode mover objetos que poderia manusear com uma mão). Além disso, pode gastar 1 PM para fazer um teste de Ladinagem para abrir fechaduras, ocultar itens, punga ou sabotar em alcance curto.',
   ] },
-  { id: 'dist-infiltrador-trapaca-arcana', nome: 'Trapaça Arcana', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-trapaca-arcana', nome: 'Trapaça Arcana', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'treinado em Enganação, Ladinagem e Misticismo, capacidade de lançar pelo menos uma magia arcana', custo: null, quadro: null, texto: [
     '“Meu nome é Elohim. Ylena Elohim.”',
     'Você pode lançar magias arcanas de 1º círculo. Se tiver pelo menos três poderes da distinção, pode lançar também magias de 2º círculo. Você começa com duas magias de 1º círculo e, a cada outro poder da distinção, aprende uma magia de qualquer círculo que possa lançar. Você pode lançar essas magias vestindo armaduras leves sem precisar de testes de Misticismo. Seu atributo-chave para essas magias é Inteligência.',
   ] },
-  { id: 'dist-infiltrador-conjuracao-furtiva', nome: 'Conjuração Furtiva', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-conjuracao-furtiva', nome: 'Conjuração Furtiva', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'treinado em Furtividade, Magia Traiçoeira', custo: null, quadro: null, texto: [
     '“Como você consegue ser espiã se todos conhecem o seu nome?”',
     'Criaturas desprevenidas sofrem uma penalidade de –5 em testes de resistência contra suas habilidades mágicas.',
   ] },
-  { id: 'dist-infiltrador-criar-armadilha-magica', nome: 'Criar Armadilha Mágica', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-criar-armadilha-magica', nome: 'Criar Armadilha Mágica', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: true,
     preReq: 'Trapaça Arcana', custo: null, quadro: null, texto: [
     '“Não, sra. Elohim. Eu espero que você morra.”',
     'Você aprende a magia Conjurar Armadilha (p. 252) como uma de suas magias arcanas. Se aprender essa magia novamente, seu custo diminui em –1 PM.',
   ] },
-  { id: 'dist-infiltrador-disfarce-mental', nome: 'Disfarce Mental', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-disfarce-mental', nome: 'Disfarce Mental', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'Trapaça Arcana, Disfarce Ilusório', custo: null, quadro: null, texto: [
     '“Se sua identidade for descoberta, o Conselho negará qualquer envolvimento com você.”',
     'Você pode usar Inteligência no lugar de Carisma para Enganação. Quando usa Disfarce Ilusório em si mesmo, você pode usar Inteligência no lugar do atributo-chave de uma perícia a sua escolha, adequada ao disfarce escolhido, e recebe +5 em testes de resistência contra efeitos mágicos de adivinhação.',
   ] },
-  { id: 'dist-infiltrador-enganar-item-magico', nome: 'Enganar Item Mágico', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-enganar-item-magico', nome: 'Enganar Item Mágico', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'Trapaça Arcana', custo: null, quadro: null, texto: [
     '“Passe no Bureau Theuderulf, há alguns brinquedos novos esperando por você...”',
     'Quando lança uma magia através de um item mágico que só permite o uso de aprimoramentos caso você conheça a magia, você pode usá-los mesmo sem conhecê-la. Além disso, pode ativar itens mágicos sem cumprir requisitos de raça, classe e devoção.',
   ] },
-  { id: 'dist-infiltrador-magia-traicoeira', nome: 'Magia Traiçoeira', grupo: 'distincao', livro: 'herois', pagina: 173,
+  { id: 'dist-infiltrador-magia-traicoeira', nome: 'Magia Traiçoeira', grupo: 'distincao', livro: 'herois', pagina: 174,
     tags: 'Infiltrador de Wynlla', distincao: 'infiltrador-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'Ataque Furtivo 3d6, Disfarce Mental', custo: null, quadro: null, texto: [
     '“Parece que ele ficou... chocado.”',
@@ -1854,31 +1854,31 @@
     'Marca da distinção. “Usamos meios alternativos de conjuração, em honra a Wynna.”',
     'Para lançar magias arcanas, você precisa gastar um componente especial (veja o quadro), que funciona como um componente material. Se não tiver seu componente especial, você não consegue lançar suas magias. Contudo, quando lança uma magia usando seu componente especial, a CD para resistir a ela aumenta em +2.',
   ] },
-  { id: 'dist-vazio-magia-experimental', nome: 'Magia Experimental', grupo: 'distincao', livro: 'herois', pagina: 176,
+  { id: 'dist-vazio-magia-experimental', nome: 'Magia Experimental', grupo: 'distincao', livro: 'herois', pagina: 177,
     tags: 'Mago da Ordem do Vazio', distincao: 'mago-da-ordem-do-vazio', marca: false, deus: null, magica: false,
     preReq: 'habilidade de classe Magias, treinado em Misticismo, um poder de aprimoramento', custo: null, quadro: null, texto: [
     '“O tipo de magia que faço é instável. Quanto maior o efeito, maior o risco.”',
     'Quando lança uma magia, você pode fazer um teste de Misticismo (CD 15 + o custo em PM da magia) para alterar seu funcionamento. Se passar, a magia recebe um dos benefícios a seguir, a sua escolha (ou dois, se o resultado for 20 natural): escolher um poder de aprimoramento que você não possui e aplicá-lo à magia pagando seu custo adicional em PM; escolher um poder de aprimoramento que você possui e aplicá-lo à magia sem custo adicional; ou reduzir o custo da magia em –1 PM (cumulativo com outras reduções). Se você falhar no teste, a magia não tem efeito, mas você paga o custo dela mesmo assim. Se o resultado do teste for 1 natural, além disso você gera uma explosão arcana que atinge um raio de 9m; criaturas e objetos soltos nessa área sofrem 2d8 pontos de dano de essência por círculo da magia (Reflexos CD da magia reduz à metade; você mesmo não tem direito ao teste de resistência!).',
   ] },
-  { id: 'dist-vazio-conhecimento-obscuro', nome: 'Conhecimento Obscuro', grupo: 'distincao', livro: 'herois', pagina: 176,
+  { id: 'dist-vazio-conhecimento-obscuro', nome: 'Conhecimento Obscuro', grupo: 'distincao', livro: 'herois', pagina: 177,
     tags: 'Mago da Ordem do Vazio', distincao: 'mago-da-ordem-do-vazio', marca: false, deus: null, magica: false,
     preReq: 'Magia Experimental', custo: null, quadro: null, texto: [
     'Os magos da Ordem do Vazio estudam tomos ocultos e podem tirar a melhor resposta de onde menos se espera.',
     'Quando vai fazer um teste de perícia, você pode gastar 2 PM para substituí-la por Misticismo (isso permite fazer testes de perícias que exijam treinamento mesmo sem ser treinado nelas). A cada vez que usar este poder novamente na mesma cena, você fica fatigado (essa condição é cumulativa e o afeta mesmo que você seja imune a ela).',
   ] },
-  { id: 'dist-vazio-exercitar-os-musculos-arcanos', nome: 'Exercitar os Músculos Arcanos', grupo: 'distincao', livro: 'herois', pagina: 176,
+  { id: 'dist-vazio-exercitar-os-musculos-arcanos', nome: 'Exercitar os Músculos Arcanos', grupo: 'distincao', livro: 'herois', pagina: 177,
     tags: 'Mago da Ordem do Vazio', distincao: 'mago-da-ordem-do-vazio', marca: false, deus: null, magica: false,
     preReq: 'Magia Experimental', custo: null, quadro: null, texto: [
     '“A magia é uma arte que deve ser domada como uma fera.”',
     'Você pode executar uma rápida série de exercícios mágicos, evocando o treinamento de seus fundamentos arcanos. O custo da sua próxima magia lançada nessa cena diminui em –1 PM (cumulativo com outras reduções de custo). A cada vez que usar este poder novamente na mesma cena, você fica fatigado (essa condição é cumulativa e o afeta mesmo que você seja imune a ela).',
   ] },
-  { id: 'dist-vazio-ingrediente-secreto', nome: 'Ingrediente Secreto', grupo: 'distincao', livro: 'herois', pagina: 176,
+  { id: 'dist-vazio-ingrediente-secreto', nome: 'Ingrediente Secreto', grupo: 'distincao', livro: 'herois', pagina: 177,
     tags: 'Mago da Ordem do Vazio', distincao: 'mago-da-ordem-do-vazio', marca: false, deus: null, magica: false,
     preReq: 'Magia Experimental', custo: null, quadro: null, texto: [
     'As magias de um mago da Ordem do Vazio têm algo a mais.',
     'Quando lança uma magia de dano que permita um teste de resistência, você pode gastar PM (limitados pelo número de poderes da distinção que você possui) para infundi-la com mana em estado bruto. Para cada PM gasto, cada criatura que falhar no teste de resistência sofre +2d6 pontos de dano de essência.',
   ] },
-  { id: 'dist-vazio-inovacao-particular', nome: 'Inovação Particular', grupo: 'distincao', livro: 'herois', pagina: 176,
+  { id: 'dist-vazio-inovacao-particular', nome: 'Inovação Particular', grupo: 'distincao', livro: 'herois', pagina: 177,
     tags: 'Mago da Ordem do Vazio', distincao: 'mago-da-ordem-do-vazio', marca: false, deus: null, magica: false,
     preReq: 'Magia Experimental', custo: null, quadro: null, texto: [
     '“Cada mago tem seu método, e a criatividade é um escudo contra a intervenção alheia.”',
@@ -1891,13 +1891,13 @@
   //  Potencializar) fica no poder Conjuração Magibélica. Escalam
   //  Conjurador Encouraçado (Defesa), Conjuração Magibélica (nº de
   //  técnicas) e Infantaria Arcana (dano). Nenhum ✦.
-  { id: 'dist-batalha-armamento-esoterico', nome: 'Armamento Esotérico', grupo: 'distincao', livro: 'herois', pagina: 178,
+  { id: 'dist-batalha-armamento-esoterico', nome: 'Armamento Esotérico', grupo: 'distincao', livro: 'herois', pagina: 180,
     tags: 'Mago de Batalha de Wynlla', distincao: 'mago-de-batalha-de-wynlla', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Nas mãos de um Mago de Batalha, qualquer item esotérico é uma arma.',
     'Quando você usa um item esotérico para lançar uma magia, a CD para resistir a ela aumenta em +1.',
   ] },
-  { id: 'dist-batalha-conjurador-encouracado', nome: 'Conjurador Encouraçado', grupo: 'distincao', livro: 'herois', pagina: 178,
+  { id: 'dist-batalha-conjurador-encouracado', nome: 'Conjurador Encouraçado', grupo: 'distincao', livro: 'herois', pagina: 180,
     tags: 'Mago de Batalha de Wynlla', distincao: 'mago-de-batalha-de-wynlla', marca: false, deus: null, magica: false,
     preReq: 'habilidade de classe Magias, lançar magias arcanas de 2º círculo, treinado em Misticismo, Arcano de Batalha', custo: null, quadro: null, texto: [
     'Como uma fortaleza móvel, o Mago de Batalha avança implacável, despejando morte e destruição.',
@@ -1941,19 +1941,19 @@
   //  mundanos e céticos do Colégio Real (não podem ser devotos). Escalam
   //  Medicina Avançada (usos por dia), Medicina Preventiva (PV e
   //  resistência) e Saúde Perfeita (PM). Nenhum ✦.
-  { id: 'dist-medico-ciencias-medicas', nome: 'Ciências Médicas', grupo: 'distincao', livro: 'herois', pagina: 182,
+  { id: 'dist-medico-ciencias-medicas', nome: 'Ciências Médicas', grupo: 'distincao', livro: 'herois', pagina: 183,
     tags: 'Médico de Salistick', distincao: 'medico-de-salistick', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Para aqueles formados no Colégio Real, a medicina é uma ciência fundamentada na lógica e na razão.',
     'Você pode usar Inteligência como atributo-chave de Cura (em vez de Sabedoria). Se já faz isso por outro efeito, em vez disso recebe +2 nessa perícia.',
   ] },
-  { id: 'dist-medico-medicina-avancada', nome: 'Medicina Avançada', grupo: 'distincao', livro: 'herois', pagina: 182,
+  { id: 'dist-medico-medicina-avancada', nome: 'Medicina Avançada', grupo: 'distincao', livro: 'herois', pagina: 183,
     tags: 'Médico de Salistick', distincao: 'medico-de-salistick', marca: false, deus: null, magica: false,
     preReq: 'Foco em Perícia (Cura), Medicina', custo: null, quadro: null, texto: [
     'Aplicando estudo e ciência a seus procedimentos, os membros do Colégio Real alcançam além das fronteiras da medicina artoniana.',
     'Cada dado de cura de seu poder Medicina aumenta para d10. Além disso, para cada dois outros poderes da distinção que você possui, pode usar esse poder mais uma vez por criatura a cada dia.',
   ] },
-  { id: 'dist-medico-acompanhamento-medico', nome: 'Acompanhamento Médico', grupo: 'distincao', livro: 'herois', pagina: 182,
+  { id: 'dist-medico-acompanhamento-medico', nome: 'Acompanhamento Médico', grupo: 'distincao', livro: 'herois', pagina: 183,
     tags: 'Médico de Salistick', distincao: 'medico-de-salistick', marca: false, deus: null, magica: false,
     preReq: 'Medicina Avançada', custo: null, quadro: null, texto: [
     'Acostumado a praticar seu ofício sob pressão, um médico de Salistick aprende a agir rapidamente.',
@@ -1981,37 +1981,37 @@
   //  Mestre Bêbado (p. 183–186) — 1 marca + 5 poderes. Artista marcial
   //  tamuraniano que luta bêbado. A marca (goles) e quase todos os
   //  poderes escalam. Nenhum ✦.
-  { id: 'dist-bebado-felicidade-engarrafada', nome: 'Felicidade Engarrafada', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-felicidade-engarrafada', nome: 'Felicidade Engarrafada', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. O mestre bêbado nunca dispensa um traguinho.',
     'Você possui um recipiente (uma garrafa, odre ou equivalente) que ocupa 0,5 espaço e comporta 5 goles de bebida, +2 goles para cada poder da distinção que você possuir. Se estiver empunhando o recipiente, você pode gastar uma ação de movimento para tomar um gole da bebida e ganhar 1 PM temporário. Seu recipiente recupera todos os goles de bebida ao amanhecer, apesar de você nunca se lembrar de como conseguiu mais bebida… Essa bebida não provoca penalidades, mas também não conta como água para saciar fome e sede (Tormenta20, p. 319). A critério do mestre, essa bebida pode ser compartilhada com outros personagens em situações de interpretação, mas não fornece nenhum bônus para eles e não pode ser alterada de nenhuma forma.',
   ] },
-  { id: 'dist-bebado-logica-alcoolica', nome: 'Lógica Alcoólica', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-logica-alcoolica', nome: 'Lógica Alcoólica', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: false, deus: null, magica: false,
     preReq: 'treinado em Fortitude e Luta, Briga ou Estilo Desarmado', custo: null, quadro: null, texto: [
     'Quando o mestre bêbado entra em combate, ninguém sabe como ele vai lutar... Nem ele mesmo!',
     'No início de cada rodada, você recebe um dos benefícios a seguir, que dura por 1 rodada. Role 1d6: 1) +2 em testes de ataque; 2) +2 em rolagens de dano; 3) +3m de deslocamento; 4) +2 na Defesa; 5) +2 na margem de ameaça com ataques desarmados; 6) +2 em testes de resistência. Para cada dois outros poderes da distinção, esses bônus aumentam em +1 (ou +1,5m).',
   ] },
-  { id: 'dist-bebado-bafo-de-troll', nome: 'Bafo de Troll', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-bafo-de-troll', nome: 'Bafo de Troll', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: false, deus: null, magica: false,
     preReq: 'Lógica Alcoólica', custo: null, quadro: null, texto: [
     'O hálito do mestre bêbado é capaz de fazer Megalokk perder o apetite.',
     'Você pode gastar uma ação padrão e tomar um gole do seu recipiente para expelir um hálito horrível contra uma criatura adjacente. O alvo fica enjoado por 1d4+1 rodadas (Fort CD Con + número de poderes da distinção que você possui reduz para 1 rodada). Criaturas com Faro sofrem –5 no teste de Fortitude.',
   ] },
-  { id: 'dist-bebado-bafo-de-dragao', nome: 'Bafo de Dragão', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-bafo-de-dragao', nome: 'Bafo de Dragão', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: false, deus: null, magica: false,
     preReq: 'Con 3, Bafo de Troll', custo: null, quadro: null, texto: [
     'O hálito do mestre bêbado pode ser inflamável!',
     'Uma vez por rodada, você pode gastar uma ação de movimento e beber um número de goles do seu recipiente (limitado pelo número de poderes da distinção que você possui) para desferir um sopro flamejante num cone de 9m. Criaturas na área sofrem 2d6 pontos de dano de fogo por gole e ficam em chamas (Reflexos CD Con + número de poderes da distinção que você possui reduz à metade e evita a condição).',
   ] },
-  { id: 'dist-bebado-bebida-revigorante', nome: 'Bebida Revigorante', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-bebida-revigorante', nome: 'Bebida Revigorante', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: false, deus: null, magica: false,
     preReq: 'Lógica Alcoólica', custo: null, quadro: null, texto: [
     '“Eu bebo pra ficar mal, se fosse pra ficar bem eu tomava remédio!”',
     'Você pode gastar uma ação de movimento e tomar um gole do seu recipiente para recuperar 4d6 PV ou remover uma condição entre abalado, alquebrado, apavorado, atordoado, cego, confuso, enfeitiçado, esmorecido, exausto, fatigado, frustrado, pasmo ou surdo. Quando usa este poder, você pode beber goles adicionais (limitados pelo número de poderes da distinção que você possui) para remover uma condição adicional ou aumentar a cura em +2d6 PV.',
   ] },
-  { id: 'dist-bebado-luta-ridicula', nome: 'Luta Ridícula', grupo: 'distincao', livro: 'herois', pagina: 185,
+  { id: 'dist-bebado-luta-ridicula', nome: 'Luta Ridícula', grupo: 'distincao', livro: 'herois', pagina: 186,
     tags: 'Mestre Bêbado', distincao: 'mestre-bebado', marca: false, deus: null, magica: false,
     preReq: 'treinado em Enganação, Lógica Alcoólica', custo: null, quadro: null, texto: [
     'É difícil levar a sério um inimigo que está caindo de bêbado.',
@@ -2022,13 +2022,13 @@
   //  cozinham monstros. O quadro Ingredientes Monstruosos fica em Tudo
   //  que Há de Bom. Escalam Tudo que Há de Bom, Banquete de Aventureiros
   //  e Guardar num potinho. Nenhum ✦.
-  { id: 'dist-cozinheiro-panela-de-estimacao', nome: 'Panela de Estimação', grupo: 'distincao', livro: 'herois', pagina: 187,
+  { id: 'dist-cozinheiro-panela-de-estimacao', nome: 'Panela de Estimação', grupo: 'distincao', livro: 'herois', pagina: 188,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Nas mãos de um mestre cozinheiro, utensílios de cozinha ganham novas utilidades.',
     'Você recebe uma arma ou escudo com o qual seja proficiente, que pode ser usado como instrumentos de cozinheiro e fornece +2 em Ofício (cozinheiro). Se perder esse item, você pode comprar ou produzir outro com 1 dia e o gasto de T$ 100.',
   ] },
-  { id: 'dist-cozinheiro-tudo-que-ha-de-bom', nome: 'Tudo que Há de Bom', grupo: 'distincao', livro: 'herois', pagina: 187,
+  { id: 'dist-cozinheiro-tudo-que-ha-de-bom', nome: 'Tudo que Há de Bom', grupo: 'distincao', livro: 'herois', pagina: 188,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: false, deus: null, magica: false,
     preReq: 'Foco em Perícia (Ofício [cozinheiro])', custo: null,
     quadro: { titulo: 'Ingredientes Monstruosos', texto: [
@@ -2045,25 +2045,25 @@
     '“Açúcar, tempero... O que mais está faltando?”',
     'Você pode coletar e usar ingredientes monstruosos em seus pratos (veja o quadro). Quando você fabrica um prato especial, pode adicionar 1 ingrediente monstruoso à receita, +1 ingrediente diferente para cada dois outros poderes da distinção que possui.',
   ] },
-  { id: 'dist-cozinheiro-a-moda-da-casa', nome: 'À Moda da Casa', grupo: 'distincao', livro: 'herois', pagina: 187,
+  { id: 'dist-cozinheiro-a-moda-da-casa', nome: 'À Moda da Casa', grupo: 'distincao', livro: 'herois', pagina: 188,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: false, deus: null, magica: false,
     preReq: 'Tudo que Há de Bom', custo: null, quadro: null, texto: [
     '“...metade com pimenta, metade sem, e um terço sem cebola…”',
     'Você pode preparar pratos especiais que combinam os efeitos de dois pratos diferentes — por exemplo, um caldo com os efeitos combinados de um prato de aventureiro e uma sopa de peixe. Fazer isso demora o mesmo tempo que um prato normal, mas consome os ingredientes de ambos e usa a mais alta CD para fabricar entre eles. Além disso, sempre que uma receita pedir um ingrediente específico, você pode substituí-lo por um ingrediente monstruoso.',
   ] },
-  { id: 'dist-cozinheiro-banquete-de-aventureiros', nome: 'Banquete de Aventureiros', grupo: 'distincao', livro: 'herois', pagina: 188,
+  { id: 'dist-cozinheiro-banquete-de-aventureiros', nome: 'Banquete de Aventureiros', grupo: 'distincao', livro: 'herois', pagina: 189,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: false, deus: null, magica: false,
     preReq: 'três poderes da distinção', custo: null, quadro: null, texto: [
     '“Comida faz mais do que sustentar — ela conecta. Memórias. Sentimentos. Pessoas. E, conectados, somos mais fortes.”',
     'Uma vez por tempo entre aventuras, você pode gastar uma quantidade de ingredientes monstruosos igual ao número de poderes da distinção que possui para preparar um banquete para seu grupo. Os participantes desse banquete recebem, durante a próxima aventura, uma quantidade de dados de auxílio (d6) igual à quantidade de ingredientes gastos no banquete. Sempre que fizer um teste de perícia, você pode gastar 1 dado de auxílio e adicionar o resultado como bônus no teste. Se 3 ou mais ingredientes diferentes forem usados no banquete, os dados de auxílio tornam-se d8.',
   ] },
-  { id: 'dist-cozinheiro-guardar-num-potinho', nome: 'Guardar num Potinho', grupo: 'distincao', livro: 'herois', pagina: 188,
+  { id: 'dist-cozinheiro-guardar-num-potinho', nome: 'Guardar num Potinho', grupo: 'distincao', livro: 'herois', pagina: 189,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: false, deus: null, magica: false,
     preReq: 'À Moda da Casa', custo: null, quadro: null, texto: [
     '“Manda dois pra viagem!”',
     'Quando prepara um prato especial, você pode gastar 1 ingrediente monstruoso adicional. Se fizer isso, ao fim da refeição você pode embalar os restos do prato na forma de um lanche — que pode ser consumido com uma ação padrão e fornece os mesmos benefícios do prato original. Lanches duram 1 dia por poder da distinção.',
   ] },
-  { id: 'dist-cozinheiro-mise-en-place', nome: 'Mise en Place', grupo: 'distincao', livro: 'herois', pagina: 188,
+  { id: 'dist-cozinheiro-mise-en-place', nome: 'Mise en Place', grupo: 'distincao', livro: 'herois', pagina: 189,
     tags: 'Mestre Cozinheiro', distincao: 'mestre-cozinheiro', marca: false, deus: null, magica: false,
     preReq: 'Tudo que Há de Bom', custo: null, quadro: null, texto: [
     '“Eu já disse que julienne é corte na vertical! NA VERTICAL!”',
@@ -2085,19 +2085,19 @@
     'O poder dos gênios aflora diante de um desejo sincero.',
     'A redução de custo de suas magias lançadas com a habilidade Desejos muda para –2 PM.',
   ] },
-  { id: 'dist-desejos-o-segundo-desejo', nome: 'O Segundo Desejo', grupo: 'distincao', livro: 'herois', pagina: 191,
+  { id: 'dist-desejos-o-segundo-desejo', nome: 'O Segundo Desejo', grupo: 'distincao', livro: 'herois', pagina: 192,
     tags: 'Mestre dos Desejos', distincao: 'mestre-dos-desejos', marca: false, deus: null, magica: true,
     preReq: 'O Primeiro Desejo', custo: null, quadro: null, texto: [
     'O poder dos desejos desbloqueia conhecimentos que um mestre dos desejos jamais imaginava possuir.',
     'Uma vez por rodada, um aliado pode gastar uma ação livre para pedir que você lance uma magia arcana de 1º círculo que você não conheça. Até o fim do seu próximo turno, você pode lançar essa magia.',
   ] },
-  { id: 'dist-desejos-o-ultimo-desejo', nome: 'O Último Desejo', grupo: 'distincao', livro: 'herois', pagina: 191,
+  { id: 'dist-desejos-o-ultimo-desejo', nome: 'O Último Desejo', grupo: 'distincao', livro: 'herois', pagina: 192,
     tags: 'Mestre dos Desejos', distincao: 'mestre-dos-desejos', marca: false, deus: null, magica: true,
     preReq: 'O Segundo Desejo, realizar três desejos grandiosos', custo: null, quadro: null, texto: [
     'Não há nada mais forte que um desejo.',
     'Uma vez por aventura, você pode lançar a magia Desejo sem pagar seu custo em PM (mas você ainda precisa pagar outros custos da magia, como sacrifício de PM). Você só pode usar esta habilidade em resposta a um pedido feito por um aliado desde seu último turno.',
   ] },
-  { id: 'dist-desejos-genio-da-lampada', nome: 'Gênio da Lâmpada', grupo: 'distincao', livro: 'herois', pagina: 191,
+  { id: 'dist-desejos-genio-da-lampada', nome: 'Gênio da Lâmpada', grupo: 'distincao', livro: 'herois', pagina: 192,
     tags: 'Mestre dos Desejos', distincao: 'mestre-dos-desejos', marca: false, deus: null, magica: true,
     preReq: 'O Primeiro Desejo, Refúgio', custo: null, quadro: null, texto: [
     'Além de uma morada, a lâmpada é um refúgio, um lugar onde o mestre dos desejos pode descansar.',
@@ -2153,37 +2153,37 @@
   //  Mosqueteiro de Rishantor (p. 195–198) — 1 marca + 5 poderes.
   //  Espadachins honrados e ostensivos de Ahlen. Não escala pelo nº de
   //  poderes (efeitos fixos ou limiar). Nenhum ✦ (Valentia é simulada).
-  { id: 'dist-mosqueteiro-equipamento-real', nome: 'Equipamento Real', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-equipamento-real', nome: 'Equipamento Real', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. O equipamento de um Mosqueteiro de Rishantor deveria ser um deboche. Mas é ostentado com orgulho.',
     'Você recebe um tabardo, um florete ou rapieira e um chapéu emplumado (veja o Capítulo 3). Enquanto você estiver usando esses itens, recebe um bônus de +1 em Diplomacia, testes de ataque, rolagens de dano e na Defesa. Você não pode ser devoto de divindades capazes de canalizar energia negativa e deve seguir algum código de conduta (como Código de Honra). Se violá-lo, além das consequências normais, não poderá usar seus poderes de mosqueteiro até recuperar seus PM.',
   ] },
-  { id: 'dist-mosqueteiro-mestre-esgrimista', nome: 'Mestre Esgrimista', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-mestre-esgrimista', nome: 'Mestre Esgrimista', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: false, deus: null, magica: false,
     preReq: 'proficiência com armas marciais, Estilo de Uma Arma', custo: null, quadro: null, texto: [
     'Por suas restrições de equipamento, o Mosqueteiro treina sua esgrima mais que qualquer um.',
     'Seu multiplicador de crítico com florete e rapieira aumenta em +1. Além disso, quando faz um ataque com uma dessas armas, você pode gastar 1 PM para rolar dois dados e usar o melhor resultado.',
   ] },
-  { id: 'dist-mosqueteiro-heroismo-galante', nome: 'Heroísmo Galante', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-heroismo-galante', nome: 'Heroísmo Galante', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: false, deus: null, magica: false,
     preReq: 'treinado em Reflexos, Mestre Esgrimista', custo: null, quadro: null, texto: [
     'Um Mosqueteiro não hesita em defender um inocente, mesmo que isso custe sua vida.',
     'Quando um aliado adjacente é alvo de um ataque, você pode gastar 1 PM para se tornar o alvo do ataque, que então é resolvido normalmente. Se você tiver todos os poderes da distinção, quando um aliado em alcance curto é alvo de um ataque, você pode gastar 3 PM para se deslocar até um espaço adjacente a ele e ao atacante (desde que tenha um caminho desimpedido) e se tornar o alvo do ataque. Você só pode usar este poder uma vez por rodada e ele requer liberdade de movimentos; você não pode usá-lo se estiver de armadura pesada ou na condição imóvel.',
   ] },
-  { id: 'dist-mosqueteiro-um-por-todos', nome: 'Um por Todos', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-um-por-todos', nome: 'Um por Todos', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: false, deus: null, magica: false,
     preReq: 'Mestre Esgrimista', custo: null, quadro: null, texto: [
     'O Mosqueteiro sabe trabalhar em equipe como ninguém.',
     'Quando você faz um teste para ajudar (exceto para ataques), o bônus que você fornece aumenta em +2. Além disso, uma vez por rodada, quando acerta um ataque de florete ou rapieira em um inimigo, você pode usar o resultado desse ataque como um teste para ajudar um ataque de um aliado feito contra esse inimigo até a próxima rodada.',
   ] },
-  { id: 'dist-mosqueteiro-todos-por-um', nome: 'Todos Por Um', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-todos-por-um', nome: 'Todos Por Um', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: false, deus: null, magica: false,
     preReq: 'Duelo, Um por Todos', custo: null, quadro: null, texto: [
     'Quando podem confiar em seus aliados, os Mosqueteiros se tornam imbatíveis.',
     'Quando você usa Duelo, pode gastar +1 PM para cada aliado a sua escolha em alcance curto (limitado pelo seu Carisma). Aliados escolhidos também recebem os benefícios de Duelo contra o alvo (mas perdem-no se atacarem outro oponente).',
   ] },
-  { id: 'dist-mosqueteiro-valentia', nome: 'Valentia', grupo: 'distincao', livro: 'herois', pagina: 197,
+  { id: 'dist-mosqueteiro-valentia', nome: 'Valentia', grupo: 'distincao', livro: 'herois', pagina: 198,
     tags: 'Mosqueteiro de Rishantor', distincao: 'mosqueteiro-de-rishantor', marca: false, deus: null, magica: false,
     preReq: 'Mestre Esgrimista, dois outros poderes da distinção', custo: null, quadro: null, texto: [
     'Um Mosqueteiro de Rishantor não teme nenhum perigo.',
@@ -2195,13 +2195,13 @@
   //  em Fabricar Mutagênicos. Escalam Fabricar Mutagênicos (tipos e
   //  limite ativo) e Organismo Reagente. Nenhum ✦ (mutagênicos são
   //  magia SIMULADA).
-  { id: 'dist-mutagenista-preparacao-corporal', nome: 'Preparação Corporal', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-preparacao-corporal', nome: 'Preparação Corporal', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Tendo estudado os textos zarkhassianos, o mutagenista prepara seu corpo para receber seus preparados.',
     'Você recebe +2 em Fortitude e Ofício (alquimista).',
   ] },
-  { id: 'dist-mutagenista-fabricar-mutagenicos', nome: 'Fabricar Mutagênicos', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-fabricar-mutagenicos', nome: 'Fabricar Mutagênicos', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: false, deus: null, magica: false,
     preReq: 'treinado em Fortitude e Ofício (alquimista)', custo: null,
     quadro: { titulo: 'Mutagênicos', texto: [
@@ -2220,25 +2220,25 @@
     'O mutagenista desenvolve suas primeiras fórmulas.',
     'Você pode fabricar e usar tonificantes (veja o quadro Mutagênicos). Para cada dois outros poderes da distinção, você pode fabricar e usar respectivamente energizantes e despersonalizantes.',
   ] },
-  { id: 'dist-mutagenista-ingestao-rapida', nome: 'Ingestão Rápida', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-ingestao-rapida', nome: 'Ingestão Rápida', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: false, deus: null, magica: false,
     preReq: 'Fabricar Mutagênicos', custo: null, quadro: null, texto: [
     'Preparados são a chave do poder do mutagenista.',
     'Uma vez por rodada, você pode ingerir uma poção ou preparado como ação livre.',
   ] },
-  { id: 'dist-mutagenista-mutagenia-adicional', nome: 'Mutagenia Adicional', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-mutagenia-adicional', nome: 'Mutagenia Adicional', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: false, deus: null, magica: false,
     preReq: 'Fabricar Mutagênicos', custo: null, quadro: null, texto: [
     'Através de exercícios e fórmulas especiais, o mutagenista aumenta a tolerância de seu corpo a alterações.',
     'Seu limite de mutagênicos ativos aumenta em +1.',
   ] },
-  { id: 'dist-mutagenista-potencializar-mutagenicos', nome: 'Potencializar Mutagênicos', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-potencializar-mutagenicos', nome: 'Potencializar Mutagênicos', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: false, deus: null, magica: false,
     preReq: 'Organismo Reagente', custo: null, quadro: null, texto: [
     'Com a experimentação, o mutagenista desenvolve formas ainda mais eficientes de alterar seu corpo.',
     'O efeito básico de seus mutagênicos se torna seu efeito de exaurir (você ainda pode exauri-lo com efeitos cumulativos).',
   ] },
-  { id: 'dist-mutagenista-organismo-reagente', nome: 'Organismo Reagente', grupo: 'distincao', livro: 'herois', pagina: 200,
+  { id: 'dist-mutagenista-organismo-reagente', nome: 'Organismo Reagente', grupo: 'distincao', livro: 'herois', pagina: 201,
     tags: 'Mutagenista', distincao: 'mutagenista', marca: false, deus: null, magica: false,
     preReq: 'Mutagenia Adicional', custo: null, quadro: null, texto: [
     'O corpo do mutagenista se torna um laboratório.',
@@ -2249,7 +2249,7 @@
   //  das planícies que rejeitam magia e autoridade. A marca traz o quadro
   //  O Código do Pistoleiro. Escala só Rápido no Gatilho (Iniciativa).
   //  Nenhum ✦.
-  { id: 'dist-pistoleiro-honra-do-pistoleiro', nome: 'Honra do Pistoleiro', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-honra-do-pistoleiro', nome: 'Honra do Pistoleiro', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: true, deus: null, magica: false,
     preReq: null, custo: null,
     quadro: { titulo: 'O Código do Pistoleiro', texto: [
@@ -2260,37 +2260,37 @@
     'Marca da distinção. “Em Smokestone, a honra é fundamental. Você é respeitado de acordo com seus atos e todos acreditam naquilo que você os faz acreditar.”',
     'Você recebe +2 em rolagens de dano com armas de fogo leves e de uma mão. Contudo, você passa a seguir o Código do Pistoleiro (veja o quadro).',
   ] },
-  { id: 'dist-pistoleiro-rapido-no-gatilho', nome: 'Rápido no Gatilho', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-rapido-no-gatilho', nome: 'Rápido no Gatilho', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'proficiência com armas de fogo, Saque Rápido', custo: null, quadro: null, texto: [
     '“Você chama o infeliz para um duelo, olha bem nos olhos, saca primeiro e manda ele para o reino dos pés-juntos.”',
     'Você recebe +2 em Iniciativa para cada poder da distinção que possui e, se for o primeiro na iniciativa, seus inimigos ficam desprevenidos contra você nessa rodada. Além disso, seu multiplicador de crítico contra criaturas desprevenidas aumenta em +1.',
   ] },
-  { id: 'dist-pistoleiro-balada-do-pistoleiro', nome: 'Balada do Pistoleiro', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-balada-do-pistoleiro', nome: 'Balada do Pistoleiro', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'Morrer não é Muita Vida', custo: null, quadro: null, texto: [
     '“Vou dar a vocês uma última chance de desistir...”',
     'Se estiver empunhando uma ou mais armas de fogo, você pode gastar uma ação completa e uma quantidade de PM a sua escolha (limitada pela quantidade de munição dessas armas) para desferir uma série de disparos com elas. Faça um ataque à distância contra cada inimigo a sua escolha, até um limite de inimigos igual ao total de PM gastos. Então faça uma única rolagem de dano com um dado extra de dano do mesmo tipo e aplique-a em cada inimigo atingido.',
   ] },
-  { id: 'dist-pistoleiro-buscar-cobertura', nome: 'Buscar Cobertura', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-buscar-cobertura', nome: 'Buscar Cobertura', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'Rápido no Gatilho', custo: null, quadro: null, texto: [
     '“Um pistoleiro sabe a hora de atirar e a hora de correr.”',
     'Uma vez por rodada, você pode gastar 1 PM para se mover até uma cobertura que possa alcançar com seu deslocamento (desde que tenha um caminho desimpedido até ela).',
   ] },
-  { id: 'dist-pistoleiro-fornecedor-de-smokestone', nome: 'Fornecedor de Smokestone', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-fornecedor-de-smokestone', nome: 'Fornecedor de Smokestone', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'Rápido no Gatilho', custo: null, quadro: null, texto: [
     '“Eu conheço um cara…”',
     'Quando chega em uma comunidade equivalente a uma vila ou maior, você pode gastar 2 PM para fazer um teste de Carisma (CD 10). Se passar, enquanto estiver nessa comunidade, pode comprar armas de fogo de qualquer tipo e suas munições com 20% de desconto (não cumulativo com barganha e outros descontos) e pode conseguir qualquer cuidado ou manutenção necessários para essas armas.',
   ] },
-  { id: 'dist-pistoleiro-morrer-nao-e-muita-vida', nome: 'Morrer não é Muita Vida', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-morrer-nao-e-muita-vida', nome: 'Morrer não é Muita Vida', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'Buscar Cobertura', custo: null, quadro: null, texto: [
     '“A vida é dura, mas eu sou mais.”',
     'Você aprendeu a se defender com o que tem. Quando se move 6m ou mais, você recebe +2 na Defesa e em Reflexos. Além disso, carrega um amuleto da sorte, como um tibar ou uma garrafinha de metal, que já salvou sua vida mais de uma vez. Uma vez por cena, quando sofre dano que o levaria a 0 PV ou menos, você pode ignorar esse dano.',
   ] },
-  { id: 'dist-pistoleiro-viajante-das-planicies', nome: 'Viajante das Planícies', grupo: 'distincao', livro: 'herois', pagina: 203,
+  { id: 'dist-pistoleiro-viajante-das-planicies', nome: 'Viajante das Planícies', grupo: 'distincao', livro: 'herois', pagina: 204,
     tags: 'Pistoleiro de Smokestone', distincao: 'pistoleiro-de-smokestone', marca: false, deus: null, magica: false,
     preReq: 'treinado em Cavalgar, Rápido no Gatilho', custo: null, quadro: null, texto: [
     '“Você não trouxe um cavalo a menos, trouxe dois a mais…”',
@@ -2300,25 +2300,25 @@
   //  Professor de Magia (p. 204–207) — 1 marca + 5 poderes. Docentes da
   //  Academia Arcana. Escalam Pedagogia Mágica (usos por aluno) e Orgulho
   //  do Mestre (PM temporários). ✦: Pena e Pergaminho (marca).
-  { id: 'dist-professor-pena-e-pergaminho', nome: 'Pena e Pergaminho', grupo: 'distincao', livro: 'herois', pagina: 206,
+  { id: 'dist-professor-pena-e-pergaminho', nome: 'Pena e Pergaminho', grupo: 'distincao', livro: 'herois', pagina: 207,
     tags: 'Professor de Magia', distincao: 'professor-de-magia', marca: true, deus: null, magica: true,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Wynna e Tanna-Toh sorriem para aqueles que se dedicam ao ensino.',
     'Você aprende e pode lançar uma magia de adivinhação, arcana ou divina, a sua escolha, de qualquer círculo a que tenha acesso.',
   ] },
-  { id: 'dist-professor-pedagogia-magica', nome: 'Pedagogia Mágica', grupo: 'distincao', livro: 'herois', pagina: 206,
+  { id: 'dist-professor-pedagogia-magica', nome: 'Pedagogia Mágica', grupo: 'distincao', livro: 'herois', pagina: 207,
     tags: 'Professor de Magia', distincao: 'professor-de-magia', marca: false, deus: null, magica: false,
     preReq: 'lançar magias de 2º círculo, Foco em Perícia (Misticismo)', custo: null, quadro: null, texto: [
     'Um professor de magia domina meios peculiares de transmissão do conhecimento.',
     'Você pode gastar 1 hora e 1 PM para lecionar para uma quantidade de alunos igual à sua Inteligência. Escolha uma de suas magias de 1º círculo. Até o próximo dia, cada aluno pode lançar essa magia uma única vez, pagando seu custo normal (atributo-chave Inteligência). Para cada outros dois poderes da distinção que você possui, cada aluno pode lançar a magia “aprendida” uma vez adicional no mesmo dia. Se o aluno já conhecia essa magia, pode lançá-la esse número de vezes com custo diminuído em –1 PM.',
   ] },
-  { id: 'dist-professor-introducao-a-magia', nome: 'Introdução à Magia', grupo: 'distincao', livro: 'herois', pagina: 206,
+  { id: 'dist-professor-introducao-a-magia', nome: 'Introdução à Magia', grupo: 'distincao', livro: 'herois', pagina: 207,
     tags: 'Professor de Magia', distincao: 'professor-de-magia', marca: false, deus: null, magica: false,
     preReq: 'Pedagogia Mágica', custo: null, quadro: null, texto: [
     'Alunos nessa etapa de aprendizado precisam de tutoria mais próxima e atenta.',
     'Você e seus aliados em alcance curto recebem +2 em Misticismo e Vontade. Além disso, sempre que você lança uma magia, o custo das magias de seus aliados diminui em –1 PM por 1 rodada.',
   ] },
-  { id: 'dist-professor-demonstracoes-praticas', nome: 'Demonstrações Práticas', grupo: 'distincao', livro: 'herois', pagina: 206,
+  { id: 'dist-professor-demonstracoes-praticas', nome: 'Demonstrações Práticas', grupo: 'distincao', livro: 'herois', pagina: 207,
     tags: 'Professor de Magia', distincao: 'professor-de-magia', marca: false, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Nessa fase do aprendizado, exemplos práticos falam mais alto do que qualquer outra coisa…',
@@ -2341,37 +2341,37 @@
   //  Império de Tauron (o box "O Curso de Honra" é lore, não vira quadro).
   //  Escalam Cofres Fundos (fundos e itens), Apoio Popular (nível dos
   //  parceiros), Inocência Convicta e Um Minotauro de Bem. Nenhum ✦.
-  { id: 'dist-senador-retorica-impecavel', nome: 'Retórica Impecável', grupo: 'distincao', livro: 'herois', pagina: 208,
+  { id: 'dist-senador-retorica-impecavel', nome: 'Retórica Impecável', grupo: 'distincao', livro: 'herois', pagina: 209,
     tags: 'Senador', distincao: 'senador', marca: true, deus: null, magica: false,
     preReq: null, custo: null, quadro: null, texto: [
     'Marca da distinção. Enquanto as legiões lutam com gládios e escudos, o senador luta com palavras.',
     'Você recebe +2 em Nobreza e pode usar Carisma como atributo-chave dessa perícia (em vez de Inteligência).',
   ] },
-  { id: 'dist-senador-cofres-fundos', nome: 'Cofres Fundos', grupo: 'distincao', livro: 'herois', pagina: 209,
+  { id: 'dist-senador-cofres-fundos', nome: 'Cofres Fundos', grupo: 'distincao', livro: 'herois', pagina: 210,
     tags: 'Senador', distincao: 'senador', marca: false, deus: null, magica: false,
     preReq: 'treinado em Diplomacia e Nobreza', custo: null, quadro: null, texto: [
     'Um senador que trabalha para o povo é a garantia de impostos bem gastos.',
     'Uma vez por aventura, você pode receber fundos do Senado. Faça um teste de Carisma com um bônus de +4 por poder da distinção. Você recebe um número de tibares de ouro igual ao resultado do teste. Se tiver pelo menos três poderes da distinção, também pode requisitar um item mágico menor, que deve ser devolvido (ou reembolsado) ao Senado no fim da aventura. Se tiver cinco poderes da distinção, o item requisitado pode ser médio. O uso deste poder é condicionado ao local onde você se encontra e a sua possibilidade de contactar o Senado ou seus representantes.',
   ] },
-  { id: 'dist-senador-apoio-popular', nome: 'Apoio Popular', grupo: 'distincao', livro: 'herois', pagina: 209,
+  { id: 'dist-senador-apoio-popular', nome: 'Apoio Popular', grupo: 'distincao', livro: 'herois', pagina: 210,
     tags: 'Senador', distincao: 'senador', marca: false, deus: null, magica: false,
     preReq: 'Um Minotauro de Bem', custo: null, quadro: null, texto: [
     'A voz do povo é a voz do Senado.',
     'Você pode usar o poder Autoridade Feudal (Tormenta20, p. 79). Se já o possui, pode conclamar dois parceiros pagando os custos de cada um. Para cada dois outros poderes da distinção, o nível desses parceiros aumenta em um (de iniciante para veterano, de veterano para mestre).',
   ] },
-  { id: 'dist-senador-deliberacao-desnorteante', nome: 'Deliberação Desnorteante', grupo: 'distincao', livro: 'herois', pagina: 209,
+  { id: 'dist-senador-deliberacao-desnorteante', nome: 'Deliberação Desnorteante', grupo: 'distincao', livro: 'herois', pagina: 210,
     tags: 'Senador', distincao: 'senador', marca: false, deus: null, magica: false,
     preReq: 'Cofres Fundos', custo: null, quadro: null, texto: [
     'Sua argumentação complexa e intrincada é capaz de deixar seus adversários sem reação.',
     'Quando usa uma habilidade que exige um teste de Vontade, você pode gastar 1 PM. Se fizer isso, as criaturas que falharem nesse teste ficam pasmas por 1 rodada (uma vez por cena).',
   ] },
-  { id: 'dist-senador-inocencia-convicta', nome: 'Inocência Convicta', grupo: 'distincao', livro: 'herois', pagina: 209,
+  { id: 'dist-senador-inocencia-convicta', nome: 'Inocência Convicta', grupo: 'distincao', livro: 'herois', pagina: 210,
     tags: 'Senador', distincao: 'senador', marca: false, deus: null, magica: false,
     preReq: 'Um Minotauro de Bem', custo: null, quadro: null, texto: [
     '“É uma mentira da Legião Imperial! Mentira da Legião Imperial! Mentira!”',
     'Quando falha em um teste de resistência, você pode gastar 2 PM para rolar novamente, usando Nobreza em vez da perícia original, com um bônus igual ao total de poderes da distinção que você possui.',
   ] },
-  { id: 'dist-senador-um-minotauro-de-bem', nome: 'Um Minotauro de Bem', grupo: 'distincao', livro: 'herois', pagina: 209,
+  { id: 'dist-senador-um-minotauro-de-bem', nome: 'Um Minotauro de Bem', grupo: 'distincao', livro: 'herois', pagina: 210,
     tags: 'Senador', distincao: 'senador', marca: false, deus: null, magica: false,
     preReq: 'Cofres Fundos', custo: null, quadro: null, texto: [
     'Um senador é reconhecido como um membro honrado e prestigioso da sociedade.',
