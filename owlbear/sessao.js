@@ -262,9 +262,12 @@ export async function criarArea(cfg) {
     .layer('DRAWING').visible(vis).name('Área: ' + nome).metadata(meta);
   if (cfg.presa && cfg.noToken) b = b.attachedTo(cfg.noToken).disableAttachmentBehavior(['ROTATION', 'SCALE']);
   const area = b.build();
-  //  o rótulo fica na PONTA do cone e da linha (não sai do lugar quando ela gira)
+  //  o rótulo: na borda de cima do círculo e do quadrado; no MEIO do cone e da
+  //  linha (15/12/2026). Ele vai preso sem girar junto (o texto não deita):
+  //  quando a área gira, o fundo do mestre o leva de volta ao meio (fundo.js)
   const quadrada = cfg.forma === 'quadrado' || cfg.forma === 'cubos';
   const alto = md.f.forma === 'circulo' ? md.f.r : md.f.forma === 'poligono' && quadrada ? md.f.pontos[2][1] : 0;
+  const meio = pecas.length ? null : L.lugarDoRotulo({ forma: md.f.forma, feitio: cfg.forma, pontos: md.f.pontos, x: pos.x, y: pos.y, rot: md.rot });
   const itens = [area];
   //  🧩 as outras peças: o mesmo desenho, presas à 1ª (andam, giram e saem com ela)
   for (const p of pecas.slice(1)) {
@@ -276,7 +279,7 @@ export async function criarArea(cfg) {
   let comTexto = true;
   try { comTexto = await OBR.player.hasPermission('TEXT_CREATE'); } catch (e) {}
   if (comTexto) {
-    itens.push(buildLabel().plainText(L.rotuloDaArea(dados, vez)).position({ x: pos.x, y: pos.y - alto })
+    itens.push(buildLabel().plainText(L.rotuloDaArea(dados, vez)).position(meio || { x: pos.x, y: pos.y - alto })
       .pointerDirection('DOWN').pointerWidth(0).pointerHeight(0).fontSize(13).fontWeight(700).fillColor('#ffffff').padding(4)
       .backgroundColor('#24283b').backgroundOpacity(0.85).cornerRadius(6).maxViewScale(2.5).minViewScale(0.6)
       .attachedTo(area.id).disableAttachmentBehavior(['ROTATION', 'SCALE']).layer('TEXT').locked(true).disableHit(true).visible(vis)

@@ -1090,6 +1090,23 @@ test('lógica: 📏 o alcance pela métrica da cena — e a área presa dentro d
   assert.deepEqual(L.contornoH(2, 'MANHATTAN'), { forma: 'poligono', pontos: [[2, 0], [0, 2], [-2, 0], [0, -2]] });
   assert.deepEqual(L.contornoH(3, 'EUCLIDEAN'), { forma: 'circulo', r: 3 });
 });
+// 🏷 (15/12/2026, a guardada do rótulo) o nome no MEIO do cone e da linha, onde
+// quer que a área esteja girada ou esticada; o círculo e o quadrado não mudam
+test('lógica: 🏷 o rótulo vai ao meio do cone e da linha, girados ou esticados', async () => {
+  const L = await logica();
+  const geo = (feitio, m, extra) => Object.assign({ feitio, x: 1000, y: 500, rot: 0, escala: { x: 1, y: 1 } }, L.formaDaArea(feitio, m, 100, 50), extra);
+  //  cone de 9 m: cantos (50,0) (950,−450) (950,450) → o meio a 650 da ponta
+  assert.deepEqual(L.lugarDoRotulo(geo('cone', 9)), { x: 1650, y: 500 });
+  assert.deepEqual(L.lugarDoRotulo(geo('cone', 9, { rot: 90 })), { x: 1000, y: 1150 }, 'girado 90°: o meio desce junto');
+  assert.deepEqual(L.lugarDoRotulo(geo('cone', 9, { rot: 180 })), { x: 350, y: 500 });
+  assert.deepEqual(L.lugarDoRotulo(geo('cone', 9, { escala: { x: 2, y: 2 } })), { x: 2300, y: 500 }, 'esticado: o meio vai junto');
+  assert.deepEqual(L.lugarDoRotulo(geo('linha', 6)), { x: 1350, y: 500 }, 'a linha: o meio dela');
+  assert.equal(L.lugarDoRotulo(geo('circulo', 6)), null, 'o círculo fica como era');
+  assert.equal(L.lugarDoRotulo(geo('quadrado', 6)), null, 'o quadrado também');
+  assert.equal(L.lugarDoRotulo(Object.assign(geo('cone', 9), { forma: 'multi' })), null, 'a de várias peças também');
+  assert.equal(L.lugarDoRotulo(Object.assign(geo('cone', 9), { x: NaN })), null);
+  assert.equal(L.lugarDoRotulo(null), null);
+});
 test('lógica: 📐 o RAIO é a metade — e o cone e a linha nascem na borda de quem lança', async () => {
   const L = await logica();
   //  6 m de raio, 100 unidades por metro: 600 de raio = 1200 de ponta a ponta (8 quadrados)

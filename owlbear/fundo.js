@@ -347,7 +347,7 @@ async function conferirAreas(tokensComCaixa) {
     const atras = [];
     return Object.assign(a, { dentro: L.quemEstaDentro(a, tokensComCaixa, mesa, a.lado, paredes, atras), atras });
   });
-  if (papel === 'GM') { largarSumidas(); tirarFixas(); }
+  if (papel === 'GM') { largarSumidas(); tirarFixas(); await alinharRotulos(areasAgora); }
   //  🎯 pedido novo na cena: as rolagens da sala saem de novo, com ele em `fe`
   if (anotarRqs(areasAgora.map(a => a.rq))) agendar();
   contarAreas();
@@ -355,6 +355,24 @@ async function conferirAreas(tokensComCaixa) {
   await cobrarAreas();
   clearTimeout(esperaArea);
   esperaArea = setTimeout(() => { fila = fila.then(mandarAlvos).catch(e => console.warn('[grifos] área:', e)); }, 600);
+}
+//  🏷 (15/12/2026) O RÓTULO NO MEIO DO CONE E DA LINHA. Ele vai preso à área sem
+//  girar junto (texto deitado não se lê); então a alça de girar do Owlbear o
+//  deixava para trás. A cada mudança da cena o mestre o leva de volta ao meio
+//  da forma (L.lugarDoRotulo) — só o que saiu do lugar, e a mudança que isso
+//  causa já o encontra no lugar (não fica em roda).
+async function alinharRotulos(areas) {
+  const alvo = {};
+  for (const a of areas) { const p = L.lugarDoRotulo(a); if (p) alvo[a.id] = p; }
+  if (!Object.keys(alvo).length) return;
+  try {
+    const labs = await OBR.scene.items.getItems(i => !!(i.metadata && i.metadata[L.K.AREATXT] && alvo[i.metadata[L.K.AREATXT].area]));
+    const fora = labs.filter(i => { const p = alvo[i.metadata[L.K.AREATXT].area]; return Math.hypot(i.position.x - p.x, i.position.y - p.y) > 2; });
+    if (!fora.length) return;
+    await OBR.scene.items.updateItems(fora.map(i => i.id), its => {
+      for (const it of its) { const p = alvo[it.metadata[L.K.AREATXT].area]; if (p) it.position = { x: p.x, y: p.y }; }
+    });
+  } catch (e) { console.warn('[grifos] rótulo da área:', e && e.message); }
 }
 //  🔥 A MAGIA DA FICHA CAIU NO MAPA (03/12/2026, ideia 3): mirar não custa nada;
 //  a área que nasce com custo (`pm`) e com a ficha de quem lançou (`fp`) faz o

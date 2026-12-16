@@ -866,6 +866,18 @@ function mundoDaArea(lx, ly, area) {
   const x = lx * sx, y = ly * sy;
   return [area.x + x * Math.cos(rad) - y * Math.sin(rad), area.y + x * Math.sin(rad) + y * Math.cos(rad)];
 }
+//  🏷 (15/12/2026, a guardada do rótulo) onde o nome fica: no MEIO do cone e da
+//  linha (o centro dos cantos: no cone, a 2/3 da ponta, onde ele já é largo) e
+//  não na ponta. `area` = a geometria (geometriaDaArea, ou o molde na hora de
+//  nascer, com `feitio` = cone | linha). O círculo, o quadrado e a de várias
+//  peças: null (o rótulo fica onde nasceu, na borda de cima).
+export function lugarDoRotulo(area) {
+  if (!area || area.forma !== 'poligono' || (area.feitio !== 'cone' && area.feitio !== 'linha')) return null;
+  const p = (area.pontos || []).filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (p.length < 3 || !Number.isFinite(area.x) || !Number.isFinite(area.y)) return null;
+  const [x, y] = mundoDaArea(p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length, area);
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+}
 function dentroDoPoligono(lx, ly, p) {
   let dentro = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
