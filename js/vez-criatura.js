@@ -330,18 +330,22 @@
   //  `o`: { gl: { g, linha, texto, habM }, cena, vez, rodada, alvos, alvoK, abertos, saidas, ligado, podePassar }
   function htmlCapanga(o) {
     const g = o.gl.g, l = o.gl.linha || { nome: g.nome, morto: false };
+    //  🐾 (59) a mini-ficha desta linha: o PV dela (quem tem mais de 1) e as condições
+    const mb = (g.membros || []).find(x => x.linha === (o.gl.linha && o.gl.linha.id)) || null;
     const alvo = (o.alvos || []).find(a => a.k === o.alvoK) || null;
     const chegou = !!(g.rodada && o.rodada && o.rodada === g.rodada);
     const opc = [`<option value="">— sem alvo (só rolar) —</option>`].concat((o.alvos || []).map(a =>
       `<option value="${esc(a.k)}"${a.k === (alvo && alvo.k) ? ' selected' : ''}>${a.t === 'f' ? '🧑' : '👹'} ${esc(a.nome)}</option>`)).join('');
     const fatos = [
-      g.defesa != null ? '🛡 Defesa <strong>' + g.defesa + '</strong>' : '',
-      g.pv ? '<strong>1 PV</strong>' : '',
+      g.defesa != null ? '🛡 Defesa <strong>' + (g.nula ? 'nula' : g.defesa) + '</strong>' : '',
+      g.pv > 1 && mb ? '❤ <strong>' + mb.pv + '</strong>/' + g.pv + ' PV' : g.pv ? '<strong>' + g.pv + ' PV</strong>' : '',
       g.desloc ? '🦶 ' + esc(String(g.desloc).replace('.', ',')) + ' m' : '',
     ].filter(Boolean);
-    const notas = [g.falham ? 'Falham em todo teste oposto ou de resistência.' : '', g.imune ? 'Imunes a ' + esc(g.imune) + '.' : '',
+    const notas = [mb && mb.cond.length ? 'Condições: ' + esc(mb.cond.join(', ')) + '.' : '',
+      g.falham ? 'Falham em todo teste oposto ou de resistência.' : g.menos ? 'Nos testes, os valores de ' + esc(g.deNome || 'quem invocou') + ' −' + g.menos + '.' : '',
+      g.imune ? 'Imunes a ' + esc(g.imune) + '.' : '',
       g.somem ? 'Somem quando morrem ou no fim da cena.' : ''].filter(Boolean);
-    const tipo = g.tipo ? ' de ' + g.tipo : '';
+    const tp = (mb && mb.tipo) || g.tipo || '', tipo = tp ? ' de ' + tp : '';
     return `
       <div class="ga-modal-cab vc-cab">
         <span>🐾 ${o.vez ? 'Vez de ' : ''}${esc(l.nome)}${o.vez && o.rodada ? ' · rodada ' + o.rodada : ''}</span>
@@ -357,11 +361,11 @@
       ${g.dano ? `
       <div class="vc-bloco">
         <h3 class="vc-tit">${g.enxame ? 'Enxame' : 'Ação padrão'}</h3>
-        <p class="vc-nota">${g.enxame ? 'O dano da habilidade enxame: ' + esc(g.dano + tipo) + '.' : 'Causa ' + esc(g.dano + tipo) + ' numa criatura adjacente, sem rolar ataque.'}</p>
+        <p class="vc-nota">${g.enxame ? 'O dano da habilidade enxame: ' + esc(g.dano + tipo) + '.' : 'Causa ' + esc(g.dano + tipo) + ' ' + (g.area ? 'em ' + esc(g.area) : 'numa criatura adjacente') + ', sem rolar ataque.'}</p>
         ${(o.alvos || []).length ? `<label class="vc-alvo">🎯 Alvo
           <select class="vc-sel" data-vc-alvo>${opc}</select></label>` : ''}
         <div class="vc-linha">
-          <button type="button" class="ga-btn-sec vc-b" data-vc="cap-dano" title="Rolar o dano e anunciar no log">💥 ${esc(g.dano)}${g.tipo ? ' ' + esc(g.tipo) : ''}</button>
+          <button type="button" class="ga-btn-sec vc-b" data-vc="cap-dano" title="Rolar o dano e anunciar no log">💥 ${esc(g.dano)}${tp ? ' ' + esc(tp) : ''}</button>
           ${alvo ? `<button type="button" class="ga-btn-sec vc-b vc-b--aplicar" data-vc="cap-aplicar"
                   title="${esc('Rolar o dano e mandar para ' + alvo.nome + ': ' + (alvo.t === 'f' ? 'a ficha recebe e o jogador confere a RD' : 'sai do PV do card'))}">💥 e aplicar em ${esc(alvo.nome)}</button>` : ''}
         </div>
@@ -464,7 +468,9 @@
     const c = C(), ini = I();
     const gl = c && c.grupoDaLinha ? c.grupoDaLinha(atual.linha) : null;
     if (!gl) return '';
-    const lista = alvos('');
+    //  🐾 (59) a mini-ficha desta linha não é alvo dela mesma
+    const eu = (gl.g.membros || []).find(x => x.linha === atual.linha);
+    const lista = alvos(eu ? eu.id : '');
     if (atual.alvo && !lista.some(a => a.k === atual.alvo)) atual.alvo = '';
     const vez = !!(ini && ini.linhaDaVez && ini.linhaDaVez() === atual.linha);
     return htmlCapanga({
@@ -486,6 +492,9 @@
   }
 
   function abrir(id, sozinho) {
+    //  🐾 (59) a mini-ficha de um capanga abre a caixa 🐾 da linha dele
+    const c = C(), mb = c && c.membro ? c.membro(String(id)) : null;
+    if (mb) return mb.linha ? abrirLinha(mb.linha, sozinho) : false;
     if (!window.GA_abrirModal || !dados(String(id))) return false;
     //  a mesma criatura já aberta: só repinta (o 🐉 de novo não empilha caixas)
     if (atual && atual.overlay && atual.overlay.isConnected && !atual.linha && atual.id === String(id)) { repintar(); return true; }
@@ -667,8 +676,9 @@
       return repintar();
     }
     if (acao === 'cap-dano' || acao === 'cap-aplicar') {
-      const alvo = acao === 'cap-aplicar' ? alvos('').find(a => a.k === atual.alvo) || null : null;
-      const r = c.danoDoCapanga ? c.danoDoCapanga(g.id, l.nome, alvo ? String(alvo.nome).slice(0, 60) : '') : null;
+      const eu = (g.membros || []).find(x => x.linha === atual.linha) || null;
+      const alvo = acao === 'cap-aplicar' ? alvos(eu ? eu.id : '').find(a => a.k === atual.alvo) || null : null;
+      const r = c.danoDoCapanga ? c.danoDoCapanga(g.id, l.nome, alvo ? String(alvo.nome).slice(0, 60) : '', eu ? eu.tipo : '') : null;
       if (!r) { dizer(l.nome + ': não deu para rolar (o grupo mudou?)'); return repintar(); }
       let msg = r.msg;
       if (alvo) {
@@ -713,6 +723,9 @@
   // ═══ A VEZ CHEGOU NUMA CRIATURA (js/iniciativa.js) ═════════════════
   function aviso(id, rodada, chave) {
     if (!ligado()) return false;
+    //  🐾 (59) a linha do capanga leva o id da mini-ficha dele: a vez é a caixa 🐾
+    const c = C(), mb = c && c.membro ? c.membro(String(id)) : null;
+    if (mb) return mb.linha ? avisoLinha(mb.linha, rodada, chave) : false;
     const k = String(chave || '') || String(id) + ':' + (rodada || 0);
     if (k === ultimaChave) return false;
     ultimaChave = k;

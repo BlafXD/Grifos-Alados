@@ -800,6 +800,17 @@ test('🐾 a caixa da vez do capanga: Defesa, 1 PV, o dano com alvo, o aviso de 
   //  o enxame no lugar da ação padrão
   h = V._htmlCapanga(Object.assign({}, base, { gl: Object.assign({}, base.gl, { g: Object.assign({}, g, { enxame: true }) }) }));
   assert.match(h, /<h3 class="vc-tit">Enxame<\/h3>/);
+  //  🐾 (16/12/2026, ideia 59) a mini-ficha da linha: o PV dela, as condições,
+  //  o tipo de cada um e o dano em área
+  const wyrm = Object.assign({}, g, { nome: 'wyrms', pv: 40, tipo: undefined, tipos: ['fogo', 'frio'], area: 'cone de 6 m', falham: false, menos: 5,
+    membros: [{ k: 2, id: 'cg1-k2', linha: 'r3', nome: 'Wyrm 3 (fogo)', pv: 25, max: 40, cond: ['Abalado'], tipo: 'fogo' }] });
+  h = V._htmlCapanga(Object.assign({}, base, { gl: Object.assign({}, base.gl, { g: wyrm }) }));
+  assert.match(h, /❤ <strong>25<\/strong>\/40 PV/);
+  assert.match(h, /Condições: Abalado\./);
+  assert.match(h, /Nos testes, os valores de Feiticeiro −5\./);
+  assert.match(h, /Causa 1d4\+1 de fogo em cone de 6 m, sem rolar ataque\./);
+  assert.match(h, /data-vc="cap-dano"[^>]*>💥 1d4\+1 fogo<\/button>/);
+  assert.match(V._htmlCapanga(Object.assign({}, base, { gl: Object.assign({}, base.gl, { g: Object.assign({}, g, { defesa: 0, nula: true }) }) })), /🛡 Defesa <strong>nula<\/strong>/);
 });
 
 test('🐾 o painel de quem invocou lista os grupos em campo (só os que estão na Iniciativa)', () => {
@@ -967,8 +978,11 @@ test('🐾 "conjura quatro": a quantidade escrita vira botão, só com o molde i
     falham: true, somem: true, hab: 'Erguer Ossadas' }]);
   //  o número em algarismo também
   assert.equal(inv(OSSADAS.replace('quatro', '4'))[0].dado, '4');
-  //  sem o molde (muitos PV, nada de "1 PV"), não há botão: é criatura inteira
-  assert.deepEqual(inv('Golem (Completa) O feiticeiro conjura um golem Enorme em um espaço desocupado em alcance curto. Ele tem For 9, Des 1, 90 PV, Defesa 30.'), []);
+  //  🐾 (16/12/2026, ideia 59) com a mini-ficha, o capanga de ficha cheia entra
+  //  (cada um com o seu PV); sem Defesa e PV no texto, não há botão
+  assert.deepEqual(inv('Golem (Completa) O feiticeiro conjura um golem Enorme em um espaço desocupado em alcance curto. Ele tem For 9, Des 1, 90 PV, Defesa 30.'),
+    [{ dado: '1', nome: 'golem Enorme', mod: 1, fixo: true, for: 9, defesa: 30, pv: 90, hab: 'Golem' }]);
+  assert.deepEqual(inv('Golem (Completa) O feiticeiro conjura um golem Enorme em um espaço desocupado em alcance curto. Ele tem For 9, Des 1.'), []);
   assert.deepEqual(inv('Tempestade (Padrão) O feiticeiro invoca uma tempestade que cobre a área. Quem estiver nela tem Des 2, Defesa 10 e 1 PV.'), [], 'sem espaço nem alcance depois do nome: não é capanga');
   //  o dado continua como era (e quem tem vez própria fica com ela, mesmo esperando ordem)
   const tr = inv(RATAZANAS.replace('e desaparecem', 'não agem sem receber uma ordem e desaparecem'))[0];

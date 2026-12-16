@@ -277,7 +277,7 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp, usos } = {}) {
+function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp, usos, capangas } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
   const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [], uso: [] };
   const window = {
@@ -300,6 +300,8 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
       ],
       aplicar: (id, acao) => { feitos.combate.push([id, acao]); return '−' + (acao.dano || 0) + ' PV'; },
       rolarDoMapa: (id, o) => { feitos.rolar.push([id, json(o)]); return rolarResp ? rolarResp(o) : { msg: '🎲 rolou' }; },
+      //  🐾 (16/12/2026, ideia 59) as mini-fichas dos capangas
+      ehCapanga: capangas ? id => capangas.indexOf(id) >= 0 : undefined,
       //  ⟳ (12/12/2026, ideia 51) os usos das habilidades da criatura
       usosDe: () => json(usos || []), usoCurto: (h, u) => (h && h.li ? { lm: 'recarga: movimento', u: u && !u.livre ? 'descarregada' : '', rc: '⟳ Recarregar (movimento)' } : null),
       usarPeloNome: (id, n) => { feitos.uso.push(['usar', id, n]); return n === 'Mordida' ? null : '⟳ ' + n + ': descarregada'; },
@@ -1453,6 +1455,27 @@ test('ponte: ⚔ "atacar e aplicar" — o dano de cada tipo vai ao alvo (o jogad
   assert.equal(x({ ct: 'bh', rk: 'dano' }), '🎲 rolou', 'o "ap" só vale no ataque');
   assert.deepEqual(p.feitos.rolar.map(([, o]) => [o.k, o.aplicar, o.contra && o.contra.nome]),
     [['atq', true, 'Bhardo'], ['atq', true, 'Ogro'], ['atq', true, 'Aliado'], ['atq', false, null], ['dano', false, null]]);
+});
+test('ponte: 🐾 o 💥 do capanga com alvo já vai ao alvo — ele não rola ataque (ideia 59)', async () => {
+  const p = ponte({
+    capangas: ['cg_a-k0'],
+    rolarResp: o => (o.aplicar ? { msg: '💥 Esqueleto 1 (dano): 7 de trevas', danos: [{ valor: 7, tipo: 'trevas' }], ataque: 'dano', semAtaque: true } : { msg: '💥 rolou' }),
+    criaturas: [{ id: 'cg_a-k0', nome: 'Esqueleto 1', pv: { atual: 1, max: 1 }, condicoes: [], desloc: 9, morto: false,
+      ficha: { defesa: 15, ataques: [{ nome: 'Dano', corpo: true, bonus: '', dado: '2d8', dentro: '2d8 trevas', semAtaque: true }, { nome: 'Enxame', dado: '1d6', semAtaque: true, area: 'cone de 6 m' }] } },
+    { id: 'c3', nome: 'Ogro', pv: { atual: 40, max: 50 }, condicoes: [], desloc: 12, morto: false, ficha: { defesa: 15 } }],
+    fichas: [{ id: 'bh', dono: 'ana', minha: false, nome: 'Bhardo', pv: { atual: 18, max: 30 }, pm: { atual: 4, max: 9 }, desloc: 9, condicoes: [], livres: [], defesa: 19 }] });
+  await espera();
+  //  o resumo: o ataque do capanga sai marcado (o card mostra só o 💥), com a área quando há
+  const m = p.banco.pegar('mesas/s1/owlbear/' + p.chave + '/mesa');
+  assert.deepEqual(m.criaturas['cg_a-k0'].fx.at, [{ n: 'Dano', c: 1, b: '', d: '2d8', x: '2d8 trevas', sa: 1 }, { n: 'Enxame', b: '', d: '1d6', sa: 1, ae: 'cone de 6 m' }]);
+  const x = v => p.O._executar(Object.assign({ tipo: 'rolar', em: 1, alvo: { t: 'c', id: 'cg_a-k0', n: 'Esqueleto 1' }, rk: 'dano', ri: 0, ap: true }, v));
+  assert.equal(x({ ct: 'c3' }), '💥 Esqueleto 1 (dano): 7 de trevas · Ogro: −7 PV', 'a criatura: direto no card');
+  assert.deepEqual(json(p.feitos.combate), [['c3', { porQue: 'Esqueleto 1 · dano', dano: 7, tipoDano: 'trevas' }]]);
+  assert.equal(x({ ct: 'bh' }), '💥 Esqueleto 1 (dano): 7 de trevas · Bhardo: enviado (o jogador confere o dano de trevas)', 'o jogador confere a RD');
+  assert.equal(x({ ct: 'c3', ap: undefined }), '💥 rolou', 'sem o "e aplicar": só rola');
+  assert.equal(x({ ct: 'c3', alvo: { t: 'c', id: 'c3', n: 'Ogro' } }), '💥 rolou', 'o 💥 de uma criatura comum não aplica (ela rola ataque)');
+  assert.deepEqual(p.feitos.rolar.map(([id, o]) => [id, o.k, o.aplicar, o.contra && o.contra.nome]),
+    [['cg_a-k0', 'dano', true, 'Ogro'], ['cg_a-k0', 'dano', true, 'Bhardo'], ['cg_a-k0', 'dano', false, null], ['c3', 'dano', false, null]]);
 });
 test('regras: 🐉 o pedido "rolar" do Owlbear', { skip: SEM }, () => {
   const b = bancoR();

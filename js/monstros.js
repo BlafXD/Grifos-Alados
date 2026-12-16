@@ -3040,6 +3040,10 @@
     n = n.replace(/\s*\([^)]*$/, '');           // parêntese que o ponto final cortou no meio
     n = n.replace(/,[\s\S]*$/, '');             // "…, que saem de becos, bueiros…"
     n = n.replace(/\s+(?:que\s+)?surgem$/i, ''); // sobra do "… e surgem em espaços…"
+    n = n.replace(/\s+que$/i, '');               // (16/12/2026) "… kobolds que" do "surgem"
+    //  (16/12/2026) "6 capangas dragões campeões": o nome é o que vem depois
+    //  ("capangas da irmandade" e o "1d4+1 capangas" do mercador ficam)
+    n = n.replace(/^capangas?\s+(?!d[aeo]s?\b)(?=\S)/i, '');
     return n.trim();
   }
 
@@ -3058,27 +3062,67 @@
     //  "For, Des, Con…", sem Defesa no meio, e não casa aqui. (16/12/2026) O
     //  For pode faltar: as sombras do lich têm "Des 4, Defesa 35 e todos os
     //  outros atributos nulos".
-    const st = /\b(?:For\s+([–-]?)\s*(\d+)\s*,\s*)?Des\s+[–-]?\s*\d+\s*,\s*Defesa\s+(\d+)/i.exec(t);
-    const antes = st ? t.slice(0, st.index) : t, depois = st ? t.slice(st.index) : '';
-    if (st) { if (st[2] != null) o.for = (st[1] ? -1 : 1) * parseInt(st[2], 10); o.defesa = parseInt(st[3], 10); }
-    if (/^[^.]*?\b1\s*PV\b/i.test(depois)) o.pv = 1;
+    //  (16/12/2026) "Defesa nula": as serpentes do lagash são acertadas sempre
+    const st = /\b(?:For\s+([–-]?)\s*(\d+)\s*,\s*)?Des\s+[–-]?\s*\d+\s*,\s*Defesa\s+(\d+|nula)/i.exec(t);
+    //  🐾 (16/12/2026, ideia 59) o capanga de ficha cheia muda a ordem: o monstro
+    //  da velha bruxa tem "Defesa 31, …, For 7, Des 2, 75 PV" e os dragões do
+    //  avatar de Kally "For 5, Des 1, 110 PV, Defesa 32". Sem o bloco de sempre,
+    //  a Defesa e os PV valem em qualquer ponto da linha, mas só os dois juntos;
+    //  e o dano e o deslocamento, que vêm antes ou depois, valem na linha toda.
+    const dS = st ? null : /\bDefesa\s+(\d+)/i.exec(t), pS = st ? null : /\b(\d+)\s*PV\b/.exec(t);
+    const solto = !!(dS && pS);
+    const antes = st ? t.slice(0, st.index) : t, depois = st ? t.slice(st.index) : solto ? t : '';
+    if (st) {
+      if (st[2] != null) o.for = (st[1] ? -1 : 1) * parseInt(st[2], 10);
+      if (/^nula$/i.test(st[3])) { o.defesa = 0; o.nula = true; } else o.defesa = parseInt(st[3], 10);
+      //  o "1 PV" (ou "75 PV") logo depois, na mesma frase
+      const pv = /^[^.]*?\b(\d+)\s*PV\b/i.exec(depois);
+      if (pv) o.pv = parseInt(pv[1], 10);
+    } else if (solto) {
+      o.defesa = parseInt(dS[1], 10); o.pv = parseInt(pS[1], 10);
+      const f = /\bFor\s+([–-]?)\s*(\d+)/i.exec(t);
+      if (f) o.for = (f[1] ? -1 : 1) * parseInt(f[2], 10);
+    }
     const dado = '(\\d+d\\d+(?:\\s*[+\\-–]\\s*\\d+)?)';
-    const dn = new RegExp('\\bcausar\\s+' + dado + '\\s+pontos?\\s+de\\s+dano\\s+de\\s+([a-zà-úç]+)', 'i').exec(antes);
+    //  "causar", e (16/12/2026) "cause"/"causa" dos capangas de ficha cheia
+    const dn = new RegExp('\\bcaus(?:ar|e|a)\\s+' + dado + '\\s+pontos?\\s+de\\s+dano\\s+de\\s+([a-zà-úç]+)', 'i').exec(antes);
     const ex = dn ? null : new RegExp('\\benxame\\s*\\(\\s*' + dado + '\\s*,\\s*([a-zà-úç]+)\\s*\\)', 'i').exec(antes);
     const d = dn || ex;
-    if (d) { o.dano = d[1].replace(/–/g, '-').replace(/\s+/g, ''); o.tipo = d[2].toLowerCase(); if (ex) o.enxame = true; }
-    const dl = /\bdeslocamento\s+(\d+(?:,\d+)?)\s*m\b/i.exec(antes);
+    if (d) {
+      o.dano = d[1].replace(/–/g, '-').replace(/\s+/g, ''); o.tipo = d[2].toLowerCase(); if (ex) o.enxame = true;
+      //  o dano numa área ("emitir um sopro em um cone de 9m, que causa 6d12"): diz onde
+      const ar = dn ? /\bem\s+um\s+(cone|cubo|quadrado|esfera|linha)\s+de\s+(\d+(?:,\d+)?)\s*m\b[^.]{0,40}$/i.exec(antes.slice(0, dn.index)) : null;
+      if (ar) o.area = ar[1].toLowerCase() + ' de ' + ar[2] + ' m';
+      //  "dano de seu tipo de energia" (os dragões de Kally, "um de cada tipo
+      //  entre ácido, eletricidade… e trevas"): o tipo é o de cada um
+      if (o.tipo === 'seu' || o.tipo === 'sua') {
+        delete o.tipo;
+        const um = /\bum\s+de\s+cada\s+tipo\s+entre\s+([^)]+?)\s*\)/i.exec(t);
+        if (um) o.tipos = um[1].split(/\s*,\s*|\s+e\s+/).map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 12);
+      }
+    }
+    const dl = /\bdeslocamento\s+(?:de\s+(?:voo|nata[çc][ãa]o|escalada)\s+)?(\d+(?:,\d+)?)\s*m\b/i.exec(antes);
     if (dl) o.desloc = parseFloat(dl[1].replace(',', '.'));
     if (/\bfalham\s+automaticamente\s+em\s+qualquer\s+teste/i.test(depois)) o.falham = true;
+    //  "usam os valores de Narsogg com -5 para qualquer teste oposto ou de
+    //  resistência": os testes do capanga são os de quem chamou, menos isso
+    const mn = /\busam\s+os\s+valores\s+d[eoa]s?\s+.{1,40}?\s+com\s+[–-]\s*(\d+)\s+(?:em|para)\s+qualquer\s+teste/i.exec(depois);
+    if (mn) o.menos = parseInt(mn[1], 10);
     if (/\bdesaparecem\s+quando\s+(?:mort|morre|s[ãa]o\s+reduzid[ao]s\s+a\s+0\s+PV)/i.test(depois)) o.somem = true;
     //  "são imunes a X, exceto Y" ou a lista inteira de "têm imunidade a X, Y e Z" (16/12/2026)
-    const im = /\bs[ãa]o\s+imunes\s+a\s+([^,.;]+(?:,\s*exceto\s+[^,.;]+)?)/i.exec(depois) || /\bt[êe]m\s+imunidade\s+a\s+(.+?)(?=\s*[.;]|,\s*(?:e\s+)?(?:desaparecem|falham|somem|agem|n[ãa]o|t[êe]m|s[ãa]o|podem|perdem)\b)/i.exec(depois);
+    //  (a lista para antes dos atributos: "imunidade a efeitos…, For 7, Des 2")
+    const im = /\bs[ãa]o\s+imunes\s+a\s+([^,.;]+(?:,\s*exceto\s+[^,.;]+)?)/i.exec(depois) || /\bt[êe]m\s+imunidade\s+a\s+(.+?)(?=\s*[.;]|,\s*(?:e\s+)?(?:desaparecem|falham|somem|agem|n[ãa]o|t[êe]m|s[ãa]o|podem|perdem|For|Des|Defesa|\d+\s*PV)\b)/i.exec(depois);
     if (im) o.imune = im[1].trim().slice(0, 60);
     //  🐾 (16/12/2026) quem não age por conta própria ("não agem sem receber
     //  uma ordem": as sombras do lich) não ganha vez na Iniciativa; age quando
     //  quem invocou gasta a ação dele. Os trolloides do arcanista finntroll
     //  também esperam a ordem, mas "agem a partir da próxima rodada": vez própria.
-    if (/\bn[ãa]o\s+agem\s+sem\s+(?:receber\s+)?(?:uma\s+)?ordem/i.test(t) && !/\bagem\s+a\s+partir\s+d/i.test(t)) o.semVez = true;
+    //  E o monstro da velha bruxa, que só ataca quando ela "gasta uma ação
+    //  padrão para que ele…".
+    if ((/\bn[ãa]o\s+agem\s+sem\s+(?:receber\s+)?(?:uma\s+)?ordem/i.test(t) || /\bgastar\s+uma\s+a[çc][ãa]o\s+padr[ãa]o\s+para\s+que\s+(?:ele|ela|eles|elas)\b/i.test(t)) && !/\bagem\s+a\s+partir\s+d/i.test(t)) o.semVez = true;
+    //  "agem na mesma iniciativa de Narsogg": sem linha própria também, mas
+    //  agem sozinhos, na vez dele (o séquito de retornados)
+    if (/\bagem\s+na\s+mesma\s+iniciativa\s+d/i.test(t)) { o.semVez = true; o.naVez = true; }
     return o;
   }
 
@@ -3093,11 +3137,17 @@
     const b = String(bruto || ''), o = {};
     //  o nome da ficha começa em maiúscula ("veja a ficha deles na página ao lado" não é ficha)
     const vf = /\(\s*veja\s+a\s+ficha\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^)]*?)\s*\)/.exec(b);
+    //  (16/12/2026) "(veja guerreiro de chifres, em Tormenta20, p. 287)": o
+    //  jhumariel chama carvarel, e a ficha é a do livro básico, com outro nome
+    const vt = vf ? null : /\(\s*veja\s+([^,()]+?)\s*,\s*em\s+Tormenta\s*20\b/i.exec(b);
     if (vf) o.ficha = vf[1].trim().slice(0, 60);
+    else if (vt) { o.ficha = vt[1].trim().slice(0, 60); o.livro = 't20'; }
     else if (/\(\s*veja\s+Tormenta\s*20\b/i.test(b)) { o.ficha = String(nome || '').trim().slice(0, 60); o.livro = 't20'; }
     else return null;
     if (!o.ficha) return null;
-    if (/\bagem\s+no\s+turno\s+d(?:ele|ela)\b/i.test(String(linha || ''))) o.noTurno = true;
+    //  "agem assim que surgem" (a guarda do General Supremo chega no começo do
+    //  turno dele e age ali mesmo): na vez de quem chamou, sem linha própria
+    if (/\bagem\s+no\s+turno\s+d(?:ele|ela)\b|\bagem\s+assim\s+que\s+surgem\b/i.test(String(linha || ''))) o.noTurno = true;
     //  quando começam a agir: o ⏳ do 🐉 só lembra o que o texto diz (os três dizem)
     if (/\ba\s+partir\s+d[ao]\s+(?:pr[oó]xima\s+rodada|rodada\s+seguinte)/i.test(String(linha || ''))) o.proxima = true;
     return o;
@@ -3108,10 +3158,99 @@
   //  o Conjurar Mortos-Vivos do lich (Ameaças de Arton) seguem o molde do
   //  capanga, mas o verbo é "conjura" e a quantidade vem escrita ("seis"), sem
   //  dado. A quantidade fixa só entra com o molde inteiro do capanga (Des,
-  //  Defesa e 1 PV no texto): "invoca uma fúria", o zumbi Enorme de 110 PV do
-  //  lich e os dragões de 110 PV do avatar de Kally ficam de fora.
+  //  Defesa e PV no texto): "invoca uma fúria" fica de fora.
+  //  🐾 (16/12/2026, a revisão de todas as fichas que ele pediu) Entram mais
+  //  três frases e dois jeitos de achar o capanga, conferidos nas 680 fichas:
+  //  o lagash "cospe" 2d6 serpentes (de "Defesa nula"); a quantidade antes do
+  //  verbo ("5 guarda-costas de elite surgem em espaços desocupados", do
+  //  General Supremo, e os dois elementais do veneno médios da Pústula
+  //  Explosiva); o séquito que já vem junto ("acompanhado de doze
+  //  retornados", de Sislach Narsogg); o molde que mora em OUTRA ficha (o
+  //  clérigo e o alto clérigo de Kally invocam os kobolds "veja Acólito de
+  //  Kally"); e a ficha própria que tem o nome deles (os jhumariel da
+  //  Lamashtu). Com as mini-fichas (ideia 59), o capanga de ficha cheia entra
+  //  também: o monstro de 75 PV da velha bruxa e os 6 dragões de 110 PV do
+  //  avatar de Kally, cada um com o seu PV.
   const QTD_POR_EXTENSO = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
-  function invocacoesDe(cr) {
+  const QTD_RE = '(\\d+d\\d+(?:\\s*[+\\-–]\\s*\\d+)?|\\d+|uma?|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|doze)';
+  //  o verbo e a quantidade: "o acólito invoca 2d4+1 kobolds", "o lagash cospe 2d6 serpentes"
+  const RE_INVOCA = new RegExp('\\b(?:(?:in|con)voca[rm]?|conjura[rm]?|cospe[m]?)\\s+' + QTD_RE + '\\s+([^.]+?)(?:\\s+(?:que\\s+surgem\\s+)?em\\s+(?:(?:um\\s+)?espaços?\\s+(?:desocupados?|vazios?)|alcance\\s+(?:curto|médio|medio|longo))|\\.)', 'gi');
+  //  a quantidade e o "surgem" (o nome sem vírgula nem número: "Uma vez por
+  //  cena, 2d4 lobos surgem…" não lê "Uma vez por cena")
+  const RE_SURGEM = new RegExp('\\b' + QTD_RE + '\\s+([a-zà-úç][^.,;\\d]*?)\\s+surgem\\s+em\\s+(?:(?:um\\s+)?espaços?\\s+(?:desocupados?|vazios?)|alcance)', 'gi');
+  //  o séquito: "está sempre acompanhado de doze retornados"
+  const RE_ACOMP = new RegExp('\\bacompanhad[oa]s?\\s+(?:de|por)\\s+' + QTD_RE + '\\s+([^.,;]+?)\\s*[.,;]', 'gi');
+  //  o capanga de molde inteiro: a Defesa e os PV (a quantidade escrita e o séquito pedem)
+  const moldeInteiro = c => !!(c && c.defesa != null && c.pv >= 1);
+  //  "elementais do veneno médios" → "elemental do veneno médio",
+  //  "mortos-vivos" → "morto-vivo". A palavra logo depois de "de/do/da" fica
+  //  ("ninhadas de kobolds" → "ninhada de kobolds"); "voracis" também.
+  const SINGULAR = [[/ões$/, 'ão'], [/ães$/, 'ão'], [/ãos$/, 'ão'], [/ais$/, 'al'], [/éis$/, 'el'], [/óis$/, 'ol'], [/uis$/, 'ul'], [/is$/, 'is'], [/ns$/, 'm'], [/([rz])es$/, '$1'], [/s$/, '']];
+  function singularDoNome(nome) {
+    const pal = String(nome || '').trim().split(/\s+/);
+    return pal.map((w, i) => {
+      if (i > 0 && /^(?:de|do|da|dos|das)$/i.test(pal[i - 1])) return w;
+      if (/^(?:de|do|da|dos|das|e)$/i.test(w)) return w;
+      return w.split('-').map(p => {
+        if (p.length < 4) return p;
+        const r = SINGULAR.find(([re]) => re.test(p));
+        return r ? p.replace(r[0], r[1]) : p;
+      }).join('-');
+    }).join(' ');
+  }
+  //  🐾 (16/12/2026) o molde que mora em outra ficha: "O clérigo invoca 2d4+1
+  //  kobolds, (veja Acólito de Kally)" — a Defesa, o dano e o resto vêm da
+  //  invocação de mesmo nome da ficha citada; a quantidade é a desta.
+  //  { mod, de, cap } | null. Guardado por ficha+nome (o card se redesenha muito).
+  const _moldes = {};
+  function moldeEmprestado(bruto, nome) {
+    const v = /\(\s*veja\s+(?!a\s+ficha\b)([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^),]*?)\s*\)/.exec(String(bruto || ''));
+    if (!v) return null;
+    const k = chaveSemAcento(v[1]) + '|' + chaveSemAcento(nome);
+    if (Object.prototype.hasOwnProperty.call(_moldes, k)) return _moldes[k];
+    const B = _bibl();
+    const f = B && B.todas ? B.todas().find(x => x && x.def && chaveSemAcento(x.def.nome) === chaveSemAcento(v[1])) : null;
+    if (!f) { pedirBestiario(); return null; }
+    let achado = null;
+    try {
+      const r = parsearFicha(f.def.texto);
+      achado = (r && r.cr ? invocacoesDe(r.cr, true) : []).find(a => !a.ficha && chaveSemAcento(a.nome) === chaveSemAcento(nome)) || null;
+    } catch (e) { achado = null; }
+    const cap = {};
+    if (achado) CAMPOS_DO_CAPANGA.concat(['nula', 'tipos', 'menos', 'naVez']).forEach(c => { if (c !== 'hab' && achado[c] != null) cap[c] = achado[c]; });
+    return (_moldes[k] = achado ? { mod: achado.mod || 0, de: String(f.def.nome).slice(0, 60), cap: cap } : null);
+  }
+  //  🐾 (16/12/2026) o reforço que tem o nome de uma ficha dos livros ("a
+  //  Lamashtu invoca 1d6+1 jhumariel"): o nome como está, ou no singular
+  function reforcoPeloNome(nome, linha) {
+    const cands = [nome, singularDoNome(nome)].filter((x, i, a) => x && a.indexOf(x) === i);
+    for (const c of cands) {
+      const f = fichaDoReforco({ ficha: c });
+      if (f) return quandoAgem({ ficha: String(f.nome).slice(0, 60) }, linha);
+    }
+    pedirBestiario();
+    return null;
+  }
+  //  quando o reforço age: "agem no turno dele" ou "agem assim que surgem"
+  //  (sem linha própria) e "a partir da próxima rodada" (o ⏳ do 🐉)
+  function quandoAgem(o, linha) {
+    const l = String(linha || '');
+    if (/\bagem\s+no\s+turno\s+d(?:ele|ela)\b|\bagem\s+assim\s+que\s+surgem\b/i.test(l)) o.noTurno = true;
+    if (/\ba\s+partir\s+d[ao]\s+(?:pr[oó]xima\s+rodada|rodada\s+seguinte)/i.test(l)) o.proxima = true;
+    return o;
+  }
+  //  o bestiário chega sob demanda (GA_Pacotes): sem ele, o molde emprestado e
+  //  o reforço pelo nome não se acham — pede uma vez e redesenha quando chegar
+  let _pedindoBestiario = false;
+  function pedirBestiario() {
+    const P = window.GA_Pacotes;
+    if (_pedindoBestiario || !P || !P.pronto || !P.carregar || P.pronto('bestiario')) return;
+    _pedindoBestiario = true;
+    //  quando chega, o 'ga-pacote' limpa os moldes e redesenha (o ouvinte mora no init)
+    P.carregar('bestiario').catch(() => { _pedindoBestiario = false; });
+  }
+  //  `emprestando`: lendo a ficha citada por outra (sem buscar de novo)
+  function invocacoesDe(cr, emprestando) {
     //  (16/12/2026) e as magias: o Conjurar Mortos-Vivos do lich mora lá
     const texto = (typeof htmlParaTexto === 'function') ? [cr.ataques, cr.magias].map(x => htmlParaTexto(x || '')).filter(Boolean).join('\n') : '';
     if (!texto) return [];
@@ -3125,9 +3264,18 @@
     // pode... para invocar"); a criatura já pronta do livro fala na 3ª
     // ("o acólito invoca", "a nereida convoca") — os três aparecem na
     // mesma caixa de Ataque e Habilidades.
-    const re = /\b(?:(?:in|con)voca[rm]?|conjura[rm]?)\s+(\d+d\d+(?:\s*[+\-–]\s*\d+)?|\d+|uma?|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|doze)\s+([^.]+?)(?:\s+(?:que\s+surgem\s+)?em\s+(?:(?:um\s+)?espaços?\s+(?:desocupados?|vazios?)|alcance\s+(?:curto|médio|medio|longo))|\.)/gi;
-    let m;
-    while ((m = re.exec(texto))) {
+    const brutos = [];
+    [[RE_INVOCA, 'verbo'], [RE_SURGEM, 'surgem'], [RE_ACOMP, 'acomp']].forEach(([rx, forma]) => {
+      rx.lastIndex = 0;
+      let x;
+      while ((x = rx.exec(texto))) brutos.push({ m: x, forma: forma });
+    });
+    brutos.sort((a, b) => a.m.index - b.m.index);
+    //  o mesmo trecho em duas frases ("invoca 1d8+2 ninhadas de kobolds que
+    //  surgem em espaços…" é verbo E "surgem"): vale o que já entrou
+    let cobertoAte = -1;
+    for (const { m, forma } of brutos) {
+      if (m.index < cobertoAte) continue;
       const q = m[1].replace(/–/g, '-').replace(/\s+/g, ''), fixo = !/^\d+d\d+/i.test(q);
       const dado = fixo ? String(/^\d+$/.test(q) ? parseInt(q, 10) : (QTD_POR_EXTENSO[q.toLowerCase()] || 0)) : q;
       if (dado === '0') continue;
@@ -3138,22 +3286,31 @@
       // OUTRA criatura, de uma habilidade anterior no mesmo texto)
       const mod = desDoCapanga(texto.slice(m.index, m.index + 500));
       const fimL = texto.indexOf('\n', m.index), linha = texto.slice(m.index, fimL < 0 ? texto.length : fimL);
-      //  🐾 (37e) sem o Des do capanga, pode ser um reforço com ficha própria
-      const ref = mod === null && !fixo ? reforcoDoTexto(m[2], nome, linha) : null;
-      if (mod === null && !ref) continue;
-      const cap = ref ? null : capangaDoTexto(linha);
-      //  a quantidade escrita pede o molde inteiro: o lugar onde surgem e o capanga de 1 PV
-      if (fixo && !(/\bem\s+(?:(?:um\s+)?espaços?|alcance)\b/i.test(m[0]) && cap && cap.pv === 1 && cap.defesa != null)) continue;
+      let cap = mod === null ? null : capangaDoTexto(linha), ref = null, emp = null;
+      //  🐾 (37e) sem o Des do capanga (ou, fora do verbo, sem o molde
+      //  inteiro), pode ser um reforço com ficha própria — ou o molde de outra ficha
+      if (mod === null || (forma !== 'verbo' && !moldeInteiro(cap))) {
+        cap = null;
+        if (!fixo || forma === 'surgem') ref = reforcoDoTexto(m[2], nome, linha);
+        if (!ref && !emprestando && forma === 'verbo') emp = moldeEmprestado(m[2], nome);
+        if (!ref && !emp && !emprestando && forma !== 'acomp' && (!fixo || forma === 'surgem')) ref = reforcoPeloNome(nome, linha);
+        if (!ref && !emp) continue;
+        if (emp) cap = emp.cap;
+      }
+      //  a quantidade escrita pede o molde inteiro e, no verbo, o lugar onde surgem
+      if (fixo && !ref && !(moldeInteiro(cap) && (forma !== 'verbo' || /\bem\s+(?:(?:um\s+)?espaços?|alcance)\b/i.test(m[0])))) continue;
       const chave = dado + '|' + nome.toLowerCase();
       if (vistos[chave]) continue;
       vistos[chave] = 1;
       //  🐾 (37d) o capanga por inteiro, lido só da linha desta habilidade, e
       //  o nome dela (o painel 🐾 mostra o texto)
-      const a = ref ? Object.assign({ dado: dado, nome: nome }, ref) : Object.assign({ dado: dado, nome: nome, mod: mod }, fixo ? { fixo: true } : {}, cap);
+      const a = ref ? Object.assign({ dado: dado, nome: nome }, fixo ? { fixo: true } : {}, ref)
+        : Object.assign({ dado: dado, nome: nome, mod: emp ? emp.mod : mod }, fixo ? { fixo: true } : {}, cap, emp ? { emprestado: emp.de } : {});
       if (!habs) habs = habilidadesDaCriatura(cr);
       const trecho = m[0].replace(/\s+/g, ' ').slice(0, 40), h = habs.find(x => x.n && String(x.t || '').replace(/\s+/g, ' ').indexOf(trecho) >= 0);
       if (h) a.hab = String(h.n).slice(0, 60);
       achados.push(a);
+      cobertoAte = m.index + m[0].length;
     }
     return achados;
   }
@@ -3164,8 +3321,8 @@
           <div class="mz-invocar">
             ${achados.map((a, k) => `
               ${a.ficha ? `<button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
-                      title="${esc('Rola ' + a.dado + ' e põe essa quantidade de ' + a.ficha + ' (a ficha inteira) nesta cena' + (a.noTurno ? ': agem no turno de quem chamou, sem vez própria na Iniciativa' : ' e na Iniciativa que já está em andamento, cada um com o seu 1d20'))}">
-                🐾 Chamar ${esc(a.nome)} (${esc(a.dado)}) · ficha própria</button>`
+                      title="${esc((a.fixo ? 'Põe ' + a.dado + ' ' + a.ficha : 'Rola ' + a.dado + ' e põe essa quantidade de ' + a.ficha) + ' (a ficha inteira) nesta cena' + (a.noTurno ? ': agem no turno de quem chamou, sem vez própria na Iniciativa' : ' e na Iniciativa que já está em andamento, cada um com o seu 1d20'))}">
+                🐾 ${a.fixo ? esc(String(a.hab || 'Chamar').replace(/^✦\s*/, '')) + ': ' + esc(a.dado) + ' ' + esc(a.nome) : 'Chamar ' + esc(a.nome) + ' (' + esc(a.dado) + ')'} · ficha própria</button>`
               : `<button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
                       data-dado="${esc(a.dado)}" data-nome="${esc(a.nome)}" data-mod="${a.mod || 0}"
                       title="${esc(tituloDoCapanga(a))}">
@@ -3175,8 +3332,11 @@
   //  o que o botão do capanga faz, em palavras (o card e o painel 🐉)
   function tituloDoCapanga(a) {
     const quem = a.fixo ? 'Põe ' + a.dado + ' ' + a.nome : 'Rola ' + a.dado + ' e põe essa quantidade de ' + a.nome;
-    if (a.semVez) return quem + ' no pé da cena, sem vez na Iniciativa: o texto diz que só agem quando quem invocou manda. O grupo tem a Defesa, o dano e o 💀 −1';
-    return quem + ' na Iniciativa que já está em andamento (Des ' + (a.mod >= 0 ? '+' : '') + a.mod + ')' + (a.defesa != null ? '. O grupo aparece no pé da cena, com a Defesa, o dano e o 💀 −1' : '');
+    //  🐾 (59) cada um vira uma mini-ficha (o Owlbear liga um token a ela)
+    const mini = '. O grupo tem a Defesa, o dano, o 💀 −1 e uma mini-ficha de cada um' + (a.pv > 1 ? ' (' + a.pv + ' PV cada)' : '') + (a.emprestado ? '. O molde é o de ' + a.emprestado : '');
+    if (a.naVez) return quem + ' no pé da cena, sem linha na Iniciativa: o texto diz que agem na mesma iniciativa de quem chamou' + mini;
+    if (a.semVez) return quem + ' no pé da cena, sem vez na Iniciativa: o texto diz que só agem quando quem invocou manda' + mini;
+    return quem + ' na Iniciativa que já está em andamento (Des ' + (a.mod >= 0 ? '+' : '') + a.mod + ')' + (a.defesa != null ? mini : '');
   }
   // Clique no botão acima: rola na hora, anuncia no log da mesa (a mesma
   // honestidade das outras rolagens) e põe os capangas na Iniciativa AO
@@ -3218,13 +3378,19 @@
               : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
       qtd = r ? Math.max(0, Math.round(r.total)) : 0;
     }
+    //  🐾 (59) o id do grupo nasce antes das linhas: cada linha leva o id da
+    //  mini-ficha dela (a listinha 🗡 do jogador e a fila acham a Defesa por ele)
+    const gid = uid('cg');
     //  sem vez própria: só o grupo, na cena de quem invocou
     if (a.semVez) {
-      if (cr && qtd > 0) criarGrupo(cr, a, [], ini, qtd);
-      return { n: qtd, msg: '🐾 ' + a.nome + ': ' + qtd + (qtd === 1 ? ' chegou' : ' chegaram') + ' (sem vez na Iniciativa: agem quando ' + String((cr && cr.nome) || 'quem invocou') + ' manda)' };
+      if (cr && qtd > 0) criarGrupo(cr, a, [], ini, Math.min(30, qtd), gid);
+      const quem = String((cr && cr.nome) || 'quem invocou');
+      return { n: qtd, msg: '🐾 ' + a.nome + ': ' + qtd + (qtd === 1 ? ' chegou' : ' chegaram') + (a.naVez ? ' (sem linha na Iniciativa: agem na vez de ' + quem + ')' : ' (sem vez na Iniciativa: agem quando ' + quem + ' manda)') };
     }
-    const ids = qtd > 0 && ini.invocar ? ini.invocar(a.nome, qtd, a.mod) : null;
-    if (cr && Array.isArray(ids) && ids.length) criarGrupo(cr, a, ids, ini);
+    const n = Math.min(30, qtd), elos = [];
+    for (let k = 0; k < n; k++) elos.push({ criaturaId: idDoMembro(gid, k), nome: nomeDeMembro(a.nome, a.tipos, k, n) });
+    const ids = qtd > 0 && ini.invocar ? ini.invocar(a.nome, qtd, a.mod, elos) : null;
+    if (cr && Array.isArray(ids) && ids.length) criarGrupo(cr, a, ids, ini, undefined, gid);
     return { n: qtd };
   }
   function invocarPeloPainel(id, i) {
@@ -3280,9 +3446,17 @@
     }
     if (!ref) return { erro: 'A ficha «' + a.ficha + '» não está nos livros do site: ponha à mão pelo 📕 Fichas prontas.' };
     if (!onde) return { erro: 'quem chama não está numa cena do Combates' };
-    const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
-            : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
-    const qtd = Math.min(12, r ? Math.max(0, Math.round(r.total)) : 0);
+    //  (16/12/2026) "5 guarda-costas de elite": a quantidade escrita não rola
+    let qtd = 0;
+    if (a.fixo) {
+      qtd = Math.min(12, Math.max(0, parseInt(a.dado, 10) || 0));
+      const R = window.GA_Rolagens;
+      if (qtd && R && R.publicar) R.publicar({ criatura: '🐾 ' + String((cr && cr.nome) || '').slice(0, 40) + (a.hab ? ' · ' + String(a.hab).replace(/^✦\s*/, '') : ''), pericia: qtd + ' ' + a.nome, formula: String(qtd), tipo: 'chat' });
+    } else {
+      const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
+              : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
+      qtd = Math.min(12, r ? Math.max(0, Math.round(r.total)) : 0);
+    }
     if (!qtd) return { n: 0, msg: '🐾 ' + a.nome + ': o dado deu 0' };
     let rodada = 0;
     try { rodada = ini && ini.rodadaAtual ? Number(ini.rodadaAtual()) || 0 : 0; } catch (e) {}
@@ -3316,18 +3490,22 @@
   //  `c.capangas` = [{ id, de, deNome, hab, nome, n, linhas: [ids da
   //  Iniciativa], rodada, des, for, defesa, pv, desloc, dano, tipo, enxame,
   //  falham, somem, imune }]. Mora no JSON do Combates (este aparelho).
-  //  `semVez` (16/12/2026): o grupo não tem linhas na Iniciativa; `caidos` conta os 💀
-  const CAMPOS_DO_CAPANGA = ['hab', 'for', 'defesa', 'pv', 'desloc', 'dano', 'tipo', 'enxame', 'falham', 'somem', 'imune', 'semVez'];
+  //  `semVez` (16/12/2026): o grupo não tem linhas na Iniciativa (`naVez`: agem
+  //  sozinhos, na vez de quem chamou); quem caiu fica em `mortos` (o `caidos`
+  //  antigo era só a conta). (59) `nula`: Defesa nula; `tipos`: um tipo de
+  //  dano para cada um; `menos`: os testes são os de quem chamou, menos isso;
+  //  `area`: o dano cai numa área; `emprestado`: a ficha de onde veio o molde
+  const CAMPOS_DO_CAPANGA = ['hab', 'for', 'defesa', 'pv', 'desloc', 'dano', 'tipo', 'enxame', 'falham', 'somem', 'imune', 'semVez', 'nula', 'tipos', 'menos', 'naVez', 'area', 'emprestado'];
   function cenaDaCriatura(id) {
     for (const s of dados.sessoes) for (const c of (s.cenas || [])) if ((c.criaturas || []).some(x => x.id === id)) return c;
     return null;
   }
-  function criarGrupo(cr, a, ids, ini, n) {
+  function criarGrupo(cr, a, ids, ini, n, gid) {
     const c = cenaDaCriatura(cr.id);
     if (!c) return null;
     let rodada = 0;
     try { rodada = ini && ini.rodadaAtual ? Number(ini.rodadaAtual()) || 0 : 0; } catch (e) {}
-    const g = { id: uid('cg'), de: cr.id, deNome: String(cr.nome || '').slice(0, 60), nome: String(a.nome).slice(0, 60),
+    const g = { id: gid || uid('cg'), de: cr.id, deNome: String(cr.nome || '').slice(0, 60), nome: String(a.nome).slice(0, 60),
       n: n != null ? n : ids.length, linhas: ids.map(String), rodada: rodada, des: a.mod || 0 };
     CAMPOS_DO_CAPANGA.forEach(k => { if (a[k] != null && a[k] !== false && a[k] !== '') g[k] = a[k]; });
     if (!Array.isArray(c.capangas)) c.capangas = [];
@@ -3341,15 +3519,92 @@
   }
   //  o grupo como a tela o lê: quem continua de pé, pelas linhas da Iniciativa
   //  (na ordem em que foram invocados: "Kobolds 1, 2, 3…")
+  //  ── 🐾 AS MINI-FICHAS DOS CAPANGAS (16/12/2026, ideia 59, pedido dele) ──
+  //  "Ele conjura o Ergam-se e aparecem as 6 mini-fichas, e eu vinculo com os
+  //  tokens de esqueleto no Owlbear." Cada capanga do grupo é também uma
+  //  criatura pequena, com id próprio ("<grupo>-k<n>"), que entra no
+  //  emCombate(): o Owlbear liga um token a ela, a listinha 🗡 do jogador a
+  //  oferece (a linha da Iniciativa leva o id) e a fila 🗡 aplica o dano nela.
+  //  Não vira card: mora no grupo, nestes campos —
+  //    `pva` [PV de agora de cada um]: só quando o PV passa de 1
+  //    `mortos` [índices]: quem caiu no grupo sem linha (com linha, é o 💀 dela)
+  //    `cond` { índice: [chaves] }: as condições de cada um
+  const SEP_MEMBRO = '-k';
+  function idDoMembro(gid, k) { return String(gid) + SEP_MEMBRO + k; }
+  //  { g, c, k, linha } | null
+  function membroPorId(id) {
+    const m = /^(.+)-k(\d{1,2})$/.exec(String(id || ''));
+    if (!m) return null;
+    const achado = grupoPorId(m[1]), k = +m[2];
+    if (!achado || k >= (achado.g.n || 0)) return null;
+    return { g: achado.g, c: achado.c, k: k, linha: String((achado.g.linhas || [])[k] || '') };
+  }
+  function pvMaxDoGrupo(g) { return Math.max(1, Math.round(Number(g.pv) || 1)); }
+  //  os que caíram no grupo sem linha; o `caidos` antigo (só a conta) vira os últimos
+  function mortosDoGrupo(g) {
+    if (Array.isArray(g.mortos)) return g.mortos.map(Number).filter(k => k >= 0);
+    const n = g.n || 0, c = Math.min(n, Math.max(0, g.caidos || 0)), out = [];
+    for (let k = n - c; k < n; k++) out.push(k);
+    return out;
+  }
+  //  "Morto-vivo 3", "Dragão campeão (fogo)": o nome no singular, com o número
+  //  (ou o tipo de cada um, quando o texto dá um tipo para cada)
+  function nomeDeMembro(nome, tipos, k, n) {
+    const s = singularDoNome(nome), base = s.charAt(0).toUpperCase() + s.slice(1);
+    const tp = Array.isArray(tipos) && tipos.length ? tipos[k % tipos.length] : '';
+    if (tp && n <= tipos.length) return base + ' (' + tp + ')';
+    return base + (n > 1 ? ' ' + (k + 1) : '') + (tp ? ' (' + tp + ')' : '');
+  }
+  function membroVisto(g, k, nome, morto, linha) {
+    const max = pvMaxDoGrupo(g), salvo = Array.isArray(g.pva) && g.pva[k] != null && isFinite(g.pva[k]) ? Number(g.pva[k]) : max;
+    const conds = g.cond && Array.isArray(g.cond[k]) ? g.cond[k].filter(ch => COND_POR_CHAVE[ch]) : [];
+    return { k: k, id: idDoMembro(g.id, k), nome: String(nome || ''), linha: linha, morto: !!morto,
+      pv: morto ? Math.min(0, salvo) : (max > 1 ? salvo : 1), max: max,
+      conds: conds, cond: conds.map(ch => COND_POR_CHAVE[ch].nome),
+      tipo: Array.isArray(g.tipos) && g.tipos.length ? g.tipos[k % g.tipos.length] : (g.tipo || '') };
+  }
+  //  💀 este caiu (ou voltou): com linha, a marca da Iniciativa; sem, `mortos`
+  function marcarMembro(g, k, sim) {
+    if (!g.semVez) return capangaCaiu(String((g.linhas || [])[k] || ''), sim);
+    const mortos = mortosDoGrupo(g), i = mortos.indexOf(k);
+    if (sim ? i >= 0 : i < 0) return false;
+    if (sim) mortos.push(k); else mortos.splice(i, 1);
+    g.mortos = mortos.sort((x, y) => x - y);
+    delete g.caidos;
+    return true;
+  }
+  //  💀/↺ da mini-ficha: caiu, ou voltou. Quem caiu pelo dano (PV 0 ou
+  //  menos) volta com 1 PV: de pé com PV negativo, o token no Owlbear mentiria
+  function alternarMembro(gid, k) {
+    const mb = membroPorId(idDoMembro(gid, k));
+    const eu = mb && vistaDoGrupo(mb.g, combatentesAgora()).membros.find(x => x.k === mb.k);
+    if (!eu) return false;
+    marcarMembro(mb.g, mb.k, !eu.morto);
+    //  o PV guardado (a vista mostra 0 em quem caiu, mesmo à mão)
+    const pva = mb.g.pva, salvo = Array.isArray(pva) && pva[mb.k] != null && isFinite(pva[mb.k]) ? Number(pva[mb.k]) : eu.max;
+    if (eu.morto && eu.max > 1 && salvo <= 0) guardarPvDoMembro(mb.g, mb.k, 1);
+    salvar();
+    return true;
+  }
+  function guardarPvDoMembro(g, k, pv) {
+    const max = pvMaxDoGrupo(g);
+    if (max <= 1) return;
+    if (!Array.isArray(g.pva)) g.pva = [];
+    for (let i = 0; i < (g.n || 0); i++) if (g.pva[i] == null) g.pva[i] = max;
+    g.pva[k] = pv;
+  }
   function vistaDoGrupo(g, comb) {
     if (g.semVez) {
-      const vivos = Math.max(0, (g.n || 0) - (g.caidos || 0));
-      return Object.assign({}, g, { agora: [], vivos: vivos, naLuta: true });
+      const mortos = mortosDoGrupo(g), membros = [];
+      for (let k = 0; k < (g.n || 0); k++) membros.push(membroVisto(g, k, nomeDeMembro(g.nome, g.tipos, k, g.n || 0), mortos.indexOf(k) >= 0, ''));
+      return Object.assign({}, g, { agora: [], vivos: membros.filter(x => !x.morto).length, naLuta: true, membros: membros });
     }
     const porId = {};
     (comb || []).forEach(l => { porId[l.id] = l; });
-    const agora = (g.linhas || []).filter(id => porId[id]).map(id => ({ id: id, nome: porId[id].nome, morto: !!porId[id].morto }));
-    return Object.assign({}, g, { agora: agora, vivos: agora.filter(l => !l.morto).length, naLuta: agora.length > 0 });
+    //  🐾 (59) um por linha que ainda está na Iniciativa (o 🧹 e o ✕ da linha tiram)
+    const membros = (g.linhas || []).map((id, k) => porId[id] ? membroVisto(g, k, porId[id].nome, !!porId[id].morto, id) : null).filter(Boolean);
+    const agora = membros.map(x => ({ id: x.linha, nome: x.nome, morto: x.morto }));
+    return Object.assign({}, g, { agora: agora, vivos: agora.filter(l => !l.morto).length, naLuta: agora.length > 0, membros: membros });
   }
   function grupoPorId(gid) {
     for (const s of dados.sessoes) for (const c of (s.cenas || [])) {
@@ -3381,15 +3636,16 @@
   }
   //  💥 o dano do capanga: rola e anuncia no log, como o 🎯/💥 do card. O
   //  livro não pede ataque (a ação padrão causa o dano num adjacente).
-  function danoDoCapanga(gid, quem, em) {
+  //  `tipo` (59): o de cada um, quando o grupo tem um tipo para cada (os dragões de Kally)
+  function danoDoCapanga(gid, quem, em, tipo) {
     const achado = grupoPorId(gid), D = window.GA_Dados, R = window.GA_Rolagens;
     if (!achado || !achado.g.dano || !D || !D.avaliar) return null;
-    const g = achado.g, r = D.avaliar(g.dano);
+    const g = achado.g, r = D.avaliar(g.dano), tp = tipo || g.tipo || '';
     const rot = String(quem || g.nome) + (g.enxame ? ' (enxame)' : ' (dano)');
-    if (R && R.publicar) R.publicar({ criatura: '💥 ' + rot, pericia: g.dano + (g.tipo ? ' de ' + g.tipo : '') + (em ? ' · em ' + em : ''), formula: r.detalhe, tipo: 'chat' });
+    if (R && R.publicar) R.publicar({ criatura: '💥 ' + rot, pericia: g.dano + (tp ? ' de ' + tp : '') + (em ? ' · em ' + em : ''), formula: r.detalhe, tipo: 'chat' });
     try { if (window.GA_DadoAnimado && window.GA_DadoAnimado.mostrar) window.GA_DadoAnimado.mostrar(r, rot, g.dano); } catch (e) {}
     const v = Math.max(0, Math.round(r.total) || 0);
-    return { msg: '💥 ' + rot + ': ' + v + (g.tipo ? ' de ' + g.tipo : ''), danos: [{ valor: v, tipo: g.tipo || '' }], ataque: g.enxame ? 'enxame' : 'dano' };
+    return { msg: '💥 ' + rot + ': ' + v + (tp ? ' de ' + tp : ''), danos: [{ valor: v, tipo: tp }], ataque: g.enxame ? 'enxame' : 'dano' };
   }
   //  💀 este capanga caiu (ou voltou): a marca é a da Iniciativa
   function capangaCaiu(linhaId, sim) {
@@ -3402,11 +3658,12 @@
     const achado = grupoPorId(gid);
     if (!achado) return '';
     if (achado.g.semVez) {
-      const g = achado.g, vivos = Math.max(0, (g.n || 0) - (g.caidos || 0));
-      if (!vivos) return '💀 ' + g.nome + ': já caíram todos';
-      g.caidos = (g.caidos || 0) + 1;
+      const g = achado.g, mortos = mortosDoGrupo(g), vivos = [];
+      for (let k = 0; k < (g.n || 0); k++) if (mortos.indexOf(k) < 0) vivos.push(k);
+      if (!vivos.length) return '💀 ' + g.nome + ': já caíram todos';
+      marcarMembro(g, vivos[vivos.length - 1], true);
       salvar();
-      return '💀 Um de ' + g.nome + ' caiu (' + (vivos - 1) + ' de pé)';
+      return '💀 Um de ' + g.nome + ' caiu (' + (vivos.length - 1) + ' de pé)';
     }
     const v = vistaDoGrupo(achado.g, combatentesAgora()), vivos = v.agora.filter(l => !l.morto);
     if (!vivos.length) return v.naLuta ? '💀 ' + v.nome + ': já caíram todos' : '';
@@ -3430,13 +3687,16 @@
   function htmlGrupoCapangas(v, si, ci) {
     const ds = `data-s="${si}" data-c="${ci}" data-g="${esc(v.id)}"`;
     const fatos = [
-      v.defesa != null ? '🛡 Defesa <strong>' + v.defesa + '</strong>' : '',
-      v.pv ? '1 PV' : '',
+      v.defesa != null ? '🛡 Defesa <strong>' + (v.nula ? 'nula' : v.defesa) + '</strong>' + (v.nula ? ' (todo ataque acerta)' : '') : '',
+      v.pv ? v.pv + ' PV' + (v.pv > 1 ? ' cada' : '') : '',
       v.desloc ? '🦶 ' + esc(String(v.desloc).replace('.', ',')) + ' m' : '',
-      v.dano ? '💥 ' + esc(v.dano) + (v.tipo ? ' de ' + esc(v.tipo) : '') + (v.enxame ? ' (enxame)' : ' (ação padrão, num adjacente, sem ataque)') : '',
+      v.dano ? '💥 ' + esc(v.dano) + (v.tipo ? ' de ' + esc(v.tipo) : Array.isArray(v.tipos) && v.tipos.length ? ' do tipo de cada um' : '') + (v.enxame ? ' (enxame)' : ' (ação padrão, ' + (v.area ? 'em ' + esc(v.area) : 'num adjacente') + ', sem ataque)') : '',
     ].filter(Boolean);
-    const notas = [v.semVez ? 'sem vez na Iniciativa: agem quando ' + esc(v.deNome || 'quem invocou') + ' manda' : '',
-      v.falham ? 'falham em todo teste oposto ou de resistência' : '', v.imune ? 'imunes a ' + esc(v.imune) : '', v.somem ? 'somem quando morrem' : ''].filter(Boolean);
+    const quem = esc(v.deNome || 'quem invocou');
+    const notas = [v.naVez ? 'sem linha na Iniciativa: agem na vez de ' + quem + ' (na mesma iniciativa)' : v.semVez ? 'sem vez na Iniciativa: agem quando ' + quem + ' manda' : '',
+      v.falham ? 'falham em todo teste oposto ou de resistência' : v.menos ? 'nos testes, os valores de ' + quem + ' −' + v.menos : '',
+      v.imune ? 'imunes a ' + esc(v.imune) : '', v.somem ? 'somem quando morrem' : '', v.emprestado ? 'o molde é o de ' + esc(v.emprestado) : ''].filter(Boolean);
+    const membros = Array.isArray(v.membros) ? v.membros : [];
     const conta = v.naLuta ? (v.vivos === v.n ? '' : '(de ' + v.n + ') · ') : '· fora da ⚔ Iniciativa · ';
     return `
             <div class="mz-cap${v.naLuta && !v.vivos ? ' mz-cap--caidos' : ''}">
@@ -3444,6 +3704,7 @@
                 <span class="mz-cap-de">${conta}invocados por ${esc(v.deNome || '?')}${v.hab ? ' (' + esc(v.hab) + ')' : ''}${v.rodada ? ' na rodada ' + v.rodada : ''}</span></div>
               ${fatos.length ? `<p class="mz-cap-lin">${fatos.join(' · ')}</p>` : ''}
               ${notas.length ? `<p class="mz-cap-nota">${notas.join(' · ')}</p>` : ''}
+              ${membros.length ? `<ul class="mz-cap-membros" aria-label="${esc(v.nome + ': um por um (cada mini-ficha se liga a um token no Owlbear)')}">${membros.map(mb => htmlMembro(v, mb, ds)).join('')}</ul>` : ''}
               <div class="mz-cap-acoes">
                 ${v.dano ? `<button type="button" class="mz-cap-b" data-acao="cap-dano" ${ds}
                         title="${esc('Rolar o dano de um ' + v.nome + ' (' + v.dano + (v.tipo ? ' de ' + v.tipo : '') + ') e anunciar no log. Para aplicar num alvo, use o painel 🐾 da vez dele.')}">💥 ${esc(v.dano)}</button>` : ''}
@@ -3452,6 +3713,40 @@
                         title="${v.semVez ? 'Um caiu: o grupo fica com um a menos.' : 'Um caiu: o 💀 vai no último de pé da lista. Para escolher qual, use o 💀 da linha dele na ⚔ Iniciativa.'}">💀 −1</button>
               </div>
             </div>`;
+  }
+  //  🐾 (59) o PV da mini-ficha (os capangas de ficha cheia: 75, 110 PV)
+  function aoMudarPvCapanga(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[data-acao="cap-pv"]') : null;
+    if (!el) return;
+    const mb = membroPorId(idDoMembro(el.dataset.g, +el.dataset.k));
+    const eu = mb && vistaDoGrupo(mb.g, combatentesAgora()).membros.find(x => x.k === mb.k);
+    if (!eu) return;
+    //  o campo apagado (ou com lixo) não mata ninguém: volta ao que era
+    if (String(el.value).trim() === '' || !isFinite(Number(el.value))) { repintarCapangas(); return; }
+    const novo = Math.max(-999, Math.min(eu.max, Math.round(Number(el.value))));
+    guardarPvDoMembro(mb.g, mb.k, novo);
+    if (novo <= 0 && !eu.morto) marcarMembro(mb.g, mb.k, true);
+    else if (novo > 0 && eu.morto) marcarMembro(mb.g, mb.k, false);
+    salvar(); repintarCapangas();
+  }
+  //  🐾 (59) a mini-ficha: o nome (o mesmo da linha e do token ligado), o PV,
+  //  as condições, o 💥 deste e o 💀 dele. Quem tem mais de 1 PV ganha o campo.
+  function htmlMembro(v, mb, ds) {
+    const dk = ds + ' data-k="' + mb.k + '"';
+    const pv = mb.max > 1
+      ? `<label class="mz-cap-m-pv">❤ <input type="number" class="mz-cap-m-pvin" data-acao="cap-pv" ${dk} value="${mb.pv}" min="-999" max="${mb.max}" step="1" aria-label="${esc('PV de ' + mb.nome)}"> / ${mb.max}</label>`
+      : `<span class="mz-cap-m-pv">❤ ${mb.pv}/1</span>`;
+    return `<li class="mz-cap-m${mb.morto ? ' mz-cap-m--caido' : ''}">
+                  <span class="mz-cap-m-nome">${mb.morto ? '💀 ' : ''}${esc(mb.nome)}</span>
+                  ${pv}
+                  ${mb.cond.length ? `<span class="mz-cap-m-cond">${esc(mb.cond.join(', '))}</span>` : ''}
+                  <span class="mz-cap-m-acoes">
+                    ${v.dano && !mb.morto ? `<button type="button" class="mz-cap-b mz-cap-b--um" data-acao="cap-dano-um" ${dk} aria-label="${esc('Rolar o dano de ' + mb.nome)}"
+                            title="${esc('Rolar o dano de ' + mb.nome + ' (' + v.dano + (mb.tipo ? ' de ' + mb.tipo : '') + ') e anunciar no log')}">💥</button>` : ''}
+                    <button type="button" class="mz-cap-b mz-cap-b--um" data-acao="cap-caiu" ${dk} aria-pressed="${mb.morto}" aria-label="${esc(mb.nome + ' caiu')}"
+                            title="${esc(mb.morto ? 'Voltou: tira o 💀' + (mb.linha ? ' da linha dele na ⚔ Iniciativa' : '') : 'Caiu: marca o 💀' + (mb.linha ? ' na linha dele da ⚔ Iniciativa' : ''))}">${mb.morto ? '↺' : '💀'}</button>
+                  </span>
+                </li>`;
   }
   //  a Iniciativa mudou (um 💀, uma linha a menos): só os blocos 🐾 se
   //  refazem, no lugar — o resto da página (e o cursor de quem escreve) fica
@@ -3462,7 +3757,7 @@
     blocos.forEach(el => {
       const s = dados.sessoes[+el.dataset.s], c = s && s.cenas[+el.dataset.c];
       if (!c || !Array.isArray(c.capangas) || !c.capangas.length) return;
-      const ae = document.activeElement, foco = ae && el.contains(ae) && ae.dataset ? '[data-acao="' + ae.dataset.acao + '"][data-g="' + ae.dataset.g + '"]' : '';
+      const ae = document.activeElement, foco = ae && el.contains(ae) && ae.dataset ? '[data-acao="' + ae.dataset.acao + '"][data-g="' + ae.dataset.g + '"]' + (ae.dataset.k != null ? '[data-k="' + ae.dataset.k + '"]' : '') : '';
       el.innerHTML = mioloCapangas(c.capangas, comb, +el.dataset.s, +el.dataset.c);
       if (foco) { const b = el.querySelector(foco); (b && !b.disabled ? b : el).focus && (b && !b.disabled ? b : el).focus(); }
     });
@@ -4517,6 +4812,14 @@
     //  🐾 (37d) o card do grupo de capangas
     if (acao === 'cap-dano') { danoDoCapanga(alvo.dataset.g); return; }
     if (acao === 'cap-menos') { menosUmCapanga(alvo.dataset.g); repintarCapangas(); return; }
+    //  🐾 (59) a mini-ficha de um capanga: o 💥 dele e o 💀 dele
+    if (acao === 'cap-dano-um' || acao === 'cap-caiu') {
+      const mb = membroPorId(idDoMembro(alvo.dataset.g, +alvo.dataset.k));
+      const eu = mb && vistaDoGrupo(mb.g, combatentesAgora()).membros.find(x => x.k === mb.k);
+      if (!eu) return;
+      if (acao === 'cap-dano-um') { danoDoCapanga(mb.g.id, eu.nome, '', eu.tipo); return; }
+      alternarMembro(mb.g.id, mb.k); repintarCapangas(); return;
+    }
     //  🧹 (37c) as marcas de uso das criaturas da cena (e, 37d, os capangas)
     if (acao === 'fim-da-cena') {
       const s = pegarSessao(alvo), c = s && s.cenas[+alvo.dataset.c];
@@ -9337,6 +9640,8 @@
   //  contra: { nome, defesa } } — com o alvo, o ataque já diz se acertou.
   //  Devolve { msg, total } (msg vai para o registro da aba 🦉).
   function rolarDoMapa(id, o) {
+    const mb = membroPorId(id);
+    if (mb) return rolarDoMembro(mb, o);
     const cr = acharPorId(id);
     if (!cr || !cr.stats || !o) return null;
     const si = sessaoDaCriatura(cr.id), nome = cr.nome || 'Criatura';
@@ -9408,7 +9713,110 @@
       total: r.total, nat: nat, acerta: acerta, critico: !!(acerta && ameaca), falhou: falhou, danos: danos, ataque: a ? a.nome : '' };
   }
   function emCombate() {
-    return criaturasDaLuta().map(criaturaParaFora);
+    const crs = criaturasDaLuta();
+    //  🐾 (59) e os capangas das cenas delas, cada um a sua mini-ficha
+    return crs.map(criaturaParaFora).concat(membrosDaLuta(crs));
+  }
+  //  🐾 (59) os capangas das cenas de quem está na luta (mesmo que quem os
+  //  chamou tenha saído do card), como criaturas pequenas
+  function membrosDaLuta(crs) {
+    const cenas = [];
+    (crs || []).forEach(cr => { const c = cr && cenaDaCriatura(cr.id); if (c && cenas.indexOf(c) < 0) cenas.push(c); });
+    const out = [];
+    if (!cenas.some(c => Array.isArray(c.capangas) && c.capangas.length)) return out;
+    const comb = combatentesAgora();
+    cenas.forEach(c => (Array.isArray(c.capangas) ? c.capangas : []).forEach(g => {
+      const v = vistaDoGrupo(g, comb), de = (c.criaturas || []).find(x => x.id === g.de) || null;
+      const h = de && g.hab ? habilidadesDaCriatura(de).find(x => x.n === g.hab) : null;
+      v.membros.forEach(mb => out.push(membroParaFora(v, mb, de, h)));
+    }));
+    return out;
+  }
+  //  a mini-ficha no formato do criaturaParaFora: o Owlbear (o PV no token, o
+  //  🐉 Ficha com a Defesa e o 💥), a fila 🗡 (a Defesa e as imunidades) e o
+  //  painel da vez leem as duas do mesmo jeito. `capanga` diz de onde veio.
+  function membroParaFora(v, mb, de, h) {
+    const si = de ? sessaoDaCriatura(de.id) : -1, resist = {};
+    //  "falham em todo teste": sem número; "usam os valores de X com −5": os de X menos isso
+    if (!v.falham && v.menos && de) ['fortitude', 'reflexos', 'vontade'].forEach(k => { const m = modDoTeste(de, si, k); if (m.ok) resist[k] = m.mod - v.menos; });
+    const F = window.GA_Ficha, d = v.desloc != null && isFinite(v.desloc) ? Number(v.desloc) : null;
+    const ataques = v.dano ? [{ nome: v.enxame ? 'Enxame' : 'Dano', corpo: true, bonus: '', dado: v.dano, dentro: v.dano + (mb.tipo ? ' ' + mb.tipo : ''),
+      falha: 0, nota: '', margem: 20, mult: 2, tipo: mb.tipo || '', extras: [], semAtaque: true, area: v.area || '' }] : [];
+    return {
+      id: mb.id, nome: mb.nome,
+      pv: { atual: mb.pv, max: mb.max },
+      condicoes: mb.cond.slice(),
+      desloc: d,
+      deslocAgora: d == null ? null : (F && F.deslocComCondicoes ? F.deslocComCondicoes(d, mb.conds) : { m: d, notas: [], duasAcoes: true }),
+      resist: resist,
+      morto: mb.morto,
+      areas: [],
+      ficha: { nd: '', tipo: 'capanga de ' + String(v.deNome || '?'), defesa: v.defesa != null ? v.defesa : null, pm: null, testes: Object.assign({}, resist),
+        sentidos: '', defesas: v.imune ? 'imunidade a ' + v.imune : '', pericias: '', cab: '',
+        ataques: ataques, habilidades: h ? [{ n: h.n, m: h.m || '', t: String(h.t || '') }] : [] },
+      defesaAlvo: v.defesa != null ? v.defesa : null,
+      rdDist: [],
+      capanga: { g: String(v.id), k: mb.k, de: String(v.deNome || ''), deId: String(v.de || ''), linha: mb.linha || '' },
+    };
+  }
+  //  a mini-ficha de um id ("<grupo>-k<n>"), como o daCriatura devolve
+  function membroForaPorId(mb) {
+    const v = vistaDoGrupo(mb.g, combatentesAgora()), eu = v.membros.find(x => x.k === mb.k);
+    if (!eu) return null;
+    const de = (mb.c.criaturas || []).find(x => x.id === mb.g.de) || null;
+    const h = de && mb.g.hab ? habilidadesDaCriatura(de).find(x => x.n === mb.g.hab) : null;
+    return membroParaFora(v, eu, de, h);
+  }
+  //  🐾 (59) o dano, a cura e a condição que chegam numa mini-ficha (pelo
+  //  Owlbear, pela fila 🗡, pelo painel da vez): o mesmo recado do card
+  function aplicarNoMembro(mb, acao) {
+    const g = mb.g, n = v => Math.max(0, Math.round(Number(v) || 0)), partes = [];
+    const eu = vistaDoGrupo(g, combatentesAgora()).membros.find(x => x.k === mb.k);
+    if (!eu || !acao) return '';
+    let pv = eu.pv, mexeu = false;
+    if (n(acao.dano)) { pv -= n(acao.dano); mexeu = true; partes.push('−' + n(acao.dano) + ' PV' + (acao.tipoDano ? ' de ' + String(acao.tipoDano).slice(0, 30) : '')); }
+    if (n(acao.cura)) {
+      //  "desaparecem quando mortos": o que sumiu não volta com cura
+      if (eu.morto && g.somem) partes.push('sumiu ao cair: a cura não o traz de volta');
+      else { const antes = pv; pv = Math.min(eu.max, Math.max(pv, 0) + n(acao.cura)); mexeu = true; partes.push(pv > antes ? '+' + (pv - antes) + ' PV' : 'PV já no máximo'); }
+    }
+    if (mexeu) {
+      guardarPvDoMembro(g, mb.k, pv);
+      if (pv <= 0 && !eu.morto) { marcarMembro(g, mb.k, true); partes.push('💀 caiu'); }
+      else if (pv > 0 && eu.morto) { marcarMembro(g, mb.k, false); partes.push('de pé'); }
+    }
+    const FD = window.GA_FichaData;
+    (FD && FD.separarCondicoes ? FD.separarCondicoes(acao.condicao) : acao.condicao ? [acao.condicao] : []).forEach(umaCond => {
+      const ch = chaveDaCondicao(umaCond);
+      if (!ch) return;
+      if (!g.cond || typeof g.cond !== 'object' || Array.isArray(g.cond)) g.cond = {};
+      const lista = Array.isArray(g.cond[mb.k]) ? g.cond[mb.k] : (g.cond[mb.k] = []), i = lista.indexOf(ch);
+      if (acao.tirar) { if (i >= 0) { lista.splice(i, 1); partes.push('sem ' + COND_POR_CHAVE[ch].nome); } }
+      else if (i < 0) { lista.push(ch); partes.push(COND_POR_CHAVE[ch].nome); }
+      if (!lista.length) delete g.cond[mb.k];
+    });
+    if (g.cond && !Object.keys(g.cond).length) delete g.cond;
+    if (!partes.length) return '';
+    salvar(); repintarCapangas();
+    return partes.join(' · ');
+  }
+  //  🐾 (59) o 💥 e o 🎲 do 🐉 Ficha do Owlbear numa mini-ficha: o capanga não
+  //  rola ataque (a ação padrão causa o dano); o teste só com os valores de quem chamou
+  function rolarDoMembro(mb, o) {
+    if (!o) return null;
+    const v = vistaDoGrupo(mb.g, combatentesAgora()), eu = v.membros.find(x => x.k === mb.k);
+    if (!eu) return null;
+    if (o.k === 'atq' || o.k === 'dano') {
+      const r = danoDoCapanga(mb.g.id, eu.nome, o.contra && o.contra.nome ? String(o.contra.nome) : '', eu.tipo);
+      return r ? Object.assign(r, { semAtaque: true }) : null;
+    }
+    if (o.k !== 'teste') return null;
+    const s = String(o.s || ''), D = window.GA_Dados, R = window.GA_Rolagens;
+    const de = (mb.c.criaturas || []).find(x => x.id === mb.g.de) || null, mod = membroParaFora(v, eu, de, null).resist[s];
+    if (typeof mod !== 'number' || !D || !D.avaliar) return { msg: eu.nome + ': ' + (v.falham ? 'falha em todo teste (o texto diz)' : 'a mini-ficha não tem esse teste'), total: null };
+    const expr = '1d20' + (mod >= 0 ? '+' : '') + mod, r = D.avaliar(expr), rot = eu.nome + ' · ' + ((STATS.find(x => x.chave === s) || {}).rotulo || s);
+    if (R && R.publicar) R.publicar({ criatura: '🎲 ' + rot, pericia: expr, formula: r.detalhe, tipo: 'chat' });
+    return { msg: '🎲 ' + rot + ': ' + r.total, total: r.total };
   }
   //  Uma criatura como o Owlbear e o painel 🐉 da vez a leem. `ca` e `inv`
   //  só aparecem quando a ficha tem (o resumo do Owlbear não muda de forma).
@@ -9477,6 +9885,9 @@
     return c ? c.chave : '';
   }
   function aplicarNaCriatura(id, acao) {
+    //  🐾 (59) a mini-ficha de um capanga
+    const mb = membroPorId(id);
+    if (mb) return aplicarNoMembro(mb, acao);
     const cr = acharPorId(id);
     if (!cr || !cr.stats || !acao) return '';
     const partes = [], n = v => Math.max(0, Math.round(Number(v) || 0)), porQue = String(acao.porQue || '').slice(0, 60);
@@ -9663,7 +10074,11 @@
     rolarDoMapa: rolarDoMapa,
     //  🐉 o painel da vez (37a, 11/12/2026): qualquer criatura pelo id (a do
     //  🐉 do card pode estar fora da luta) e o 🐾 invocar dela
-    daCriatura: id => { const cr = acharPorId(id); return cr && cr.stats ? criaturaParaFora(cr) : null; },
+    daCriatura: id => { const mb = membroPorId(id); if (mb) return membroForaPorId(mb); const cr = acharPorId(id); return cr && cr.stats ? criaturaParaFora(cr) : null; },
+    //  🐾 (59) a mini-ficha de um capanga: de que grupo, que índice e que linha
+    membro: id => { const mb = membroPorId(id); return mb ? { g: String(mb.g.id), k: mb.k, linha: mb.linha } : null; },
+    ehCapanga: id => !!membroPorId(id),
+    _nomeDeMembro: nomeDeMembro, _singular: singularDoNome, _membrosDaLuta: () => membrosDaLuta(criaturasDaLuta()), _alternarMembro: alternarMembro,
     invocar: invocarPeloPainel,
     _curaAcelerada: curaAceleradaDe,
     _testeDaHabilidade: testeDaHabilidade,
@@ -9756,6 +10171,13 @@
     //  🐾 (37d) o 💀 de um capanga na Iniciativa (ou a linha que saiu): o
     //  contador do grupo acompanha, sem redesenhar a página
     if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar) window.GA_Iniciativa.aoMudar(repintarCapangas);
+    //  🐾 (16/12/2026) o bestiário chegou: o molde emprestado ("veja Acólito de
+    //  Kally") e o reforço pelo nome agora se acham
+    document.addEventListener('ga-pacote', e => {
+      if (!(e.detail && e.detail.nome === 'bestiario')) return;
+      Object.keys(_moldes).forEach(k => { delete _moldes[k]; });
+      if (!secao.contains(document.activeElement)) render();
+    });
     //  📦 a base de poderes chega depois da página (pacote "regras" do
     //  GA_Pacotes, 09/12/2026, ideia 26), e as distinções das criaturas (o
     //  bloco 🎖, os bônus nos botões, as imunidades) saem dela: redesenha
@@ -9770,6 +10192,7 @@
     secao.addEventListener('input',     aoDigitar);
     secao.addEventListener('change',    aoEscolherBackup);
     secao.addEventListener('change',    aoTrocarCampanhaDaSessao);
+    secao.addEventListener('change',    aoMudarPvCapanga);
     secao.addEventListener('paste',     aoColar);
     secao.addEventListener('mousedown', aoMousedownToolbar);
     secao.addEventListener('keydown',   aoTeclar);

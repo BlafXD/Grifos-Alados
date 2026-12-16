@@ -377,7 +377,13 @@ function htmlFichaCriatura(m) {
   //  ⚔ os ataques
   const at = fx.at || [];
   if (at.length) {
-    h += '<div class="fcr-sec">⚔ Ataques</div>' + at.map((a, i) => '<div class="fcr-atq"><div><b>' + (a.c ? '🗡 ' : '🏹 ') + esc(a.n) + '</b> <span>' + esc(a.b) + '</span> <small class="apagado">(' + esc(a.x || a.d) + ')</small>'
+    h += '<div class="fcr-sec">⚔ Ataques</div>' + at.map((a, i) => a.sa
+      //  🐾 (16/12/2026, ideia 59) o capanga não rola ataque: a ação padrão causa
+      //  o dano num adjacente (ou na área); com alvo, o 💥 já vai a ele
+      ? '<div class="fcr-atq"><div><b>💥 ' + esc(a.n) + '</b> <small class="apagado">(' + esc(a.x || a.d) + ')</small><small class="fcr-nota">sem rolar ataque: ' + (a.ae ? 'em ' + esc(a.ae) : 'numa criatura adjacente') + '</small></div><div class="chips-ef">'
+        + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d)
+        + (ct ? b(' data-k="dano" data-i="' + i + '"' + ct + ' data-ap="1"', '💥 e aplicar', 'Rola o dano e manda a ' + alvo.n + (q.alvo.t === 'f' ? ' — o jogador confere a RD e aplica' : ' — sai do card dela')) : '') + '</div></div>'
+      : '<div class="fcr-atq"><div><b>' + (a.c ? '🗡 ' : '🏹 ') + esc(a.n) + '</b> <span>' + esc(a.b) + '</span> <small class="apagado">(' + esc(a.x || a.d) + ')</small>'
       + (a.o ? '<small class="fcr-nota">já somado: ' + esc(a.o) + '</small>' : '') + '</div><div class="chips-ef">'
       + b(' data-k="atq" data-i="' + i + '"' + ct, '🎯 ' + esc(a.b), 'Ataque: 1d20' + a.b + (defAtq != null ? ' contra a Defesa ' + defAtq + ' de ' + alvo.n + (cob === 'leve' ? ' (com a cobertura leve)' : '') : ''))
       + b(' data-k="dano" data-i="' + i + '"', '💥 ' + esc(a.d), 'Dano: ' + a.d)
@@ -1078,13 +1084,14 @@ async function clicar(ev) {
       const p = { tipo: 'rolar', alvo: { t: 'c', id: b.dataset.id, n: String(b.dataset.n || '').slice(0, 60) }, rk: b.dataset.k };
       if (b.dataset.k === 'teste') p.rs = b.dataset.s; else p.ri = Number(b.dataset.i) || 0;
       if (b.dataset.ct) p.ct = b.dataset.ct;
-      if (b.dataset.ct && b.dataset.ap === '1' && b.dataset.k === 'atq') p.ap = true;
+      //  🐾 (59) o 💥 do capanga com alvo também aplica (ele não rola ataque)
+      if (b.dataset.ct && b.dataset.ap === '1' && (b.dataset.k === 'atq' || b.dataset.k === 'dano')) p.ap = true;
       //  🧱 (ideia 21) a cobertura do alvo: a leve soma +5 na Defesa lá no Grifos
       if (b.dataset.ct && b.dataset.k === 'atq' && (b.dataset.cob === 'l' || b.dataset.cob === 't')) p.cob = b.dataset.cob;
       //  (regras do banco sem o `cob` ainda: vai sem ele)
       try { await pedir(st, p); } catch (e) { if (!p.cob) throw e; delete p.cob; await pedir(st, p); }
       abertos.rol = true;
-      return dizer(p.ap ? '⚔ Pedido enviado: se acertar, o Grifos rola o dano e manda ao alvo — veja em 🎲 Rolagens'
+      return dizer(p.ap ? (p.rk === 'dano' ? '💥 Pedido enviado: o Grifos rola o dano e manda ao alvo — veja em 🎲 Rolagens' : '⚔ Pedido enviado: se acertar, o Grifos rola o dano e manda ao alvo — veja em 🎲 Rolagens')
         : '🎲 Pedido enviado: o Grifos rola e o resultado aparece em 🎲 Rolagens');
     }
     if (a === 'cr-pm') {

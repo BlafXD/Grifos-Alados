@@ -699,8 +699,50 @@
 }
 .mz-cap-b:hover:not([disabled]) { background: var(--gold-pale); }
 .mz-cap-b[disabled] { opacity: 0.5; cursor: default; }
+/* 🐾 as mini-fichas (16/12/2026, ideia 59): uma por capanga — o nome (o
+   mesmo da Iniciativa e do token ligado no Owlbear), o PV, as condições, o
+   💥 e o 💀 dele. Quem caiu fica riscado e tracejado, sem apagar a letra. */
+.mz-cap-membros {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.25rem 0.5rem;
+}
+.mz-cap-m {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  background: var(--parchment);
+  border: 1px solid var(--parchment3);
+  border-radius: var(--raio);
+  font-size: var(--fs-md);
+}
+.mz-cap-m-nome { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.mz-cap-m-pv { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mz-cap-m-pvin {
+  width: 4.5rem;
+  padding: 0 0.25rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--raio);
+}
+.mz-cap-m-cond { flex-basis: 100%; font-size: var(--fs-sm); font-style: italic; }
+.mz-cap-m-acoes { display: inline-flex; gap: 0.25rem; }
+.mz-cap-b--um { min-width: 2rem; padding: 0 0.5rem; }
+.mz-cap-m--caido { border-style: dashed; border-color: var(--gold-deep); }
+.mz-cap-m--caido .mz-cap-m-nome { text-decoration: line-through; }
 @media (max-width: 560px) {
   .mz-cap-b { min-height: 44px; }
+  .mz-cap-membros { grid-template-columns: 1fr; }
+  .mz-cap-b--um { min-width: 44px; }
+  .mz-cap-m-pvin { min-height: 44px; }
 }
 
 /* ── VARIANTE DE MORTE (fim de combate) ──────────────────────────── */

@@ -79,7 +79,9 @@
       ts: vazioVira(limpo({ f: num(ts.fortitude), r: num(ts.reflexos), v: num(ts.vontade), i: num(ts.iniciativa), p: num(ts.percepcao) })),
       se: s(x.sentidos, 160) || undefined, df: s(x.defesas, 200) || undefined, pe: s(x.pericias, 200) || undefined,
       cb: s(x.cab, 120) || undefined,
-      at: (x.ataques || []).slice(0, 10).map(a => limpo({ n: s(a.nome, 40), c: a.corpo ? 1 : undefined, b: s(a.bonus, 8), d: s(a.dado, 30), x: s(a.dentro, 30) || undefined, o: s(a.nota, 80) || undefined })),
+      //  🐾 (59) `sa`: o capanga não rola ataque (a ação padrão causa o dano); `ae`: o dano cai numa área
+      at: (x.ataques || []).slice(0, 10).map(a => limpo({ n: s(a.nome, 40), c: a.corpo ? 1 : undefined, b: s(a.bonus, 8), d: s(a.dado, 30), x: s(a.dentro, 30) || undefined, o: s(a.nota, 80) || undefined,
+        sa: a.semAtaque ? 1 : undefined, ae: s(a.area, 30) || undefined })),
       h: (x.habilidades || []).slice(0, 16).map((h, i) => limpo({ lm: (usos && usos[i] && usos[i].lm) || undefined, u: (usos && usos[i] && usos[i].u) || undefined, rc: (usos && usos[i] && usos[i].u && usos[i].rc) || undefined, n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined })),
     });
   }
@@ -348,7 +350,9 @@
       if (!k) return '';
       let contra = null, fAlvo = null, crAlvo = null;
       const ct = String(p.ct || ''), F = window.GA_Ficha;
-      if (ct && k === 'atq') {
+      //  🐾 (16/12/2026, ideia 59) o capanga não rola ataque: o 💥 dele com alvo já vai ao alvo
+      const semAtaque = k === 'dano' && p.ap === true && !!(C.ehCapanga && C.ehCapanga(String(alvo.id || '')));
+      if (ct && (k === 'atq' || semAtaque)) {
         fAlvo = (F && F.grupo ? F.grupo() : []).find(x => x.id === ct) || null;
         if (fAlvo && typeof fAlvo.defesa === 'number') contra = { nome: String(fAlvo.nome || 'o alvo').slice(0, 60), defesa: fAlvo.defesa };
         else {
@@ -365,10 +369,10 @@
       else if (contra && cob === 't') contra = { nome: contra.nome, defesa: contra.defesa, nota: '🧱 cobertura total: pelo livro, não podia ser atacado' };
       //  💥 (08/12/2026) "atacar e aplicar": acertou, o dano vai ao alvo — na
       //  ficha do jogador como sugestão (ele confere a RD), no card da criatura direto
-      const ap = p.ap === true && k === 'atq' && !!contra;
+      const ap = p.ap === true && !!contra && (k === 'atq' || semAtaque);
       const r = C.rolarDoMapa(String(alvo.id || ''), { k: k, i: Math.max(0, Math.min(30, Math.round(Number(p.ri) || 0))), s: String(p.rs || '').slice(0, 12), contra: contra, aplicar: ap });
       if (!r) return String(alvo.n || 'Criatura').slice(0, 60) + ': não deu para rolar (a ficha mudou?)';
-      if (p.ap === true && k === 'atq' && !contra) return r.msg + ' — 💥 sem a Defesa do alvo no Grifos: o dano fica à mão';
+      if (p.ap === true && (k === 'atq' || semAtaque) && !contra) return r.msg + ' — 💥 sem a Defesa do alvo no Grifos: o dano fica à mão';
       if (!ap || !r.danos) return r.msg;
       const porQueAtq = (String(alvo.n || 'Criatura').slice(0, 30) + ' · ' + String(r.ataque || 'ataque').slice(0, 28)).slice(0, 60);
       const feitos = r.danos.filter(d => d.valor > 0).map(d => {
