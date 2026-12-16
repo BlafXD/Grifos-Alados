@@ -152,7 +152,7 @@ test('✨ a conta: o que está ligado, quantas vezes, com o teto do círculo', (
 
 test('✨ o que a conta escreve, a ficha entende — ou fica como lembrete, por uma razão', () => {
   //  o que o leitor não soma, de propósito: depende do alvo, da arma ou de um dado
-  const LEMBRETE = /^(?:imune|imunidade|camuflagem|fortificação|uma ação|deslocamento (?:de voo|reduzido)|(?:aumenta|diminui) uma categoria|rola dois dados|surdo|\+1 PM|[+−]\d+ em testes de ataque (?:quando|e na margem)|[+−]\d+ em (?:ataque e dano (?:com esta arma|contra)|testes de resistência contra|testes da resistência|Acrobacia, Enganação)|\d+(?:d\d+(?:\+\d+)?)? (?:PV|de dano)[^·]*por turno|\(escolha\))/;
+  const LEMBRETE = /^(?:imune|imunidade|camuflagem|fortificação|uma ação|deslocamento (?:de voo|reduzido)|(?:aumenta|diminui) uma categoria|rola dois dados|surdo|\+1 PM|[+−]\d+ em testes de ataque (?:quando|e na margem)|[+−]\d+ em (?:ataque e dano (?:com esta arma|contra)|testes de resistência contra|testes da resistência|Acrobacia, Enganação)|\d+(?:d\d+(?:\+\d+)?)? (?:PV|de dano)[^·]*por turno|\(escolha\)|arma natural de )/;
   for (const id of Object.keys(T)) {
     const e = T[id], n = MAG[id].aprimoramentos.length, atr = k => ({ car: 1, int: 1 })[k] || 0;
     for (const esc of (e.esc ? e.esc.o : [''])) for (const apr of [[]].concat(Array.from({ length: n }, (_, k) => [k]), [Array.from({ length: n }, (_, k) => k).filter(k => !((e.ap || {})[k] || {}).nao)])) {

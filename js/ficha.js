@@ -1074,6 +1074,8 @@
       municao: { item: String((a && a.municao && a.municao.item) || ''), gasta: !(a && a.municao && a.municao.gasta === false) },
       //  🐾 (ideia 48) a arma natural que a forma pôs: sai com o ↩ Voltar ao normal
       ...((a && a.forma) ? { forma: 1 } : {}),
+      //  🐉 (16/12/2026) a que a magia deu: o id do 🔆 dela; sai quando ele acaba
+      ...((a && a.ea) ? { ea: String(a.ea).slice(0, 60) } : {}),
     }));
 
     // ── MÃOS OCUPADAS (22/10/2026) ───────────────────────────────────
@@ -19258,6 +19260,35 @@
     f.areaNao = (f.areaNao || []).filter(x => ids.indexOf(x) < 0).concat(ids).slice(-40);
     sujar(f.id, 'areaNao');
   }
+  //  🐉 A ARMA NATURAL QUE A MAGIA DÁ (16/12/2026, ideia 48: a mordida da
+  //  Transformação em Dragão, a arma do Toque de Megalokk). O texto do 🔆 diz
+  //  «arma natural de mordida (1d6, crítico ×2, corte)» (D.efeitoDaMagia): a
+  //  ficha que está nele ganha a linha nos Ataques, presa ao id dele (`ea`), e
+  //  a perde quando ele acaba. O dano leva a Força de agora, como o das outras
+  //  armas — já com a da própria magia, que as linhas acima puseram antes.
+  const ARMA_DA_AREA = /arma natural de ([a-zà-ú]+) \((\d+d\d+), crítico (?:(\d+)\/)?×(\d+), ([a-zà-ú]+)\)/i;
+  function armaDaArea(texto) {
+    const m = ARMA_DA_AREA.exec(String(texto || ''));
+    return m ? { n: m[1], d: m[2], mg: m[3] || '', x: Number(m[4]) || 2, t: m[5] } : null;
+  }
+  function acertarArmasDaArea(f, daqui) {
+    const antes = f.ataques || [], quer = {};
+    (daqui || []).forEach(e => { const w = e.rel !== 'inimigo' && armaDaArea(e.texto); if (w) quer[e.id] = Object.assign(w, { de: e.nome }); });
+    const l = antes.filter(a => !a.ea || quer[a.ea]);
+    let mudou = l.length !== antes.length;
+    const For = atr(f, 'for');
+    Object.keys(quer).forEach(id => {
+      if (l.some(a => a.ea === id)) return;
+      const w = quer[id];
+      l.push({ id: novoId(), nome: w.n.charAt(0).toUpperCase() + w.n.slice(1) + ' (' + String(w.de).slice(0, 60) + ')', pericia: 'luta', extra: 0,
+        dano: w.d + (For ? sinal(For) : ''), passos: 0, critico: [w.mg, w.x !== 2 ? 'x' + w.x : ''].filter(Boolean).join('/'), tipo: w.t, alcance: '',
+        notas: 'uma vez por rodada, ao agredir com outra arma: 1 PM para um ataque corpo a corpo extra com ela',
+        aberto: false, danoExtra: [], fav: false, municao: { item: '', gasta: true }, ea: id });
+      mudou = true;
+    });
+    if (mudou) f.ataques = l;
+    return mudou;
+  }
   function sincronizarDeArea() {
     const E = window.GA_EfeitosArea;
     //  só depois que a lista da mesa CHEGOU (no meio da carga, "ninguém na área"
@@ -19272,6 +19303,7 @@
       if (de === '@local' ? !!f.mesa : f.mesa !== de) return;
       const daqui = efeitosDaFicha(f);
       if (acertarLinhasDaArea(f, daqui, todos)) { sujar(f.id, 'efeitosEmJogo'); mudou = true; }
+      if (acertarArmasDaArea(f, daqui)) { sujar(f.id, 'ataques'); mudou = true; }
       const lista = f.efeitosEmJogo;
       if (!Array.isArray(lista) || !lista.some(ef => ef.deArea)) return;
       const ids = new Set(daqui.map(e => e.id));

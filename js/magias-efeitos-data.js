@@ -40,6 +40,12 @@
 //         aumentam · lq: troca quem · so: só os inimigos dentro · nao: a magia
 //         vira outra coisa · se: só vale com aquela escolha ("se escolheu
 //         causar granizo") · por: troca o que a escolha acrescenta
+//   nat   a arma natural que a magia dá (16/12/2026, ideia 48): { n: o nome
+//         ({E} = a escolha), d: o dado, x: o multiplicador, t: o tipo, ap: só
+//         com aquele aprimoramento, mg: o aprimoramento que soma +1 na margem
+//         de ameaça, ps: o que sobe o dano um passo }. Vira um pedaço do
+//         texto («arma natural de mordida (1d6, crítico ×2, corte)»), e a
+//         ficha que está na área a põe nos Ataques enquanto o efeito dura
 // ═══════════════════════════════════════════════════════════════════
 (function () {
   'use strict';
@@ -94,7 +100,8 @@
     'arma-espiritual': { n: 'Arma Espiritual', ap: { 0: { a: '+1 na Defesa' }, 1: { a: 1 } } },
     'percepcao-rubra': { n: 'Percepção Rubra', a: '+1 em testes de ataque · +1 em Reflexos · +1 na Defesa', ap: { 1: { a: 1, teto: 1 } } },
     'piscar': { n: 'Piscar', a: '+2 em testes de ataque' },
-    'toque-de-megalokk': { n: 'Toque de Megalokk', a: '+5 em Intimidação · −5 em Adestramento, Atuação, Diplomacia, Enganação e Jogatina', ap: { 2: { ma: 'RD 5' } } },
+    'toque-de-megalokk': { n: 'Toque de Megalokk', a: '+5 em Intimidação · −5 em Adestramento, Atuação, Diplomacia, Enganação e Jogatina', ap: { 2: { ma: 'RD 5' } },
+      esc: { r: 'Arma natural', o: ['chifre', 'ferrão', 'mordida'], d: 'chifre' }, nat: { n: '{E}', d: '1d6', x: 2, t: 'perfuração', mg: 0, ps: 1 } },
     'voz-da-razao': { n: 'Voz da Razão', a: '+5 em Conhecimento, Diplomacia e Intimidação', ap: { 0: { a: '+10 em Conhecimento, Diplomacia e Intimidação' }, 1: { ma: '+5 em Intuição' } } },
     'visao-da-verdade': { n: 'Visão da Verdade', ap: { 1: { ma: '+10 em Percepção' }, 2: { ma: '+10 em Intuição' } } },
     'imagem-espelhada': { n: 'Imagem Espelhada', a: '+6 na Defesa', ap: { 0: { a: 2 } } },
@@ -106,7 +113,8 @@
     'maaais-klunc': { n: 'Maaais Klunc', a: '+10 em Força · {INT3}' },
     'paixao-de-marah': { n: 'Paixão de Marah', a: '+2 em Adestramento, Atuação, Diplomacia, Enganação e Jogatina', ap: { 1: { ma: '+1 em Carisma' } } },
     'concentracao-de-combate': { n: 'Concentração de Combate', a: 'rola dois dados no ataque e usa o melhor', ap: { 3: { ma: '+10 na Defesa · +10 em Reflexos' } } },
-    'transformacao-em-dragao': { n: 'Transformação em Dragão', a: '+2 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30', esc: { r: 'Elemento', o: ENERGIAS }, ap: { 1: { a: [0, 1] }, 4: { a: '+4 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30' } } },
+    'transformacao-em-dragao': { n: 'Transformação em Dragão', a: '+2 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30', esc: { r: 'Elemento', o: ENERGIAS },
+      nat: { n: 'mordida', d: '1d6', x: 2, t: 'corte', ap: 3 }, ap: { 1: { a: [0, 1] }, 2: { ma: 'deslocamento de voo 18m' }, 4: { a: '+4 em Força, Constituição, Inteligência e Carisma · +5 na Defesa · RD {E} 30' } } },
     'ossos-de-adamante': { n: 'Ossos de Adamante', a: 'RD impacto 5 · fortificação 25%', ap: { 0: { a: 'RD 5 · fortificação 50%' } } },
     'punho-de-mitral': { n: 'Punho de Mitral', a: '+1 em testes de ataque e na margem de ameaça desarmado', ap: { 0: { a: '+2 em testes de ataque e na margem de ameaça desarmado' } } },
     'voo': { n: 'Voo', a: 'deslocamento de voo 12m' },

@@ -926,6 +926,14 @@
       if (x.dado) ['a', 'i', 't'].forEach(c => { if (/\dd\d/.test(r[c])) r[c] = somaDados(r[c], x.dado, n, teto(x.teto)); });
     });
     if (ks.some(k => ap[k].so)) { r.i = junta(r.i, r.t); r.t = ''; }
+    //  🐉 (16/12/2026, ideia 48) a arma natural (`nat`): um pedaço do texto, que
+    //  o ⚡ em mim leva à área e a ficha lê (armaDaArea, em js/ficha.js). Os
+    //  aprimoramentos do Toque de Megalokk mexem na margem e no passo DELA
+    const N = e.nat, ligado = k => k != null && apr.indexOf(k) >= 0;
+    if (N && (N.ap == null || ligado(N.ap))) {
+      const ps = ligado(N.ps) ? passoDeDano(N.d, 1) : null;
+      r.a = junta(r.a, 'arma natural de ' + N.n + ' (' + (ps && ps.ok ? ps.dado : N.d) + ', crítico ' + (ligado(N.mg) ? '19/' : '') + '×' + (N.x || 2) + ', ' + N.t + ')');
+    }
     const usaE = !!E.por || [r.a, r.i, r.t, r.co].some(s => s.indexOf('{E}') >= 0);
     const menos = v => '−' + v, A = k => (typeof q.atr === 'function' ? Number(q.atr(k)) || 0 : null);
     const pronto = s => String(s).replace(/\{E\}/g, () => esc || '(escolha)')
