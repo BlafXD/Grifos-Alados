@@ -123,8 +123,16 @@
       if (!d || typeof d !== 'object' || tratados.has(id)) return;
       if (d.tipo === 'rolagem' && !d.resposta && recente(d)) { tratados.add(id); popupRolagem(id, d); }
       else if (d.tipo === 'aplicar' && !d.aplicado && (recente(d) || temXp(d))) { tratados.add(id); aplicarDoMestre(id, d); }
+      else if (d.tipo === 'efeito' && d.acao && (d.acao.reacao || d.acao.reacaoUsada || d.acao.reacaoVolta)) {
+        if (d.resposta) return;
+        if (d.acao.reacao) { tratados.add(id); if (avisoRecente(d)) comRegras(() => popupAvisoReacao(id, d)); }
+        else if (d.acao.reacaoUsada) { tratados.add(id); if (recente(d)) receberReacao(id, d); }
+        else voltaDaReacao(id, d);
+      }
       else if (d.tipo === 'efeito' && !d.resposta && recente(d)) { tratados.add(id); popupEfeito(id, d); }
     });
+    //  ⚡ o teste aberto mostra a reação que um aliado acabou de mandar
+    Object.keys(abertos).forEach(id => { const c = abertos[id]; if (c && c._pintarAliados && caixa[id]) c._pintarAliados(caixa[id]); });
     //  🎯 O TESTE COM CONSEQUÊNCIA (o ⚡ resolver do 🦉 Owlbear, 02/12/2026): o
     //  pedido traz o que acontece se passar (`sePassar`) e se falhar
     //  (`seFalhar`). Rolou, a própria ficha aplica, como um "aplicar" do mestre:
@@ -332,6 +340,210 @@
   //  📳 o aviso para quem está em outra aba (o mesmo do "é a sua vez")
   function chamar(titulo, corpo) { const A = window.GA_AvisoVez; if (A && A.chegou) { try { A.chegou(titulo, corpo); } catch (e) {} } }
 
+  //  ⚡ (15/12/2026, ideia 36) AS REAÇÕES ANTES DE ROLAR: a magia ou o poder de
+  //  reação da ficha que soma neste teste de resistência (Proteção Divina,
+  //  Escapatória de Hyninn…; a lista em GA_REACOES). Um clique gasta o PM na
+  //  ficha e põe o bônus no «＋ bônus de fora»; o log da mesa diz qual foi.
+  //  Na demonstração não aparece (nada se gasta de mentira).
+  //  as magias moram no pacote `regras`, que chega no primeiro respiro da
+  //  página: o pedido que chega antes espera por ele (sem isso, a reação que
+  //  vem de uma magia não aparecia)
+  function comRegras(fn) {
+    const P = window.GA_Pacotes;
+    if (!P || !P.pronto || !P.carregar || P.pronto('regras')) return fn();
+    P.carregar('regras').then(fn, fn);
+  }
+  function reacoesDoPedido(id, d) {
+    const F = window.GA_Ficha;
+    return id === 'demo' || !F || !F.reacoesDoTeste || !d.fichaId ? [] : F.reacoesDoTeste(d.fichaId, d.alvo || {});
+  }
+  function htmlReacoes(id, d) {
+    const l = reacoesDoPedido(id, d);
+    return l.length ? `<div class="gd-pop-reacoes" role="group" aria-label="Reações antes de rolar">
+        <p class="gd-pop-reac-tit">⚡ Reação antes de rolar</p>
+        ${l.map(x => `<button type="button" class="gd-btn gd-pop-reac" data-gd-reac="${esc(x.k)}"${x.falta ? ' disabled' : ''} title="${esc(x.falta ? 'faltam PM' : x.nota || '')}">${esc(x.nome)} <small>${esc(sinal(x.v))} · ${esc(String(x.pm))} PM</small></button>`).join('')}
+        <p class="gd-pop-reac-msg" data-gd-reac-msg role="status"></p>
+      </div>` : '';
+  }
+  function ligarReacoes(c, id, d) {
+    c._reacoes = [];
+    c.querySelectorAll('[data-gd-reac]').forEach(b => b.addEventListener('click', () => {
+      const F = window.GA_Ficha, msg = c.querySelector('[data-gd-reac-msg]'), ex = c.querySelector('[data-gd-extra]');
+      if (!F || !F.usarReacao || b.disabled) return;
+      const r = F.usarReacao(d.fichaId, b.dataset.gdReac, d.alvo || {});
+      if (r.erro) { if (msg) msg.textContent = '⚠ ' + r.erro; return; }
+      ex.value = String((parseInt(ex.value, 10) || 0) + r.v);
+      b.disabled = true; b.setAttribute('aria-pressed', 'true');
+      b.textContent = '✓ ' + r.nome + ' ' + sinal(r.v);
+      c._reacoes.push(r.nome + ' ' + sinal(r.v));
+      if (msg) msg.textContent = r.nome + ': ' + sinal(r.v) + ' no teste' + (r.pm ? ', −' + r.pm + ' PM' : '') + '.';
+    }));
+  }
+  // ═══ ⚡ A REAÇÃO DO ALIADO (15/12/2026, ideia 36) ═════════════════════
+  //  O mestre pede um teste de resistência (o 🎯 daqui ou a área do 🦉
+  //  Owlbear): cada OUTRA ficha da campanha recebe um aviso (`acao.reacao`:
+  //  quem vai rolar o quê). O aparelho que tem a ficha E uma reação que alcança
+  //  o aliado (GA_REACOES com em: 'aliado') mostra o cartão; os outros ficam
+  //  quietos. Usar manda o bônus ao aliado (`acao.reacaoUsada`); a ficha dele,
+  //  se ainda não rolou, guarda o bônus no próprio pedido (`reacoes`), e o
+  //  cartão do teste soma sozinho. A resposta (`acao.reacaoVolta`) volta a
+  //  quem lançou, e só então o PM sai: chegou depois de rolar, não vale, e
+  //  nada se gasta. De jogador para jogador tudo vai como 'efeito' (o único
+  //  tipo que a regra do banco deixa um jogador pôr na caixa de outro):
+  //  nenhuma regra nova.
+  const RESIST = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+  const AVISO_MS = 10 * 60 * 1000;     // o aviso vale 10 min: depois disso o teste já foi
+  const avisoRecente = d => typeof d.em !== 'number' || (Date.now() - d.em) < AVISO_MS;
+  const avisosPorLote = {}, esperas = {};
+  function avisarTeste(x) {
+    if (!x || x.tipo === 'atributo' || !RESIST[x.chave] || !naMesa()) return;
+    //  o Owlbear manda um pedido por vez: junta os do mesmo lote num aviso só
+    const k = String(x.lote || 'x'), l = avisosPorLote[k] || (avisosPorLote[k] = { itens: [], t: 0 });
+    l.itens.push(x);
+    clearTimeout(l.t);
+    l.t = setTimeout(() => { delete avisosPorLote[k]; mandarAvisos(l.itens); }, 400);
+  }
+  function mandarAvisos(itens) {
+    const b = db(), x0 = itens && itens[0];
+    if (!b || !x0) return null;
+    const patch = {};
+    alvosDaMesa().forEach(f => {
+      const outros = itens.filter(i => i.fichaId !== f.id).slice(0, 12);
+      if (!outros.length) return;
+      patch['disparos/' + f.dono + '/' + novoId()] = {
+        tipo: 'efeito', de: meuUid(), deNome: meuNome(), em: carimbo(),
+        fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80),
+        acao: { reacao: { t: x0.chave, cd: typeof x0.cd === 'number' ? x0.cd : null,
+          alvos: outros.map(i => ({ u: i.uid, f: i.fichaId, n: String(i.fichaNome || '').slice(0, 80), p: i.id })) } },
+      };
+    });
+    if (!Object.keys(patch).length) return null;
+    b.ref('mesas/' + sala()).update(patch).catch(e => console.warn('[disparos] aviso de reação:', e && e.message));
+    return patch;
+  }
+  //  quem lançou guarda o que mandou (para saber, na volta, o que gastar e de
+  //  quem a volta pode vir): no aparelho, para servir a todas as abas
+  const PEND = 'grifosAlados.reacoesPendentes';
+  let pendMem = {};
+  function lerPendentes() {
+    let o = pendMem;
+    try { const t = window.localStorage && window.localStorage.getItem(PEND); if (t) o = JSON.parse(t) || {}; } catch (e) {}
+    Object.keys(o).forEach(k => { if (!o[k] || Date.now() - (o[k].em || 0) > VALIDADE_MS) delete o[k]; });
+    return o;
+  }
+  function gravarPendentes(o) {
+    pendMem = o;
+    try { if (window.localStorage) window.localStorage.setItem(PEND, JSON.stringify(o)); } catch (e) {}
+  }
+  function reacoesDosAliados(d) {
+    const r = (d && d.reacoes) || {};
+    return Object.keys(r).map(k => r[k]).filter(x => x && Number(x.v) > 0)
+      .map(x => ({ nome: String(x.nome || 'reação'), por: String(x.por || ''), v: Math.min(20, Math.round(Number(x.v))) }));
+  }
+  function popupAvisoReacao(id, d) {
+    const F = window.GA_Ficha, r = (d.acao && d.acao.reacao) || {};
+    const alvos = Object.keys(r.alvos || {}).map(k => r.alvos[k]).filter(a => a && a.u && a.f && a.p);
+    const l = (alvos.length && RESIST[r.t] && F && F.reacoesDoTeste && F.ehDaqui && F.ehDaqui(d.fichaId))
+      ? F.reacoesDoTeste(d.fichaId, { tipo: 'pericia', chave: r.t }, true) : [];
+    if (!l.length) return null;          // sem reação que sirva ao aliado: nada aparece
+    const c = cartao(`
+      <p class="gd-pop-de">⚡ Reação de ${esc(d.fichaNome || 'seu personagem')}</p>
+      <h3 class="gd-pop-tit">Teste de ${esc(RESIST[r.t])}${typeof r.cd === 'number' ? ` <span class="gd-pop-cd">CD ${esc(String(r.cd))}</span>` : ''}</h3>
+      <p class="gd-pop-motivo">Vale se chegar antes de o aliado rolar; depois, não vale e nada se gasta.</p>
+      <div class="gd-pop-reacoes">
+        ${alvos.map((a, i) => `<div class="gd-pop-reac-linha" role="group" aria-label="${esc('Reação em ' + (a.n || 'aliado'))}">
+          <span class="gd-pop-reac-quem">${esc(a.n || 'aliado')}</span>
+          ${l.map(x => `<button type="button" class="gd-btn gd-pop-reac" data-gd-reac-em="${i}" data-gd-reac="${esc(x.k)}"${x.falta ? ' disabled' : ''}
+            title="${esc(x.falta ? 'faltam PM' : x.nota || '')}" aria-label="${esc(x.nome + ' em ' + (a.n || 'aliado') + ': ' + sinal(x.v) + ', ' + x.pm + ' PM')}">${esc(x.nome)} <small>${esc(sinal(x.v))} · ${esc(String(x.pm))} PM</small></button>`).join('')}
+        </div>`).join('')}
+        <p class="gd-pop-reac-msg" data-gd-reac-msg role="status"></p>
+      </div>
+      <div class="gd-pop-acoes"><button type="button" class="gd-btn" data-gd-nao data-gd-foco>Não usar</button></div>`, 'gd-pop--reacao', id);
+    chamar('⚡ Reação', 'Teste de ' + RESIST[r.t] + ' de ' + alvos.map(a => a.n).join(', '));
+    c.addEventListener('click', e => {
+      const bt = e.target.closest('[data-gd-reac-em]');
+      if (bt && !bt.disabled) usarNoAliado(c, id, d, l.find(x => x.k === bt.dataset.gdReac), alvos[+bt.dataset.gdReacEm], r.t);
+      else if (e.target.closest('[data-gd-nao]')) { c._respondiAqui = true; reivindicar(id, 'resposta', { usou: '', em: Date.now() }); fecharCartao(c); }
+    });
+    return c;
+  }
+  //  um uso por aviso: o cartão vira a espera da volta
+  function usarNoAliado(c, id, d, x, a, t) {
+    const b = db(), msg = c.querySelector('[data-gd-reac-msg]');
+    if (!b || !x || !a) return Promise.resolve(false);
+    const botoes = Array.from(c.querySelectorAll('[data-gd-reac-em], [data-gd-nao]'));
+    botoes.forEach(e => { e.disabled = true; });
+    c._respondiAqui = true;
+    const ref = novoId(), pend = lerPendentes();
+    pend[ref] = { u: a.u, f: d.fichaId, k: x.k, t: t, nome: x.nome, quem: a.n || 'o aliado', v: x.v, em: Date.now() };
+    gravarPendentes(pend);
+    esperas[ref] = c;
+    reivindicar(id, 'resposta', { usou: String(x.nome).slice(0, 60), em: Date.now() });
+    if (msg) msg.textContent = '⏳ ' + x.nome + ' a caminho de ' + (a.n || 'o aliado') + '…';
+    return b.ref(base() + '/' + a.u + '/' + ref).set({ tipo: 'efeito', de: meuUid(), deNome: meuNome(), em: carimbo(),
+      fichaId: a.f, fichaNome: String(a.n || '').slice(0, 80),
+      acao: { reacaoUsada: { p: a.p, nome: String(x.nome).slice(0, 60), v: x.v, por: String(d.fichaNome || '').slice(0, 80) } } })
+      .then(() => true, err => {
+        const o = lerPendentes(); delete o[ref]; gravarPendentes(o); delete esperas[ref];
+        if (msg) msg.textContent = '⚠ Não deu para mandar (' + ((err && err.message) || 'sem conexão') + '). Nada foi gasto.';
+        botoes.forEach(e => { e.disabled = false; });
+        return false;
+      });
+  }
+  //  quem vai rolar: ainda não rolou → o bônus entra no pedido; já rolou → não vale
+  function receberReacao(id, d) {
+    const u = (d.acao && d.acao.reacaoUsada) || {}, p = String(u.p || ''), b = db();
+    const v = Math.max(0, Math.min(20, Math.round(Number(u.v) || 0)));
+    if (!b) return Promise.resolve(false);
+    return reivindicar(id, 'resposta', { em: Date.now() }).then(ok => {
+      if (!ok) return false;
+      const t = caixa[p];
+      const vale = !!(v && t && t.tipo === 'rolagem' && !t.resposta && RESIST[(t.alvo || {}).chave]);
+      const feito = vale ? b.ref(base() + '/' + meuUid() + '/' + p + '/reacoes/' + id)
+        .set({ nome: String(u.nome || 'reação').slice(0, 60), v: v, por: String(u.por || d.deNome || '').slice(0, 80) }).then(() => true, () => false)
+        : Promise.resolve(false);
+      return feito.then(entrou => {
+        completar(id, 'resposta', { vale: entrou });
+        if (d.de) b.ref(base() + '/' + d.de + '/' + novoId()).set({ tipo: 'efeito', de: meuUid(), deNome: meuNome(), em: carimbo(),
+          acao: { reacaoVolta: { ref: id, ok: entrou } } }).catch(e => console.warn('[disparos] volta da reação:', e && e.message));
+        return entrou;
+      });
+    });
+  }
+  //  quem lançou: a volta só vale vinda de quem recebeu, e o PM sai uma vez
+  //  (a aba que pega a volta). Volta sem o pedido guardado (outro aparelho)
+  //  fica para o aparelho que o guardou.
+  function voltaDaReacao(id, d) {
+    const v = (d.acao && d.acao.reacaoVolta) || {}, ref = String(v.ref || ''), pend = lerPendentes()[ref];
+    tratados.add(id);
+    if (!pend || pend.u !== d.de) return Promise.resolve(false);
+    return reivindicar(id, 'resposta', { em: Date.now() }).then(ok => {
+      let txt = v.ok ? '✓ ' + pend.nome + ' em ' + pend.quem + ': ' + sinal(pend.v) + ' no teste.'
+        : pend.quem + ' já tinha rolado: ' + pend.nome + ' não valeu, e nada foi gasto.';
+      if (ok) {
+        const o = lerPendentes(); delete o[ref]; gravarPendentes(o);
+        const F = window.GA_Ficha;
+        if (v.ok && F && F.usarReacao) {
+          const r = F.usarReacao(pend.f, pend.k, { tipo: 'pericia', chave: pend.t }, true);
+          txt = r.erro ? '⚠ ' + pend.nome + ' chegou a ' + pend.quem + ', mas: ' + r.erro + ' (desconte à mão)'
+            : '✓ ' + r.nome + ' em ' + pend.quem + ': ' + sinal(r.v) + ' no teste' + (r.pm ? ', −' + r.pm + ' PM' : '') + '.';
+        }
+      }
+      const c = esperas[ref];
+      if (c && c.isConnected !== false) {
+        const msg = c.querySelector('[data-gd-reac-msg]'); if (msg) msg.textContent = txt;
+        const ac = c.querySelector('.gd-pop-acoes');
+        if (ac) { ac.innerHTML = '<button type="button" class="gd-btn" data-gd-ok>Fechar</button>'; ac.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c)); }
+      } else if (ok) {
+        const c2 = cartao(`<p class="gd-pop-de">⚡ Reação</p><p class="gd-pop-res" role="status">${esc(txt)}</p>
+          <div class="gd-pop-acoes"><button type="button" class="gd-btn" data-gd-ok data-gd-foco>Fechar</button></div>`, 'gd-pop--reacao', 'volta:' + id);
+        c2._respondiAqui = true;
+        c2.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c2));
+      }
+      delete esperas[ref];
+      return txt;
+    });
+  }
   function popupRolagem(id, d) {
     const alvo = d.alvo || {};
     const info = (window.GA_Ficha && window.GA_Ficha.bonusTeste) ? window.GA_Ficha.bonusTeste(d.fichaId, alvo) : null;
@@ -346,16 +558,35 @@
         : ' <small>(a ficha não está neste aparelho — some à mão no campo abaixo)</small>'}</p>
       <label class="gd-pop-extra">＋ bônus de fora <small>(magia, ajuda de aliado…)</small>
         <input type="number" step="1" value="0" inputmode="numeric" data-gd-extra></label>
+      <div data-gd-reac-lugar></div>
+      <p class="gd-pop-aliados" data-gd-aliados role="status" hidden></p>
       <div class="gd-pop-acoes">
         <button type="button" class="gd-btn gd-btn--forte" data-gd-rolar data-gd-foco>🎲 Rolar</button>
       </div>
       <div class="gd-pop-dado" data-gd-dado hidden></div>
       <p class="gd-pop-res" data-gd-res hidden></p>`, 'gd-pop--rolagem', id);
+    c._pintarAliados = dd => {
+      const l = reacoesDosAliados(dd), p = c.querySelector('[data-gd-aliados]');
+      if (!p) return;
+      p.hidden = !l.length;
+      p.textContent = l.length ? '⚡ ' + l.map(x => x.nome + (x.por ? ' (de ' + x.por + ')' : '') + ' ' + sinal(x.v)).join(' · ') + ' — já somado ao teste' : '';
+    };
+    c._pintarAliados(caixa[id] || d);
     if (id !== 'demo') chamar('🎲 O mestre pede um teste', (alvo.rotulo || 'Teste') + (d.fichaNome ? ' — ' + d.fichaNome : ''));
+    comRegras(() => {
+      const lugar = c.querySelector('[data-gd-reac-lugar]');
+      if (!lugar || c._respondiAqui) return;
+      lugar.innerHTML = htmlReacoes(id, d);
+      ligarReacoes(c, id, d);
+    });
     c.querySelector('[data-gd-rolar]').addEventListener('click', async function () {
       const extra = parseInt(c.querySelector('[data-gd-extra]').value, 10) || 0;
+      //  rolou: a reação era antes (quem não usou, não usa mais)
+      c.querySelectorAll('[data-gd-reac]').forEach(b => { b.disabled = true; });
       const d20 = rolarD20();
-      const total = d20 + bonus + extra;
+      //  ⚡ o que os aliados mandaram de reação (já guardado no pedido)
+      const daqui = reacoesDosAliados(caixa[id] || d), aliados = daqui.reduce((s, x) => s + x.v, 0);
+      const total = d20 + bonus + extra + aliados;
       const res = c.querySelector('[data-gd-res]');
       //  🎲 o dado rola na tela antes do resultado (26/11/2026). O número já
       //  saiu acima — a animação só mostra; trava o botão para não rolar duas vezes.
@@ -376,7 +607,7 @@
       }
       res.hidden = false;
       res.innerHTML = 'Resultado: <strong>' + total + '</strong> <small>(1d20 ' + d20Html(d20) + ' ' + esc(sinal(bonus)) +
-        (extra ? ' ' + esc(sinal(extra)) : '') + ')</small>' + esc(veredito) + '<br><small>enviado ao mestre</small>';
+        (extra ? ' ' + esc(sinal(extra)) : '') + (aliados ? ' ' + esc(sinal(aliados)) + ' dos aliados' : '') + ')</small>' + esc(veredito) + '<br><small>enviado ao mestre</small>';
       this.disabled = true;
       c.querySelector('[data-gd-extra]').disabled = true;
       const acoes = c.querySelector('.gd-pop-acoes');
@@ -384,13 +615,15 @@
       acoes.querySelector('[data-gd-ok]').addEventListener('click', () => fecharCartao(c));
       c._respondiAqui = true; c._respondidoEm = Date.now();
       if (id === 'demo') { res.innerHTML = res.innerHTML.replace('enviado ao mestre', 'demonstração — nada foi enviado'); return; }
-      reivindicar(id, 'resposta', { d20: d20, bonus: bonus, extra: extra, total: total, em: Date.now() }).then(ok => {
+      reivindicar(id, 'resposta', { d20: d20, bonus: bonus, extra: extra + aliados, total: total, em: Date.now() }).then(ok => {
         if (!ok) { res.innerHTML = 'Este pedido já foi respondido em outra aba ou aparelho.'; return; }
       //  também no log de rolagens da mesa (sem a CD, que pode ser secreta)
       try {
         if (window.GA_Rolagens && window.GA_Rolagens.publicar) {
           window.GA_Rolagens.publicar({ criatura: '🎯 ' + (d.fichaNome || 'Teste'), pericia: alvo.rotulo || '',
-            formula: '1d20 (' + d20Html(d20) + ') ' + sinal(bonus) + (extra ? ' ' + sinal(extra) : '') + ' = <strong>' + total + '</strong>',
+            formula: '1d20 (' + d20Html(d20) + ') ' + sinal(bonus) + (extra + aliados ? ' ' + sinal(extra + aliados) : '') + ' = <strong>' + total + '</strong>' +
+              ((c._reacoes || []).concat(daqui.map(x => x.nome + (x.por ? ' de ' + x.por : '') + ' ' + sinal(x.v))).length
+                ? ' <small>(' + esc((c._reacoes || []).concat(daqui.map(x => x.nome + (x.por ? ' de ' + x.por : '') + ' ' + sinal(x.v))).join(', ')) + ')</small>' : ''),
             tipo: 'disparo' });
         }
       } catch (e) {}
@@ -1064,9 +1297,10 @@
       const ao = sg.aoPedir; sg.aoPedir = null;
       if (typeof ao === 'function') { try { ao(); } catch (e) {} }
     }
-    const patch = {};
+    const patch = {}, avisos = [];
     marcados.forEach(cb => {
       const id = novoId();
+      avisos.push({ uid: cb.dataset.uid, fichaId: cb.value, fichaNome: cb.dataset.nome, id: id, tipo: teste.tipo, chave: teste.chave, cd: (revelar && cd != null) ? cd : null, lote: lote });
       patch['disparos/' + cb.dataset.uid + '/' + id] = {
         tipo: 'rolagem', de: meuUid(), deNome: meuNome(), em: carimbo(), lote: lote,
         fichaId: cb.value, fichaNome: cb.dataset.nome,
@@ -1077,7 +1311,7 @@
     });
     dizer('');
     b.ref('mesas/' + sala()).update(patch)
-      .then(() => dizer('Pedido enviado — as respostas aparecem abaixo conforme cada um rola.'))
+      .then(() => { dizer('Pedido enviado — as respostas aparecem abaixo conforme cada um rola.'); avisos.forEach(avisarTeste); })
       .catch(err => dizer('Não deu para enviar: ' + (err && err.message)));
   }
 
@@ -1314,6 +1548,9 @@
     _teste: { passa: passa, passouNoTeste: passouNoTeste },   // para os testes: o 20/1 natural (p. 221)
     _climaDaCaixa: () => Object.keys(caixa).filter(k => k.indexOf('clima-') === 0).map(k => caixa[k]),
     abrirAjuda: abrirAjuda,
+    avisarTeste: avisarTeste,
+    _reacao: { mandarAvisos: mandarAvisos, usarNoAliado: usarNoAliado, receberReacao: receberReacao, voltaDaReacao: voltaDaReacao,
+      pendentes: lerPendentes, somar: reacoesDosAliados, popupAviso: popupAvisoReacao },
     podeControlar: mando,
     podeAjudar: escreve,
     aoMudar: fn => { if (typeof fn === 'function') ouvintes.push(fn); },

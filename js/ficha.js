@@ -2909,6 +2909,43 @@
     (f.fixasExtras || []).forEach(x => { if (x && x.classe && x.nome) out.push({ classe: x.classe, nome: x.nome }); });
     return out;
   }
+  //  ⚡ (15/12/2026, ideia 36) AS REAÇÕES NO TESTE DE RESISTÊNCIA (GA_REACOES, em
+  //  js/poderes-auto-data.js): as que esta ficha tem para o teste `t` (fort, ref,
+  //  von), com o custo de agora — a magia com o aprimoramento da reação, pelas
+  //  reduções de sempre (pmDaMagia). `aliado`: o teste é de outra ficha (só as
+  //  que alcançam outra criatura servem). O aprimoramento que pede um círculo
+  //  que a ficha não lança fica de fora.
+  const RESIST_TESTE = { fortitude: 'fort', reflexos: 'ref', vontade: 'von' };
+  function testeDeResistencia(alvo) { return alvo && alvo.tipo !== 'atributo' ? RESIST_TESTE[alvo.chave] || '' : ''; }
+  function reacoesDe(f, t, aliado) {
+    const out = [];
+    if (!f || !t) return out;
+    (window.GA_REACOES || []).forEach((R, i) => {
+      if ((R.t && R.t.indexOf(t) < 0) || (aliado && R.em !== 'aliado')) return;
+      if (R.fixa) {
+        const p = String(R.fixa).split(':');
+        if (fixasAtivas(f).some(x => x.classe === p[1] && x.nome === p[2])) out.push({ k: 'r' + i, nome: R.n || p[2], v: R.v, pm: R.pm || 0, nota: R.nota || '' });
+        return;
+      }
+      const m = (f.magias || []).find(x => x && x.mid === R.magia);
+      if (!m) return;
+      const ap = R.ap == null ? null : aprimoramentosDe(m)[R.ap];
+      if (R.ap != null && (!ap || (ap.requer && ap.requer > circuloMaxDaFicha(f, m)))) return;
+      const mx = Object.assign({}, m, { apr: R.ap == null ? [] : [R.ap] });
+      out.push({ k: 'r' + i, nome: m.nome || R.magia, v: R.v, pm: pmDaMagia(f, mx).total, nota: R.nota || '', m: mx });
+    });
+    return out;
+  }
+  //  usar: o PM sai (a magia, pelo caminho das magias) e devolve o bônus
+  function usarReacao(f, k, t, aliado) {
+    const x = reacoesDe(f, t, aliado).find(y => y.k === k);
+    if (!x) return { erro: 'esta reação não vale neste teste' };
+    const tem = pmAtual(f) + (f.pm.temp || 0);
+    if (x.pm > tem) return { erro: 'faltam PM: ' + x.nome + ' custa ' + x.pm + ' e você tem ' + tem };
+    if (x.pm) aplicarDano(f, 'pm', x.pm, x.nome + ' (reação)', x.m ? 'magia' : 'habilidade');
+    if (x.m) gastarCatalisador(f, x.m);
+    return { v: x.v, nome: x.nome, pm: x.pm };
+  }
   function fontesAuto(f) {
     const T = window.GA_PODERES_AUTO;
     if (!T || !f) return [];
@@ -18922,6 +18959,21 @@
     },
     podeTrazer: fichaId => !(dados.fichas || []).some(x => x.id === fichaId) && !!(gaveta[fichaId] || (remotas[meuUid] || {})[fichaId]),
     trazer: function (fichaId) { if (gaveta[fichaId]) trazerDaGaveta(fichaId); else trazerDaMesa(fichaId); return (dados.fichas || []).some(x => x.id === fichaId); },
+    //  ⚡ (15/12/2026, ideia 36) as reações do teste de resistência, no pop-up
+    //  do 🎯 Disparador: a lista (k, nome, v, pm, nota) e o usar (gasta o PM)
+    reacoesDoTeste: function (fichaId, alvo, aliado) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      if (!f) return [];
+      const tem = pmAtual(f) + (f.pm.temp || 0);
+      return reacoesDe(f, testeDeResistencia(alvo), !!aliado).map(x => ({ k: x.k, nome: x.nome, v: x.v, pm: x.pm, nota: x.nota, falta: x.pm > tem }));
+    },
+    usarReacao: function (fichaId, k, alvo, aliado) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      if (!f) return { erro: 'a ficha não está neste aparelho' };
+      const r = usarReacao(f, String(k || ''), testeDeResistencia(alvo), !!aliado);
+      if (!r.erro) { salvar(); render(); }
+      return r;
+    },
     bonusTeste: function (fichaId, alvo) {
       const f = (dados.fichas || []).find(x => x.id === fichaId);
       if (!f || !alvo) return null;

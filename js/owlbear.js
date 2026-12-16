@@ -469,7 +469,10 @@
         const sf = se(dano, cond), sp = se(metade, '');
         if (sf) disp.seFalhar = sf;
         if (sp) disp.sePassar = sp;
-        db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/d' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)).set(disp)
+        const idT = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + idT).set(disp)
+          //  ⚡ (15/12/2026, ideia 36) os aliados com reação ficam sabendo do teste
+          .then(() => { const G = window.GA_Disparos; if (G && G.avisarTeste) G.avisarTeste({ uid: f.dono, fichaId: f.id, fichaNome: f.nome, id: idT, tipo: 'pericia', chave: chaveT, cd: cd, lote: disp.lote }); })
           .catch(e => console.warn('[owlbear] teste:', e && e.message));
         return f.nome + ': 🎯 ' + TESTES[chaveT] + ' CD ' + cd + ' — o jogador rola na ficha';
       }

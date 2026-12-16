@@ -96,6 +96,21 @@
 .gd-pop-x:hover, .gd-pop-x:focus-visible { background: var(--carmim); color: var(--parchment); border-color: var(--carmim); }
 .gd-pop-num:not(:empty) { display: inline-block; margin-bottom: 0.25rem; padding: 0.05rem 0.45rem; border-radius: 999px;
   font-size: 0.75rem; font-weight: 700; background: var(--parchment3); color: var(--ink); }
+/* ⚡ a reação no teste de resistência (15/12/2026, ideia 36): a de quem rola
+   (no cartão do teste) e a do aliado (cartão próprio, borda de magia). O
+   botão usado fica desligado, mas legível: o ✓ e a borda verde dizem que entrou. */
+.gd-pop--reacao { border-color: var(--roxo); }
+.gd-pop-reacoes { margin: 0 0 0.75rem; }
+.gd-pop-reac-tit { margin: 0 0 0.25rem; font-size: var(--fs-md); font-weight: 700; }
+.gd-pop-reac-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+.gd-pop-reac-quem { font-weight: 700; min-width: 0; }
+.gd-pop-reacoes .gd-pop-reac { margin: 0 0.5rem 0.5rem 0; }
+.gd-pop-reac-linha .gd-pop-reac { margin: 0; }
+.gd-pop-reac[aria-pressed="true"]:disabled { opacity: 1; border-color: var(--verde); }
+.gd-pop-reac-msg { margin: 0.25rem 0 0; font-size: var(--fs-md); }
+.gd-pop-reac-msg:empty { display: none; }
+.gd-pop-aliados { margin: 0 0 0.5rem; font-weight: 600; }
+@media (max-width: 820px) { .gd-pop-reac, .gd-pop--reacao .gd-btn { min-height: 44px; } }
 /* 🛡 reduzir dano / não sofrer a condição (27/11/2026) */
 .gd-pop-reduz { display: flex; align-items: flex-end; gap: 0.5rem; flex-wrap: wrap; }
 .gd-pop-reduz .gd-pop-extra { margin-bottom: 0.6rem; }

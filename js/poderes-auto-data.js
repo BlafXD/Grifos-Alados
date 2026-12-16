@@ -708,6 +708,25 @@
     'dist-pacificador-presenca-do-bem': { adj: 1, lembra: 'acaba para quem causar dano letal' },
   };
 
+  //  ═══ ⚡ AS REAÇÕES NO TESTE DE RESISTÊNCIA (15/12/2026, ideia 36) ═══
+  //  Pedido dele: quem tem magia ou poder de reação que ajuda num teste de
+  //  resistência usa na hora, e o bônus entra ANTES de rolar. A lista saiu
+  //  de uma busca por "reação" nas magias e nos poderes (15/12): as que
+  //  somam um número no teste. As que mandam rolar de novo (Alterar Destino,
+  //  Premonição) ficaram de fora: quando entram, o teste já foi ao mestre.
+  //    magia   o id da magia; ap: o aprimoramento que a faz reação (sem ap, ela já é)
+  //    fixa    a habilidade de classe ('fixa:classe:nome'), n: o nome do uso, pm: o custo
+  //    v       o bônus no teste     t: os testes em que vale (fort, ref, von; sem t, todos)
+  //    em      'eu': só em quem usa · 'aliado': em quem está em alcance curto (você também)
+  //    nota    o que a ficha não confere sozinha (curto)
+  window.GA_REACOES = [
+    { magia: 'protecao-divina', ap: 1, v: 5, em: 'aliado', nota: 'em alcance curto; soma com a Proteção Divina de sempre' },   // Tormenta20 p. 202
+    { magia: 'salto-dimensional', ap: 2, v: 5, t: ['ref'], em: 'eu', nota: 'contra o efeito prestes a atingir você; depois, salta 1,5 m' },   // Tormenta20 p. 205
+    { magia: 'escapatoria-de-hyninn', v: 5, t: ['ref'], em: 'eu' },   // Deuses de Arton p. 61
+    { magia: 'euforia-de-valkaria', ap: 1, v: 5, t: ['von'], em: 'eu', nota: 'e imune a medo por 1 rodada' },   // Deuses de Arton p. 61
+    { fixa: 'fixa:duelista:Truques de Capa', n: 'Distração Oportuna', pm: 2, v: 5, t: ['ref', 'von'], em: 'eu', nota: 'com uma capa esvoaçante' },   // Heróis de Arton p. 28
+  ];
+
   //  ═══ 🐾 AS FORMAS (12/12/2026, ideia 48) ═══
   //  Pedido dele: "forma de transformação precisa dar aumento de atributo
   //  temporário". O que cada forma dá, só em números (o texto é o do livro,

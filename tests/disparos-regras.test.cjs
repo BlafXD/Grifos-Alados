@@ -147,3 +147,23 @@ test('⭐ XP para o grupo (ideia 6): só o mestre/auxiliar dá XP, de 1 a 200.00
   assert(!pode('mesas/m/disparos/ana/x4', xp(200001), 'mestre', b), 'mais que o nível 20 inteiro não');
   assert(!pode('mesas/m/disparos/ana/x5', xp('300'), 'mestre', b), 'só número');
 });
+
+//  ⚡ A reação do aliado (15/12/2026, ideia 36): tudo cabe nas regras de hoje.
+//  O aviso é do mestre; o uso e a volta são 'efeito' de jogador para jogador;
+//  o bônus guardado no pedido (`reacoes`) é escrito pela dona da caixa.
+test('⚡ a reação do aliado não precisa de regra nova', { skip: SEM }, () => {
+  const b = banco();
+  const aviso = { tipo: 'efeito', de: 'mestre', deNome: 'Mestre', em: 6, fichaId: 'fB', fichaNome: 'Bia',
+    acao: { reacao: { t: 'reflexos', cd: 18, alvos: { 0: { u: 'ana', f: 'fA', n: 'Ana', p: 'd1' } } } } };
+  assert(pode('mesas/m/disparos/bia/a1', aviso, 'mestre', b), 'o mestre avisa a Bia');
+  const comAviso = banco(); comAviso.mesas.m.disparos.bia = { a1: aviso };
+  assert(pode('mesas/m/disparos/bia/a1/resposta', { usou: 'Proteção Divina', em: 7 }, 'bia', comAviso), 'a Bia responde o aviso (as outras abas fecham)');
+  assert(!pode('mesas/m/disparos/bia/a1/resposta', { usou: 'x', em: 7 }, 'ana', comAviso), 'a Ana não responde pela Bia');
+  const usada = { tipo: 'efeito', de: 'bia', deNome: 'bia', em: 7, fichaId: 'fA', fichaNome: 'Ana',
+    acao: { reacaoUsada: { p: 'd1', nome: 'Proteção Divina', v: 5, por: 'Bia' } } };
+  assert(pode('mesas/m/disparos/ana/u1', usada, 'bia', b), 'a Bia manda a reação à Ana');
+  assert(!pode('mesas/m/disparos/ana/u1', Object.assign({}, usada, { de: 'ana' }), 'bia', b), 'assinando por outro, não');
+  assert(pode('mesas/m/disparos/ana/d1/reacoes/u1', { nome: 'Proteção Divina', v: 5, por: 'Bia' }, 'ana', b), 'a Ana guarda o bônus no próprio pedido');
+  assert(!pode('mesas/m/disparos/ana/d1/reacoes/u1', { nome: 'Proteção Divina', v: 20, por: 'Bia' }, 'bia', b), 'a Bia não escreve no pedido da Ana');
+  assert(pode('mesas/m/disparos/bia/v1', { tipo: 'efeito', de: 'ana', deNome: 'ana', em: 8, acao: { reacaoVolta: { ref: 'u1', ok: true } } }, 'ana', b), 'a volta');
+});
