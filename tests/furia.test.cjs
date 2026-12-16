@@ -37,7 +37,7 @@ function ficha(o) {
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, confirm: () => true });
   for (const a of ['ficha-data.js', 'habilidades-classe-data.js', 'poderes-auto-data.js', 'ficha-tormenta.js', 'ficha.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, margemAtq, multAtq, passosAutoAtq, extrasDoItemAuto, defesa, rdTotal, deslocamento, valorAtaque, emFuria, lembretesDeFuria, painelFuriaTurno, linhasUsoEmJogo, controleUso, blocoSituacao, custoDoUso, maisMax, aoClicar, VER_AUTO, recado: () => recadoUso }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, margemAtq, multAtq, passosAutoAtq, extrasDoItemAuto, defesa, rdTotal, deslocamento, valorAtaque, emFuria, lembretesDeFuria, painelFuriaTurno, linhasUsoEmJogo, acoesDeFuria, fazerNaFuria, botoesDeFuria, pvMax, pvAtual, pmAtual, pmMax, controleUso, blocoSituacao, custoDoUso, maisMax, aoClicar, VER_AUTO, recado: () => recadoUso }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   window.GA_Ficha.criarEabrir({ id: 'b', nome: 'Korg', classes: [{ classe: o.classe || 'barbaro', nivel: o.nivel || 5 }],
@@ -181,6 +181,80 @@ test('🎬 os lembretes: só em fúria, só dos poderes que a ficha tem, curtos 
   //  as Fúrias que contam
   const U = w.GA_PODERES_USO;
   assert.deepEqual(Object.keys(U).filter(k => U[k].furia).sort(), ['fixa:barbaro:Fúria', 'fixa:machado-de-pedra:Fúria', 'furia-divina']);
+});
+
+// ═══ 5b. O LEMBRETE QUE VIRA BOTÃO (16/12/2026, ideia 53) ════════════
+//  O que só mexe em PV e PM vira um clique: a conta é da ficha, o momento é
+//  do jogador (o crítico, o inimigo a 0 PV, o brado, o começo do turno).
+test('🎬 53: Sede Sanguinária, Regeneração Sobrenatural e Recuperação Gutural viram botão na fúria (Heróis de Arton p. 57)', () => {
+  const P = ['barbaro--sede-sanguinaria', 'barbaro--regeneracao-sobrenatural', 'barbaro--recuperacao-gutural'];
+  const { t, f, usar, w } = ficha({ poderes: P.concat('barbaro--frenesi') });
+  //  sem fúria: nem botão nem lembrete
+  assert.deepEqual(json(t.acoesDeFuria(f)), []);
+  assert.match(t.fazerNaFuria(f, P[0]).erro, /só em fúria/);
+  usar(FURIA);
+  //  PV cheios: a Regeneração fica no lembrete; os outros dois são botão
+  assert.deepEqual(json(t.acoesDeFuria(f).map(x => x.pid)), [P[0], P[2]]);
+  const l = t.lembretesDeFuria(f);
+  assert.ok(l.some(x => /^Regeneração Sobrenatural:/.test(x)) && l.some(x => /^Frenesi:/.test(x)), 'o resto segue lembrete');
+  assert.ok(!l.some(x => /^Sede Sanguinária:|^Recuperação Gutural:/.test(x)), 'quem virou botão sai do lembrete');
+  assert.match(t.fazerNaFuria(f, P[1]).erro, /menos da metade/);
+  //  menos da metade: a Regeneração vira botão e cura 5 (Cura Acelerada 5)
+  const max = t.pvMax(f);
+  f.pv.atual = Math.floor(max / 2) - 1;
+  assert.deepEqual(json(t.acoesDeFuria(f).map(x => x.pid)), P);
+  assert.ok(!t.lembretesDeFuria(f).some(x => /^Regeneração/.test(x)));
+  let r = t.fazerNaFuria(f, P[1]);
+  assert.equal(t.pvAtual(f), Math.floor(max / 2) + 4);
+  assert.match(r.txt, /Regeneração Sobrenatural: \+5 PV/);
+  //  Sede Sanguinária: +10 PV e +2 PM, pela cura (não passa do máximo)
+  f.pv.atual = max - 3;
+  f.pm.atual = t.pmMax(f) - 5;
+  r = t.fazerNaFuria(f, P[0]);
+  assert.equal(t.pvAtual(f), max, 'só 3 PV cabiam');
+  assert.equal(t.pmAtual(f), t.pmMax(f) - 3);
+  assert.match(r.txt, /\+3 PV e \+2 PM/);
+  //  Recuperação Gutural: metade do nível + Força (5º nível, For 3: 2 + 3 = 5); fica o maior
+  f.pv.temp = 0;
+  r = t.fazerNaFuria(f, P[2]);
+  assert.equal(f.pv.temp, 5);
+  assert.match(r.txt, /5 PV temporários/);
+  f.pv.temp = 8;
+  r = t.fazerNaFuria(f, P[2]);
+  assert.equal(f.pv.temp, 8, 'os 8 de antes valem mais');
+  assert.match(r.txt, /valem mais/);
+  //  os botões: no «afetando agora» e no painel do turno (cada um com o seu clique)
+  assert.match(t.botoesDeFuria(f), /data-acao="furia-faz" data-pid="barbaro--sede-sanguinaria"/);
+  assert.match(t.linhasUsoEmJogo(f).join(''), /fi-efj-furia.*Sede Sanguinária: \+10 PV e \+2 PM/s);
+  assert.match(t.painelFuriaTurno(f), /data-acao="turno-furia-faz"/);
+  assert.match(t.painelFuriaTurno(f), /Em fúria <em>4<\/em>/, '3 botões e o lembrete do Frenesi');
+  //  o clique do «afetando agora»
+  f.pv.atual = max - 20;
+  const btn = d => ({ dataset: d, classList: { contains: () => false }, closest: () => null, getAttribute: () => null });
+  t.aoClicar({ target: { closest: () => btn({ acao: 'furia-faz', pid: P[0] }) } });
+  assert.equal(t.pvAtual(f), max - 10);
+  //  o lembrete do que só custa PM ganha o 🔥 ao lado (o Frenesi: 2 PM, Tormenta20 p. 42)
+  const todosP = ler('poderes-classe-data.js').split('\n');
+  const fr = JSON.parse(todosP.find(x => x.includes('"id":"barbaro--frenesi"')).replace(/,\s*$/, ''));
+  f.poderes.find(p => p.pid === 'barbaro--frenesi').texto = fr.texto;
+  assert.match(t.painelFuriaTurno(f), /<li>Frenesi:[^<]*<button[^>]*data-acao="turno-pm"[^>]*data-pmnome="barbaro--frenesi"[^>]*>🔥 2<\/button><\/li>/s);
+  //  fora da fúria, o botão some e o clique só avisa
+  t.fimDaCena(f);
+  assert.deepEqual(json(t.acoesDeFuria(f)), []);
+  assert.equal(t.botoesDeFuria(f), '');
+  //  a tabela: o poder existe, tem lembrete (para quando o botão não cabe) e o número está no texto
+  const E = w.GA_EM_FURIA, todos = ler('poderes-classe-data.js');
+  const texto = pid => JSON.parse(todos.split('\n').find(x => x.includes('"id":"' + pid + '"')).replace(/,\s*$/, ''));
+  for (const pid of Object.keys(E.faz)) {
+    const p = texto(pid), x = E.faz[pid], s = semAcento(p.texto.join(' '));
+    assert.ok(E.lembra[pid], pid + ' tem lembrete');
+    assert.equal(p.livro + ' ' + p.pagina, 'herois 57', pid);
+    if (x.pv && x.pm) assert.match(s, new RegExp('recupera ' + x.pv + ' pv e ' + x.pm + ' pm'), pid);
+    else if (x.pv) assert.match(s, new RegExp('cura acelerada ' + x.pv), pid);
+    if (x.abaixo) assert.match(s, /menos da metade de seus pv/, pid);
+    if (x.pvTemp) assert.match(s, /pv temporarios igual a metade do seu nivel \+ sua forca/, pid);
+    assert.ok(x.quando.length <= 90 && x.nome === p.nome, pid);
+  }
 });
 
 // ═══ 6. A MARCA DA PRESA ══════════════════════════════════════════

@@ -887,6 +887,18 @@
       'dist-gigante-golpes-pesados': 'Golpes Pesados: 1 PM no ataque corpo a corpo para empurrar',
       'dist-gigante-terremoto-da-furia': 'Terremoto da Fúria: movimento e 3 PM para a onda de choque de 9 m',
     },
+    //  (16/12/2026, ideia 53) O LEMBRETE QUE VIRA BOTÃO: o que só mexe em PV e
+    //  PM. O jogador clica quando o gatilho acontece (o crítico, o inimigo a 0
+    //  PV, o brado, o começo do turno); a conta fica com a ficha.
+    //    pv / pm   recupera tanto (pela cura: não passa do máximo)
+    //    pvTemp    'metade+for': metade do nível + Força em PV temporários (fica o maior)
+    //    abaixo    o botão só aparece com menos da metade dos PV máximos
+    //    quando    o gatilho, no título do botão
+    faz: {
+      'barbaro--sede-sanguinaria': { nome: 'Sede Sanguinária', ic: '🩸', pv: 10, pm: 2, quando: 'Clique no acerto crítico ou ao levar um inimigo a 0 PV ou menos' },   // Heróis de Arton p. 57
+      'barbaro--regeneracao-sobrenatural': { nome: 'Regeneração Sobrenatural', ic: '✚', pv: 5, abaixo: 1, quando: 'Cura Acelerada 5 (Tormenta20 p. 228): clique no início de cada turno seu' },   // Heróis de Arton p. 57
+      'barbaro--recuperacao-gutural': { nome: 'Recuperação Gutural', ic: '🛡', pvTemp: 'metade+for', quando: 'Clique ao usar um brado' },   // Heróis de Arton p. 57
+    },
   };
 
   //  ═══ 🩹 O PODER QUE PÕE CONDIÇÃO EM VOCÊ (16/12/2026, ideia 56) ═══

@@ -3471,9 +3471,46 @@
     return fontesUsaveis(f).some(fo => (usoTab(fo) || {}).furia && usosDe(f, fo.chave).some(x => x.dur));
   }
   //  🎬 o que os poderes da fúria pedem que se lembre (só em fúria)
-  function lembretesDeFuria(f) {
-    const L = (window.GA_EM_FURIA || {}).lembra || {};
-    return emFuria(f) ? Object.keys(L).filter(pid => temPid(f, pid)).map(pid => L[pid]) : [];
+  function lembretesDeFuria(f) { return pidsLembreteFuria(f).map(pid => ((window.GA_EM_FURIA || {}).lembra || {})[pid]); }
+  function pidsLembreteFuria(f) {
+    const L = (window.GA_EM_FURIA || {}).lembra || {}, botao = acoesDeFuria(f).map(x => x.pid);
+    return emFuria(f) ? Object.keys(L).filter(pid => temPid(f, pid) && botao.indexOf(pid) < 0) : [];
+  }
+  //  🎬 (16/12/2026, ideia 53) O LEMBRETE QUE VIRA BOTÃO: o poder da fúria que
+  //  só recupera PV e PM ou dá PV temporários (GA_EM_FURIA.faz). O jogador clica
+  //  quando o gatilho acontece; a conta é da ficha, o momento é dele. Com os PV
+  //  acima da metade, a Regeneração volta a ser só lembrete.
+  function acoesDeFuria(f) {
+    const F = (window.GA_EM_FURIA || {}).faz || {};
+    if (!emFuria(f)) return [];
+    return Object.keys(F).filter(pid => temPid(f, pid) && (!F[pid].abaixo || pvAtual(f) < pvMax(f) / 2))
+      .map(pid => Object.assign({ pid: pid }, F[pid]));
+  }
+  function pvTempDaFuria(f, x) { return x.pvTemp === 'metade+for' ? Math.max(0, Math.floor(nivel(f) / 2) + atr(f, 'for')) : 0; }
+  //  acao: 'furia-faz' no «afetando agora», 'turno-furia-faz' no painel do turno
+  function botoesDeFuria(f, acao) {
+    return acoesDeFuria(f).map(x => {
+      const o = [x.pv ? '+' + x.pv + ' PV' : '', x.pm ? '+' + x.pm + ' PM' : '', x.pvTemp ? pvTempDaFuria(f, x) + ' PV temporários' : ''].filter(Boolean).join(' e ');
+      return `<button type="button" class="fi-sit fi-furia-faz" data-acao="${acao || 'furia-faz'}" data-pid="${esc(x.pid)}"
+        title="${esc(x.quando)}">${esc(x.ic + ' ' + x.nome + ': ' + o)}</button>`;
+    }).join('');
+  }
+  //  o clique: a cura passa pelo ✚ de sempre (o teto, o PV manchado, o histórico)
+  function fazerNaFuria(f, pid) {
+    const F = (window.GA_EM_FURIA || {}).faz || {}, y = F[pid];
+    if (!y || !temPid(f, pid)) return { erro: 'falta o poder na ficha' };
+    if (!emFuria(f)) return { erro: y.nome + ': só em fúria (a fúria acabou)' };
+    const x = acoesDeFuria(f).find(a => a.pid === pid);
+    if (!x) return { erro: y.nome + ': só com menos da metade dos PV' };
+    const partes = [];
+    if (x.pv) { const a = pvAtual(f); aplicarCura(f, 'pv', x.pv); partes.push('+' + (pvAtual(f) - a) + ' PV'); }
+    if (x.pm) { const a = pmAtual(f); aplicarCura(f, 'pm', x.pm); partes.push('+' + (pmAtual(f) - a) + ' PM'); }
+    if (x.pvTemp) {
+      const v = pvTempDaFuria(f, x), tem = Number(f.pv.temp) || 0;
+      if (v > tem) { f.pv.temp = v; sujar(f.id, 'pv'); partes.push(v + ' PV temporários'); }
+      else partes.push('os ' + tem + ' PV temporários de agora valem mais (fica o maior)');
+    }
+    return { nome: x.nome, txt: x.ic + ' ' + x.nome + ': ' + partes.join(' e ') };
   }
   //  A margem e o multiplicador de um ataque com o que os poderes somam
   //  (Ataque Preciso: 19 vira 17; ×2 vira ×3).
@@ -8553,12 +8590,27 @@
   }
   //  🎬 (12/12/2026, ideia 39) em fúria: o que os poderes dela pedem que você
   //  lembre (o que é número já está na conta)
+  //  (16/12/2026, ideia 53) o lembrete do que só custa PM (Frenesi, Revide, Fúria
+  //  Raivosa, os do gigante) ganha o 🔥 ao lado: o mesmo do bloco «◈ Poderes e
+  //  habilidades com custo», sem ter de abrir outro bloco no meio da fúria
   function painelFuriaTurno(f) {
-    const l = lembretesDeFuria(f);
-    return l.length ? `<details class="fi-turno-bloco" open>
-        <summary>🎬 Em fúria <em>${l.length}</em></summary>
-        <ul class="fi-turno-furia">${l.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
-      </details>` : '';
+    const L = (window.GA_EM_FURIA || {}).lembra || {}, pids = pidsLembreteFuria(f);
+    const b = botoesDeFuria(f, 'turno-furia-faz'), n = pids.length + acoesDeFuria(f).length;
+    if (!n) return '';
+    const pm = poderesComPm(f), usaveis = fontesUsaveis(f).map(fo => fo.chave), resta = pmAtual(f) + (f.pm.temp || 0);
+    const fogo = pid => {
+      const p = (f.poderes || []).find(q => q.pid === pid), x = p && pm.find(y => y.chave === chavePmPoder(p));
+      if (!x || usaveis.indexOf(x.chave) >= 0) return '';
+      const cara = x.c.total > resta;
+      return ` <button type="button" class="ga-btn-sec fi-turno-b" data-acao="turno-pm" data-pmchave="${esc(x.chave)}" data-pmlivro="${x.livro}"
+        data-pmtipo="${esc(x.tipo)}" data-pmnome="${esc(x.nome)}" ${cara ? 'disabled' : ''}
+        title="${cara ? 'Você só tem ' + resta + ' PM' : 'Gastar ' + x.c.total + ' PM: ' + esc(x.nome)}">🔥 ${x.c.total}</button>`;
+    };
+    return `<details class="fi-turno-bloco" open>
+        <summary>🎬 Em fúria <em>${n}</em></summary>
+        ${b ? '<p class="fi-turno-furia-faz">' + b + '</p>' : ''}
+        ${pids.length ? '<ul class="fi-turno-furia">' + pids.map(pid => '<li>' + esc(L[pid]) + fogo(pid) + '</li>').join('') + '</ul>' : ''}
+      </details>`;
   }
   function painelPoderesTurno(f) {
     //  ⚔ (ideia 35) o que se usa num ataque mora na faixa ⚔ de «Seus ataques»:
@@ -8825,6 +8877,22 @@
       //  ataque, que não tem [data-idx], quebraria ali (foi o mesmo
       //  cuidado que o 🔆 de área já precisou ter, logo acima).
       const ac = btn.dataset.acao;
+      //  🎬 (ideia 53) o lembrete da fúria que virou botão
+      if (ac === 'turno-furia-faz') {
+        const pid = btn.dataset.pid || '', r = fazerNaFuria(f, pid);
+        dizer(r.erro ? '⚠ ' + r.erro : r.txt, null);
+        salvar(); render(); repintarVitais();
+        //  o bloco foi desenhado ao abrir: refaz (a Regeneração some acima da metade)
+        const bl = btn.closest('details.fi-turno-bloco'), m = document.createElement('div');
+        m.innerHTML = painelFuriaTurno(f);
+        const novo = m.firstElementChild;
+        if (bl && novo) {
+          bl.replaceWith(novo);
+          const de = novo.querySelector('[data-pid="' + pid.replace(/[^a-z0-9-]/g, '') + '"]') || novo.querySelector('summary');
+          if (de) de.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (ac === 'turno-calar') {
         const liga = !avisoLigado();          // estava calado → volta a abrir
         guardarAviso(liga);
@@ -9360,7 +9428,7 @@
       const partes = u.fo.efs.filter((ef, i) => noUso(u.fo, i) && autoCondOk(f, ef.q)).map(ef => rotuloAuto(efDoUso(ef, u.x), valorComUso(f, ef, u.fo, u.x), autoEscolha(f, u.fo, u.fo.efs.indexOf(ef))));
       const lembra = (usoTab(u.fo) || {}).furia ? lembretesDeFuria(f) : [];
       return `<li class="fi-efj-item fi-efj-uso"><span class="fi-efj-uso-txt">${icUso(u.x)} <strong>${esc(u.fo.nome)}</strong> ${esc(partes.join(', '))}
-          <em>${esc(quandoComNota(u.fo, u.x))}</em>${lembra.length ? '<span class="fi-efj-lembra">' + esc('em fúria: ' + lembra.join(' · ')) + '</span>' : ''}</span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
+          <em>${esc(quandoComNota(u.fo, u.x))}</em>${lembra.length ? '<span class="fi-efj-lembra">' + esc('em fúria: ' + lembra.join(' · ')) + '</span>' : ''}${(usoTab(u.fo) || {}).furia && acoesDeFuria(f).length ? '<span class="fi-efj-furia">' + botoesDeFuria(f) + '</span>' : ''}</span>${controlePilha(f, u.fo)}${botaoTiraUso(u.fo.chave, u.x, u.fo.nome)}</li>`;
     });
   }
   //  ×N (ideia 45) o de interruptor ligado (o que está em uso já tem linha)
@@ -13553,7 +13621,11 @@
       if (/\baura\b/i.test(x[0]) || !/\bem alcance\b/i.test(s)) { a += ' centrada em você'; al = 'pessoal'; }
     }
     else if ((x = /\b(?:cubo|quadrado)\b[^.;]{0,15}?(\d+(?:,\d+)?)\s*m\s+de\s+lado\b/i.exec(s))) a = 'quadrado de ' + num(x[1]) + 'm de lado';
-    else if ((x = /\b(?:todas? as criaturas|todos os (?:inimigos|seres|aliados)|seus aliados|inimigos|aliados)\b[^.;]{0,40}?\bem alcance (curto|m[eé]dio)\b/i.exec(s))) {
+    //  (16/12/2026, ideia 53) o Faro («contra inimigos em alcance curto que não
+    //  possa ver, você não fica desprevenido») é sentido de quem tem, não área:
+    //  o minotauro, o gnoll, o minauro e os Sentidos Selvagens viravam uma
+    //  esfera de 9 m sem efeito no Owlbear
+    else if ((x = /\b(?:todas? as criaturas|todos os (?:inimigos|seres|aliados)|seus aliados|inimigos|aliados)\b[^.;]{0,40}?\bem alcance (curto|m[eé]dio)\b/i.exec(s.replace(/\bcontra (?:os )?inimigos em alcance (?:curto|m[eé]dio) que n[aã]o possa ver\b/gi, '')))) {
       a = 'esfera com ' + ALC_POD[x[1].toLowerCase()] + 'm de raio centrada em você'; al = 'pessoal';
     }
     if (!a) return null;
@@ -13566,7 +13638,21 @@
       const t = /^ref/i.test(rs[1]) ? 'Reflexos' : /^fort/i.test(rs[1]) ? 'Fortitude' : 'Vontade';
       o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
       if (rs[2]) o.cd = Number(rs[2]);
+    } else {
+      //  (16/12/2026, ideia 53) «devem fazer um teste de Vontade (CD Car) ou ficam
+      //  abalados» (Aura de Medo, Tormenta20 p. 132), «a fazerem um teste de
+      //  Fortitude (CD Car). Uma criatura que falhe…» (Fragrância de Rosas, Heróis
+      //  de Arton p. 88), «teste de Fortitude contra veneno (CD Con) ou ficarão
+      //  enjoadas» (o Mau Cheiro do trog): passar livra de tudo
+      const tq = /\bteste de (Fortitude|Reflexos|Vontade)(?: contra [a-zà-ú]+)? \(CD ([^)]{1,30})\)/i.exec(s);
+      if (tq) {
+        o.r = (tq[1] + ' CD ' + tq[2].trim() + ' evita').slice(0, 60);
+        if (/^\d+$/.test(tq[2].trim())) o.cd = Number(tq[2]);
+      }
     }
+    //  🌀 (16/12/2026, ideia 53) a condição de quem falha (ou de todos, sem teste)
+    const co = condDaAreaDoPoder(s, rs ? rs[0] : o.r);      // o parêntese inteiro: o «evita» do Bafo passa dos 60
+    if (co) { o.co = co.co; if (co.inimigos) o.lq = 'inimigos'; }
     //  (15/12/2026, ideia 45, a conferência medida) as classes variantes escrevem
     //  «Gaste … 2 PM»: a aura da Ladainha de Combate do santo saía sem cobrar.
     //  O preço por unidade («1 PM por aliado») continua de fora: não é um número só
@@ -13576,6 +13662,50 @@
     else if (/at[eé] o fim da cena/i.test(s)) o.du = 'cena';
     else { const r = /\bpor (\d+) rodadas?\b/i.exec(s); if (r) o.du = r[1] + (r[1] === '1' ? ' rodada' : ' rodadas'); }
     return o;
+  }
+  //  🌀 (16/12/2026, ideia 53) A CONDIÇÃO DA ÁREA DO PODER. As magias já
+  //  levavam ao mapa a condição de quem falha (`co`); os poderes, não: o
+  //  Brado Assustador, a Aura de Medo, o Bafo de Dragão… deixavam a condição
+  //  para o mestre pôr à mão em cada criatura. O texto do livro diz: «ficam
+  //  abalados», «uma criatura que falhe fica pasma», «ficam alquebrados e
+  //  frustrados» (até duas, na forma da lista de condições). Ficam de fora:
+  //  · a do «você fica» (é de quem usa, não da área);
+  //  · a que o teste só encurta («reduz para 1 rodada»: quem passa também
+  //    fica, e o mapa só põe em quem falha) e a «metade» que não diz que evita.
+  //  `inimigos`: a frase da condição fala de inimigos (o mapa poupa os aliados).
+  function formasDaCond(k) {
+    const f = [k];
+    if (/el$/.test(k)) f.push(k.slice(0, -2) + 'eis');
+    else if (/o$/.test(k)) f.push(k + 's', k.slice(0, -1) + 'a', k.slice(0, -1) + 'as');
+    else if (!/s$|ndo$/.test(k)) f.push(k + 's');
+    return f;
+  }
+  function condDaAreaDoPoder(texto, r) {
+    const L = baseCondicoes();
+    if (!L.length) return null;
+    const rr = semAcento(r || '');
+    if (rr && !/\b(evita|anula)\b/.test(rr)) return null;
+    const formas = [];
+    L.forEach(c => { const k = chaveCond(c.nome); formasDaCond(k).forEach(w => formas.push({ w: w.replace(/-/g, ' '), nome: c.nome })); });
+    formas.sort((a, b) => b.w.length - a.w.length);        // «em chamas» antes de «chamas»
+    const s = semAcento(texto).replace(/\s+/g, ' ');
+    const ler = i => formas.find(x => s.startsWith(x.w, i) && !/[a-z]/.test(s.charAt(i + x.w.length) || ''));
+    const re = /\bfica(?:m|rao|ra)? /g;
+    let m;
+    while ((m = re.exec(s))) {
+      const antes = s.slice(Math.max(0, m.index - 12), m.index);
+      if (/\b(voce|nao)\s+$/.test(antes) || /\bvoce nao\s+$/.test(antes)) continue;
+      const a = ler(m.index + m[0].length);
+      if (!a) continue;
+      const nomes = [a.nome];
+      //  a segunda: «… e frustrados», «… por 1d4 rodadas e caídas»
+      const resto = s.slice(m.index + m[0].length + a.w.length);
+      const e = /^(?: (?:por [^.;,()]{1,20}?|ate [^.;,()]{1,30}?))? e /.exec(resto);
+      if (e) { const b = ler(m.index + m[0].length + a.w.length + e[0].length); if (b && nomes.indexOf(b.nome) < 0) nomes.push(b.nome); }
+      const ini = s.lastIndexOf('.', m.index) + 1, fim = s.indexOf('.', m.index);
+      return { co: nomes.join(' e ').slice(0, 40), inimigos: /\binimig/.test(s.slice(ini, fim < 0 ? s.length : fim)) };
+    }
+    return null;
   }
   //  🐉 (12/12/2026, da mesa dele: o sopro do kallyanach) o poder que DEIXA gastar
   //  mais PM para crescer o dado — "a cada quatro níveis após o 1º … +1 PM … +1d12"
@@ -15668,6 +15798,14 @@
     },
     //  ⚔ (ideia 35) usar o poder no próximo ataque; o ✕ (ou clicar de novo
     //  no botão aceso) desfaz o pronto e encerra o preso
+    //  🎬 (16/12/2026, ideia 53) o lembrete da fúria que virou botão
+    'furia-faz'(e, btn, acao, f) {
+      const pid = btn.dataset.pid || '', r = fazerNaFuria(f, pid);
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : r.txt, !!r.erro, '', 'efj');
+      salvar(); render();
+      const de = secao && secao.querySelector('[data-acao="furia-faz"][data-pid="' + pid.replace(/[^a-z0-9-]/g, '') + '"]');
+      if (de) de.focus({ preventScroll: true });
+    },
     //  🩹 (16/12/2026, ideia 56) o 💪 Usar do poder que não custa PM: guarda o
     //  −1 PM para a próxima magia da cena e, do 2º uso em diante, cansa
     'em-voce-usar'(e, btn, acao, f) {

@@ -264,8 +264,44 @@
     }).map(u => ({ h: habs[u.i], i: u.i, u: u }));
   }
 
+  //  🛡 (16/12/2026, ideia 53) O BÔNUS AOS ALIADOS. «Os aliados em alcance
+  //  médio do capitão-baluarte recebem +4 em testes de ataque e rolagens de
+  //  dano até o fim da rodada» ficava com o mestre, de cabeça. Agora o 🔆 abre
+  //  já preenchido: o nome, o bônus, a duração e as criaturas da cena marcadas
+  //  como aliadas (os jogadores, fora; quem usa, só no «ela e seus aliados»).
+  //  O mestre desmarca quem está fora do alcance e confirma: o número entra
+  //  sozinho no 🎯, no 💥, nos testes e na Defesa de cada uma (os 🔆 na
+  //  criatura, ideia 49). Medido em 16/12: 11 habilidades nas 680 fichas.
+  //  «Eles recebem…» olha a frase de antes (as Ordens do centurião).
+  //  A duração: «cena» sai no fim do combate; a de rodada, pelo ✕ da iniciativa.
+  //  O número tem de ser um que o 🔆 soma (D.lerEfeito): «+5 em testes de perícia
+  //  e 40 PM temporários» vira «+5 em testes de perícia · 40 PM temporários» (o
+  //  resto segue escrito); «+5 nos testes de uma perícia específica» não tem botão.
+  function bonusLido(b) {
+    const D = window.GA_FichaData;
+    if (!D || !D.lerEfeito) return '';
+    if (D.lerEfeito(b).length) return b;
+    const p = b.split(/ e (?!em |n[ao]s? )/).join(' · ');
+    return p !== b && D.lerEfeito(p).length ? p : '';
+  }
+  function bonusAosAliados(t, m) {
+    const fr = String(t || '').replace(/\s+/g, ' ').split(/(?<=[.;])\s+/);
+    for (let i = 0; i < fr.length; i++) {
+      const x = /\b(?:recebem|ganham)\s+(\+[^.;]*?)(?:\s+(até o fim da (?:rodada|cena)|por (?:uma|\d+) rodadas?))?\s*[.;]?$/i.exec(fr[i]);
+      if (!x) continue;
+      const quem = fr[i] + (/^\s*Eles\b/.test(fr[i]) && i ? ' ' + fr[i - 1] : '');
+      if (!/\baliad|\bparticipantes\b/i.test(quem)) continue;
+      const d = x[2] || '';
+      const du = !d ? (/sustentad/i.test(m || '') ? 'sustentada' : '') : /cena$/i.test(d) ? 'cena'
+        : /rodada$/i.test(d) && /fim/i.test(d) ? 'até o fim da rodada' : d.replace(/^por uma rodada$/i, '1 rodada').replace(/^por /i, '');
+      const b = bonusLido(x[1].trim());
+      if (!b) return null;
+      return { b: b.slice(0, 120), du: du, eu: /\be (?:todos )?(?:os )?seus aliados\b|\bparticipantes\b/i.test(quem) };
+    }
+    return null;
+  }
   //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
-  function htmlHabs(cr, magias, abertos, podeTeste, usos) {
+  function htmlHabs(cr, magias, abertos, podeTeste, usos, podeAliados) {
     const f = cr.ficha || {};
     const lista = (f.habilidades || []).map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magias && (x.h.n || x.h.t));
     if (!lista.length) return '';
@@ -275,6 +311,7 @@
       const u = (usos || []).find(y => y.i === x.i), gasta = !!(h.li && u && !u.livre);
       //  linha sem nome (o PDF não deu): o começo do texto faz as vezes
       const t = String(h.t || ''), nome = h.n || (t.length > 60 ? t.slice(0, 58).trim() + '…' : t);
+      const al = podeAliados && !magias ? bonusAosAliados(t, h.m) : null;
       return `
         <li class="vc-hab${cara ? ' vc-hab--cara' : ''}${gasta ? ' vc-hab--gasta' : ''}">
           <details data-vc-k="h${x.i}"${abertos.has('h' + x.i) ? ' open' : ''}>
@@ -287,6 +324,8 @@
             : `<span class="vc-selo vc-selo--teste" title="${esc(tituloTeste(h) + '. O 🎯 Controlador pede o teste numa mesa ao vivo.')}">🎯 ${esc(rotuloTeste(h.te))}</span>`) : ''}
           ${h.pm ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
                   title="${esc((cara ? 'Ela não tem PM bastante (tem ' + pmA + '). ' : '') + 'Gastar ' + h.pm + ' PM do card: ' + (h.n || 'habilidade'))}">🔥 ${h.pm} PM</button>` : ''}
+          ${podeAliados && al ? `<button type="button" class="ga-btn-sec vc-b vc-b--aliados" data-vc="aliados" data-i="${x.i}"
+                  title="${esc('Abre o 🔆 já preenchido: ' + al.b + (al.du ? ' (' + al.du + ')' : '') + '. Confira quem está no alcance e confirme: o número entra sozinho na conta de cada criatura marcada.')}">🛡 Nos aliados</button>` : ''}
           ${htmlUso(h, x.i, u)}
         </li>`;
     };
@@ -420,7 +459,7 @@
       ${htmlSaidas(o.saidas)}
       ${htmlComeco(cr, o.curou, o.usos)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
-      ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos)}
+      ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos, o.podeAliados)}
       ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
       ${htmlInvocar(cr, o.capangas, o.chamados, o.alvos, o.alvoK)}
       <div class="ga-modal-acoes vc-pe">
@@ -458,6 +497,7 @@
       curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
       podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
+      podeAliados: !!(window.GA_EfeitosArea && window.GA_EfeitosArea.abrirCriar),
       usos: c && c.usosDe ? c.usosDe(atual.id) : [],
       capangas: c && c.capangasDe ? c.capangasDe(atual.id) : [],
       chamados: c && c.chamadosDe ? c.chamadosDe(atual.id) : [],
@@ -588,6 +628,14 @@
     if (acao === 'passar') {
       const ini = I();
       if (ini && ini.podePassar && ini.podePassar() && ini.vezDeCriatura && ini.vezDeCriatura(id)) { fechar(); ini.passar(); }
+      return;
+    }
+    //  🛡 (ideia 53) o bônus aos aliados: o 🔆 por cima, já preenchido
+    if (acao === 'aliados') {
+      const h = ((cr.ficha || {}).habilidades || [])[i], al = h && bonusAosAliados(h.t, h.m), E = window.GA_EfeitosArea;
+      if (!al || !E || !E.abrirCriar) return;
+      E.abrirCriar({ nome: cr.nome }, null, false, { nome: String(h.n || 'Habilidade').slice(0, 60), bonus: al.b, duracao: al.du,
+        marcar: { cri: 'aliado', jog: 'fora' }, fora: !al.eu });
       return;
     }
     if (acao === 'ver-hab') {
@@ -766,6 +814,6 @@
     abrirLinha: linha => abrirLinha(String(linha), false),
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
-    _htmlPainel: htmlPainel, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,
+    _htmlPainel: htmlPainel, _bonusAosAliados: bonusAosAliados, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,
   };
 })();

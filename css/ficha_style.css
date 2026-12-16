@@ -6314,6 +6314,8 @@ html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
 /* 🎬 (12/12/2026, ideia 39) o que os poderes da fúria pedem que se lembre */
 .fi-efj-lembra { display: block; margin-top: 0.25rem; font-size: var(--fs-sm); color: var(--text-mid); }
 .fi-turno-furia { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: var(--fs-md); }
+/* 🎬 (16/12/2026, ideia 53) o lembrete da fúria que virou botão: os chips de sempre */
+.fi-turno-furia-faz, .fi-efj-furia { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0.25rem 0 0; }
 @media (pointer: coarse) {
   .fi-usar .fi-usar-btn,
   .fi-usar .fi-usar-sel,
