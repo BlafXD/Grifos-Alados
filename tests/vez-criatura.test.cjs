@@ -946,3 +946,86 @@ test('🐾 o 🐉 do reforço: o aviso de quem chegou nesta rodada e o "age no t
   assert.doesNotMatch(h, /data-id="t2"|data-id="g1"/);
   assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '1d4', nome: 'guardas', ficha: 'Guarda de Teste' }] }) })), /🐾 1d4 guardas · ficha própria<\/button>/);
 });
+
+// ═══ 🐾 16/12: "CONJURA SEIS" — A QUANTIDADE ESCRITA E O GRUPO SEM VEZ ═══
+//  A pergunta dele: o Necromante (Tormenta20) não tinha botão para o Ergam-se!,
+//  porque o verbo é "conjura" e a quantidade vem por extenso. Textos inventados
+//  no mesmo molde (não copiados do livro).
+const OSSADAS = 'Erguer Ossadas (Completa, 5 PM) O feiticeiro conjura quatro esqueletos em espaços desocupados em alcance curto. '
+  + 'Eles agem a partir da próxima rodada dele, têm deslocamento 9m e podem gastar uma ação padrão para causar 1d6 pontos de dano de corte '
+  + 'em uma criatura adjacente. Os esqueletos têm For 1, Des 2, Defesa 15, 1 PV, falham automaticamente em qualquer teste oposto '
+  + 'e desaparecem quando mortos ou ao fim da cena.';
+const VULTOS = '• Servos de Fumaça (Completa, 6 PM, sustentada) O feiticeiro conjura três vultos em espaços desocupados em alcance curto. '
+  + 'Ele pode gastar uma ação padrão para fazer cada um causar 1d8 pontos de dano de trevas a uma criatura adjacente. Os vultos têm Des 3, '
+  + 'Defesa 18 e os outros atributos nulos; têm 1 PV, falham automaticamente em qualquer teste de resistência ou oposto, têm imunidade a frio e veneno, '
+  + 'desaparecem quando são reduzidos a 0 PV ou no fim da cena e não agem sem receber uma ordem.';
+
+test('🐾 "conjura quatro": a quantidade escrita vira botão, só com o molde inteiro do capanga', () => {
+  const C = combates({ painel: [], sessoes: [] });
+  const inv = t => j(C._invocacoesDe(criatura('x', 'Feiticeiro', ['30', '30'], { ataques: 'Cajado +5 (1d6).<br>' + t })));
+  assert.deepEqual(inv(OSSADAS), [{ dado: '4', nome: 'esqueletos', mod: 2, fixo: true, for: 1, defesa: 15, pv: 1, dano: '1d6', tipo: 'corte', desloc: 9,
+    falham: true, somem: true, hab: 'Erguer Ossadas' }]);
+  //  o número em algarismo também
+  assert.equal(inv(OSSADAS.replace('quatro', '4'))[0].dado, '4');
+  //  sem o molde (muitos PV, nada de "1 PV"), não há botão: é criatura inteira
+  assert.deepEqual(inv('Golem (Completa) O feiticeiro conjura um golem Enorme em um espaço desocupado em alcance curto. Ele tem For 9, Des 1, 90 PV, Defesa 30.'), []);
+  assert.deepEqual(inv('Tempestade (Padrão) O feiticeiro invoca uma tempestade que cobre a área. Quem estiver nela tem Des 2, Defesa 10 e 1 PV.'), [], 'sem espaço nem alcance depois do nome: não é capanga');
+  //  o dado continua como era (e quem tem vez própria fica com ela, mesmo esperando ordem)
+  const tr = inv(RATAZANAS.replace('e desaparecem', 'não agem sem receber uma ordem e desaparecem'))[0];
+  assert.equal(tr.dado, '1d4+2');
+  assert.equal(tr.fixo, undefined);
+  assert.equal(tr.semVez, undefined, '"agem a partir da próxima rodada": vez própria');
+});
+
+test('🐾 o grupo sem vez própria (mora nas magias): entra só na cena, conta os 💀 e o 💥 fica no painel de quem invocou', () => {
+  const { C, cena, ini, publicadas } = cenaComFeiticeiro();
+  cena.criaturas[0].ataques = 'Cajado +5 (1d6).<br>' + OSSADAS;
+  cena.criaturas[0].magias = VULTOS;
+  const inv = j(C.daCriatura('f').inv);
+  assert.deepEqual(inv.map(a => [a.hab, a.dado, a.nome, !!a.semVez]), [['Erguer Ossadas', '4', 'esqueletos', false], ['Servos de Fumaça', '3', 'vultos', true]]);
+  assert.deepEqual([inv[1].defesa, inv[1].pv, inv[1].dano, inv[1].tipo, inv[1].imune, inv[1].somem, inv[1].falham], [18, 1, '1d8', 'trevas', 'frio e veneno', true, true]);
+  //  a quantidade escrita não rola: o log diz quantos vieram
+  let chamou = 0;
+  const invocarAntes = ini.invocar;
+  ini.invocar = (nome, n, mod) => { chamou++; assert.deepEqual([nome, n, mod], ['esqueletos', 4, 2]); return invocarAntes(nome, n); };
+  assert.match(C.invocar('f', 0).msg, /esqueletos: 4 entraram na Iniciativa/);
+  assert.equal(chamou, 1);
+  assert.deepEqual([publicadas[0].criatura, publicadas[0].pericia], ['🐾 Feiticeiro · Erguer Ossadas', '4 esqueletos']);
+  //  sem vez: nenhuma linha nova na Iniciativa, e nem precisa comandá-la
+  ini.mando = () => false;
+  const r = C.invocar('f', 1);
+  assert.match(r.msg, /vultos: 3 chegaram \(sem vez na Iniciativa: agem quando Feiticeiro manda\)/);
+  assert.equal(chamou, 1);
+  const g = cena.capangas.find(x => x.semVez);
+  assert.deepEqual([g.n, j(g.linhas), g.semVez, g.defesa], [3, [], true, 18]);
+  let v = j(C.capangasDe('f')).find(x => x.semVez);
+  assert.deepEqual([v.vivos, v.naLuta], [3, true]);
+  assert.equal(C.menosUmCapanga(g.id), '💀 Um de vultos caiu (2 de pé)');
+  assert.equal(C.menosUmCapanga(g.id), '💀 Um de vultos caiu (1 de pé)');
+  assert.equal(C.menosUmCapanga(g.id), '💀 Um de vultos caiu (0 de pé)');
+  assert.equal(C.menosUmCapanga(g.id), '💀 vultos: já caíram todos');
+  const h = C._blocoCapangas(cena, 0, 0);
+  assert.match(h, /sem vez na Iniciativa: agem quando Feiticeiro manda/);
+  assert.match(h, /data-acao="cap-menos"[^>]*data-g="[^"]+" disabled/, 'todos caídos: o −1 apaga');
+  //  o 🧹 leva os dois grupos (o sem vez não tem linha a tirar)
+  assert.equal(C._fimDaCenaDasCriaturas(cena), 2);
+  assert.deepEqual(j(ini.tirou), ['r1', 'r2', 'r3', 'r4']);
+});
+
+test('🐾 o painel de quem invocou: o botão diz "pôr", e o grupo sem vez tem o 💥 com o alvo', () => {
+  const a = { dado: '3', nome: 'vultos', fixo: true, semVez: true, mod: 3 };
+  const g = { id: 'cg9', nome: 'vultos', n: 3, vivos: 2, naLuta: true, semVez: true, defesa: 18, dano: '1d8', tipo: 'trevas' };
+  const alvos = [{ k: 'f:a', t: 'f', id: 'a', nome: 'Aria', defesa: 18 }];
+  let h = V._htmlPainel(opcoes({ cr: cr({ inv: [a] }), capangas: [g], alvos }));
+  assert.match(h, /title="Pôr 3 vultos na cena, sem vez na ⚔ Iniciativa \(agem quando ela manda\)">🐾 3 vultos<\/button>/);
+  assert.match(h, /🐾 <strong>vultos<\/strong> ×2 de pé \(de 3\) · Defesa 18 · agem quando Troll manda/);
+  assert.match(h, /data-vc="grupo-dano" data-g="cg9"[^>]*>💥 1d8 trevas<\/button>/);
+  assert.doesNotMatch(h, /grupo-aplicar/, 'sem alvo escolhido, só rolar');
+  h = V._htmlPainel(opcoes({ cr: cr({ inv: [a] }), capangas: [g], alvos, alvoK: 'f:a' }));
+  assert.match(h, /data-vc="grupo-aplicar" data-g="cg9"[\s\S]*?>💥 e aplicar em Aria<\/button>/);
+  //  quem tem vez própria continua só com a contagem (o 💥 está na vez de cada um)
+  h = V._htmlPainel(opcoes({ cr: cr({ inv: [] }), capangas: [Object.assign({}, g, { semVez: undefined })], alvos, alvoK: 'f:a' }));
+  assert.doesNotMatch(h, /grupo-dano|grupo-aplicar/);
+  assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '6', nome: 'mortos-vivos', fixo: true, mod: 3, defesa: 25 }] }) })),
+    /title="Pôr 6 mortos-vivos na ⚔ Iniciativa \(o grupo aparece na cena, no ⚔ Combates\)">🐾 6 mortos-vivos<\/button>/);
+});

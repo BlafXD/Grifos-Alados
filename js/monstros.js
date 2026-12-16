@@ -3055,10 +3055,12 @@
   function capangaDoTexto(linha) {
     const t = String(linha || '').replace(/\s+/g, ' '), o = {};
     //  "For N, Des N, Defesa N": a linha de atributos de quem invoca é
-    //  "For, Des, Con…", sem Defesa no meio, e não casa aqui
-    const st = /\bFor\s+([–-]?)\s*(\d+)\s*,\s*Des\s+[–-]?\s*\d+\s*,\s*Defesa\s+(\d+)/i.exec(t);
+    //  "For, Des, Con…", sem Defesa no meio, e não casa aqui. (16/12/2026) O
+    //  For pode faltar: as sombras do lich têm "Des 4, Defesa 35 e todos os
+    //  outros atributos nulos".
+    const st = /\b(?:For\s+([–-]?)\s*(\d+)\s*,\s*)?Des\s+[–-]?\s*\d+\s*,\s*Defesa\s+(\d+)/i.exec(t);
     const antes = st ? t.slice(0, st.index) : t, depois = st ? t.slice(st.index) : '';
-    if (st) { o.for = (st[1] ? -1 : 1) * parseInt(st[2], 10); o.defesa = parseInt(st[3], 10); }
+    if (st) { if (st[2] != null) o.for = (st[1] ? -1 : 1) * parseInt(st[2], 10); o.defesa = parseInt(st[3], 10); }
     if (/^[^.]*?\b1\s*PV\b/i.test(depois)) o.pv = 1;
     const dado = '(\\d+d\\d+(?:\\s*[+\\-–]\\s*\\d+)?)';
     const dn = new RegExp('\\bcausar\\s+' + dado + '\\s+pontos?\\s+de\\s+dano\\s+de\\s+([a-zà-úç]+)', 'i').exec(antes);
@@ -3068,9 +3070,15 @@
     const dl = /\bdeslocamento\s+(\d+(?:,\d+)?)\s*m\b/i.exec(antes);
     if (dl) o.desloc = parseFloat(dl[1].replace(',', '.'));
     if (/\bfalham\s+automaticamente\s+em\s+qualquer\s+teste/i.test(depois)) o.falham = true;
-    if (/\bdesaparecem\s+quando\s+(?:mort|morre)/i.test(depois)) o.somem = true;
-    const im = /\bs[ãa]o\s+imunes\s+a\s+([^,.;]+(?:,\s*exceto\s+[^,.;]+)?)/i.exec(depois);
+    if (/\bdesaparecem\s+quando\s+(?:mort|morre|s[ãa]o\s+reduzid[ao]s\s+a\s+0\s+PV)/i.test(depois)) o.somem = true;
+    //  "são imunes a X, exceto Y" ou a lista inteira de "têm imunidade a X, Y e Z" (16/12/2026)
+    const im = /\bs[ãa]o\s+imunes\s+a\s+([^,.;]+(?:,\s*exceto\s+[^,.;]+)?)/i.exec(depois) || /\bt[êe]m\s+imunidade\s+a\s+(.+?)(?=\s*[.;]|,\s*(?:e\s+)?(?:desaparecem|falham|somem|agem|n[ãa]o|t[êe]m|s[ãa]o|podem|perdem)\b)/i.exec(depois);
     if (im) o.imune = im[1].trim().slice(0, 60);
+    //  🐾 (16/12/2026) quem não age por conta própria ("não agem sem receber
+    //  uma ordem": as sombras do lich) não ganha vez na Iniciativa; age quando
+    //  quem invocou gasta a ação dele. Os trolloides do arcanista finntroll
+    //  também esperam a ordem, mas "agem a partir da próxima rodada": vez própria.
+    if (/\bn[ãa]o\s+agem\s+sem\s+(?:receber\s+)?(?:uma\s+)?ordem/i.test(t) && !/\bagem\s+a\s+partir\s+d/i.test(t)) o.semVez = true;
     return o;
   }
 
@@ -3095,8 +3103,17 @@
     return o;
   }
 
+  //  🐾 (16/12/2026, pergunta dele: "No Necromante não tem algum botão para
+  //  conjurar os esqueletos dele?") O Ergam-se! do Necromante (Tormenta20) e
+  //  o Conjurar Mortos-Vivos do lich (Ameaças de Arton) seguem o molde do
+  //  capanga, mas o verbo é "conjura" e a quantidade vem escrita ("seis"), sem
+  //  dado. A quantidade fixa só entra com o molde inteiro do capanga (Des,
+  //  Defesa e 1 PV no texto): "invoca uma fúria", o zumbi Enorme de 110 PV do
+  //  lich e os dragões de 110 PV do avatar de Kally ficam de fora.
+  const QTD_POR_EXTENSO = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
   function invocacoesDe(cr) {
-    const texto = (typeof htmlParaTexto === 'function') ? htmlParaTexto(cr.ataques || '') : '';
+    //  (16/12/2026) e as magias: o Conjurar Mortos-Vivos do lich mora lá
+    const texto = (typeof htmlParaTexto === 'function') ? [cr.ataques, cr.magias].map(x => htmlParaTexto(x || '')).filter(Boolean).join('\n') : '';
     if (!texto) return [];
     const achados = [];
     const vistos = {};
@@ -3108,10 +3125,12 @@
     // pode... para invocar"); a criatura já pronta do livro fala na 3ª
     // ("o acólito invoca", "a nereida convoca") — os três aparecem na
     // mesma caixa de Ataque e Habilidades.
-    const re = /\b(?:in|con)voca[rm]?\s+(\d+d\d+(?:\s*[+\-–]\s*\d+)?)\s+([^.]+?)(?:\s+(?:que\s+surgem\s+)?em\s+(?:espaços\s+(?:desocupados|vazios)|alcance\s+(?:curto|médio|medio|longo))|\.)/gi;
+    const re = /\b(?:(?:in|con)voca[rm]?|conjura[rm]?)\s+(\d+d\d+(?:\s*[+\-–]\s*\d+)?|\d+|uma?|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|doze)\s+([^.]+?)(?:\s+(?:que\s+surgem\s+)?em\s+(?:(?:um\s+)?espaços?\s+(?:desocupados?|vazios?)|alcance\s+(?:curto|médio|medio|longo))|\.)/gi;
     let m;
     while ((m = re.exec(texto))) {
-      const dado = m[1].replace(/–/g, '-').replace(/\s+/g, '');
+      const q = m[1].replace(/–/g, '-').replace(/\s+/g, ''), fixo = !/^\d+d\d+/i.test(q);
+      const dado = fixo ? String(/^\d+$/.test(q) ? parseInt(q, 10) : (QTD_POR_EXTENSO[q.toLowerCase()] || 0)) : q;
+      if (dado === '0') continue;
       const nome = nomeDoCapanga(m[2]);
       if (!nome) continue;
       // o "Des" simplificado do capanga mora na frase seguinte — procura
@@ -3120,14 +3139,17 @@
       const mod = desDoCapanga(texto.slice(m.index, m.index + 500));
       const fimL = texto.indexOf('\n', m.index), linha = texto.slice(m.index, fimL < 0 ? texto.length : fimL);
       //  🐾 (37e) sem o Des do capanga, pode ser um reforço com ficha própria
-      const ref = mod === null ? reforcoDoTexto(m[2], nome, linha) : null;
+      const ref = mod === null && !fixo ? reforcoDoTexto(m[2], nome, linha) : null;
       if (mod === null && !ref) continue;
+      const cap = ref ? null : capangaDoTexto(linha);
+      //  a quantidade escrita pede o molde inteiro: o lugar onde surgem e o capanga de 1 PV
+      if (fixo && !(/\bem\s+(?:(?:um\s+)?espaços?|alcance)\b/i.test(m[0]) && cap && cap.pv === 1 && cap.defesa != null)) continue;
       const chave = dado + '|' + nome.toLowerCase();
       if (vistos[chave]) continue;
       vistos[chave] = 1;
       //  🐾 (37d) o capanga por inteiro, lido só da linha desta habilidade, e
       //  o nome dela (o painel 🐾 mostra o texto)
-      const a = ref ? Object.assign({ dado: dado, nome: nome }, ref) : Object.assign({ dado: dado, nome: nome, mod: mod }, capangaDoTexto(linha));
+      const a = ref ? Object.assign({ dado: dado, nome: nome }, ref) : Object.assign({ dado: dado, nome: nome, mod: mod }, fixo ? { fixo: true } : {}, cap);
       if (!habs) habs = habilidadesDaCriatura(cr);
       const trecho = m[0].replace(/\s+/g, ' ').slice(0, 40), h = habs.find(x => x.n && String(x.t || '').replace(/\s+/g, ' ').indexOf(trecho) >= 0);
       if (h) a.hab = String(h.n).slice(0, 60);
@@ -3146,9 +3168,15 @@
                 🐾 Chamar ${esc(a.nome)} (${esc(a.dado)}) · ficha própria</button>`
               : `<button type="button" class="mz-invocar-btn" data-acao="invocar" ${ds} data-inv="${k}"
                       data-dado="${esc(a.dado)}" data-nome="${esc(a.nome)}" data-mod="${a.mod || 0}"
-                      title="Rola ${esc(a.dado)} e acrescenta essa quantidade de «${esc(a.nome)}» na Iniciativa que já está em andamento (Des ${a.mod >= 0 ? '+' : ''}${a.mod})${a.defesa != null ? '. O grupo aparece no pé da cena, com a Defesa, o dano e o 💀 −1' : ''}">
-                🐾 Invocar ${esc(a.nome)} (${esc(a.dado)})</button>`}`).join('')}
+                      title="${esc(tituloDoCapanga(a))}">
+                🐾 ${a.fixo ? esc(String(a.hab || 'Invocar').replace(/^✦\s*/, '')) + ': ' + esc(a.dado) + ' ' + esc(a.nome) : 'Invocar ' + esc(a.nome) + ' (' + esc(a.dado) + ')'}</button>`}`).join('')}
           </div>`;
+  }
+  //  o que o botão do capanga faz, em palavras (o card e o painel 🐉)
+  function tituloDoCapanga(a) {
+    const quem = a.fixo ? 'Põe ' + a.dado + ' ' + a.nome : 'Rola ' + a.dado + ' e põe essa quantidade de ' + a.nome;
+    if (a.semVez) return quem + ' no pé da cena, sem vez na Iniciativa: o texto diz que só agem quando quem invocou manda. O grupo tem a Defesa, o dano e o 💀 −1';
+    return quem + ' na Iniciativa que já está em andamento (Des ' + (a.mod >= 0 ? '+' : '') + a.mod + ')' + (a.defesa != null ? '. O grupo aparece no pé da cena, com a Defesa, o dano e o 💀 −1' : '');
   }
   // Clique no botão acima: rola na hora, anuncia no log da mesa (a mesma
   // honestidade das outras rolagens) e põe os capangas na Iniciativa AO
@@ -3174,14 +3202,27 @@
     if (!ini || !ini.quantas || !ini.quantas()) {
       return { erro: 'Abra a Iniciativa (⚔) e monte o combate antes de invocar — assim os capangas entram na lista certa, não numa lista nova.' };
     }
-    const escreve = !(a.ficha && a.noTurno);
+    const escreve = !(a.ficha && a.noTurno) && !a.semVez;
     if (escreve && ini.mando && !ini.mando()) {
       return { erro: 'Só quem comanda a ⚔ Iniciativa (o mestre ou o auxiliar, no aparelho que transmite) põe linhas nela.' };
     }
     if (a.ficha) return chamarReforcos(a, cr, ini);
-    const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
-            : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
-    const qtd = r ? Math.max(0, Math.round(r.total)) : 0;
+    let qtd = 0;
+    if (a.fixo) {
+      //  🐾 (16/12/2026) "conjura seis": nada a rolar; o log diz quantos vieram
+      qtd = Math.max(0, parseInt(a.dado, 10) || 0);
+      const R = window.GA_Rolagens;
+      if (qtd && R && R.publicar) R.publicar({ criatura: '🐾 ' + String((cr && cr.nome) || '').slice(0, 40) + (a.hab ? ' · ' + String(a.hab).replace(/^✦\s*/, '') : ''), pericia: qtd + ' ' + a.nome, formula: String(qtd), tipo: 'chat' });
+    } else {
+      const r = window.GA_Rolagens ? window.GA_Rolagens.rolarEPublicar(a.dado, a.nome)
+              : (window.GA_Dados ? window.GA_Dados.avaliar(a.dado) : null);
+      qtd = r ? Math.max(0, Math.round(r.total)) : 0;
+    }
+    //  sem vez própria: só o grupo, na cena de quem invocou
+    if (a.semVez) {
+      if (cr && qtd > 0) criarGrupo(cr, a, [], ini, qtd);
+      return { n: qtd, msg: '🐾 ' + a.nome + ': ' + qtd + (qtd === 1 ? ' chegou' : ' chegaram') + ' (sem vez na Iniciativa: agem quando ' + String((cr && cr.nome) || 'quem invocou') + ' manda)' };
+    }
     const ids = qtd > 0 && ini.invocar ? ini.invocar(a.nome, qtd, a.mod) : null;
     if (cr && Array.isArray(ids) && ids.length) criarGrupo(cr, a, ids, ini);
     return { n: qtd };
@@ -3275,18 +3316,19 @@
   //  `c.capangas` = [{ id, de, deNome, hab, nome, n, linhas: [ids da
   //  Iniciativa], rodada, des, for, defesa, pv, desloc, dano, tipo, enxame,
   //  falham, somem, imune }]. Mora no JSON do Combates (este aparelho).
-  const CAMPOS_DO_CAPANGA = ['hab', 'for', 'defesa', 'pv', 'desloc', 'dano', 'tipo', 'enxame', 'falham', 'somem', 'imune'];
+  //  `semVez` (16/12/2026): o grupo não tem linhas na Iniciativa; `caidos` conta os 💀
+  const CAMPOS_DO_CAPANGA = ['hab', 'for', 'defesa', 'pv', 'desloc', 'dano', 'tipo', 'enxame', 'falham', 'somem', 'imune', 'semVez'];
   function cenaDaCriatura(id) {
     for (const s of dados.sessoes) for (const c of (s.cenas || [])) if ((c.criaturas || []).some(x => x.id === id)) return c;
     return null;
   }
-  function criarGrupo(cr, a, ids, ini) {
+  function criarGrupo(cr, a, ids, ini, n) {
     const c = cenaDaCriatura(cr.id);
     if (!c) return null;
     let rodada = 0;
     try { rodada = ini && ini.rodadaAtual ? Number(ini.rodadaAtual()) || 0 : 0; } catch (e) {}
     const g = { id: uid('cg'), de: cr.id, deNome: String(cr.nome || '').slice(0, 60), nome: String(a.nome).slice(0, 60),
-      n: ids.length, linhas: ids.map(String), rodada: rodada, des: a.mod || 0 };
+      n: n != null ? n : ids.length, linhas: ids.map(String), rodada: rodada, des: a.mod || 0 };
     CAMPOS_DO_CAPANGA.forEach(k => { if (a[k] != null && a[k] !== false && a[k] !== '') g[k] = a[k]; });
     if (!Array.isArray(c.capangas)) c.capangas = [];
     c.capangas.push(g);
@@ -3300,6 +3342,10 @@
   //  o grupo como a tela o lê: quem continua de pé, pelas linhas da Iniciativa
   //  (na ordem em que foram invocados: "Kobolds 1, 2, 3…")
   function vistaDoGrupo(g, comb) {
+    if (g.semVez) {
+      const vivos = Math.max(0, (g.n || 0) - (g.caidos || 0));
+      return Object.assign({}, g, { agora: [], vivos: vivos, naLuta: true });
+    }
     const porId = {};
     (comb || []).forEach(l => { porId[l.id] = l; });
     const agora = (g.linhas || []).filter(id => porId[id]).map(id => ({ id: id, nome: porId[id].nome, morto: !!porId[id].morto }));
@@ -3355,6 +3401,13 @@
   function menosUmCapanga(gid) {
     const achado = grupoPorId(gid);
     if (!achado) return '';
+    if (achado.g.semVez) {
+      const g = achado.g, vivos = Math.max(0, (g.n || 0) - (g.caidos || 0));
+      if (!vivos) return '💀 ' + g.nome + ': já caíram todos';
+      g.caidos = (g.caidos || 0) + 1;
+      salvar();
+      return '💀 Um de ' + g.nome + ' caiu (' + (vivos - 1) + ' de pé)';
+    }
     const v = vistaDoGrupo(achado.g, combatentesAgora()), vivos = v.agora.filter(l => !l.morto);
     if (!vivos.length) return v.naLuta ? '💀 ' + v.nome + ': já caíram todos' : '';
     const ultimo = vivos[vivos.length - 1];
@@ -3382,7 +3435,8 @@
       v.desloc ? '🦶 ' + esc(String(v.desloc).replace('.', ',')) + ' m' : '',
       v.dano ? '💥 ' + esc(v.dano) + (v.tipo ? ' de ' + esc(v.tipo) : '') + (v.enxame ? ' (enxame)' : ' (ação padrão, num adjacente, sem ataque)') : '',
     ].filter(Boolean);
-    const notas = [v.falham ? 'falham em todo teste oposto ou de resistência' : '', v.imune ? 'imunes a ' + esc(v.imune) : '', v.somem ? 'somem quando morrem' : ''].filter(Boolean);
+    const notas = [v.semVez ? 'sem vez na Iniciativa: agem quando ' + esc(v.deNome || 'quem invocou') + ' manda' : '',
+      v.falham ? 'falham em todo teste oposto ou de resistência' : '', v.imune ? 'imunes a ' + esc(v.imune) : '', v.somem ? 'somem quando morrem' : ''].filter(Boolean);
     const conta = v.naLuta ? (v.vivos === v.n ? '' : '(de ' + v.n + ') · ') : '· fora da ⚔ Iniciativa · ';
     return `
             <div class="mz-cap${v.naLuta && !v.vivos ? ' mz-cap--caidos' : ''}">
@@ -3395,7 +3449,7 @@
                         title="${esc('Rolar o dano de um ' + v.nome + ' (' + v.dano + (v.tipo ? ' de ' + v.tipo : '') + ') e anunciar no log. Para aplicar num alvo, use o painel 🐾 da vez dele.')}">💥 ${esc(v.dano)}</button>` : ''}
                 <button type="button" class="mz-cap-b mz-cap-b--menos" data-acao="cap-menos" ${ds} ${v.vivos ? '' : 'disabled'}
                         aria-label="${esc('Um ' + v.nome + ' caiu: marcar 💀 na Iniciativa')}"
-                        title="Um caiu: o 💀 vai no último de pé da lista. Para escolher qual, use o 💀 da linha dele na ⚔ Iniciativa.">💀 −1</button>
+                        title="${v.semVez ? 'Um caiu: o grupo fica com um a menos.' : 'Um caiu: o 💀 vai no último de pé da lista. Para escolher qual, use o 💀 da linha dele na ⚔ Iniciativa.'}">💀 −1</button>
               </div>
             </div>`;
   }

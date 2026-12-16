@@ -300,8 +300,11 @@
 
   //  `chamados` (37e): os reforços com ficha própria; os que agem no turno
   //  dela (sem vez própria) aparecem aqui, cada um com o seu 🐉
-  function htmlInvocar(cr, grupos, chamados) {
+  //  `alvos`/`alvoK` (16/12/2026): o grupo sem vez própria (as sombras do lich)
+  //  age na ação de quem invocou, então o 💥 dele mora aqui, com o alvo dos ataques
+  function htmlInvocar(cr, grupos, chamados, alvos, alvoK) {
     const inv = cr.inv || [], gs = (grupos || []).filter(g => g.naLuta);
+    const alvo = (alvos || []).find(a => a.k === alvoK) || null;
     const ch = (chamados || []).filter(x => x.turno && !x.morto);
     if (!inv.length && !gs.length && !ch.length) return '';
     return `
@@ -309,8 +312,11 @@
         <h3 class="vc-tit">Invocar</h3>
         ${inv.length ? `<div class="vc-linha">${inv.map((a, i) => `<button type="button" class="ga-btn-sec vc-b" data-vc="invocar" data-i="${i}"
           title="${esc(a.ficha ? 'Rolar ' + a.dado + ' e pôr essa quantidade de ' + a.ficha + ' (a ficha inteira) na cena' + (a.noTurno ? ': agem no turno dela, sem vez própria' : ' e na ⚔ Iniciativa')
-            : 'Rolar ' + a.dado + ' e pôr ' + a.nome + ' na ⚔ Iniciativa' + (a.defesa != null ? ' (o grupo aparece na cena, no ⚔ Combates)' : ''))}">🐾 ${esc(a.dado)} ${esc(a.nome)}${a.ficha ? ' · ficha própria' : ''}</button>`).join('')}</div>` : ''}
-        ${gs.length ? `<ul class="vc-lembra vc-grupos">${gs.map(g => `<li>🐾 <strong>${esc(g.nome)}</strong> ×${g.vivos} de pé${g.vivos < g.n ? ' (de ' + g.n + ')' : ''}${g.defesa != null ? ' · Defesa ' + g.defesa : ''}</li>`).join('')}</ul>` : ''}
+            : (a.fixo ? 'Pôr ' + a.dado + ' ' + a.nome : 'Rolar ' + a.dado + ' e pôr ' + a.nome) + (a.semVez ? ' na cena, sem vez na ⚔ Iniciativa (agem quando ela manda)' : ' na ⚔ Iniciativa' + (a.defesa != null ? ' (o grupo aparece na cena, no ⚔ Combates)' : '')))}">🐾 ${esc(a.dado)} ${esc(a.nome)}${a.ficha ? ' · ficha própria' : ''}</button>`).join('')}</div>` : ''}
+        ${gs.length ? `<ul class="vc-lembra vc-grupos">${gs.map(g => `<li>🐾 <strong>${esc(g.nome)}</strong> ×${g.vivos} de pé${g.vivos < g.n ? ' (de ' + g.n + ')' : ''}${g.defesa != null ? ' · Defesa ' + g.defesa : ''}${g.semVez ? ' · agem quando ' + esc(cr.nome) + ' manda' : ''}${g.semVez && g.dano && g.vivos ? `
+          <span class="vc-linha"><button type="button" class="ga-btn-sec vc-b" data-vc="grupo-dano" data-g="${esc(g.id)}" title="${esc('Rolar o dano de um ' + g.nome + ' e anunciar no log')}">💥 ${esc(g.dano)}${g.tipo ? ' ' + esc(g.tipo) : ''}</button>${alvo ? `
+          <button type="button" class="ga-btn-sec vc-b vc-b--aplicar" data-vc="grupo-aplicar" data-g="${esc(g.id)}"
+                  title="${esc('Rolar o dano de um ' + g.nome + ' e mandar para ' + alvo.nome + ': ' + (alvo.t === 'f' ? 'a ficha recebe e o jogador confere a RD' : 'sai do PV do card'))}">💥 e aplicar em ${esc(alvo.nome)}</button>` : ''}</span>` : ''}</li>`).join('')}</ul>` : ''}
         ${ch.length ? `<p class="vc-nota">🐾 Agem neste turno, sem vez própria:</p>
         <div class="vc-linha">${ch.map(x => `<button type="button" class="ga-btn-sec vc-b" data-vc="ver" data-id="${esc(x.id)}" aria-label="${esc('Abrir o painel de ' + x.nome)}">🐉 ${esc(x.nome)}</button>`).join('')}</div>` : ''}
       </div>`;
@@ -412,7 +418,7 @@
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
       ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos)}
       ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
-      ${htmlInvocar(cr, o.capangas, o.chamados)}
+      ${htmlInvocar(cr, o.capangas, o.chamados, o.alvos, o.alvoK)}
       <div class="ga-modal-acoes vc-pe">
         ${htmlCalar(o.ligado)}
         ${o.podePassar ? `<button type="button" class="ga-btn-sec" data-vc="passar" title="Passar a vez para quem vem depois">▶ Passar o turno</button>` : ''}
@@ -614,6 +620,20 @@
     if (acao === 'invocar') {
       const r = c.invocar ? c.invocar(id, i) : null;
       dizer(r ? (r.erro || r.msg) : '');
+      return repintar();
+    }
+    //  🐾 (16/12/2026) o grupo sem vez própria age na ação de quem invocou
+    if (acao === 'grupo-dano' || acao === 'grupo-aplicar') {
+      const gid = String(b.getAttribute('data-g') || ''), g = (c.capangasDe ? c.capangasDe(id) : []).find(x => x.id === gid);
+      const alvo = acao === 'grupo-aplicar' ? alvos(id).find(a => a.k === atual.alvo) || null : null;
+      const r = g && c.danoDoCapanga ? c.danoDoCapanga(g.id, g.nome, alvo ? String(alvo.nome).slice(0, 60) : '') : null;
+      if (!r) { dizer(cr.nome + ': não deu para rolar (o grupo mudou?)'); return repintar(); }
+      let msg = r.msg;
+      if (alvo) {
+        const feitos = entregar(alvo, r, { nome: g.nome });
+        if (feitos.length) msg += ' · ' + feitos.join(' · ');
+      }
+      dizer(msg);
       return repintar();
     }
     if (acao === 'atq' || acao === 'dano' || acao === 'aplicar') {
