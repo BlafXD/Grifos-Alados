@@ -367,7 +367,9 @@
         esc: Math.max(0, Math.min(5, parseInt(v.esc, 10) || 0)) },
         //  (15/12/2026, ideia 48) a segunda forma da fera primal, as formas do Heróis e o tipo da Elemental
         typeof v.f2 === 'string' && /^[a-z]{2,20}$/.test(v.f2) && v.f2 !== v.f ? { f2: v.f2 } : {}, xs.length ? { x: xs } : {},
-        typeof v.elem === 'string' && /^[a-zà-ú]{2,20}$/.test(v.elem) ? { elem: v.elem } : {});
+        typeof v.elem === 'string' && /^[a-zà-ú]{2,20}$/.test(v.elem) ? { elem: v.elem } : {},
+        //  🦖 (16/12/2026, ideia 54) o que a Forma Monstruosa deixou escrito
+        typeof v.mo === 'string' && v.mo ? { mo: v.mo.slice(0, 600) } : {});
     } else delete f.forma;
     //  as linhas do 🔆 que o jogador tirou (✕): não voltam sozinhas
     if (Array.isArray(f.areaNao) && f.areaNao.length) f.areaNao = f.areaNao.map(x => String(x).slice(0, 80)).slice(-40); else delete f.areaNao;
@@ -2954,7 +2956,8 @@
     const out = [], vistas = {};
     (f.poderes || []).forEach(p => {
       //  🔨 (ideia 38) o poder montado: os efeitos saem do que foi escolhido
-      const efs = p && p.pid && (montagemDe(p) ? efsMontados(f, p) : T[p.pid]);
+      //  🦖 (16/12/2026, ideia 54) a montada da forma não soma nada fora dela
+      const M = p && p.pid && montagemDe(p), efs = p && p.pid && (M ? (M.forma ? null : efsMontados(f, p)) : T[p.pid]);
       //  o simbionte cuja implantação falhou não faz efeito nenhum
       if (!Array.isArray(efs) || p.implante === 'falhou') return;
       out.push({ chave: chavePmPoder(p), tab: p.pid, nome: nomeDaFonte(f, p), efs: efsComReq(f, efs, chavePmPoder(p)), classe: p.classe || '', distincao: p.distincao || '' });
@@ -3587,7 +3590,7 @@
     if (!op) return false;
     const m = p.monta || { a: '', x: '' };
     const toks = String(m.x || '').split(',').filter(Boolean), meus = toks.filter(s => s.split(':')[0] === id).length;
-    const novo = id + (op.efs && op.efs.some(ef => ef.t === 'energia') ? ':fogo' : op.circ ? ':1' : '');
+    const novo = id + (op.esc ? ':' + op.esc[0][0] : op.efs && op.efs.some(ef => ef.t === 'energia') ? ':fogo' : op.circ ? ':1' : '');
     let x = toks;
     if (acao === 'monta-op') x = meus ? toks.filter(s => s.split(':')[0] !== id) : toks.concat(novo);
     else if (acao === 'monta-mais' && meus < (op.max || 1)) x = toks.concat(novo);
@@ -3611,6 +3614,7 @@
   function blocoMonta(f, p, i) {
     const M = montagemDe(p);
     if (!M) return '';
+    if (M.forma) return blocoMontaForma(f, p, i, M);
     const es = escolhasMontadas(p), conta = id => (es.find(e => e.op.id === id) || { n: 0 }).n;
     const pm = custoMontado(p), qualquer = conta('qualquer') > 0;
     const lim = p.classe ? nivelDaClasseAuto(f, p.classe) : nivel(f), rid = 'fi-monta-' + esc(p.id);
@@ -3643,6 +3647,30 @@
         <div class="fi-monta-ops">${M.opcoes.map(chip).join('')}</div>
         ${avisos.length ? '<p class="fi-monta-aviso" role="note">⚠ ' + esc(avisos.join(' ')) + '</p>' : ''}
         ${notas ? '<p class="fi-monta-mesa">Fica com a mesa (vai junto do ataque para o mestre):</p><ul class="fi-monta-notas">' + notas + '</ul>' : ''}
+      </div>`;
+  }
+  //  🦖 (16/12/2026, ideia 54) o chip de uma opção montada: −/＋ e o que se escolhe
+  //  a cada vez (a lista da opção: o tipo da arma, o elemento)
+  function chipMontaForma(p, i, es, op) {
+    const e = es.find(x => x.op.id === op.id), n = e ? e.n : 0, on = n > 0, nome = esc(op.nome), max = op.max || 1;
+    const dica = (op.lembra ? op.lembra.replace(/\{n\}/g, '1').replace('{25n}', '25').replace('{con}', ' + Constituição') + '. ' : '') +
+      (max > 1 ? 'Dá para escolher até ' + max + ' vezes' + (op.faz && op.faz !== 'arma' ? ', cada uma numa arma natural diferente' : '') + '. ' : '') + (on ? 'Clique para tirar.' : 'Clique para pôr na forma.');
+    const mais = max > 1 && on ? `<button type="button" class="fi-mini fi-monta-n" data-acao="monta-menos" data-i="${i}" data-op="${op.id}" aria-label="Um ${nome} a menos">−</button><button type="button" class="fi-mini fi-monta-n" data-acao="monta-mais" data-i="${i}" data-op="${op.id}" aria-label="Mais um ${nome}"${n >= max ? ' disabled' : ''}>＋</button>` : '';
+    const ps = e && op.esc ? e.ps.map((v, k) => `<select class="fi-sel fi-sel--mini" data-monta-param="${i}|${op.id}|${k}" aria-label="${esc(op.escR || 'O elemento')} do ${nome}${e.n > 1 ? ' ' + (k + 1) : ''}">${op.esc.map(([c, t]) => `<option value="${c}"${v === c ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`).join('') : '';
+    return `<span class="fi-monta-op"><button type="button" class="fi-sit${on ? ' fi-sit--on' : ''}" data-acao="monta-op" data-i="${i}" data-op="${op.id}"
+        aria-pressed="${on}" title="${esc(dica)}">${on ? '✓ ' : ''}${nome} <small>+${op.pm} PM</small>${n > 1 ? ' ×' + n : ''}</button>${mais}${ps}</span>`;
+  }
+  function blocoMontaForma(f, p, i, M) {
+    const es = escolhasMontadas(p), pm = custoMontado(p), teto = nDistincao(f, M.dist), rid = 'fi-monta-' + esc(p.id);
+    const F = formaTab(M.forma), nomeF = F ? F.nome : 'a forma';
+    const avisos = pm > teto ? ['Custa ' + pm + ' PM e o limite é ' + teto + ' (os poderes da distinção que você tem): o 🐾 Transformar não deixa.'] : [];
+    const notas = es.filter(e => e.op.lembra).map(e => '<li><strong>' + esc(e.op.nome) + (e.n > 1 ? ' ×' + e.n : '') + ':</strong> ' + esc(lembraMontado(f, e)) + '</li>').join('');
+    return `<div class="fi-monta" role="group" aria-labelledby="${rid}">
+        <p class="fi-monta-cab"><strong id="${rid}">🦖 Montar a forma</strong> · <b>+${pm} PM</b> na ${esc(nomeF)}
+          <small>as habilidades dos monstros que você já devorou; o 🐾 Transformar paga junto com a forma, e o total não passa de ${teto} (os poderes da distinção que você tem)</small></p>
+        <div class="fi-monta-ops">${M.opcoes.map(op => chipMontaForma(p, i, es, op)).join('')}</div>
+        ${avisos.length ? '<p class="fi-monta-aviso" role="note">⚠ ' + esc(avisos.join(' ')) + '</p>' : ''}
+        ${notas ? '<p class="fi-monta-mesa">Fica escrito na forma (a ficha não faz sozinha):</p><ul class="fi-monta-notas">' + notas + '</ul>' : ''}
       </div>`;
   }
   //  depois do render, o foco volta ao que foi clicado (ou ao chip, se o − sumiu)
@@ -4783,8 +4811,11 @@
     const elem = xs.indexOf('elemental') >= 0 && (E.elemental.elem || []).indexOf(op.elem) >= 0 ? op.elem : '';
     if (xs.indexOf('elemental') >= 0 && !elem) return { erro: 'escolha o tipo da Forma Elemental' };
     const o2 = f2 ? F.formas[f2] : null, p = o2 ? juntarFormas(p0, o2.p[pat]) : p0, nome = nomeDaForma(F, o, pat, o2);
-    const pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0), resta = pmAtual(f) + (f.pm.temp || 0);
-    const comExtras = nome + (xs.length ? ' · ' + xs.map(k => E[k].n).join(', ') : '');
+    //  🦖 (16/12/2026, ideia 54) a Forma Monstruosa montada no cartão dela
+    const mo = monstruosaDe(f, id);
+    if (mo && mo.pm > mo.teto) return { erro: 'a Forma Monstruosa montada custa ' + mo.pm + ' PM e o limite é ' + mo.teto + ' (os poderes da distinção que você tem)' };
+    const pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0) + (mo ? mo.pm : 0), resta = pmAtual(f) + (f.pm.temp || 0);
+    const comExtras = nome + (xs.length ? ' · ' + xs.map(k => E[k].n).join(', ') : '') + (mo ? ' · Forma Monstruosa' : '');
     if (pm > resta) return { erro: 'faltam PM: ' + comExtras + ' custa ' + pm + ' e você tem ' + resta };
     const e = p.esc ? p.esc[Math.min(p.esc.length - 1, Math.max(0, esc || 0))] : null;
     aplicarDano(f, 'pm', pm, F.nome + ' (' + comExtras + ')', 'poder');
@@ -4810,11 +4841,55 @@
       pericia: 'luta', extra: 0, dano: w.a.d + mod, passos: 0, critico: w.a.m ? String(w.a.m) : '', tipo: elem, alcance: '',
       notas: [w.o.nota, elem ? 'alcance +1,5 m (Forma Elemental)' : ''].filter(Boolean).join('; '),
       aberto: false, danoExtra: [], fav: false, municao: { item: '', gasta: true }, forma: 1 }));
-    f.forma = Object.assign({ id: id, f: fid, pat: pat, esc: e ? p.esc.indexOf(e) : 0 }, f2 ? { f2: f2 } : {}, xs.length ? { x: xs } : {}, elem ? { elem: elem } : {});
+    const moTexto = mo ? aplicarMonstruosa(f, mo, nome, mod) : '';
+    f.forma = Object.assign({ id: id, f: fid, pat: pat, esc: e ? p.esc.indexOf(e) : 0 }, f2 ? { f2: f2 } : {}, xs.length ? { x: xs } : {}, elem ? { elem: elem } : {},
+      moTexto ? { mo: moTexto.slice(0, 600) } : {});
     sujar(f.id, 'forma'); sujar(f.id, 'efeitosEmJogo'); sujar(f.id, 'ataques');
     const r = { pm: pm, nome: comExtras };
+    //  🦖 o Vigor Monstruoso (Deuses de Arton p. 81): 3 PV temporários por PM
+    //  gasto na transformação. PV temporários não se somam: fica o maior
+    if (temPid(f, 'dist-colecionador-vigor-monstruoso')) {
+      r.vigor = 3 * pm;
+      if (r.vigor > (Number(f.pv.temp) || 0)) { f.pv.temp = r.vigor; sujar(f.id, 'pv'); }
+    }
     if (xs.indexOf('repugnante') >= 0) r.rep = repugnante(f, E.repugnante);
     return r;
+  }
+  //  🦖 A FORMA MONSTRUOSA (16/12/2026, ideia 54; Deuses de Arton p. 80–81): a
+  //  montagem do poder dela (GA_MONTAGENS), o custo e o teto — o número de
+  //  poderes da distinção. Sem nada escolhido, a forma é a de sempre.
+  function monstruosaDe(f, idForma) {
+    const p = (f.poderes || []).find(x => { const M = montagemDe(x); return !!(M && M.forma === idForma); });
+    const M = p && montagemDe(p), es = M ? escolhasMontadas(p) : [];
+    return es.length ? { p: p, es: es, pm: custoMontado(p), teto: nDistincao(f, M.dist) } : null;
+  }
+  function lembraMontado(f, e) {
+    const con = atr(f, 'con');
+    return String(e.op.lembra || '').replace(/\{n\}/g, () => String(e.n)).replace('{25n}', () => String(25 * e.n)).replace('{con}', () => (con ? sinal(con) : ''));
+  }
+  //  As armas: a Arma Natural Extra entra na lista; o Órgão Elemental, os
+  //  Tentáculos e o Veneno vão cada um numa arma natural diferente, na ordem
+  //  (a k-ésima vez na k-ésima arma; sem arma para ela, fica escrito). O veneno
+  //  é o dano extra «veneno (perda de PV)»: a fila 🗡 do mestre não tira RD.
+  //  Devolve o que fica escrito na forma.
+  function aplicarMonstruosa(f, mo, nome, mod) {
+    const nomeDe = (op, v) => ((op.esc || []).find(x => x[0] === v) || (op.esc || [])[0] || ['', ''])[1];
+    const out = [];
+    mo.es.filter(e => e.op.faz === 'arma').forEach(e => e.ps.forEach((v, k) => f.ataques.push({ id: novoId(),
+      nome: '🦖 ' + e.op.nome + (e.n > 1 ? ' ' + (k + 1) : '') + ' (' + nome + ')', pericia: 'luta', extra: 0, dano: '1d6' + mod, passos: 0, critico: '',
+      tipo: nomeDe(e.op, v), alcance: '', notas: 'uma vez por rodada, ao agredir com outra arma: 1 PM para um ataque corpo a corpo extra com ela',
+      aberto: false, danoExtra: [], fav: false, municao: { item: '', gasta: true }, forma: 1 })));
+    const nat = f.ataques.filter(a => a.forma);
+    mo.es.filter(e => /^(?:orgao|tent|veneno)$/.test(e.op.faz)).forEach(e => e.ps.forEach((v, k) => {
+      const w = nat[k];
+      if (!w) return void out.push(e.op.nome + ' ' + (k + 1) + ': sem uma ' + (k + 1) + 'ª arma natural para ela');
+      if (!Array.isArray(w.danoExtra)) w.danoExtra = [];
+      if (e.op.faz === 'orgao') w.danoExtra.push({ id: novoId(), dado: '1d6', fonte: 'Órgão Elemental (' + nomeDe(e.op, v) + ')', ativo: true, critico: false, tipo: v });
+      else if (e.op.faz === 'veneno') w.danoExtra.push({ id: novoId(), dado: '1d12', fonte: 'Veneno (perda de vida)', ativo: true, critico: false, tipo: 'veneno' });
+      else { w.tipo = 'impacto'; w.nome = w.nome.replace(/Arma natural/, 'Tentáculo'); w.notas = [w.notas, 'tentáculo: +3 m de alcance'].filter(Boolean).join('; '); }
+    }));
+    mo.es.filter(e => e.op.lembra).forEach(e => out.push(e.op.nome + (e.n > 1 ? ' ×' + e.n : '') + ': ' + lembraMontado(f, e)));
+    return out.join('; ');
   }
   //  "CD Sab": 10 + metade do nível + o atributo (Tormenta20 p. 227), mais o
   //  «outros» das CDs de habilidade
@@ -4880,6 +4955,7 @@
     const a = formaAtiva(f), cab = '<p class="fi-forma-tit">🐾 ' + esc(F.nome) + '</p>';
     if (a) return `<div class="fi-forma" role="group" aria-label="${esc(F.nome)}">${cab}
         <p class="fi-forma-agora">Em <strong>${esc(a.nome)}</strong>: ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}</p>
+        ${a.x.mo ? '<p class="fi-nota fi-forma-nota">🦖 ' + esc(a.x.mo) + '</p>' : ''}
         ${pvAtual(f) <= 0 ? '<p class="fi-forma-aviso" role="alert">⚠ Com 0 PV ou menos: se você ficou inconsciente, a forma acabou — volte ao normal.</p>' : ''}
         <button type="button" class="ga-btn-sec fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button>
         ${blocoBanquete(f)}
@@ -4893,7 +4969,9 @@
     const o2 = f2 ? F.formas[f2] : null, p = o2 ? juntarFormas(o.p[pat], o2.p[pat]) : o.p[pat];
     const E = F.extras || {}, tem = Object.keys(E).filter(k => temPid(f, E[k].poder)), xs = tem.filter(k => (c.x || []).indexOf(k) >= 0);
     const elem = xs.indexOf('elemental') >= 0 && (E.elemental.elem || []).indexOf(c.elem) >= 0 ? c.elem : '';
-    const esc0 = p.esc ? Math.min(p.esc.length - 1, c.esc || 0) : 0, pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0);
+    const mo = monstruosaDe(f, id), moTxt = mo ? '<p class="fi-nota fi-forma-nota">🦖 Forma Monstruosa: ' + esc(mo.es.map(e => e.op.nome + (e.n > 1 ? ' ×' + e.n : '')).join(', ')) +
+      ' (+' + mo.pm + ' PM' + (mo.pm > mo.teto ? '; ⚠ passa do limite de ' + mo.teto : '') + '; monte no cartão dela)</p>' : '';
+    const esc0 = p.esc ? Math.min(p.esc.length - 1, c.esc || 0) : 0, pm = F.pat[pat].pm + xs.reduce((s, k) => s + (E[k].pm || 0), 0) + (mo ? mo.pm : 0);
     const opt = (v, t, sel) => `<option value="${esc(String(v))}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
     const notas = [o.nota, o2 && o2.nota].filter(Boolean);
     const chips = tem.length ? `<span class="fi-sit-grupo fi-forma-extras" role="group" aria-label="Formas do Heróis de Arton">${tem.map(k => {
@@ -4913,7 +4991,7 @@
         </div>
         ${chips}
         <p class="fi-forma-agora">${esc(resumoDaForma(p, esc0, xs.map(k => ({ k: k, E: E[k], elem: k === 'elemental' ? elem : '' }))))}${notas.length ? ' <em>(' + esc(notas.join('; ')) + ')</em>' : ''}</p>
-        ${rep}
+        ${rep}${moTxt}
         <button type="button" class="ga-btn-principal fi-forma-btn" data-acao="forma-entrar" data-forma="${esc(id)}">🐾 Transformar · ${pm} PM</button>
         <p class="fi-nota fi-forma-nota">${esc(F.nota)}.</p>
         ${linhaRecadoUso(f, 'forma', 'cartao')}
@@ -4922,7 +5000,7 @@
   //  🐾 a forma no alto do «⚡ O que está me afetando agora», com o ↩
   function linhaFormaEmJogo(f) {
     const a = formaAtiva(f);
-    return a ? `<p class="fi-forma-agora fi-forma-efj">🐾 Em <strong>${esc(a.nome)}</strong> — ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}
+    return a ? `<p class="fi-forma-agora fi-forma-efj">🐾 Em <strong>${esc(a.nome)}</strong> — ${esc(resumoDaForma(a.p, a.x.esc, a.xs))}${a.x.mo ? ' · 🦖 ' + esc(a.x.mo) : ''}
         <button type="button" class="fi-mini fi-forma-btn" data-acao="forma-sair">↩ Voltar ao normal</button></p>` : '';
   }
   function tamMod(f) { return D.tamanhoMod(tamanhoAgora(f)); }
@@ -11459,7 +11537,7 @@
                   aria-pressed="${p.fav}" title="${p.fav
                     ? 'Favorito — fica no topo da gaveta e aparece no «⭐ só favoritos». Clique para tirar.'
                     : 'Marcar favorito — sobe na gaveta e aparece no «⭐ só favoritos» do combate.'}">${p.fav ? '⭐' : '☆'}</button>
-          ${seloPm(f, kPm, montagemDe(p) ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
+          ${seloPm(f, kPm, montagemDe(p) && !montagemDe(p).forma ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
           ${p.pid ? '' : `<button type="button" class="fi-mini" data-acao="editar-poder" data-i="${i}"
                   title="Editar este poder escrito à mão">✍</button>`}
           ${p.grupo === 'tormenta' ? '' : `<button type="button" class="fi-mini fi-pod-conta-btn${p.contaTormenta ? ' fi-mini--on' : ''}"
@@ -15205,7 +15283,8 @@
       //  😖 a Repugnante foi ao mestre (ou só rolou, sem ninguém marcado)
       const rep = r.rep ? ' · 😖 Repugnante: ' + (r.rep.n ? r.rep.n + 'd6 psíquico' : 'sem dano') + ', Vontade CD ' + r.rep.cd +
         (r.rep.alvos ? ' — foi ao mestre com ' + r.rep.alvos + (r.rep.alvos > 1 ? ' criaturas' : ' criatura') : r.rep.n ? ' — rolado (sem ninguém nos 🎯 Na área)' : '') : '';
-      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🐾 ' + r.nome + ': ' + r.pm + ' PM gastos; a forma está no «⚡ O que está me afetando agora» e as armas naturais nos Ataques' + rep, !!r.erro, 'forma', 'cartao');
+      const vig = r.vigor ? ' · 🦖 Vigor Monstruoso: ' + r.vigor + ' PV temporários' : '';
+      recadoDoUso(f, r.erro ? '⚠ ' + r.erro : '🐾 ' + r.nome + ': ' + r.pm + ' PM gastos; a forma está no «⚡ O que está me afetando agora» e as armas naturais nos Ataques' + rep + vig, !!r.erro, 'forma', 'cartao');
       if (!r.erro) delete escolhaForma[f.id];
       salvar(); render();
     },

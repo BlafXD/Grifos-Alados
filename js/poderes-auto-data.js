@@ -655,6 +655,33 @@
       { id: 'perto', nome: 'Perto da Morte', pm: -2, quarto: 1, nota: 'só com 1/4 dos PV ou menos' },
       { id: 'sacrificio', nome: 'Sacrifício', pm: -2, perde: 10, nota: 'perde 10 PV a cada uso' },
     ] },
+    //  🦖 (16/12/2026, ideia 54) A FORMA MONSTRUOSA do colecionador (Deuses de
+    //  Arton p. 80–81): as habilidades dos monstros que ele devorou entram na
+    //  Forma Selvagem, cada uma com o seu PM a mais. Não tem ⚔ Usar: o 🐾
+    //  Transformar paga a montagem junto com a forma, e o total dela não passa
+    //  do número de poderes da distinção que a ficha tem (a marca não conta).
+    //    forma  a forma em que ela entra (a chave de GA_FORMAS)
+    //    dist   a distinção cujos poderes dão o teto
+    //    esc    o que se escolhe a cada vez ([chave, nome]); escR: o rótulo
+    //    faz    o que a ficha faz na forma: arma (uma arma natural a mais, de
+    //           1d6 do tipo escolhido), orgao (+1d6 do elemento), tent (vira
+    //           tentáculo, de impacto) e veneno (+1d12 de perda de vida por
+    //           veneno) — cada vez numa arma natural diferente, na ordem
+    //    lembra o que fica escrito na forma ({n}: as vezes; {25n}: 25% por
+    //           vez; {con}: a Constituição)
+    'dist-colecionador-forma-monstruosa': { forma: 'forma-selvagem', dist: 'colecionador-monstruoso', opcoes: [
+      { id: 'agarrar', nome: 'Agarrar Aprimorado', pm: 1, lembra: 'um tipo de arma natural ganha +2 para agarrar; ao acertar com ele, 1 PM para agarrar como ação livre (uma vez por rodada)' },
+      { id: 'arma', nome: 'Arma Natural Extra', pm: 1, faz: 'arma', escR: 'O tipo de dano', esc: [['corte', 'corte'], ['impacto', 'impacto'], ['perfuracao', 'perfuração']] },
+      { id: 'borrao', nome: 'Borrão de Tigre-de-Hyninn', pm: 2, max: 2, lembra: 'ataques contra você têm {25n}% de chance de falha' },
+      { id: 'brutalidade', nome: 'Brutalidade Incontida de Razza’kham', pm: 1, lembra: 'dado de dano de arma natural no máximo rola mais um, até tantos extras quanto o máximo do dado' },
+      { id: 'carapaca', nome: 'Carapaça Espinhosa', pm: 1, max: 10, lembra: 'quem causa dano a você com ataque corpo a corpo sofre {n}d6{con} de perfuração' },
+      { id: 'dilacerar', nome: 'Dilacerar', pm: 1, lembra: 'acertar dois ataques de garra na mesma criatura numa rodada causa +2d8 de corte a ela' },
+      { id: 'meiose', nome: 'Meiose Glópica', pm: 1, lembra: 'ao transformar, 1d4+2 glops capangas em alcance curto (Defesa 10, 1 PV, falham em todo teste); uma vez por rodada, sacrificar um para sofrer metade do dano' },
+      { id: 'orgao', nome: 'Órgão Elemental', pm: 1, max: 10, faz: 'orgao', esc: [['acido', 'ácido'], ['eletricidade', 'eletricidade'], ['fogo', 'fogo'], ['frio', 'frio']] },
+      { id: 'regeneracao', nome: 'Regeneração', pm: 1, lembra: 'uma vez por cena, 1 PM para Cura Acelerada 5 (até curar 30 PV ou o fim da cena)' },
+      { id: 'tentaculos', nome: 'Tentáculos', pm: 1, max: 10, faz: 'tent' },
+      { id: 'veneno', nome: 'Veneno', pm: 2, max: 10, faz: 'veneno' },
+    ] },
   };
 
   // ══ ×N: O BÔNUS QUE CRESCE NA MESA (ideia 45, 11/12/2026) ═══════════
