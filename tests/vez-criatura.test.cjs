@@ -1017,7 +1017,7 @@ test('🐾 o painel de quem invocou: o botão diz "pôr", e o grupo sem vez tem 
   const g = { id: 'cg9', nome: 'vultos', n: 3, vivos: 2, naLuta: true, semVez: true, defesa: 18, dano: '1d8', tipo: 'trevas' };
   const alvos = [{ k: 'f:a', t: 'f', id: 'a', nome: 'Aria', defesa: 18 }];
   let h = V._htmlPainel(opcoes({ cr: cr({ inv: [a] }), capangas: [g], alvos }));
-  assert.match(h, /title="Pôr 3 vultos na cena, sem vez na ⚔ Iniciativa \(agem quando ela manda\)">🐾 3 vultos<\/button>/);
+  assert.match(h, /title="Pôr 3 vultos na cena, sem vez na ⚔ Iniciativa \(agem quando ela manda\)">🐾 3 vultos<\/button>/, "sem o nome da habilidade, só a conta");
   assert.match(h, /🐾 <strong>vultos<\/strong> ×2 de pé \(de 3\) · Defesa 18 · agem quando Troll manda/);
   assert.match(h, /data-vc="grupo-dano" data-g="cg9"[^>]*>💥 1d8 trevas<\/button>/);
   assert.doesNotMatch(h, /grupo-aplicar/, 'sem alvo escolhido, só rolar');
@@ -1026,6 +1026,6 @@ test('🐾 o painel de quem invocou: o botão diz "pôr", e o grupo sem vez tem 
   //  quem tem vez própria continua só com a contagem (o 💥 está na vez de cada um)
   h = V._htmlPainel(opcoes({ cr: cr({ inv: [] }), capangas: [Object.assign({}, g, { semVez: undefined })], alvos, alvoK: 'f:a' }));
   assert.doesNotMatch(h, /grupo-dano|grupo-aplicar/);
-  assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '6', nome: 'mortos-vivos', fixo: true, mod: 3, defesa: 25 }] }) })),
-    /title="Pôr 6 mortos-vivos na ⚔ Iniciativa \(o grupo aparece na cena, no ⚔ Combates\)">🐾 6 mortos-vivos<\/button>/);
+  assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '6', nome: 'mortos-vivos', fixo: true, mod: 3, defesa: 25, hab: '✦ Ergam-se!' }] }) })),
+    /title="Pôr 6 mortos-vivos na ⚔ Iniciativa \(o grupo aparece na cena, no ⚔ Combates\)">🐾 Ergam-se!: 6 mortos-vivos<\/button>/);
 });
