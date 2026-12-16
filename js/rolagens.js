@@ -45,13 +45,15 @@
     const s = String(txt || '').replace(/\s+/g, '').toLowerCase();
     if (s === '') throw new Error('Digite uma expressão.');
 
-    const re = /(\d*d\d+)|(\d+)|([+\-*/()])/y;
+    //  (15/12/2026, ideia 38) XdYk: rola X e fica com o maior (o Preciso do
+    //  Golpe Pessoal: dois d20, vale o melhor); XdYkN, com os N maiores
+    const re = /(\d*d\d+(?:k\d*)?)|(\d+)|([+\-*/()])/y;
     const tokens = [];
     let m, pos = 0;
     while ((m = re.exec(s)) !== null) {
       pos = re.lastIndex;
-      if (m[1]) {                                   // dado XdY
-        const partes = m[1].split('d');
+      if (m[1]) {                                   // dado XdY (XdYk: fica com o maior)
+        const kk = m[1].split('k'), partes = kk[0].split('d');
         const qtd   = partes[0] === '' ? 1 : parseInt(partes[0], 10);
         const lados = parseInt(partes[1], 10);
         if (qtd < 1 || qtd > MAX_QTD_DADOS)
@@ -61,8 +63,11 @@
         const rolls = [];
         for (let i = 0; i < qtd; i++) rolls.push(rolar(lados));
         rolls.sort((a, b) => b - a);                // ordem decrescente
-        tokens.push({ tipo: 'dado', qtd: qtd, lados: lados, rolls: rolls,
-                      total: rolls.reduce((a, b) => a + b, 0) });
+        //  os que ficam são os primeiros (os maiores): o d20 "natural" de quem
+        //  lê rolls[0] continua sendo o que vale
+        const fica = kk.length > 1 ? Math.max(1, Math.min(qtd, parseInt(kk[1], 10) || 1)) : qtd;
+        tokens.push({ tipo: 'dado', qtd: qtd, lados: lados, rolls: rolls, fica: fica,
+                      total: rolls.slice(0, fica).reduce((a, b) => a + b, 0) });
       } else if (m[2]) {
         tokens.push({ tipo: 'num', valor: parseInt(m[2], 10) });
       } else if (m[3] === '(') {
@@ -137,7 +142,7 @@
       if (t.tipo === 'fecha') return ')';
       if (t.tipo === 'dado') {
         const vals = t.rolls.map(r => t.lados === 20 ? formatarD20(r) : r).join(', ');
-        return t.qtd + 'd' + t.lados + ' (' + vals + ')';
+        return (t.fica < t.qtd ? (t.fica === 1 ? 'melhor de ' : 'os ' + t.fica + ' maiores de ') : '') + t.qtd + 'd' + t.lados + ' (' + vals + ')';
       }
       return '';
     }).join(' ');
@@ -388,6 +393,11 @@
       const ps = a.p.slice(0, 8).map(x2 => ({ t: n(x2 && x2.t, -999, 9999), td: String((x2 && x2.td) || '').slice(0, 30) })).filter(x2 => x2.t !== undefined);
       if (ps.length > 1) o.p = ps;
     }
+    //  (ideia 38) o golpe montado: ir, os pontos da RD do alvo que o dano
+    //  ignora (o Penetrante); nt, o que o golpe deixa com a mesa
+    const ir = n(a.ir, 1, 99);
+    if (ir !== undefined && (a.k === 'dano' || a.k === 'crit')) o.ir = ir;
+    if (a.nt) o.nt = String(a.nt).slice(0, 120);
     if (a.k === 'mag') {
       if (['fort', 'ref', 'von'].indexOf(a.rs) >= 0) o.rs = a.rs;
       if (['metade', 'anula', 'parcial'].indexOf(a.ef) >= 0) o.ef = a.ef;

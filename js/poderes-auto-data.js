@@ -509,6 +509,9 @@
   window.GA_PODERES_USO = {
     'ataque-poderoso': { q: 'ataque', turno: 1 },           // Tormenta20 p. 124: em cada ataque corpo a corpo
     'fixa:guerreiro:Ataque Especial': { q: 'ataque', mais: { x: 'classe', desde: 1, cada: 4, v: 4 }, divide: 1 },   // Tormenta20 p. 65
+    //  🔨 o Golpe Pessoal (ideia 38, 15/12/2026): o custo e os efeitos saem do
+    //  golpe MONTADO no cartão (GA_MONTAGENS), e valem só na arma dele
+    'guerreiro--golpe-pessoal': { q: 'ataque', monta: 1 },   // Tormenta20 p. 65
     'bucaneiro--touche': { q: 'ataque' },                   // Tormenta20 p. 48: neste ataque
     'dist-cav-khalmyr-vitoria-da-ordem': { q: 'ataque' },   // Deuses de Arton p. 78
     'dist-chapeu-bala-nas-costas': { q: 'ataque' },         // Heróis de Arton p. 147: o primeiro ataque contra cada oponente na cena
@@ -590,6 +593,56 @@
     'dist-dancarina-transe-dancante': { q: 'cena', nota: 'mova-se 6m por turno para manter; a ação de movimento a mais fica à mão; os aliados na aura recebem pelo 🎯 ou pelo 🔆' },   // Deuses de Arton p. 84
     'dist-detetive-tracar-perfil': { q: 'cena', nota: 'só contra a criatura do perfil; a CD das suas habilidades contra ela fica à mão' },   // Deuses de Arton p. 86
     'fixa:santo:Ladainha de Combate': { q: 'cena', mais: { x: 'classe', desde: 1, cada: 4, v: 1, pm: 2 }, nota: 'sustentada: 1 PM no começo de cada turno seu para manter (Tormenta20 p. 227); os aliados na aura recebem pelo 🎯 ou pelo 🔆' },
+  };
+
+  // ══ 🔨 O PODER MONTADO (15/12/2026, ideia 38) ═══════════════════════
+  //  Pedido dele: o Golpe Pessoal do guerreiro ganha uma tabelinha para
+  //  MONTAR o golpe — a arma e os efeitos da lista do livro, cada um com o
+  //  seu custo; a soma é o custo do golpe (mínimo 1 PM), e o ⚔ Usar do
+  //  cartão paga e põe os efeitos no próximo ataque com a arma do golpe.
+  //  "Depois procure para ver se tem outros poderes como ele": li os 1.766
+  //  poderes e habilidades. O outro que monta assim é a Forma Monstruosa do
+  //  colecionador (Deuses de Arton p. 80: traços somados à Forma Selvagem).
+  //  A tabela é por poder para ela entrar aqui depois, do mesmo jeito.
+  //    min    o custo mínimo do que foi montado
+  //    arma   o montado vale só no ataque escolhido no cartão
+  //    opcoes cada efeito da lista:
+  //      pm    o custo (os de −2 são as limitações do livro)
+  //      max   quantas vezes se escolhe (sem max no livro, o teto é o
+  //            limite de PM)
+  //      efs   o que a ficha soma sozinha no ataque (os alvos de
+  //            GA_PODERES_AUTO, mais: preciso, rola dois d20 e fica com o
+  //            melhor; ignRd, ignora tantos pontos da RD do alvo). Em
+  //            danoDado, d 'arma' é um dado da arma; t 'energia', o
+  //            elemento escolhido em cada vez. vs: o valor por quantas
+  //            vezes foi escolhido
+  //      nota  o que fica com a mesa e vai junto do ataque para o mestre
+  //            ({cdFor}: a CD pela Força; {circ}: o círculo escolhido)
+  //      circ  o custo é o da magia (1º círculo 1 PM, 2º 3 PM; Tormenta20
+  //            p. 170) mais pm
+  //      arr   só com arma de arremesso
+  //      quarto  só se usa com 1/4 dos PV ou menos
+  //      perde   PV perdidos a cada uso (saem quando o golpe é usado)
+  window.GA_MONTAGENS = {
+    'guerreiro--golpe-pessoal': { min: 1, arma: 1, opcoes: [   // Tormenta20 p. 66
+      { id: 'amplo', nome: 'Amplo', pm: 3, nota: 'atinge todas as criaturas em alcance curto, aliados também (não você): um teste de ataque contra a Defesa de cada uma' },
+      { id: 'atordoante', nome: 'Atordoante', pm: 2, nota: 'quem sofrer dano fica atordoado por 1 rodada (uma vez por cena; Fortitude CD {cdFor} anula)' },
+      { id: 'brutal', nome: 'Brutal', pm: 1, efs: [{ a: 'danoDado', d: 'arma' }] },
+      { id: 'conjurador', nome: 'Conjurador', pm: 1, circ: 1, nota: 'acertando, lança como ação livre a magia de {circ}º círculo escolhida, na criatura atingida ou com a área no ponto atingido' },
+      { id: 'destruidor', nome: 'Destruidor', pm: 2, efs: [{ a: 'mult', v: 1 }] },
+      { id: 'distante', nome: 'Distante', pm: 1, nota: 'alcance um passo maior (corpo a corpo vira curto, depois médio e longo); o resto do ataque não muda' },
+      { id: 'elemental', nome: 'Elemental', pm: 2, max: 10, efs: [{ a: 'danoDado', d: '2d6', t: 'energia' }] },
+      { id: 'impactante', nome: 'Impactante', pm: 1, nota: 'empurra o alvo 1,5 m a cada 10 pontos de dano' },
+      { id: 'letal', nome: 'Letal', pm: 2, max: 2, efs: [{ a: 'margem', v: 2, vs: [2, 5] }] },   // duas vezes: +5, não +4
+      { id: 'penetrante', nome: 'Penetrante', pm: 1, efs: [{ a: 'ignRd', v: 10 }] },
+      { id: 'preciso', nome: 'Preciso', pm: 1, efs: [{ a: 'preciso', v: 1 }] },
+      { id: 'qualquer', nome: 'Qualquer Arma', pm: 1 },
+      { id: 'ricocheteante', nome: 'Ricocheteante', pm: 1, arr: 1, nota: 'a arma volta para você depois do ataque' },
+      { id: 'teleguiado', nome: 'Teleguiado', pm: 1, nota: 'ignora as penalidades de camuflagem e cobertura leves' },
+      { id: 'lento', nome: 'Lento', pm: -2, nota: 'o ataque exige uma ação completa' },
+      { id: 'perto', nome: 'Perto da Morte', pm: -2, quarto: 1, nota: 'só com 1/4 dos PV ou menos' },
+      { id: 'sacrificio', nome: 'Sacrifício', pm: -2, perde: 10, nota: 'perde 10 PV a cada uso' },
+    ] },
   };
 
   // ══ ×N: O BÔNUS QUE CRESCE NA MESA (ideia 45, 11/12/2026) ═══════════

@@ -182,6 +182,10 @@ test('rolagem: os campos que o js/rolagens.js monta, e mais nada', { skip: SEM }
   assert(escrever('mesas/m/rolagens/r6', { ...linha, alvo: varios }, 'ana', b), '12 alvos passam sem regra nova');
   assert(escrever('mesas/m/rolagens/r7', { ...linha, tipo: 'chat', formula: '', atq: { k: 'mag', a: 'Teia', f: 'f_abc', fn: 'Heliantor', i: 2, q: 'mag', cd: 17, rs: 'ref', ef: 'anula', sd: 1, co: 'Enredado e Imóvel' } }, 'ana', b),
     'a magia sem dano (sd) com a condição de quem falha passa');
+  // 🔨 (15/12/2026, ideia 38) o Golpe Pessoal montado: ir (a RD que o dano ignora)
+  // e nt (o que fica com a mesa, até 120 letras), também sem regra nova
+  assert(escrever('mesas/m/rolagens/r8', { ...linha, atq: { ...linha.atq, k: 'dano', ir: 10, nt: X(120) } }, 'ana', b), 'o golpe com o Penetrante e a nota passa');
+  assert(!escrever('mesas/m/rolagens/r8', { ...linha, atq: { ...linha.atq, k: 'dano', nt: X(121) } }, 'ana', b), 'nota acima de 120 não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, alvo: { ...linha.alvo, n: X(81) } }, 'ana', b), 'nome do alvo gigante não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, atq: { ...linha.atq, p: [{ t: 1, td: 'x', z: 1 }] } }, 'ana', b), 'parte de dano com campo a mais não');
   assert(!escrever('mesas/m/rolagens/r4', { ...linha, uid: 'bia' }, 'ana', b), 'em nome de outro, nunca (regra de antes)');

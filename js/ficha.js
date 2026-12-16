@@ -898,6 +898,8 @@
       //  '' = não marcado (o simbionte funciona, como o livro supõe), 'ok' =
       //  passou, 'falhou' = a ligação não pegou (o simbionte não faz efeito)
       implante: (p && (p.implante === 'ok' || p.implante === 'falhou')) ? p.implante : '',
+      //  🔨 o Golpe Pessoal montado (ideia 38): a arma e os efeitos
+      ...(normalizarMonta(p && p.monta) ? { monta: normalizarMonta(p.monta) } : {}),
     }));
     // o que conta como poder da Tormenta e não é poder nenhum (os bônus
     // da Deformidade do lefou, p. 24)
@@ -2905,10 +2907,11 @@
     if (!T || !f) return [];
     const out = [], vistas = {};
     (f.poderes || []).forEach(p => {
-      const efs = p && p.pid && T[p.pid];
+      //  🔨 (ideia 38) o poder montado: os efeitos saem do que foi escolhido
+      const efs = p && p.pid && (montagemDe(p) ? efsMontados(f, p) : T[p.pid]);
       //  o simbionte cuja implantação falhou não faz efeito nenhum
       if (!Array.isArray(efs) || p.implante === 'falhou') return;
-      out.push({ chave: chavePmPoder(p), tab: p.pid, nome: p.nome || '', efs: efsComReq(f, efs, chavePmPoder(p)), classe: p.classe || '', distincao: p.distincao || '' });
+      out.push({ chave: chavePmPoder(p), tab: p.pid, nome: nomeDaFonte(f, p), efs: efsComReq(f, efs, chavePmPoder(p)), classe: p.classe || '', distincao: p.distincao || '' });
     });
     fixasAtivas(f).forEach(x => {
       const k = chaveFixa(x.classe, x.nome), efs = T[k];
@@ -2926,6 +2929,11 @@
     if (!efs.some(ef => ef.dReq)) return efs;
     return efs.map(ef => ef.dReq && contadorAuto(f, { x: 'req', req: ef.req }, { chave: chave }) > 0
       ? Object.assign({}, ef, { d: ef.dReq }) : ef);
+  }
+  //  🔨 o golpe montado leva o nome da arma: dois Golpes Pessoais não se confundem
+  function nomeDaFonte(f, p) {
+    const a = montagemDe(p) && !temMontado(p, 'qualquer') && (f.ataques || []).find(x => x.id && x.id === (p.monta || {}).a);
+    return (p.nome || '') + (a ? ' (' + (a.nome || 'ataque') + ')' : '');
   }
   function fonteAuto(f, chave) { return fontesAuto(f).find(x => x.chave === chave) || null; }
   function estadoAuto(f, chave) {
@@ -2960,7 +2968,9 @@
   //  material, e encanto), o mesmo `f.auto.f` de ligado e escolha.
   //  Os alvos do ATAQUE valem só no ataque feito com o item (a arma ligada
   //  no 🎒 do ✎, a munição escolhida); os do PORTADOR, com o item em uso.
-  const ALVO_ATQ = { ataque: 1, dano: 1, margem: 1, mult: 1, margemX2: 1, passo: 1, passoCrit: 1, danoDado: 1, danoCrit: 1 };
+  //  🔨 (ideia 38) golpe: o marcador do golpe montado · preciso: dois d20, fica o
+  //  melhor · ignRd: pontos da RD do alvo que o dano ignora (vão ao mestre)
+  const ALVO_ATQ = { ataque: 1, dano: 1, margem: 1, mult: 1, margemX2: 1, passo: 1, passoCrit: 1, danoDado: 1, danoCrit: 1, golpe: 1, preciso: 1, ignRd: 1 };
   const NOME_TIPO_ITEM = { m: 'melhoria', x: 'material especial', e: 'encanto' };
   //  O nome como o ⚒ grava → a linha da tabela: o exato, sem o parêntese
   //  ("Espinhoso (escudo)") e, por último, sem o gênero ("Banhada a ouro" é
@@ -3131,7 +3141,8 @@
   //  os dados da arma se multiplicam; bônus e dados extras ficam como estão).
   function extrasDoItemAuto(f, a) {
     if (!f || !a) return [];
-    return autoAtq(f, a, 'danoDado').map(x => ({ dado: x.d || x.ef.d, fonte: x.nome, tipo: x.ef.t || (x.ef.e === 'energia' ? x.esc || '' : ''), ativo: true, critico: false, auto: true }));
+    //  🔨 o Brutal do golpe montado é do tipo da arma (o nome da fonte leva o da arma, que pode ter «fogo»)
+    return autoAtq(f, a, 'danoDado').map(x => ({ dado: dadoExtraDe(f, a, x.d || x.ef.d), fonte: x.nome, tipo: x.ef.d === 'arma' ? 'arma' : x.ef.t || (x.ef.e === 'energia' ? x.esc || '' : ''), ativo: true, critico: false, auto: true }));
   }
   //  "⚒ Certeira" / "⚡ Esquiva" — o nome com o ícone de onde veio; com
   //  `comItem`, o item entre parênteses (na Defesa, onde não se vê qual é)
@@ -3356,6 +3367,8 @@
     }, a);
   }
   function alcanceAtq(ef, a, f) {
+    //  🔨 (ideia 38) o golpe montado vale só no ataque da arma dele
+    if (ef.atq) return !!a && a.id === ef.atq;
     const dist = a.pericia === 'pontaria';
     if (ef.alc === 'cac') return !dist;
     if (ef.alc === 'dist') return dist;
@@ -3405,6 +3418,194 @@
   function multAtq(f, a) { return Math.min(10, multiplicadorCritico(a && a.critico) + somaAuto(autoAtq(f, a, 'mult'))); }
   //  "Ataque Poderoso +5, Fúria +2" — para a pílula da rolagem e as dicas.
   function resumoAuto(lista) { return lista.map(x => x.nome + ' ' + sinal(x.v)).join(', '); }
+
+  // ═══ 🔨 O PODER MONTADO (15/12/2026, ideia 38) ═══════════════════════
+  //  Pedido dele: o Golpe Pessoal ganha uma tabelinha para MONTAR o golpe —
+  //  a arma e os efeitos da lista do livro, cada um com o seu custo. O ⚔
+  //  Usar do cartão paga a soma e põe os efeitos no próximo ataque com a
+  //  arma do golpe (o caminho de sempre dos usos, ideia 35). A lista e os
+  //  custos moram em GA_MONTAGENS (js/poderes-auto-data.js); aqui, o que a
+  //  ficha guarda e a conta.
+  //
+  //  p.monta = { a, x }   no próprio poder: escolher o poder outra vez é
+  //                       montar outro golpe (Tormenta20 p. 66)
+  //    a   o id do ataque da ficha que é a arma do golpe
+  //    x   os efeitos, separados por vírgula; depois de ':' o que se escolhe
+  //        junto (o elemento, o círculo): 'brutal,elemental:fogo,letal,letal'
+  function montagemDe(p) {
+    const M = window.GA_MONTAGENS;
+    return (p && p.pid && M && M[p.pid]) || null;
+  }
+  //  o que o banco devolve vira o formato de sempre (o normalizar chama)
+  function normalizarMonta(m) {
+    if (!m || typeof m !== 'object') return null;
+    const a = typeof m.a === 'string' ? m.a.slice(0, 60) : '';
+    const x = String(m.x || '').split(',').map(s => s.trim()).filter(s => /^[a-z]{2,20}(:[a-z0-9]{1,20})?$/.test(s)).slice(0, 30).join(',');
+    return a || x ? { a: a, x: x } : null;
+  }
+  //  [{ op, n, ps }] na ordem da lista do livro: n vezes, ps o que se escolheu em cada
+  function escolhasMontadas(p) {
+    const M = montagemDe(p);
+    if (!M) return [];
+    const toks = String((p.monta && p.monta.x) || '').split(',').filter(Boolean);
+    const out = [];
+    M.opcoes.forEach(op => {
+      const meus = toks.filter(s => s.split(':')[0] === op.id).slice(0, op.max || 1);
+      if (meus.length) out.push({ op: op, n: meus.length, ps: meus.map(s => s.split(':')[1] || '') });
+    });
+    return out;
+  }
+  //  o Conjurador custa a magia (1º círculo 1 PM, 2º 3 PM, Tormenta20 p. 170) + 1
+  const PM_CIRCULO = { 1: 1, 2: 3 };
+  function circuloMontado(c) { return c === '2' ? 2 : 1; }
+  function custoMontado(p) {
+    const M = montagemDe(p);
+    if (!M) return 0;
+    const s = escolhasMontadas(p).reduce((t, e) => t + (e.op.circ
+      ? e.ps.reduce((u, c) => u + PM_CIRCULO[circuloMontado(c)] + e.op.pm, 0) : e.op.pm * e.n), 0);
+    return Math.max(M.min || 0, s);
+  }
+  function temMontado(p, id) { return escolhasMontadas(p).some(e => e.op.id === id); }
+  //  a CD "For" do livro: 10 + metade do nível + Força (Tormenta20 p. 227)
+  function cdPelaForca(f) { return 10 + Math.floor(nivel(f) / 2) + atr(f, 'for') + (f.cdHabOutros || 0); }
+  function notaMontada(f, e) {
+    return String(e.op.nota || '').replace('{cdFor}', cdPelaForca(f)).replace('{circ}', circuloMontado(e.ps[0]));
+  }
+  //  o nome curto de cada efeito que fica com a mesa ("Atordoante (Fortitude CD 17)")
+  function curtoMontado(f, e) {
+    return e.op.nome + (e.op.id === 'atordoante' ? ' (Fortitude CD ' + cdPelaForca(f) + ')'
+      : e.op.circ ? ' (' + circuloMontado(e.ps[0]) + 'º círculo)' : '');
+  }
+  //  O que a ficha soma: os efeitos da lista, mais o marcador 'golpe' (vale 1)
+  //  que põe o golpe no ataque mesmo quando ele só tem efeitos da mesa. Todos
+  //  nascem desligados (c): valem só pelo ⚔ Usar. Sem o Qualquer Arma, só no
+  //  ataque escolhido (atq).
+  function efsMontados(f, p) {
+    const M = montagemDe(p);
+    if (!M) return [];
+    const es = escolhasMontadas(p);
+    const mesa = es.filter(e => e.op.nota && !e.op.quarto && !e.op.perde).map(e => curtoMontado(f, e));
+    const out = [{ a: 'golpe', v: 1, c: 1, rot: mesa.join(', ') || 'o golpe montado' }];
+    es.forEach(e => (e.op.efs || []).forEach(ef => {
+      if (ef.t === 'energia') e.ps.forEach(t => out.push(Object.assign({}, ef, { t: ENERGIAS_AUTO.some(x => x[0] === t) ? t : 'fogo', c: 1 })));
+      else if (ef.vs) out.push(Object.assign({}, ef, { v: ef.vs[Math.min(ef.vs.length, e.n) - 1], c: 1 }));
+      else for (let k = 0; k < e.n; k++) out.push(Object.assign({}, ef, { c: 1 }));
+    }));
+    const atq = M.arma && !es.some(e => e.op.id === 'qualquer') ? (String((p.monta && p.monta.a) || '') || '-') : '';
+    return atq ? out.map(ef => Object.assign(ef, { atq: atq })) : out;
+  }
+  function poderDaFonte(f, fo) { return (f.poderes || []).find(x => chavePmPoder(x) === fo.chave) || null; }
+  //  o que falta para o golpe servir ('' se está pronto para usar)
+  function faltaMontado(f, fo) {
+    const p = poderDaFonte(f, fo), M = montagemDe(p);
+    if (!M) return '';
+    const es = escolhasMontadas(p);
+    if (!es.some(e => e.op.pm > 0)) return 'monte ' + p.nome + ' no cartão do poder: escolha os efeitos';
+    if (M.arma && !es.some(e => e.op.id === 'qualquer') && !(f.ataques || []).some(a => a.id && a.id === (p.monta || {}).a))
+      return 'escolha a arma de ' + p.nome + ' no cartão do poder';
+    return '';
+  }
+  //  o que impede usar AGORA: Perto da Morte e o limite de PM (Tormenta20 p. 224)
+  function travaMontado(f, fo) {
+    const p = poderDaFonte(f, fo);
+    if (!montagemDe(p)) return '';
+    if (escolhasMontadas(p).some(e => e.op.quarto) && pvAtual(f) * 4 > pvMax(f))
+      return fo.nome + ' tem Perto da Morte: só com 1/4 dos PV ou menos (você está com ' + pvAtual(f) + ' de ' + pvMax(f) + ')';
+    const lim = fo.classe ? nivelDaClasseAuto(f, fo.classe) : nivel(f), pm = custoMontado(p);
+    if (pm > lim) return fo.nome + ' custa ' + pm + ' PM e o seu limite de PM é ' + lim + ' (Tormenta20 p. 224)';
+    return '';
+  }
+  //  o Sacrifício: os PV que saem a cada uso
+  function perdaMontada(f, fo) {
+    const p = poderDaFonte(f, fo);
+    return montagemDe(p) ? escolhasMontadas(p).reduce((s, e) => s + (Number(e.op.perde) || 0) * e.n, 0) : 0;
+  }
+  //  o golpe que vale NESTE ataque, para a rolagem e para o mestre
+  function golpesNoAtaque(f, a) { return autoAtq(f, a, 'golpe'); }
+  function rotuloMontado(f, a) {
+    return golpesNoAtaque(f, a).map(x => ' · 🔨 ' + x.nome + (x.ef.rot && x.ef.rot !== 'o golpe montado' ? ': ' + x.ef.rot : '')).join('');
+  }
+  function notaCurtaMontada(f, a) {
+    return golpesNoAtaque(f, a).map(x => x.nome + (x.ef.rot && x.ef.rot !== 'o golpe montado' ? ': ' + x.ef.rot : '')).join(' · ').slice(0, 120);
+  }
+  //  Brutal: um dado da arma, já com os passos (Tabela 3-2); 2d6 dá 1d6
+  function dadoExtraDe(f, a, d) {
+    if (d !== 'arma') return d;
+    const m = /(\d*)d(\d+)/.exec(danoDoAtaque(a, passosAutoAtq(f, a)).expr || '');
+    return m ? '1d' + m[2] : '';
+  }
+  //  Mexer na montagem: ligar/tirar um efeito, mais um, menos um. Devolve se mudou.
+  function mexerMonta(p, id, acao) {
+    const M = montagemDe(p), op = M && M.opcoes.find(o => o.id === id);
+    if (!op) return false;
+    const m = p.monta || { a: '', x: '' };
+    const toks = String(m.x || '').split(',').filter(Boolean), meus = toks.filter(s => s.split(':')[0] === id).length;
+    const novo = id + (op.efs && op.efs.some(ef => ef.t === 'energia') ? ':fogo' : op.circ ? ':1' : '');
+    let x = toks;
+    if (acao === 'monta-op') x = meus ? toks.filter(s => s.split(':')[0] !== id) : toks.concat(novo);
+    else if (acao === 'monta-mais' && meus < (op.max || 1)) x = toks.concat(novo);
+    else if (acao === 'monta-menos' && meus) { const j = toks.map(s => s.split(':')[0]).lastIndexOf(id); x = toks.filter((s, k) => k !== j); }
+    else return false;
+    p.monta = { a: m.a || '', x: x.join(',') };
+    return true;
+  }
+  //  o que se escolhe junto (o elemento da k-ésima vez, o círculo)
+  function mexerParamMonta(p, id, k, valor) {
+    const M = montagemDe(p), op = M && M.opcoes.find(o => o.id === id);
+    if (!op || !/^[a-z0-9]{1,20}$/.test(valor)) return false;
+    const toks = String((p.monta && p.monta.x) || '').split(',').filter(Boolean);
+    let n = -1;
+    const x = toks.map(s => (s.split(':')[0] === id && ++n === k) ? id + ':' + valor : s);
+    if (n < k) return false;
+    p.monta = { a: (p.monta && p.monta.a) || '', x: x.join(',') };
+    return true;
+  }
+  //  O cartão: a arma, os efeitos (chips), o custo e o que fica com a mesa
+  function blocoMonta(f, p, i) {
+    const M = montagemDe(p);
+    if (!M) return '';
+    const es = escolhasMontadas(p), conta = id => (es.find(e => e.op.id === id) || { n: 0 }).n;
+    const pm = custoMontado(p), qualquer = conta('qualquer') > 0;
+    const lim = p.classe ? nivelDaClasseAuto(f, p.classe) : nivel(f), rid = 'fi-monta-' + esc(p.id);
+    const arma = (f.ataques || []).find(a => a.id && a.id === (p.monta || {}).a) || null;
+    const avisos = [];
+    if (!es.some(e => e.op.pm > 0)) avisos.push('Escolha os efeitos: o golpe custa a soma deles (mínimo ' + (M.min || 1) + ' PM).');
+    if (M.arma && !qualquer && !arma) avisos.push((f.ataques || []).length ? 'Escolha a arma do golpe: ele vale só nos ataques com ela.' : 'Crie o ataque da arma na aba Ataques e escolha-o aqui.');
+    if (pm > lim) avisos.push('Custa ' + pm + ' PM e o seu limite de PM é ' + lim + ': não dá para usar (Tormenta20 p. 224).');
+    if (conta('ricocheteante') && arma && ARMAS_ARREMESSO.indexOf(armaDoNome(arma.nome)) < 0) avisos.push('O Ricocheteante só serve com arma de arremesso.');
+    const chip = op => {
+      const n = conta(op.id), on = n > 0, nome = esc(op.nome), custo = op.circ ? '+magia +' + op.pm : (op.pm > 0 ? '+' : '−') + Math.abs(op.pm);
+      const dica = (op.nota ? op.nota.replace('{cdFor}', cdPelaForca(f)).replace('{circ}', '1 ou 2') + '. ' : '') +
+        (op.max > 1 ? 'Dá para escolher até ' + op.max + ' vezes. ' : '') + (on ? 'Clique para tirar.' : 'Clique para pôr no golpe.');
+      const mais = op.max > 1 && on ? `<button type="button" class="fi-mini fi-monta-n" data-acao="monta-menos" data-i="${i}" data-op="${op.id}" aria-label="Um ${nome} a menos">−</button><button type="button" class="fi-mini fi-monta-n" data-acao="monta-mais" data-i="${i}" data-op="${op.id}" aria-label="Mais um ${nome}"${n >= op.max ? ' disabled' : ''}>＋</button>` : '';
+      const e = es.find(x => x.op.id === op.id), ps = e && (op.circ || (op.efs || []).some(ef => ef.t === 'energia')) ? e.ps.map((v, k) => op.circ
+        ? `<select class="fi-sel fi-sel--mini" data-monta-param="${i}|${op.id}|${k}" aria-label="O círculo da magia do ${nome}">${[1, 2].map(c => `<option value="${c}"${circuloMontado(v) === c ? ' selected' : ''}>${c}º círculo (+${PM_CIRCULO[c] + op.pm} PM)</option>`).join('')}</select>`
+        : `<select class="fi-sel fi-sel--mini" data-monta-param="${i}|${op.id}|${k}" aria-label="O elemento do ${nome}${e.n > 1 ? ' ' + (k + 1) : ''}">${ENERGIAS_AUTO.map(([c, t]) => `<option value="${c}"${v === c ? ' selected' : ''}>${t}</option>`).join('')}</select>`).join('') : '';
+      return `<span class="fi-monta-op"><button type="button" class="fi-sit${on ? ' fi-sit--on' : ''}${op.pm < 0 ? ' fi-monta-lim' : ''}" data-acao="monta-op" data-i="${i}" data-op="${op.id}"
+          aria-pressed="${on}" title="${esc(dica)}">${on ? '✓ ' : ''}${nome} <small>${esc(custo)} PM</small>${n > 1 ? ' ×' + n : ''}</button>${mais}${ps}</span>`;
+    };
+    const notas = es.filter(e => e.op.nota).map(e => '<li><strong>' + esc(e.op.nome) + ':</strong> ' + esc(notaMontada(f, e)) + '</li>').join('');
+    return `<div class="fi-monta" role="group" aria-labelledby="${rid}">
+        <p class="fi-monta-cab"><strong id="${rid}">🔨 Montar o golpe</strong> · custa <b>${pm} PM</b>
+          <small>a soma dos efeitos (mínimo ${M.min || 1}); seu limite de PM é ${lim}, e é também o teto de PM em golpes pessoais numa rodada</small></p>
+        ${M.arma ? `<label class="fi-monta-arma">Arma do golpe
+          <select class="fi-sel fi-sel--mini" data-monta-arma="${i}"${qualquer ? ' disabled' : ''}>
+            <option value="">${(f.ataques || []).length ? 'escolha o ataque…' : 'nenhum ataque na ficha'}</option>
+            ${(f.ataques || []).filter(a => a.id).map(a => `<option value="${esc(a.id)}"${arma && arma.id === a.id ? ' selected' : ''}>${esc(a.nome || 'ataque sem nome')}</option>`).join('')}
+          </select>${qualquer ? ' <small>(Qualquer Arma: vale em todos)</small>' : ''}</label>` : ''}
+        <div class="fi-monta-ops">${M.opcoes.map(chip).join('')}</div>
+        ${avisos.length ? '<p class="fi-monta-aviso" role="note">⚠ ' + esc(avisos.join(' ')) + '</p>' : ''}
+        ${notas ? '<p class="fi-monta-mesa">Fica com a mesa (vai junto do ataque para o mestre):</p><ul class="fi-monta-notas">' + notas + '</ul>' : ''}
+      </div>`;
+  }
+  //  depois do render, o foco volta ao que foi clicado (ou ao chip, se o − sumiu)
+  function focarMonta(btn) {
+    const raiz = document.getElementById('ficha-content');
+    if (!raiz || !btn || !btn.dataset) return;
+    const q = '[data-i="' + btn.dataset.i + '"][data-op="' + btn.dataset.op + '"]';
+    const x = raiz.querySelector('[data-acao="' + btn.dataset.acao + '"]' + q + ':not([disabled])') || raiz.querySelector('[data-acao="monta-op"]' + q);
+    if (x) x.focus({ preventScroll: true });
+  }
 
   // ═══ ⚔ USAR O PODER (10/12/2026, ideia 35) ═══════════════════════════
   //  Pedido dele: o poder que se USA num ataque (Ataque Poderoso, Touché,
@@ -3499,7 +3700,10 @@
   //  `so` (ideia 42): os efeitos que o uso põe, quando a fonte tem outros
   //  (o Feroz do orc é um dos seis efeitos da raça)
   function noUso(fo, i) { const U = usoTab(fo); return !U || !U.so || U.so.indexOf(i) >= 0; }
-  function usoServe(f, fo) { return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q)); }
+  function usoServe(f, fo) {
+    if ((usoTab(fo) || {}).monta) return !faltaMontado(f, fo);
+    return fo.efs.some((ef, i) => noUso(fo, i) && autoCondOk(f, ef.q));
+  }
   function usoTab(fo) {
     const U = window.GA_PODERES_USO;
     return (fo && !fo.item && fo.tab && U && U[fo.tab]) || null;
@@ -3630,6 +3834,9 @@
       const x = st.u.find(u => !u.atq);
       if (!x || !usoCabe(f, fo, x, a)) return;
       x.atq = a.id;
+      //  🔨 (ideia 38) o Sacrifício: os PV saem quando o golpe é usado no ataque
+      const perde = (usoTab(fo) || {}).monta ? perdaMontada(f, fo) : 0;
+      if (perde) aplicarDano(f, 'pv', perde, 'Sacrifício · ' + fo.nome);
       if (kp) x.kp = kp;
       mudou = true;
     });
@@ -3741,6 +3948,8 @@
   //  O custo do uso: o do livro (lido do texto, como o 🔥 do cartão) ou o
   //  que o jogador escreveu no «⚡ Custo em PM» do cartão; mais os a mais.
   function pmDoUso(f, fo) {
+    //  🔨 (ideia 38) o golpe montado custa a soma dos efeitos escolhidos
+    if ((usoTab(fo) || {}).monta) return custoMontado(poderDaFonte(f, fo));
     let custo = '', texto = '';
     if (fo.chave.indexOf('fixa:') === 0) {
       const h = fixaData(fo.classe, fo.nome);
@@ -3779,6 +3988,8 @@
     const dura = us.find(x => x.dur);
     if (dura) return { erro: fo.nome + (poeDur ? ' já está valendo (' + DUR_USO[dura.dur] + ')' : ' já vale em todos os ataques deste turno') };
     if (!poeDur && us.some(x => !x.atq)) return { erro: fo.nome + ' já está pronto para o próximo ataque' };
+    //  🔨 (ideia 38) o golpe sem montar, sem arma, longe da morte, acima do limite
+    if (U.monta) { const falta = faltaMontado(f, fo) || travaMontado(f, fo); if (falta) return { erro: falta }; }
     if (!usoServe(f, fo)) return { erro: fo.nome + ' não muda nada agora' };
     const pr = prefUso(f, fo), pm = custoDoUso(f, fo, pr.mais), resta = pmAtual(f) + (f.pm.temp || 0);
     if (pm > resta) return { erro: 'faltam PM: ' + fo.nome + ' custa ' + pm + ' e você tem ' + resta };
@@ -3959,7 +4170,10 @@
       //  ⚒ os que só os itens têm
       case 'passo':     return s + ' passo' + (Math.abs(v) === 1 ? '' : 's') + ' no dano' + alc;
       case 'passoCrit': return s + ' passos no dano do crítico';
-      case 'danoDado':  { const t = ef.t || (ef.e === 'energia' ? escolha : ''); return '+' + ef.d + (t ? ' de ' + nomeTipoExtra(t) : '') + ' no dano' + alc; }
+      case 'danoDado':  { const t = ef.t || (ef.e === 'energia' ? escolha : ''); return '+' + (ef.d === 'arma' ? 'um dado da arma' : ef.d) + (t ? ' de ' + nomeTipoExtra(t) : '') + ' no dano' + alc; }
+      case 'golpe':     return ef.rot || 'o golpe montado';
+      case 'preciso':   return 'dois d20 no ataque (fica o melhor)';
+      case 'ignRd':     return 'ignora ' + v + ' da RD';
       case 'danoCrit':  return s + ' no dano do crítico';
       case 'margemX2':  return 'margem de ameaça dobrada';
       case 'cd':        return s + ' na CD das magias';
@@ -4062,7 +4276,7 @@
     if (!fo) return '';
     //  o que só vale com OUTRO poder (a Inspiração Marcial) nem aparece sem ele:
     //  diferente da armadura, não é coisa que muda no meio da cena
-    const chips = fo.efs.map((ef, i) => (/^poder:/.test(ef.q || '') && !autoCondOk(f, ef.q)) ? '' : chipAuto(f, fo, i, false)).join('');
+    const chips = (usoTab(fo) || {}).monta ? '' : fo.efs.map((ef, i) => (/^poder:/.test(ef.q || '') && !autoCondOk(f, ef.q)) ? '' : chipAuto(f, fo, i, false)).join('');
     //  ⚔ (ideia 35) o poder que se usa num ataque: o Usar mora aqui também
     const usar = usoTab(fo) ? `<span class="fi-auto-usar">${controleUso(f, fo)}</span>` : '';
     return `<div class="fi-auto" role="group" aria-label="O que ${esc(fo.nome)} soma na ficha">
@@ -4112,7 +4326,7 @@
   //  ataque ou já neste — e o ✕ dele.
   function linhaAutoAtq(f, a) {
     const por = new Map();
-    ['ataque', 'dano', 'danoDado', 'passo', 'margem', 'mult'].forEach(k => autoAtq(f, a, k).forEach(x => {
+    ['golpe', 'ataque', 'preciso', 'dano', 'danoDado', 'passo', 'margem', 'mult', 'ignRd'].forEach(k => autoAtq(f, a, k).forEach(x => {
       if (x.fo.item) return;
       //  o pronto e o preso do mesmo poder são linhas diferentes (cada um com o seu ✕)
       const id = x.fo.chave + (x.uso ? '|' + x.uso.t : '');
@@ -4979,8 +5193,11 @@
     const A = AA(), a = f && f.ataques[i], alvo = A && a ? A.alvoDe(f.id) : null;
     if (!alvo) return undefined;
     const ex = k === 'atq' ? '' : extrasAtivos(a, f).map(x => sinalDeExtra(x.dado).replace(/^\+/, '') + (x.fonte ? ' ' + x.fonte : '')).join(', ');
+    //  🔨 (ideia 38) o Penetrante (ignora RD) e o que o golpe deixa com a mesa
+    const ir = k === 'atq' ? 0 : somaAuto(autoAtq(f, a, 'ignRd')), nt = notaCurtaMontada(f, a);
     return { alvo: alvoDaRolagem(alvo),
-      atq: { k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemAtq(f, a), x: mult || multAtq(f, a), td: String(a.tipo || ''), ex: ex } };
+      atq: Object.assign({ k: k, a: a.nome || 'ataque', i: i, f: f.id, fn: quem(f), m: margemAtq(f, a), x: mult || multAtq(f, a), td: String(a.tipo || ''), ex: ex },
+        ir ? { ir: ir } : {}, nt ? { nt: nt } : {}) };
   }
   //  os nomes do alvo da rolagem: o primeiro e, na magia de várias criaturas, os outros (n2…)
   function nomesDoAlvo(a) {
@@ -5106,8 +5323,10 @@
     const st = situacaoNoAtaque(f, a), notas = [], ex = extraAlvo(f, i, 'atq');
     //  🧱 o chip "Alvo com cobertura leve" já tirou 5 do ataque: a do mapa não soma de novo na Defesa
     if (ex && ex.alvo.cob === 'l' && (f.situacao || {}).alvoCobertura) delete ex.alvo.cob;
-    const r = rolar(d20(valorAtaque(f, a) + st.soma), quem(f) + ' · ' + nome + setaAlvo(ex) +
-      (st.partes.length ? ' (' + st.partes.join(', ') + ')' : ''), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : ''), ex);
+    //  🔨 (ideia 38) o golpe montado: o Preciso rola dois d20 e fica com o melhor
+    const dois = autoAtq(f, a, 'preciso').length > 0;
+    const r = rolar(d20(valorAtaque(f, a) + st.soma, dois), quem(f) + ' · ' + nome + setaAlvo(ex) +
+      (st.partes.length ? ' (' + st.partes.join(', ') + ')' : '') + rotuloMontado(f, a), slot, 'Ataque' + (st.soma ? ' ' + sinal(st.soma) : '') + (dois ? ' · melhor de 2' : ''), ex);
     ultimoAtaque = i; roEscolha = { tipo: '', local: '' };
     if (!r) { if (fechou) usoMudou(f); return { nome: nome, erro: (resultados[slot] || {}).erro || 'não deu para rolar' }; }
     const natural = ((r.dados || []).find(d => d.lados === 20) || { rolls: [] }).rolls[0];
@@ -5141,7 +5360,7 @@
     const nome = (crit ? '💥 crítico ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque');
     const ex = extraAlvo(f, i, crit ? 'crit' : 'dano', mult);
     const r = rolar(exprComPartes(f, a, ex, crit ? danoCriticoExpr(a, mult, f) : danoComExtras(a, f).expr, crit ? mult : 0),
-      quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + setaAlvo(ex) + rotuloExtras(a, f), slot, crit ? '💥 Crítico ×' + mult : 'Dano', ex);
+      quem(f) + ' · ' + (crit ? '💥 CRÍTICO ×' + mult + ' de ' : 'dano de ') + (a.nome || 'ataque') + setaAlvo(ex) + rotuloExtras(a, f) + rotuloMontado(f, a), slot, crit ? '💥 Crítico ×' + mult : 'Dano', ex);
     if (r && usoPrende(f, a)) usoMudou(f);      // ⚔ o dano rolado sem o ataque também prende
     return r ? { nome: nome, r: r, detalhe: r.detalhe } : null;
   }
@@ -5189,7 +5408,8 @@
     carregarHistorico(id);
     avisarAba('aqui', id);
   }
-  function d20(valor) { return valor === 0 ? '1d20' : '1d20' + sinal(valor); }
+  //  `dois`: o Preciso do golpe montado (ideia 38) rola dois e fica com o melhor
+  function d20(valor, dois) { const d = dois ? '2d20k1' : '1d20'; return valor === 0 ? d : d + sinal(valor); }
   function quem(f) { return f.nome || 'personagem sem nome'; }
 
   // ── DANO E CURA ──────────────────────────────────────────────────
@@ -7606,7 +7826,7 @@
   //  ⚔ (ideia 35) os poderes usados que valem neste ataque, ao lado do nome
   function usosNoAtaqueTurno(f, a) {
     const nomes = [];
-    ['ataque', 'dano', 'danoDado', 'passo', 'margem', 'mult'].forEach(k => autoAtq(f, a, k).forEach(x => {
+    ['golpe', 'ataque', 'dano', 'danoDado', 'passo', 'margem', 'mult'].forEach(k => autoAtq(f, a, k).forEach(x => {
       const n = x.uso ? icUso(x.uso) + ' ' + x.nome : '';
       if (n && nomes.indexOf(n) < 0) nomes.push(n);
     }));
@@ -11003,7 +11223,7 @@
                   aria-pressed="${p.fav}" title="${p.fav
                     ? 'Favorito — fica no topo da gaveta e aparece no «⭐ só favoritos». Clique para tirar.'
                     : 'Marcar favorito — sobe na gaveta e aparece no «⭐ só favoritos» do combate.'}">${p.fav ? '⭐' : '☆'}</button>
-          ${seloPm(f, kPm, cPm.s.pm, p.nome, 'poder')}
+          ${seloPm(f, kPm, montagemDe(p) ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
           ${p.pid ? '' : `<button type="button" class="fi-mini" data-acao="editar-poder" data-i="${i}"
                   title="Editar este poder escrito à mão">✍</button>`}
           ${p.grupo === 'tormenta' ? '' : `<button type="button" class="fi-mini fi-pod-conta-btn${p.contaTormenta ? ' fi-mini--on' : ''}"
@@ -11031,7 +11251,8 @@
             ${escala.calc ? `<em>${esc(escala.calc)}</em>` : ''}</p>` : ''}
           ${faixaAuto(f, kPm)}
           ${p.pid ? blocoForma(f, p.pid) : ''}
-          ${cPm.caixa}
+          ${blocoMonta(f, p, i)}
+          ${montagemDe(p) ? '' : cPm.caixa}
           <input class="fi-txt fi-pod-obs" type="text" value="${esc(p.obs)}" data-campo="poderes.${i}.obs"
                  placeholder="sua anotação (quando usou, com o que combina…)" autocomplete="off">
         </div>`}
@@ -14277,6 +14498,19 @@
       if (k !== 'esc') c.esc = 0;
       return render();
     }
+    //  🔨 (ideia 38) a arma do golpe montado, e o elemento ou o círculo de um efeito
+    if (el && el.dataset && (el.dataset.montaArma || el.dataset.montaParam)) {
+      const f = fichaAberta(); if (!f) return;
+      const ps = String(el.dataset.montaParam || el.dataset.montaArma).split('|'), p = f.poderes[+ps[0]];
+      if (!p || !montagemDe(p)) return;
+      if (el.dataset.montaArma) p.monta = { a: String(el.value || '').slice(0, 60), x: (p.monta && p.monta.x) || '' };
+      else if (!mexerParamMonta(p, ps[1], +ps[2], String(el.value))) return;
+      sujar(f.id, 'poderes'); salvar(); render();
+      const raiz = document.getElementById('ficha-content'), q = el.dataset.montaArma ? '[data-monta-arma="' + ps[0] + '"]' : '[data-monta-param="' + el.dataset.montaParam + '"]';
+      const x = raiz && raiz.querySelector(q);
+      if (x) x.focus({ preventScroll: true });
+      return;
+    }
     //  ⚔ a escolha do próximo uso de um poder (ideia 35)
     if (el && el.dataset && (el.dataset.usarMais || el.dataset.usarOnde)) {
       const f = fichaAberta(); if (!f) return;
@@ -15485,6 +15719,13 @@
       sujar(f.id, 'poderes'); salvar(); return render();
     },
     //  ⚡ (10/12/2026) liga e desliga um efeito de poder que soma sozinho
+    //  🔨 (ideia 38) montar o golpe: pôr ou tirar um efeito, mais um, menos um
+    'monta-op monta-mais monta-menos'(e, btn, acao, f) {
+      const p = f.poderes[+btn.dataset.i];
+      if (!p || !mexerMonta(p, btn.dataset.op, acao)) return;
+      sujar(f.id, 'poderes'); salvar(); render();
+      return focarMonta(btn);
+    },
     'auto-liga'(e, btn, acao, f) {
       const fo = fonteAuto(f, btn.dataset.k), i = +btn.dataset.ef;
       if (!fo || !(i >= 0 && i < fo.efs.length)) return;

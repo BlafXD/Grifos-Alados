@@ -90,7 +90,9 @@
       if (r.exceto.length && ((tp && r.exceto.indexOf(tp) >= 0) || (op.magico && r.exceto.indexOf('magico') >= 0))) return;
       rd += r.v; fontes.push(r.txt);
     });
-    if (rd) { v = Math.max(0, v - rd); passos.push('− ' + fontes.join(' − ') + ' = ' + v); }
+    //  🔨 (ideia 38) o golpe que ignora parte da RD (o Penetrante do Golpe Pessoal)
+    const ig = Math.min(rd, Math.max(0, Number(op.ign) || 0));
+    if (rd) { rd -= ig; v = Math.max(0, v - rd); passos.push('− ' + fontes.join(' − ') + (ig ? ' (o golpe ignora ' + ig + ')' : '') + ' = ' + v); }
     return { v: v, passos: passos, tipo: tp, rd: rd };
   }
   //  🗡 (08/12/2026, ideia 24) O dano em PARTES, cada uma com o seu tipo (a
@@ -131,14 +133,18 @@
         passos.push('vulnerável a ' + nomeTipo(x.tipo) + ': ' + x.v + ' → ' + n); x.v = n;
       }
     });
-    let rd = 0;
+    let rd = 0, resta = Math.max(0, Number(op.ign) || 0);
     //  as de tipo primeiro (só valem contra ele), depois as comuns
     defs.rd.filter(r => r.so).concat(defs.rd.filter(r => !r.so)).forEach(r => {
       if (op.magico && r.exceto.indexOf('magico') >= 0) return;
       const pool = ps.filter(x => x.v > 0 && !ESPECIAIS[x.tipo] && (!r.so || r.so.indexOf(x.tipo) >= 0) && r.exceto.indexOf(x.tipo) < 0);
-      let falta = r.v, tirou = 0;
+      if (!pool.length) return;
+      //  🔨 (ideia 38) o golpe que ignora parte da RD: come das RDs que valem, na ordem
+      const ig = Math.min(resta, r.v);
+      resta -= ig;
+      let falta = r.v - ig, tirou = 0;
       pool.forEach(x => { const t = Math.min(x.v, falta); x.v -= t; falta -= t; tirou += t; });
-      if (tirou) { rd += tirou; passos.push('− ' + r.txt + (tirou < r.v ? ' (só ' + tirou + ')' : '')); }
+      if (tirou || ig) { rd += tirou; passos.push('− ' + r.txt + (ig ? ' (o golpe ignora ' + ig + ')' : '') + (tirou < r.v - ig ? ' (só ' + tirou + ')' : '')); }
     });
     const v = soma();
     if (rd || ps.some(x => x.imune)) passos.push('= ' + v);
@@ -377,7 +383,7 @@
     const dc = defesaComCobertura(def0, cob), def = dc.def;
     const ver = a ? veredito(a.t, a.nat, a.m, def, dc.nota) : null;
     const defs = cr ? lerDefesas(cr.ficha && cr.ficha.defesas, cr.rdDist, cr.ficha && cr.ficha.tipo) : null;
-    const op = { magico: !!magicos[g.id] };
+    const op = { magico: !!magicos[g.id], ign: (d && d.ir) || 0 };
     //  🔮 a magia: quem passa na resistência sofre metade (para baixo) ou nada
     const res = resDaMagia(g, d, cr);
     let v0 = d ? d.t : 0, passoRes = '';
@@ -405,6 +411,9 @@
       linhas.push('<p class="aa-linha">🎯 ' + rot + ' <span class="aa-det">' + esc(v ? v.txt : String(a.t)) + '</span></p>');
     }
     if (d && d.k === 'mag') linhas.push(htmlResistencia(g, x.res, d));
+    //  🔨 (ideia 38) o que o Golpe Pessoal deixa com a mesa (Atordoante, Amplo…)
+    const nt = (a && a.nt) || (d && d.nt);
+    if (nt) linhas.push('<p class="aa-linha">🔨 <span class="aa-det">' + esc(nt) + '</span></p>');
     //  🌀 (ideia 53) a condição de quem falha: a magia sem dano só tem isto
     if (d && d.co) linhas.push('<p class="aa-linha">🌀 ' + (d.sd ? 'quem falha fica' : 'quem falha também fica') + ' <b>' + esc(d.co) + '</b>' +
       (condPosta[g.id] ? ' <span class="aa-ok">✔ posta</span>' : '') + '</p>');

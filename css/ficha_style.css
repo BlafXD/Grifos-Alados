@@ -6301,3 +6301,22 @@ html.ga-com-owlbear .fi-usar-ow { display: inline-block; }
 @media (pointer: coarse) {
   .fi-mag-cat, .fi-pmred-acum { min-height: max(2.75rem, 44px); }
 }
+/* 🔨 (15/12/2026, ideia 38) o Golpe Pessoal montado, no cartão do poder como a
+   🐾 Forma Selvagem: a arma, os efeitos em chips e o que fica com a mesa */
+.fi-monta { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--parchment3); border-radius: var(--raio); background: var(--parchment2); }
+.fi-monta-cab { margin: 0 0 0.5rem; font-size: var(--fs-md); }
+.fi-monta-cab strong { font-family: var(--ga-fonte-rotulo); color: var(--gold-deep); }
+.fi-monta-cab small { display: block; color: var(--text-dim); }
+.fi-monta-arma { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: var(--fs-md); }
+.fi-monta-arma select { min-width: 0; max-width: 100%; }
+.fi-monta-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.fi-monta-op { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
+.fi-monta-op small { font-size: var(--fs-xs); }
+/* as limitações (−2 PM: Lento, Perto da Morte, Sacrifício) se distinguem pelo traço */
+.fi-monta-lim { border-style: dashed; }
+.fi-monta-aviso { margin: 0.5rem 0 0; font-size: var(--fs-md); color: var(--carmim); }
+.fi-monta-mesa { margin: 0.5rem 0 0.25rem; font-size: var(--fs-md); }
+.fi-monta-notas { margin: 0; padding-left: 1.25rem; font-size: var(--fs-md); }
+@media (pointer: coarse) {
+  .fi-monta :is(.fi-sit, .fi-monta-n, select) { min-height: max(2.75rem, 44px); }
+}
