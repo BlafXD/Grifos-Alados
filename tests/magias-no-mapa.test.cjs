@@ -40,7 +40,7 @@ function ficha(magias, dados = {}) {
   //  o círculo máximo de quem lança vem das regras do gerador (como na página)
   for (const a of ['condicoes-data.js', 'magias-data.js', 'ficha-data.js', 'ficha-gerador.js', 'magias-efeitos-data.js', 'ficha.js', 'efeitos-area.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { owDaMagia, ampliarOw, pedidoAreaDaMagia, emDoisDe80, cartaoMagia, mirarNoOwlbear, pmAtual, pmDaMagia, largarNoMapa, defesa, sincronizarDeArea, aoClicar, res: () => resultados }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { owDaMagia, ampliarOw, pedidoAreaDaMagia, emDoisDe80, cartaoMagia, mirarNoOwlbear, pmAtual, pmDaMagia, largarNoMapa, defesa, sincronizarDeArea, aoClicar, gravarCampo, linhaEfeito, res: () => resultados }; window.GA_Ficha = {');
     if (a === 'efeitos-area.js') s = s.replace('window.GA_EfeitosArea = {', 'window.__lido = () => { lidoDe = "@local"; }; window.GA_EfeitosArea = {');
     vm.runInContext(s, ctx, { filename: a });
   }
@@ -192,6 +192,61 @@ test('⚡ em você: o efeito entra na ficha e soma; a armadura vestida segura a 
   f.pv.temp = 0;
   clicar('magia-em-mim', { i: String(i('vitalidade-fantasma')) });
   assert.equal(f.pv.temp, 7, 'os 2d10 rolados (o dado de mentira dá 7)');
+});
+
+//  (17/12/2026) Da mesa dele: "foi gasto os PM mas o bônus do Armadura arcana não
+//  foi aplicado em mim" e "coloquei na Defesa e não foi para o cálculo".
+test('⚡ em você numa ficha de OUTRA campanha (ou de nenhuma): soma do mesmo jeito, só pelo id', () => {
+  const { t, f, E, clicar, i } = ficha([{ mid: 'armadura-arcana' }], { mesa: 'outra' });
+  const def = t.defesa(f), pm = t.pmAtual(f);
+  clicar('magia-em-mim', { i: String(i('armadura-arcana')) });
+  t.sincronizarDeArea();
+  assert.deepEqual([t.defesa(f), t.pmAtual(f)], [def + 5, pm - 1], 'a lista lida é a do navegador, e a ficha é da mesa «outra»');
+  assert.equal(f.efeitosEmJogo[0].sala, '@local');
+  //  o nome igual não basta: o efeito mirou em outra Aria
+  E.lancarEm({ nome: 'Bênção', bonus: '+1 na Defesa', duracao: 'cena', de: 'Clérigo', alvo: { fichaId: 'b', nome: 'Aria' } });
+  t.sincronizarDeArea();
+  assert.equal(t.defesa(f), def + 5);
+  //  acabou: a linha sai, como na ficha da própria mesa
+  Object.keys(E.ativos()).forEach(id => E.remover(id));
+  t.sincronizarDeArea();
+  assert.deepEqual([t.defesa(f), f.efeitosEmJogo.length], [def, 0]);
+  //  a linha que veio de outra mesa não é desta lista: fica até aquela ser lida
+  f.efeitosEmJogo.push({ id: 'ea_x_0', fonte: 'Heroísmo', valor: 2, alcance: 'defesa', pericia: '', duracao: 'cena', somar: true, ativo: true, deArea: 'x', auto: 1, tx: '+2 na Defesa', sala: 'longe' });
+  t.sincronizarDeArea();
+  assert.equal(t.defesa(f), def + 2);
+});
+
+test('🧥 a armadura que cobre a Armadura Arcana: a linha diz por que não soma (ou quanto soma)', () => {
+  const { t, f, clicar, i } = ficha([{ mid: 'armadura-arcana' }]);
+  clicar('magia-em-mim', { i: String(i('armadura-arcana')) });
+  t.sincronizarDeArea();
+  const ef = f.efeitosEmJogo[0], linha = () => (/data-efj-arm>([^<]*)</.exec(t.linhaEfeito(f, ef, 0)) || [])[1] || '';
+  assert.equal(linha(), '', 'sem armadura não há o que dizer');
+  f.defesa.armadura = 2;
+  assert.match(linha(), /soma só \+3: a sua armadura já dá \+2/);
+  f.defesa.armadura = 8;
+  assert.match(linha(), /^não soma: a sua armadura já dá \+8/);
+});
+
+test('∑ o que se escreve à mão já soma; o lembrete só segue lembrete se o ∑ foi desligado de propósito', () => {
+  const { t, f, clicar } = ficha([]);
+  const def = t.defesa(f);
+  clicar('add-efeito', {});
+  t.gravarCampo(f, 'efeitosEmJogo.0.alcance', 'defesa');
+  t.gravarCampo(f, 'efeitosEmJogo.0.valor', 5);
+  assert.equal(t.defesa(f), def + 5, 'o jogo dele: ⚡, Defesa, 5');
+  clicar('efeito-somar', { i: '0' });
+  t.gravarCampo(f, 'efeitosEmJogo.0.valor', 6);
+  assert.deepEqual([t.defesa(f), f.efeitosEmJogo[0].somar], [def, false], 'desligou o ∑: mexer no número não o liga');
+  clicar('efeito-somar', { i: '0' });
+  assert.equal(t.defesa(f), def + 6);
+  //  o palpite puxado de um 🔆 que a ficha não entendeu: acertar o número faz contar
+  f.efeitosEmJogo.push({ id: 'p', fonte: 'estátua', valor: -2, alcance: 'tudo', pericia: '', duracao: 'cena', somar: false, ativo: true, deArea: '' });
+  t.gravarCampo(f, 'efeitosEmJogo.1.fonte', 'a estátua da praça');
+  assert.equal(f.efeitosEmJogo[1].somar, false, 'mudar o nome não é mexer no número');
+  t.gravarCampo(f, 'efeitosEmJogo.1.alcance', 'defesa');
+  assert.deepEqual([f.efeitosEmJogo[1].somar, t.defesa(f)], [true, def + 4]);
 });
 
 // ═══ 4. ⏳ O FIM ═════════════════════════════════════════════════════

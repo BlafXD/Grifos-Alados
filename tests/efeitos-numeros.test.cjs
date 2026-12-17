@@ -92,7 +92,7 @@ test('⚡ a linha nasce sozinha e soma; fora da área apaga, e some quando o �
   const { t, f, por } = ficha();
   const luta = t.valorPericia(f, 'luta'), atq = t.valorAtaque(f, f.ataques[0]), def = t.defesa(f);
   assert.equal(por({ e1: ea({}) }), true);
-  assert.deepEqual(json(f.efeitosEmJogo), [{ id: 'ea_e1_0', fonte: 'Oração (Bhardo)', valor: 2, alcance: 'tudo', pericia: '', duracao: 'cena', somar: true, ativo: true, deArea: 'e1', auto: 1, tx: '+2 em perícias, ataque e dano', magia: 1, soma: 1 }]);
+  assert.deepEqual(json(f.efeitosEmJogo), [{ id: 'ea_e1_0', fonte: 'Oração (Bhardo)', valor: 2, alcance: 'tudo', pericia: '', duracao: 'cena', somar: true, ativo: true, deArea: 'e1', auto: 1, tx: '+2 em perícias, ataque e dano', magia: 1, soma: 1, sala: '@local' }]);
   assert.deepEqual([t.valorPericia(f, 'luta'), t.valorAtaque(f, f.ataques[0]), t.defesa(f)], [luta + 2, atq + 2, def], 'uma vez só no ataque; a Defesa não é teste');
   assert.equal(por({ e1: ea({}) }), false, 'a mesma lista: nada muda (não fica gravando a ficha)');
   //  saiu da área

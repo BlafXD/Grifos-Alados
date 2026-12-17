@@ -196,7 +196,9 @@
   }
   //  Os efeitos que miram ESTA ficha, já resolvidos para o lado dela
   //  (aliado → o bônus; inimigo → o contrário).
-  function paraFicha(f) {
+  //  `soPeloId` (17/12/2026): a ficha é de OUTRA campanha (ou de nenhuma). Aí o
+  //  nome igual não basta: só conta o efeito que mirou nela pelo id.
+  function paraFicha(f, soPeloId) {
     if (!f) return [];
     const saida = [];
     Object.keys(efeitos).forEach(id => {
@@ -205,7 +207,7 @@
       let rel = '';
       Object.keys(ef.alvos).forEach(k => {
         const a = ef.alvos[k];
-        if (a && a.rel && alvoBate(a, f)) rel = a.rel;
+        if (a && a.rel && (soPeloId ? !a.criaturaId && !!a.fichaId && a.fichaId === f.id : alvoBate(a, f))) rel = a.rel;
       });
       if (!rel) return;
       const texto = rel === 'inimigo' ? (ef.contrario || '') : (ef.bonus || '');
