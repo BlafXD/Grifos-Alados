@@ -216,7 +216,9 @@ test('✨ o 🔆 em vários de uma vez: cada um do seu lado, a criatura pelo id 
     [{ rel: 'inimigo', nome: 'Aria', fichaId: 'f1', uid: 'ana' }, { rel: 'aliado', nome: 'Orc', criaturaId: 'c9' }, { rel: 'fora', nome: 'x', fichaId: 'f2' }, { rel: 'aliado', nome: 'sem id' }]);
   assert.match(id, /^eaf/, 'o prefixo que sai no fim do combate');
   const ef = j(E.ativos())[id];
-  assert.deepEqual(ef.alvos, { f_f1: { rel: 'inimigo', nome: 'Aria', fichaId: 'f1', uid: 'ana' }, c_c9: { rel: 'aliado', nome: 'Orc', fichaId: '', uid: '', criaturaId: 'c9' } });
+  //  (17/12/2026) a linha escrita à mão na Iniciativa (sem ficha nem card) entra pelo nome
+  assert.deepEqual(ef.alvos, { f_f1: { rel: 'inimigo', nome: 'Aria', fichaId: 'f1', uid: 'ana' }, c_c9: { rel: 'aliado', nome: 'Orc', fichaId: '', uid: '', criaturaId: 'c9' },
+    n_sem_id: { rel: 'aliado', nome: 'sem id', fichaId: '', uid: '' } });
   assert.deepEqual([ef.bonus, ef.contrario, ef.magia, ef.de], ['+3 em testes de perícia', '−3 em testes de perícia', 'Oração', 'Sacerdotisa']);
   assert.equal(E.lancarEmVarios({ nome: 'x' }, []), '', 'sem ninguém, não nasce');
 });
