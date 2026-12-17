@@ -515,6 +515,7 @@ export function limparPedidoArea(ar) {
 //  🎯 A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, cada
 //  uma com o id dela na ficha (`i`) — a ponte manda, o mestre grava no token
 export function limparCatalogo(l) {
+  let peso = 0;
   return (Array.isArray(l) ? l : []).map(x => {
     const p = limparPedidoArea(x), i = String((x && x.i) || '');
     //  `s`: a ficha não tem PM para ela agora (o botão fica apagado)
@@ -522,8 +523,30 @@ export function limparCatalogo(l) {
     //  movimento"); `u`: por que não está pronta agora; `rc`: o rótulo do ⟳
     const uso = {};
     for (const k of ['lm', 'u', 'rc']) if (x && typeof x[k] === 'string' && x[k].trim()) uso[k] = x[k].trim().slice(0, 40);
-    return p && /^[A-Za-z0-9_-]{1,40}$/.test(i) ? Object.assign({ i }, p, x.s ? { s: 1 } : {}, uso) : null;
-  }).filter(Boolean).slice(0, 12);
+    //  `g` (17/12/2026): é magia. A lista do painel separa a magia da habilidade
+    //  (o sopro do dragão) e do poder (o sacrário do clérigo)
+    return p && /^[A-Za-z0-9_-]{1,40}$/.test(i) ? Object.assign({ i }, p, x.s ? { s: 1 } : {}, x.g ? { g: 1 } : {}, uso) : null;
+  }).filter(Boolean).slice(0, MAX_CATALOGO).filter(x => (peso += JSON.stringify(x).length) <= 12000);
+}
+//  o arcanista de nível alto passava de 12, e a magia que sobrava sumia da lista.
+//  O token leva a lista inteira: 24 linhas ou 12 mil letras, o que vier antes
+export const MAX_CATALOGO = 24;
+//  🎯 (17/12/2026) a linha da lista de mira, em texto curto: "círculo 6 m ·
+//  alcance médio · 6d6 fogo · Reflexos CD 17 · cena". A conta por extenso
+//  (metade, evita…) continua na dica do botão.
+export function detalhesDaMira(x) {
+  const p = areaDoPedido(x);
+  if (!p) return '';
+  const h = p.hora || {}, l = [textoDaForma(p.forma, p.m, p.n).replace(/ de (?=\d)/, ' ').replace(/ de (?:raio|lado)$/, '')];
+  if (p.alcance) l.push(p.alcance === 'pessoal' ? 'em quem lança' : 'alcance ' + String(ALCANCES_AREA[p.alcance]).split(' (')[0].toLowerCase());
+  if (h.dano) l.push(h.dano + (h.tipo ? ' ' + h.tipo : ''));
+  if (h.cura) l.push('cura ' + h.cura);
+  if (h.cond) l.push(h.cond);
+  if (p.bonus) l.push(p.bonus + (p.contra ? ' (aliados)' : ''));
+  if (p.contra) l.push(p.contra + ' (inimigos)');
+  if (h.teste) l.push(TESTES_AREA[h.teste] + ' CD ' + h.cd);
+  if (p.du) l.push(String(DURACOES_AREA[p.du] || p.du).split(' (')[0].toLowerCase());
+  return l.join(' · ');
 }
 //  ⟳ a área que caiu é de uma criatura e a habilidade dela tem limite de uso (a
 //  recarga do dragão, "uma vez por cena"): o mestre avisa o Grifos, que marca
@@ -563,15 +586,20 @@ export function limparAlt(a) {
 //  o cone, a linha e as linhas saem de quem lança (não têm alcance; giram em volta dele)
 export const saiDeQuemLanca = forma => forma === 'cone' || forma === 'linha' || forma === 'linhas';
 //  O pedido vira um MODELO do formulário (os nomes dos campos do painel): a
-//  magia mirada pela ficha entra nas ⚡ Rápidas, para repetir sem a ficha
-export function modeloDoPedido(p) {
+//  magia mirada pela ficha entra nas ⚡ Rápidas, para repetir sem a ficha.
+//  `de` (17/12/2026): a ficha de quem é e o custo. Sem ele, repetir pela
+//  Rápida lançava a magia de graça ("eu tinha 22 PM, mirei, apliquei e ficou 22")
+export function modeloDoPedido(p, de) {
   const h = (p && p.hora) || {};
   return { nome: String((p && p.nome) || '').slice(0, 60), forma: p.forma, m: String(p.m).replace('.', ','), cor: 'ouro', alcance: p.alcance || '',
     n: p.n ? String(p.n) : '', du: limparDuracao(p.du),
     chDano: !!h.dano, chCura: !!h.cura, chTemp: false, chCond: !!h.cond, chMod: false,
     dano: h.dano || '', tipo: h.tipo || '', cura: h.cura || '', temp: '', cond: h.cond || '', teste: h.teste || '', cd: h.cd ? String(h.cd) : '',
-    passou: h.passou || 'metade', quem: h.quem || 'todos', ma: '', mi: '', alc: 'tudo', bonus: '', contra: '', lado: 'pj', presa: false, mirar: true };
+    passou: h.passou || 'metade', quem: h.quem || 'todos', ma: '', mi: '', alc: 'tudo', bonus: '', contra: '', lado: 'pj', presa: false, mirar: true,
+    pm: de && de.fp && p.pm ? p.pm : 0, fp: de && de.fp && p.pm ? String(de.fp).slice(0, 80) : '', ft: de && de.ft === 'c' ? 'c' : 'f' };
 }
+//  a Rápida cobra da ficha dela: saindo do token de OUTRO, é só o desenho
+export const cobraDaRapida = (mo, lig) => !!mo && Number(mo.pm) > 0 && !!mo.fp && (!lig || (lig.t === (mo.ft === 'c' ? 'c' : 'f') && lig.id === mo.fp));
 //  "esfera de 6 m de raio", "cone de 9 m", "quadrado de 6 m de lado"
 export function textoDaForma(forma, m, n) {
   const t = fmtMetros(m), q = quantasPecas(forma, n);

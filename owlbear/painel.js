@@ -45,6 +45,8 @@ const FA_PADRAO = {
   alcance: '',
   //  🧩 quantas peças (cubos, linhas) e ⏳ a duração ('' fica até tirar, cena, sust, r1…)
   n: '', du: '',
+  //  🔥 (17/12/2026) a Rápida que nasceu da magia de uma ficha: quanto custa e de quem sai
+  pm: 0, fp: '', ft: 'f', cobrar: true,
 };
 const fa = Object.assign({}, FA_PADRAO);
 let quemAuto = true, bonusAuto = true, contraAuto = true;
@@ -65,6 +67,8 @@ let mirando = null, vigiaMira = 0;
 let esperaLista = '', vigiaLista = 0;
 //  o aviso da mira já saiu na lista da vez (o formulário não repete)
 let mirandoNaLista = false;
+//  ✨ os tokens cuja lista de magias já está na tela (a Rápida igual não se repete)
+const listaNaTela = new Set();
 //  ✨ (ideia 19) o site atualizou: o fundo conta; o ✕ esconde aquela versão
 let versaoNova = null, versaoFechada = '';
 
@@ -160,7 +164,7 @@ function render() {
   const escolhendo = Date.now() - escolhendoEm < 6000;
   if (apertadoEm && Date.now() - apertadoEm < 1500) { clearTimeout(adiado); adiado = setTimeout(render, 150); return; }
   if ((ehTexto(ativo) && Date.now() - digitouEm < 1500) || escolhendo) { clearTimeout(adiado); adiado = setTimeout(render, escolhendo ? 700 : 1600); return; }
-  mirandoNaLista = false;
+  mirandoNaLista = false; listaNaTela.clear();
   const h = papel === 'GM' ? htmlMestre() : htmlJogador();
   const c = $('corpo');
   if (c._h === h) return;
@@ -240,7 +244,7 @@ function htmlMestre() {
   sug = L.sugestoes(toks, ents);
   velhas = toks.filter(t => L.ligacao(t) && !L.dadoDe(L.ligacao(t), m));
   return topo() + (m.nome ? '<p class="apagado">Mesa: <b>' + esc(m.nome) + '</b></p>' : '') + htmlFrescor(m)
-    + htmlResolver(m) + htmlUltimo() + htmlVez(m) + htmlFichaCriatura(m) + htmlAreas(m) + htmlRolagens()
+    + htmlResolver(m) + htmlUltimo() + htmlVez(m) + htmlDoSelecionado(m) + htmlFichaCriatura(m) + htmlAreas(m) + htmlRolagens()
     + htmlSugestoes() + htmlListas(m, ents) + htmlVelhas() + htmlOpcoes() + rodape();
 }
 function htmlLigar(negado) {
@@ -717,6 +721,7 @@ function htmlFormArea(mestre, m) {
       L.saiDeQuemLanca(fa.forma) ? 'O cone e a linha saem dele (da borda do espaço dele, p. 225) — e não pegam quem lança' : '')
     + (fa.noToken && orig ? caixa('data-fa', 'presa', fa.presa, 'Presa a ele (anda junto)', 'Para auras: a área vai aonde o token for') : '')
     + caixa('data-fa', 'mirar', fa.mirar, '🎯 Mirar com o mouse antes de pôr', 'A área aparece tracejada e segue o mouse: o cone e a linha giram (Shift: de 45 em 45°), o círculo e o quadrado andam até o 📏 alcance (Shift: encaixa no canto das casas). Clique no mapa para pôr; Esc cancela. Sem mirar, o cone sai apontando para o adversário mais perto.')
+    + (L.cobraDaRapida(fa, ligOrig) ? caixa('data-fa', 'cobrar', fa.cobrar, '🔥 Tirar ' + fa.pm + ' PM ' + (fa.ft === 'c' ? 'do card dela' : 'da ficha') + ' quando a área cair', 'Esta área nasceu de uma magia: repetir gasta de novo') : '')
     + (mestre ? caixa('data-fa', 'escondida', fa.escondida, 'Escondida dos jogadores') : '')
     + (mirandoNaLista ? '' : htmlMirando())
     + '<div class="acoes"><button class="btn btn--cheio">' + (mirando ? '🎯 Mirar de novo' : vaiMirar() ? '🎯 Mirar e pôr' : '✨ Pôr no mapa') + '</button>'
@@ -743,6 +748,8 @@ function htmlMirando() {
     + (d ? '<br><small>' + (d.length ? 'Na mira: <b>' + esc(d.join(', ')) + '</b>' + (mirando.mais ? ' +' + mirando.mais : '') : 'Ninguém na mira ainda') + '</small>' : '')
     + (mirando.atras && mirando.atras.length ? '<br><small>🧱 Atrás da parede (fora): ' + esc(mirando.atras.join(', ')) + '</small>' : '') + '</div>';
 }
+//  o mesmo, curto, sem os símbolos: a 2ª linha da Rápida
+const detalhesDoModelo = mo => resumoDoModelo(mo).replace(/(?:📏|💥|✚|🛡|🌀|⏳)\s*/gu, '').replace(/ \([\d,]+ m\)/g, '');
 //  ⚡ ÁREAS RÁPIDAS: as últimas usadas neste navegador, num clique — preenche
 //  o formulário e já mira (ou põe direto, se o modelo é sem 🎯)
 function resumoDoModelo(mo) {
@@ -776,16 +783,28 @@ function htmlPedidosDaFicha(mestre) {
   const l = pedidosDaFicha(mestre);
   if (!l.length) return '';
   const ensina = !mestre && !voce();
-  return '<div class="rapidas pedidos-ficha"><small>🎯 Mandadas pela ficha <span class="apagado">· clique para mirar' + (ensina ? ' (e guardar quem é você)' : '') + '</span></small><div class="chips-ef">'
+  return '<div class="rapidas pedidos-ficha"><small>Mandadas pela ficha <span class="apagado">· clique para mirar' + (ensina ? ' (e guardar quem é você)' : '') + '</span></small><ul class="mira">'
     + l.slice().reverse().map(r => {
       const p = L.areaDoPedido(r.ar), q = r.ar.q || r.c || r.a || '';
       const dica = (p ? L.textoDaForma(p.forma, p.m) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '') + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') : '')
         + ' — mirar saindo de ' + (q || 'quem lançou') + (ensina && r.f ? '; guarda ' + (q || 'esta ficha') + ' como você (a próxima começa sozinha)' : '');
-      return '<button type="button" class="chip-ef" data-a="pedido-ficha" data-id="' + esc(r.id) + '" title="' + esc(dica) + '">🎯 ' + esc(r.ar.n) + (q ? ' <small>· ' + esc(q) + '</small>' : '') + '</button>';
-    }).join('') + '</div></div>';
+      return linhaDeMira({ attrs: 'data-a="pedido-ficha" data-id="' + esc(r.id) + '"', nome: r.ar.n, custo: r.ar.pm, det: L.detalhesDaMira(r.ar), nota: q ? 'de ' + q : '', dica, tom: tomDaMira(r.ar) });
+    }).join('') + '</ul></div>';
 }
+//  🎯 (17/12/2026, pedido dele: "aparece tudo bem distorcido") A LISTA DE MIRA:
+//  uma linha por magia, na largura do painel — o nome; embaixo, o tamanho, o
+//  dano e a CD; à direita, o custo. Eram pílulas de larguras diferentes: o nome
+//  comprido quebrava no meio e o ⟳ caía ao lado da habilidade errada.
+//  o: { attrs, nome, custo, det, nota, dica, tom ('dano'|'cura'|''), classe, lado }
+function linhaDeMira(o) {
+  return '<li class="mira-item' + (o.tom ? ' mira-item--' + o.tom : '') + (o.classe ? ' ' + o.classe : '') + (mirando && mirando.nome === o.nome ? ' mira-item--agora' : '') + '">'
+    + '<button type="button" class="mira-btn" ' + o.attrs + ' title="' + esc(o.dica || '') + '"><span class="mira-nome">' + esc(o.nome) + '</span>'
+    + (o.custo ? '<span class="mira-pm">' + esc(String(o.custo)) + ' PM</span>' : '')
+    + (o.det ? '<small class="mira-det">' + esc(o.det) + '</small>' : '') + (o.nota ? '<small class="mira-nota">' + esc(o.nota) + '</small>' : '') + '</button>' + (o.lado || '') + '</li>';
+}
+const tomDaMira = x => (x && (x.d || (x.co && !x.ba)) ? 'dano' : x && (x.cu || x.ba) ? 'cura' : '');
 //  ⟳ (12/12/2026, ideia 51) o botão que recarrega a habilidade da criatura
-const chipRecarga = (id, nome, hab, rc, u) => '<button type="button" class="chip-ef chip-ef--recarga" data-a="cr-recarregar" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-h="' + esc(hab || 'habilidade') + '" title="' + esc((hab || 'A habilidade') + ': ' + u + '. Clique quando ela voltar a estar pronta.') + '">' + esc(rc || '⟳ Recarregar') + '</button>';
+const chipRecarga = (id, nome, hab, rc, u, naLista) => '<button type="button" class="' + (naLista ? 'mira-lado' : 'chip-ef chip-ef--recarga') + '" data-a="cr-recarregar" data-id="' + esc(id) + '" data-n="' + esc(nome) + '" data-h="' + esc(hab || 'habilidade') + '" title="' + esc((hab || 'A habilidade') + ': ' + u + '. Clique quando ela voltar a estar pronta.') + '">' + esc(rc || '⟳ Recarregar') + '</button>';
 //  ✨ A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, com os
 //  aprimoramentos ligados LÁ e o custo (o mestre grava no token). O clique só
 //  mira — nada é gasto; o clique no mapa lança e o PM sai da ficha; Esc desiste
@@ -797,29 +816,60 @@ function htmlMagiasDaFicha(tok, quem) {
   const l = lig && (lig.t === 'f' || lig.t === 'c') ? L.limparCatalogo(tok.metadata && tok.metadata[L.K.CAT]) : [];
   const cri = lig && lig.t === 'c';
   if (!l.length) return '';
-  const aviso = mirando && mirando.deFora ? htmlMirando() : '';
+  const aviso = mirando && mirando.deFora && !mirandoNaLista && l.some(x => x.n === mirando.nome) ? htmlMirando() : '';
   if (aviso) mirandoNaLista = true;
+  listaNaTela.add(tok.id);
   const durTxt = du => String(L.DURACOES_AREA[du] || du).split(' (')[0].toLowerCase();
-  return '<div class="rapidas magias-ficha"><small>✨ ' + (cri ? 'Áreas de ' + esc(quem || lig.n || 'a criatura') : quem ? 'Magias de ' + esc(quem) : 'Suas magias de área') + ' <span class="apagado">· clique para mirar; o PM sai quando a área cair</span></small><div class="chips-ef">'
-    + l.map(x => {
+  //  a magia de um lado e a habilidade (o sopro) ou o poder do outro, quando há dos dois
+  const ms = l.filter(x => x.g), hs = l.filter(x => !x.g), misto = ms.length > 0 && hs.length > 0;
+  const grupos = !misto ? [['', l]] : cri ? [['Habilidades', hs], ['Magias', ms]] : [['Magias', ms], ['Poderes', hs]];
+  //  (o aviso da mira vem antes da lista: no fim, a lista comprida o escondia)
+  return '<div class="rapidas magias-ficha"><small>' + (cri ? 'Áreas de ' + esc(quem || lig.n || 'a criatura') : quem ? 'Magias de ' + esc(quem) : 'Suas magias de área')
+    + ' <span class="apagado">· clique para mirar' + (l.some(x => x.pm) ? '; o PM sai ao cair' : '') + '</span></small>' + aviso
+    + grupos.map(([tit, itens]) => (tit ? '<p class="mira-sub">' + tit + '</p>' : '') + '<ul class="mira">' + itens.map(x => {
       const p = L.areaDoPedido(x);
       const dica = (p ? L.textoDaForma(p.forma, p.m, p.n) + (p.alcance ? ' · alcance ' + String(L.ALCANCES_AREA[p.alcance]).toLowerCase() : '')
         + (p.hora ? ' · ' + L.resumoDaHora(p.hora) : '') + (p.du ? ' · ⏳ ' + durTxt(p.du) : '') : '')
         + (x.pm ? ' · 🔥 ' + x.pm + ' PM' : '') + (x.s ? ' — faltam PM na ficha: dá para mirar e ver o tamanho, mas o clique no mapa não lança' : ' — clique, aponte e clique no mapa; Esc desiste sem gastar');
       //  🔍 sem PM (03/12/2026, escolha dele): aceso, para ver o tamanho — não lança
-      return '<button type="button" class="chip-ef' + (x.s ? ' sem-pm' : '') + '" data-a="magia-ficha"' + (cri ? ' data-t="c"' : '') + ' data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"'
-        + (x.s ? ' data-s="1"' : '') + ' title="' + esc(dica + (x.lm ? ' · ⟳ ' + x.lm + (x.u ? ': ' + x.u : '') : '')) + '">' + (x.s ? '🔍 ' : '🎯 ') + esc(x.n) + (x.pm ? ' <small>· ' + x.pm + ' PM' + (x.s ? ' · faltam PM' : '') + '</small>' : '')
-        + (x.u ? ' <small>· ⟳ ' + esc(x.u) + '</small>' : '') + '</button>' + (cri && x.u ? chipRecarga(lig.id, quem || lig.n || 'a criatura', x.n, x.rc, x.u) : '');
-    }).join('') + '</div>' + aviso + '</div>';
+      return linhaDeMira({ attrs: attrsDaLista(lig, x), nome: x.n, custo: x.pm, det: L.detalhesDaMira(x), tom: tomDaMira(x),
+        nota: x.s ? 'faltam PM: dá para ver o tamanho, não lança' : x.u || '', classe: x.s ? 'sem-pm' : x.u ? 'em-espera' : '',
+        dica: dica + (x.lm ? ' · ⟳ ' + x.lm + (x.u ? ': ' + x.u : '') : ''),
+        lado: cri && x.u ? chipRecarga(lig.id, quem || lig.n || 'a criatura', x.n, x.rc, x.u, true) : '' });
+    }).join('') + '</ul>').join('') + '</div>';
+}
+const attrsDaLista = (lig, x) => 'data-a="magia-ficha"' + (lig.t === 'c' ? ' data-t="c"' : '') + ' data-f="' + esc(lig.id) + '" data-i="' + esc(x.i) + '" data-n="' + esc(x.n) + '"' + (x.s ? ' data-s="1"' : '');
+//  ✨ (17/12/2026) as áreas do token selecionado, fora da vez dele: o mestre que
+//  testava sem combate só tinha as ⚡ Rápidas para mirar
+function htmlDoSelecionado(m) {
+  const t = umToken() ? toks.find(x => x.id === sel[0]) : null, lig = t ? L.ligacao(t) : null, vez = m && m.ini && m.ini.vez;
+  if (!lig || (vez && L.mesmaRef(lig, vez))) return '';
+  const d = L.dadoDe(lig, m), h = htmlMagiasDaFicha(t, (d && d.n) || lig.n);
+  return h ? '<div class="cartao">' + h + '</div>' : '';
 }
 function htmlRapidas(mods, orig, ligOrig, doVoce) {
-  const l = mods.slice(0, 5);
+  //  a Rápida que é magia da ficha de quem está lançando vai pelo caminho da lista
+  //  (o custo, a CD e os aprimoramentos de AGORA); se a lista já está na tela, sai daqui
+  //  Sem ninguém selecionado, vale o ÚNICO token do mapa que tem essa magia (ou o
+  //  da lista que está na tela): era daqui que ela saía de graça.
+  const naLista = (t, mo) => { const lg = t && L.ligacao(t); const x = lg && (lg.t === 'f' || lg.t === 'c') ? L.limparCatalogo(t.metadata && t.metadata[L.K.CAT]).find(y => L.norm(y.n) === L.norm(mo.nome)) : null; return x ? { t, lig: lg, x } : null; };
+  const daLista = mo => {
+    if (orig) return naLista(toks.find(t => t.id === orig), mo);
+    const l = toks.map(t => naLista(t, mo)).filter(Boolean);
+    return l.find(y => listaNaTela.has(y.t.id)) || (l.length === 1 ? l[0] : null);
+  };
+  const l = mods.map(mo => ({ mo, d: daLista(mo) })).filter(y => !(y.d && listaNaTela.has(y.d.t.id))).slice(0, 5);
   if (!l.length) return '';
   const quem = orig ? (doVoce ? 'saindo de você' + (ligOrig ? ' (' + ligOrig.n + ')' : '') : ligOrig ? 'saindo de ' + ligOrig.n : 'saindo do token selecionado')
     : 'no meio da tela — selecione antes o token de quem lança';
-  return '<div class="rapidas"><small>⚡ Rápidas <span class="apagado">· ' + esc(quem) + '</span></small><div class="chips-ef">'
-    + l.map(mo => '<button type="button" class="chip-ef" data-a="rapida" data-n="' + esc(mo.nome) + '" title="' + esc(resumoDoModelo(mo)) + ' — clique: ' + (mo.mirar === false ? 'põe direto' : 'mira e põe') + '">'
-      + (mo.mirar === false ? '✨ ' : '🎯 ') + esc(mo.nome) + '</button>').join('') + '</div></div>';
+  return '<div class="rapidas"><small>⚡ Rápidas <span class="apagado">· ' + esc(quem) + '</span></small><ul class="mira">'
+    + l.map(({ mo, d }) => {
+      if (d) return linhaDeMira({ attrs: attrsDaLista(d.lig, d.x), nome: d.x.n, custo: d.x.pm, det: L.detalhesDaMira(d.x), tom: tomDaMira(d.x), classe: d.x.s ? 'sem-pm' : '',
+        nota: [orig ? '' : 'sai de ' + (d.lig.n || 'quem lança'), d.x.s ? 'faltam PM: dá para ver o tamanho, não lança' : ''].filter(Boolean).join(' · '), dica: 'Da lista de ' + (d.lig.n || 'quem lança') + ': o PM sai quando a área cair' });
+      const paga = L.cobraDaRapida(mo, ligOrig);
+      return linhaDeMira({ attrs: 'data-a="rapida" data-n="' + esc(mo.nome) + '"', nome: mo.nome, custo: paga ? mo.pm : 0, det: detalhesDoModelo(mo), tom: mo.chDano || mo.chCond ? 'dano' : mo.chCura || mo.chTemp ? 'cura' : '',
+        dica: resumoDoModelo(mo) + ' — clique: ' + (mo.mirar === false ? 'põe direto' : 'mira e põe') + (paga ? '; o PM sai da ficha quando a área cair' : '') });
+    }).join('') + '</ul></div>';
 }
 function htmlSugestoes() {
   if (!sug.um.length && !sug.grupos.length) return '';
@@ -958,11 +1008,12 @@ function htmlJogador() {
 }
 
 // ── O FORMULÁRIO: o que se digita, o modelo pelo nome ────────────────
-const CAMPOS_MODELO = ['forma', 'm', 'cor', 'chDano', 'chCura', 'chTemp', 'chCond', 'chMod', 'dano', 'tipo', 'cura', 'temp', 'cond', 'teste', 'cd', 'passou', 'quem', 'ma', 'mi', 'alc', 'bonus', 'contra', 'lado', 'presa', 'mirar', 'alcance', 'n', 'du'];
+const CAMPOS_MODELO = ['forma', 'm', 'cor', 'chDano', 'chCura', 'chTemp', 'chCond', 'chMod', 'dano', 'tipo', 'cura', 'temp', 'cond', 'teste', 'cd', 'passou', 'quem', 'ma', 'mi', 'alc', 'bonus', 'contra', 'lado', 'presa', 'mirar', 'alcance', 'n', 'du', 'pm', 'fp', 'ft'];
 function modeloDoForm() { const o = { nome: fa.nome.trim() }; CAMPOS_MODELO.forEach(k => { o[k] = fa[k]; }); return o; }
 function aplicarModelo(nome) {
   const mo = modelos().find(x => L.norm(x.nome) === L.norm(nome));
   if (!mo) return false;
+  Object.assign(fa, { pm: 0, fp: '', ft: 'f', cobrar: true });   // o custo da magia de antes não passa para esta
   CAMPOS_MODELO.forEach(k => { if (mo[k] !== undefined && typeof mo[k] === typeof FA_PADRAO[k]) fa[k] = mo[k]; });
   fa.nome = mo.nome;
   fa.efeito = fa.chMod ? 'novo' : '';
@@ -1210,6 +1261,9 @@ async function porArea() {
   const cfg = { nome, forma: fa.forma, metros, cor: fa.cor, efeito, lado: fa.lado, bonus: fa.bonus, contra: fa.contra,
     ma, mi, hora, de, noToken, presa: fa.presa, visivel, alcance,
     n: L.quantasPecas(fa.forma, fa.n), du: L.limparDuracao(fa.du) };
+  //  🔥 a magia da ficha repetida pela Rápida paga como a da lista: o PM sai quando
+  //  a área cai (o `rq` é o elo da sustentada com a linha ✋ da ficha)
+  if (fa.cobrar && L.cobraDaRapida(fa, lig)) Object.assign(cfg, { pm: fa.pm, fp: fa.fp, ft: fa.ft, rq: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   //  🎯 (02/12/2026, pedido dele) MIRAR ANTES DE PÔR: o fundo mostra a prévia
   //  tracejada seguindo o mouse e, no clique, põe a área já virada (só aí os
   //  dados rolam). A aura PRESA ao token não anda: essa vai direto.

@@ -214,7 +214,7 @@ function religar() {
   if (s) { s.fechar(); s = null; }
   clearInterval(batida); mesa = null; chaveVez = ''; inicioVez = null;
   if (papel === 'GM') {
-    s = sessao(st => { mesa = st.estado === 'negado' ? null : st.mesa; agendar(); });
+    s = sessao(st => { mesa = st.estado === 'negado' ? null : st.mesa; avisoDoGrifos(); agendar(); });
     if (s.st.cod) {
       const bate = () => marcarVisto(s.st).catch(() => {});
       bate(); batida = setInterval(bate, 30000);
@@ -380,6 +380,16 @@ async function alinharRotulos(areas) {
 //  lista daqui cobre o meio-tempo. A sustentada vai junto (a linha ✋ da ficha
 //  nasce ligada à área, e o Largar dela tira a área do mapa).
 const cobradas = new Set();
+//  ⚠ (17/12/2026) o Grifos não conseguiu fazer o que o mapa pediu (a ficha saiu da
+//  mesa, o card foi apagado): antes só o painel 🦉 de lá sabia, e o PM ficava
+//  cheio sem ninguém entender. O recado vem no resumo (`av`) e vale dois minutos.
+let avisoVisto = '';
+function avisoDoGrifos() {
+  const a = mesa && mesa.av;
+  if (!a || typeof a !== 'object' || !a.i || a.i === avisoVisto) return;
+  avisoVisto = String(a.i);
+  if (papel === 'GM' && Math.abs(Date.now() - (Number(a.em) || 0)) < 120000) OBR.notification.show('⚠ ' + String(a.t || '').slice(0, 180), 'WARNING').catch(() => {});
+}
 //  ✋ (04/12/2026, pedido dele) A SUSTENTADA QUE SAIU DO MAPA (🗑, duração,
 //  fim do combate, apagada à mão): a linha ✋ da ficha sai junto — senão o
 //  painel do turno seguia pedindo "Manter −1 PM". A que a ficha largou
@@ -468,7 +478,15 @@ async function gravarCatalogos(todos) {
     if (tem === undefined ? quer.length : JSON.stringify(L.limparCatalogo(tem)) !== JSON.stringify(quer) || !Array.isArray(tem)) muda.set(t.id, quer);
   }
   if (!muda.size) return;
-  await OBR.scene.items.updateItems([...muda.keys()], its => {
+  //  em lotes de até 30 mil letras: ao abrir a sala, a mesa inteira vai de uma vez
+  const lotes = [[]];
+  let peso = 0;
+  for (const [id, q] of muda) {
+    const n = JSON.stringify(q).length;
+    if (peso && peso + n > 30000) { lotes.push([]); peso = 0; }
+    lotes[lotes.length - 1].push(id); peso += n;
+  }
+  for (const ids of lotes) await OBR.scene.items.updateItems(ids, its => {
     for (const it of its) { const q = muda.get(it.id); if (q && q.length) it.metadata[L.K.CAT] = q; else delete it.metadata[L.K.CAT]; }
   });
 }
@@ -745,7 +763,7 @@ async function pedidoDaFicha(r, forcar) {
   const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: r.t === 'c' ? 'vermelho' : 'ouro', efeito: comEfeito ? 'novo' : '', lado: p.lado || (r.t === 'c' ? 'cr' : 'pj'),
     bonus: p.bonus || '', contra: p.contra || '', ma: null, mi: null, fx: !!p.fx, fora: !!p.fo,
     hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: !!(p.au && tok), visivel: true,
-    alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p), n: p.n || 0, alt: p.alt || null, du: p.du || '',
+    alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p, { fp: r.f || '', ft: r.t }), n: p.n || 0, alt: p.alt || null, du: p.du || '',
     pm: p.pm || 0, fp: r.f || '', ft: r.t === 'c' ? 'c' : 'f', soVer: !!r.soVer };
   naFila(() => mirarNova(cfg, pedido));
 }

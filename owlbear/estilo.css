@@ -124,19 +124,33 @@ ul.feito li + li { margin-top: 2px; }
 .ordem li.eu { font-weight: 700; }
 .ordem li.eu small { font-weight: 400; }
 .dica-tam { font-size: 12px; margin-top: 6px; }
-.pedidos-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); }
-.pedidos-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
+/* 🎯 A LISTA DE MIRA (17/12/2026): uma linha por magia, na largura do painel.
+   O nome, embaixo o tamanho, o dano e a CD; à direita, o custo. O fio da
+   esquerda diz o que ela faz: vermelho machuca, verde ajuda, ouro o resto. */
+.mira { list-style: none; margin: 0; padding: 0; border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
+.mira-item { display: flex; align-items: stretch; border-left: 3px solid var(--ouro); }
+.mira-item + .mira-item { border-top: 1px solid var(--linha); }
+.mira-item--dano { border-left-color: var(--ruim); }
+.mira-item--cura { border-left-color: var(--bom); }
+.mira-item--agora { background: color-mix(in srgb, var(--ouro) 16%, transparent); }
+.mira-btn { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; padding: 6px 9px; border: 0; background: none; color: var(--obr-tinta); text-align: left; }
+.mira-btn:hover { background: color-mix(in srgb, var(--ouro) 12%, transparent); }
+.mira-btn:focus-visible, .mira-lado:focus-visible { outline: 2px solid var(--ouro); outline-offset: -2px; }
+.mira-nome { font-size: 13.5px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+.mira-pm { font-size: 12.5px; font-weight: 700; color: var(--ouro); white-space: nowrap; }
+.mira-det, .mira-nota { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; overflow-wrap: break-word; }
+.mira-nota { color: var(--alerta); }
+.mira-item.sem-pm .mira-nome, .mira-item.em-espera .mira-nome { font-weight: 500; color: var(--obr-apagado); }
+.mira-item.sem-pm .mira-pm { color: var(--ruim); }
+.mira-lado { flex: none; width: 92px; padding: 4px 8px; border: 0; border-left: 1px solid var(--linha); background: none; color: var(--ouro); font-size: 12px; font-weight: 600; line-height: 1.25; }
+.mira-lado:hover { background: color-mix(in srgb, var(--ouro) 12%, transparent); }
+.mira-sub { margin: 8px 0 4px; font-size: 12px; font-weight: 600; color: var(--obr-apagado); }
 /* ✨ a lista da vez (03/12/2026, ideia 3): as magias de área da ficha */
 .magias-ficha { margin-top: 8px; }
-.magias-ficha .chip-ef { border-color: color-mix(in srgb, var(--ouro) 70%, transparent); font-size: 13px; }
-.magias-ficha .chip-ef small { color: var(--obr-apagado); font-weight: 400; }
-.magias-ficha .chip-ef:disabled { opacity: .45; cursor: not-allowed; border-style: dashed; }
-/* 🔍 sem PM: aceso, só para ver o tamanho (o clique no mapa não lança) */
-.magias-ficha .chip-ef.sem-pm { border-style: dashed; opacity: .8; }
-.magias-ficha .chip-ef.sem-pm small { color: var(--obr-apagado); }
+.magias-ficha .aviso--mira { margin: 0 0 6px; }
 /* ⟳ a habilidade da criatura que espera a recarga (12/12/2026, ideia 51) */
-.chip-ef--recarga, .magias-ficha .chip-ef--recarga { border-style: dashed; border-color: var(--ouro); }
-.cartao--minha-vez .magias-ficha small { font-size: 12px; }
+.chip-ef--recarga { border-style: dashed; border-color: var(--ouro); }
+.cartao--minha-vez .rapidas > small { font-size: 12px; }
 .cartao--minha-vez .aviso--mira { margin-top: 8px; font-size: 13px; }
 /* 🐉 a ficha da criatura (08/12/2026): Defesa, testes, ataques e habilidades */
 .ficha-cr > summary small { color: var(--obr-apagado); font-weight: 400; }

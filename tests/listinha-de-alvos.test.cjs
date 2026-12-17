@@ -47,7 +47,7 @@ function ambiente(ops) {
 const MAGIAS = [
   { mid: 'toque-chocante', nome: 'Toque Chocante', circulo: 1 },
   { mid: 'cranio-voador-de-vladislav', nome: 'Crânio Voador de Vladislav', circulo: 2 },
-  { mid: 'bola-de-fogo', nome: 'Bola de Fogo', circulo: 2 },
+  { mid: 'bola-de-fogo', nome: 'Bola de Fogo', circulo: 2, pm: 3 },
   { mid: 'curar-ferimentos', nome: 'Curar Ferimentos', circulo: 1 },
   { mid: 'enfeiticar', nome: 'Enfeitiçar', circulo: 1 },
 ];
@@ -135,27 +135,45 @@ test('🔮 o 🔥 do Crânio Voador com +1 alvo: marca até 2, o terceiro não e
   assert.equal(c.ok(0), '🔥 Lançar (marque acima)');
   h.naLista({ ok: true });
   assert.deepEqual(h.chamadas.at(-1), ['varios', ['l2', 'l3']]);
-  assert.ok(h.t.pmAtual(h.f) < pm0, 'o PM saiu');
-  //  o 🎲 do dano logo depois: sem lista, com as duas
-  h.clicar('turno-magia-rolar', { i: String(h.idx('cranio-voador-de-vladislav')), b: '0' });
-  assert.equal(h.t.listaAberta(), null, 'o 🎲 não pergunta de novo');
+  const pm1 = h.t.pmAtual(h.f);
+  assert.ok(pm1 < pm0, 'o PM saiu');
+  //  (17/12/2026) o dano rola junto: lançar é um clique só
+  assert.equal(h.rolagens.length, 1);
   const r = h.rolagens.at(-1);
   assert.deepEqual([r.extra.alvo.n, r.extra.alvo.n2], ['Goblin 2', 'Lobo']);
   assert.equal(r.extra.atq.k, 'mag');
+  //  o 🎲 de novo é outro lançamento: pergunta, e desligar o «gastar» só rola
+  h.clicar('turno-magia-rolar', { i: String(h.idx('cranio-voador-de-vladislav')), b: '0' });
+  const c2 = h.t.listaAberta();
+  assert.deepEqual([c2.pm.n, c2.gasta], [pm0 - pm1, true], 'o custo, já ligado');
+  c2.gasta = false;                                       // o ☐ da lista
+  h.naLista({ op: 'l2' }); h.naLista({ op: 'l1' }); h.naLista({ ok: true });
+  assert.deepEqual([h.rolagens.length, h.t.pmAtual(h.f)], [2, pm1], 'rolou sem gastar');
+  //  ... e o 🔥 logo depois completa aquele, sem perguntar nem rolar de novo
+  h.clicar('turno-magia-pm', { i: String(h.idx('cranio-voador-de-vladislav')) });
+  assert.deepEqual([h.t.listaAberta(), h.rolagens.length, h.t.pmAtual(h.f)], [null, 2, pm1 - (pm0 - pm1)]);
 });
 
-test('🔮 o 🎲 sem o 🔥 antes pergunta; a cura nunca pergunta', () => {
+//  (17/12/2026, defeito dele: "eu tinha 22 PM, mirei, apliquei e ainda ficou 22")
+test('🔮 o 🎲 com a lista LANÇA: gasta e rola; "só rolar" não gasta; a cura nunca pergunta', () => {
   const h = maga();
+  const pm0 = h.t.pmAtual(h.f);
   h.clicar('turno-magia-rolar', { i: String(h.idx('bola-de-fogo')), b: '0' });
   const c = h.t.listaAberta();
   assert.ok(c && !c.um && !c.limite, 'a Bola de Fogo: quem está na área, sem número');
   assert.equal(c.titulo, '🔮 Quem a magia pega?');
   h.naLista({ op: 'l1' }); h.naLista({ op: 'l3' });
-  assert.equal(c.ok(2), '🎲 Rolar em 2 criaturas');
+  assert.equal(c.ok(2), '🎲 Lançar em 2 criaturas');
   h.naLista({ ok: true });
   const r = h.rolagens.at(-1);
   assert.deepEqual([r.extra.alvo.n, r.extra.alvo.n2], ['Goblin 1', 'Lobo']);
   assert.equal(r.extra.atq.rs, 'ref');
+  assert.equal(pm0 - h.t.pmAtual(h.f), c.pm.n, 'os PM da magia saíram');
+  //  "só rolar (sem alvo nem gasto)"
+  const pm1 = h.t.pmAtual(h.f);
+  h.clicar('turno-magia-rolar', { i: String(h.idx('bola-de-fogo')), b: '0' });
+  h.naLista({ sem: true });
+  assert.deepEqual([h.t.pmAtual(h.f), h.rolagens.length, h.rolagens.at(-1).extra], [pm1, 2, null]);
   //  a cura rola na hora
   const n = h.rolagens.length;
   h.clicar('turno-magia-rolar', { i: String(h.idx('curar-ferimentos')), b: '0' });

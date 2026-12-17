@@ -148,7 +148,24 @@
       //  quer dizer "foi encerrado" (no meio da carga, a lista vazia não diz nada)
       efeitos: vazioVira(efeitosParaMapa()),
       ef: window.GA_EfeitosArea && window.GA_EfeitosArea.lidoDe && window.GA_EfeitosArea.lidoDe() === sala() ? 1 : undefined,
+      //  ⚠ o pedido do mapa que não deu certo: o fundo do mestre mostra lá
+      av: recadoMapa && Date.now() - recadoMapa.em < 120000 ? recadoMapa : undefined,
     });
+  }
+  let recadoMapa = null;
+  function avisarMapa(txt) { recadoMapa = { i: Date.now().toString(36), t: String(txt).slice(0, 180), em: Date.now() }; return '⚠ ' + txt; }
+  //  (17/12/2026, defeito dele: "eu tinha 22 PM, mirei, apliquei e ainda ficou 22")
+  //  A ficha que mirou pode estar FORA desta mesa: ela nasce sem campanha, e o 🎯
+  //  do cartão funciona assim mesmo. A que está neste navegador paga aqui; a de um
+  //  jogador, na caixa de quem mandou mirar (a rolagem do pedido diz quem foi).
+  function fichaDoGasto(alvo, rq) {
+    const F = window.GA_Ficha, R = window.GA_Rolagens, id = String(alvo.id || ''), nome = String(alvo.n || 'a ficha').slice(0, 60);
+    if (alvo.t !== 'f' || !id || !F) return null;
+    const g = (F.grupo ? F.grupo() : []).find(x => x.id === id);
+    if (g) return g;
+    if (F.ehDaqui && F.ehDaqui(id)) return { id: id, nome: nome, minha: true };
+    const r = rq && R && R.lista ? R.lista().find(x => x && String(x.id).slice(0, 40) === rq && x.fichaId === id && x.uid) : null;
+    return r ? { id: id, nome: nome, dono: r.uid, minha: false } : null;
   }
   //  🎲 As rolagens do log da mesa (js/rolagens.js) que o Owlbear mostra: as 6
   //  últimas, com quem rolou, o quê e o total (o último <strong> da conta). As
@@ -185,6 +202,8 @@
     const t = (v, n) => (v == null || v === '' ? undefined : String(v).slice(0, n));
     const cd = Math.round(Number(a.cd)), pm = Math.round(Number(a.pm));
     return limpo({ n: t(a.n, 60), q: t(a.q, 40), a: t(a.a, 80), al: t(a.al, 30), r: t(a.r, 60), d: t(a.d, 40), ti: t(a.ti, 20), cu: t(a.cu, 40), du: t(a.du, 40), co: t(a.co, 40),
+      //  `g` (17/12/2026): é magia (a lista do mapa a separa da habilidade e do poder)
+      g: a.g ? 1 : undefined,
       cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined,
       //  ✨ (12/12/2026, ideia 49) o que a magia soma, e para quem (ver js/rolagens.js)
       ba: t(a.ba, 80), ba2: t(a.ba2, 80), bi: t(a.bi, 80), bi2: t(a.bi2, 80), lq: a.lq === 'inimigos' || a.lq === 'aliados' ? a.lq : undefined,
@@ -394,14 +413,16 @@
         //  mapa; sem ele, a área que caiu (ou o ✓ do cartão 🐉) marca o uso dela
         const m = p.tirar === true ? (C.recarregarPeloNome ? C.recarregarPeloNome(cid, hab) : '')
           : [pmC ? C.aplicar(cid, { gastaPm: pmC, porQue: hab }) : '', C.usarPeloNome ? C.usarPeloNome(cid, hab) : ''].filter(Boolean).join(' · ');
+        if (!m && pmC) return avisarMapa(hab + ': não deu para tirar ' + pmC + ' PM de ' + String(alvo.n || 'a criatura').slice(0, 60) + ' (ela não está no Painel de combate)');
         return m ? String(alvo.n || 'Criatura').slice(0, 60) + ': ' + m : '';
       }
       const F = window.GA_Ficha;
-      const f = alvo.t === 'f' ? (F && F.grupo ? F.grupo() : []).find(x => x.id === alvo.id) : null;
-      if (!f) return alvo.t === 'f' ? String(alvo.n || 'a ficha').slice(0, 60) + ': a ficha não está ativa nesta mesa' : '';
       const pm = Math.max(0, Math.min(999, Math.round(Number(p.valor) || 0)));
       const nome = String(p.nome || 'Magia').slice(0, 60);
       const rq = /^[A-Za-z0-9_-]{1,40}$/.test(String(p.rq || '')) ? String(p.rq) : '';
+      const f = fichaDoGasto(alvo, rq);
+      if (!f) return alvo.t !== 'f' ? '' : pm ? avisarMapa(nome + ': não deu para tirar ' + pm + ' PM de ' + String(alvo.n || 'a ficha').slice(0, 60) + ' (a ficha não está ativa nesta mesa). Desconte à mão')
+        : String(alvo.n || 'a ficha').slice(0, 60) + ': a ficha não está ativa nesta mesa';
       const acao = { porQue: (nome + ' (mapa)').slice(0, 60), magia: nome };
       if (pm) acao.gastaPm = pm;
       if (p.sust === true && rq) acao.sustenta = { n: nome, ow: rq };

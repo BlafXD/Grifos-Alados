@@ -5700,6 +5700,7 @@
     p.setAttribute('role', 'dialog');
     p.hidden = true;
     p.addEventListener('click', cliqueNaListaDeAlvos);
+    p.addEventListener('change', e => { if (_alvoCfg && e.target && e.target.hasAttribute && e.target.hasAttribute('data-op-pm')) _alvoCfg.gasta = !!e.target.checked; });
     document.body.appendChild(p);
     return p;
   }
@@ -5711,13 +5712,14 @@
     if (devolver && c && c.btn && c.btn.isConnected && c.btn.focus) c.btn.focus();
   }
   //  cfg: { btn, titulo, sub, um (um alvo só), max, limite (o max é do livro),
-  //  sel: [linhas], ow (a linha escolhida no 🦉 mapa), nota, ok(n), sem, aoEscolher(linhas) }
+  //  sel: [linhas], ow (a linha escolhida no 🦉 mapa), nota, ok(n), sem,
+  //  pm: { n, tem } (o ☐ gastar, ligado), aoEscolher(linhas, gasta) }
   function abrirListaDeAlvos(cfg) {
     const pop = alvoPopover();
     //  o mesmo botão de novo fecha (como o ⓘ)
     if (_alvoCfg && _alvoCfg.btn === cfg.btn && !pop.hidden) return fecharListaDeAlvos(true);
     fecharBreakdown();
-    _alvoCfg = Object.assign({ sel: [] }, cfg);
+    _alvoCfg = Object.assign({ sel: [], gasta: !!cfg.pm }, cfg);
     _alvoCfg.max = cfg.um ? 1 : Math.max(1, Math.min(12, cfg.max || 12));
     _alvoCfg.sel = _alvoCfg.sel.filter(Boolean).slice(0, _alvoCfg.max);
     window.removeEventListener('keydown', teclaNaListaDeAlvos, true);
@@ -5736,7 +5738,8 @@
     pop.setAttribute('aria-label', c.titulo);
     pop.innerHTML = '<div class="fi-bd-cab fi-alvo-pop-cab"><span>' + esc(c.titulo) + (c.sub ? ' <small>· ' + esc(c.sub) + '</small>' : '') + '</span>' +
       '<button type="button" class="fi-alvo-pop-x" data-op-x aria-label="Fechar sem rolar">✕</button></div>' +
-      '<div class="fi-bd-corpo">' + (c.nota ? '<p class="fi-alvo-pop-nota">' + esc(c.nota) + '</p>' : '') +
+      '<div class="fi-bd-corpo">' + (c.pm ? '<label class="fi-alvo-pop-pm"><input type="checkbox" data-op-pm' + (c.gasta ? ' checked' : '') + '> gastar ' + c.pm.n + ' PM' +
+        (c.pm.tem < c.pm.n ? ' <small>(você tem ' + c.pm.tem + ')</small>' : '') + '</label>' : '') + (c.nota ? '<p class="fi-alvo-pop-nota">' + esc(c.nota) + '</p>' : '') +
       '<div class="fi-alvo-pop-lista"' + (c.um ? '' : ' role="group" aria-label="' + esc(c.titulo) + '"') + '>' +
       lista.slice(0, 24).map(l => {
         const on = c.sel.indexOf(l.id) >= 0, trava = cheio && !on;
@@ -5769,7 +5772,8 @@
   function escolherDaLista(ls) {
     const c = _alvoCfg;
     fecharListaDeAlvos(true);
-    if (c && c.aoEscolher) c.aoEscolher(ls);
+    //  "só rolar, sem alvo" não é lançar: não gasta
+    if (c && c.aoEscolher) c.aoEscolher(ls, !!(c.pm && c.gasta && ls.length));
   }
   function teclaNaListaDeAlvos(e) {
     const pop = _alvoPop;
@@ -5826,44 +5830,82 @@
     }
     return { um: false, max: 12, area: true };
   }
-  //  o 🎲 logo depois do 🔥 da MESMA magia não pergunta de novo (e o 🔥 logo
-  //  depois do 🎲 também não): a escolha vale para aquele lançamento
+  //  A MAGIA NUM CLIQUE SÓ (17/12/2026, defeito dele: "eu mirei, apliquei e ainda
+  //  ficou 22 PM"). O 🎲 com a lista mandava o dano ao mestre e não gastava
+  //  nada; o 🔥 gastava e esperava outro clique para o dano. Agora os dois
+  //  LANÇAM: escolheu em quem, o PM sai e o dano rola junto. No 🎲, o
+  //  «gastar N PM» da lista desliga o gasto. `acoes`: { gastar(f), rolar(f) }.
+  //  O que faltou de um lançamento (só gastou, ou só rolou) não pergunta de
+  //  novo: o outro botão completa, por alguns minutos.
   const escolhaDaMagia = {};
-  function magiaComLista(f, m, btn, de, agir) {
+  function dadoUnico(m) { const l = dadosDaMagia(m).bases; return l.length === 1 && !/cura|tempor/i.test(l[0].rotulo || ''); }
+  function magiaComLista(f, m, btn, de, acoes) {
     const A = AA(), ops = A && A.opcoes ? A.opcoes() : [], p = ops.length && btn ? pedidoDeAlvosDaMagia(f, m) : null;
-    if (!p) return agir(f);
-    const fid = f.id, mid = m.id, j = escolhaDaMagia[fid], agora = Date.now();
-    if (j && j.m === mid && (de === 'dado' ? agora - j.em < 5 * 60000 : j.de === 'dado' && agora - j.em < 2 * 60000)) return agir(f);
-    const depois = () => { const g = fichaPorId(fid); if (g) agir(g); };
-    const nome = m.nome || 'magia', at = A.alvoDe(fid);
+    if (!p) return de === 'dado' ? acoes.rolar(f) : acoes.gastar(f);
+    const fid = f.id, mid = m.id, agora = Date.now(), um1 = dadoUnico(m), custo = custoDaMagia(f, m);
+    const j = escolhaDaMagia[fid] && escolhaDaMagia[fid].m === mid ? escolhaDaMagia[fid] : null;
+    if (j && de === 'dado' && j.pagou && !j.rolou && agora - j.em < 5 * 60000) { if (um1) j.rolou = true; return acoes.rolar(f); }
+    if (j && de === 'pm' && j.rolou && !j.pagou && agora - j.em < 2 * 60000) { j.pagou = true; return acoes.gastar(f); }
+    const fazer = (ls, gasta) => {
+      const paga = de === 'pm' || gasta, rola = de === 'dado' || (um1 && ls.length > 0), g = fichaPorId(fid);
+      //  (a de vários dados rola um 🎲 de cada vez: só o 🔥 seguinte pergunta de novo)
+      escolhaDaMagia[fid] = { m: mid, em: Date.now(), pagou: paga || !custo, rolou: rola && um1 };
+      if (!g) return;
+      if (paga) acoes.gastar(g);
+      if (rola) { const h = fichaPorId(fid); if (h) acoes.rolar(h); }
+    };
+    const nome = m.nome || 'magia', at = A.alvoDe(fid), pm = de === 'dado' && custo ? { n: custo, tem: pmAtual(f) + (f.pm.temp || 0) } : null;
+    const junto = de === 'pm' && um1 ? ' O dano rola junto.' : '';
     if (p.um) {
-      return abrirListaDeAlvos({ btn: btn, titulo: '🔮 Em quem?', sub: nome, um: true, sel: at ? [at.l] : [], ow: at && at.ow ? at.l : '',
-        sem: de === 'dado' ? '🎲 Só rolar, sem alvo' : '🔥 Lançar sem alvo',
-        aoEscolher: ls => { A.escolher(fid, ls[0] || ''); escolhaDaMagia[fid] = { m: mid, em: Date.now(), de: de }; depois(); } });
+      return abrirListaDeAlvos({ btn: btn, titulo: '🔮 Em quem?', sub: nome, um: true, sel: at ? [at.l] : [], ow: at && at.ow ? at.l : '', pm: pm, nota: junto.trim(),
+        sem: de === 'dado' ? '🎲 Só rolar (sem alvo nem gasto)' : '🔥 Lançar sem alvo',
+        aoEscolher: (ls, gasta) => { A.escolher(fid, ls[0] || ''); fazer(ls, gasta); } });
     }
     const mais = p.limite ? p.max - p.livro : 0;
-    abrirListaDeAlvos({ btn: btn, titulo: p.area ? '🔮 Quem a magia pega?' : '🔮 Em quem?', sub: nome, um: false, max: p.max, limite: !!p.limite,
+    abrirListaDeAlvos({ btn: btn, titulo: p.area ? '🔮 Quem a magia pega?' : '🔮 Em quem?', sub: nome, um: false, max: p.max, limite: !!p.limite, pm: pm,
       sel: A.variosDe(fid).map(x => x.l),
-      nota: p.limite ? 'Até ' + p.max + (mais > 0 ? ': ' + p.livro + ' do livro + ' + mais + ' dos aprimoramentos ligados' : '') + '. Um teste de resistência para cada uma.'
-        : 'Marque quem está na área (ou no grupo): o mestre testa cada uma.',
-      ok: n => (de === 'dado' ? '🎲 Rolar' : '🔥 Lançar') + (n ? ' em ' + n + (n === 1 ? ' criatura' : ' criaturas') : ' (marque acima)'),
-      sem: de === 'dado' ? '🎲 Só rolar, sem alvo' : '🔥 Lançar sem alvo',
-      aoEscolher: ls => { A.definirVarios(fid, ls); escolhaDaMagia[fid] = { m: mid, em: Date.now(), de: de }; depois(); } });
+      nota: (p.limite ? 'Até ' + p.max + (mais > 0 ? ': ' + p.livro + ' do livro + ' + mais + ' dos aprimoramentos ligados' : '') + '. Um teste de resistência para cada uma.'
+        : 'Marque quem está na área (ou no grupo): o mestre testa cada uma.') + junto,
+      ok: n => (de === 'dado' ? '🎲 Lançar' : '🔥 Lançar') + (n ? ' em ' + n + (n === 1 ? ' criatura' : ' criaturas') : ' (marque acima)'),
+      sem: de === 'dado' ? '🎲 Só rolar (sem alvo nem gasto)' : '🔥 Lançar sem alvo',
+      aoEscolher: (ls, gasta) => { A.definirVarios(fid, ls); fazer(ls, gasta); } });
+  }
+  //  o dado `b` da magia, rolado com o alvo (🔮 ideia 23): `slot` diz onde mostrar
+  function rolarDadoDaMagia(f, id, b, slot) {
+    const m = (f.magias || []).find(x => x.id === id), dd = m && dadosDaMagia(m), d = dd && dd.bases[b];
+    if (!d) return null;
+    const xa = extraAlvoMagia(f, m, d);
+    return { m: m, d: d, r: rolar(d.expr + dd.bonus,
+      quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa), slot || 'magia:' + m.id, '🎲 ' + m.nome, xa) };
+  }
+  function acoesDaMagiaNoCartao(id, b) {
+    return { gastar: f => { const m = (f.magias || []).find(x => x.id === id); if (m) gastarMagia(f, m); }, rolar: f => { rolarDadoDaMagia(f, id, b); } };
+  }
+  //  🪄 o poder armado que serve nesta magia (ele sai junto, com o PM dele)
+  function armadoNaMagia(f, m) {
+    const b = f.armado ? daBase(m.mid) : null;
+    return b && ampliarOw(f, owDaMagia(m, b)) ? f.armado : null;
+  }
+  function custoDaMagia(f, m) { const a = armadoNaMagia(f, m); return pmDaMagia(f, m).total + (a ? a.pm || 0 : 0); }
+  //  🔥 O QUE SAI DA FICHA QUANDO A MAGIA É LANÇADA, num lugar só (17/12/2026):
+  //  o cartão, o painel do turno e o ⚡ em você cobravam cada um do seu jeito, e
+  //  o painel do turno esquecia o poder armado. Devolve o que houve; quem chama mostra.
+  function pagarMagia(f, m) {
+    const p = pmDaMagia(f, m), a = armadoNaMagia(f, m), total = p.total + (a ? a.pm || 0 : 0);
+    if (a) { f.armado = null; sujar(f.id, 'armado'); }
+    // o rótulo diz o que saiu: "Bola de Fogo (aprimorada) + Magia Ampliada"
+    if (total) { aplicarDano(f, 'pm', total, m.nome + (p.extra ? ' (aprimorada)' : '') + (a ? ' + ' + a.nome : ''), 'magia'); pagouMagia(f); }
+    //  ⚗ o catalisador escolhido sai da mochila (ideia 46)
+    const cat = total ? gastarCatalisador(f, m) : '';
+    salvar();
+    return { total: total, armado: a ? a.nome : '', cat: cat };
   }
   //  🔥 gastar a magia (o corpo do 'gastar-magia', que agora espera a listinha)
   function gastarMagia(f, m) {
-    const p = pmDaMagia(f, m);
-    //  🪄 o armado que serve nesta magia sai junto (e desarma)
-    const b = daBase(m.mid), amp = b && f.armado ? ampliarOw(f, owDaMagia(m, b)) : null, extraAmp = amp ? f.armado.pm : 0;
-    const nomeAmp = amp ? f.armado.nome : '';
-    if (amp) { f.armado = null; sujar(f.id, 'armado'); salvar(); }
-    // o rótulo diz o que saiu: "Bola de Fogo · com +2 aprimorado"
-    if (p.total + extraAmp) { aplicarDano(f, 'pm', p.total + extraAmp, m.nome + (p.extra ? ' (aprimorada)' : '') + (nomeAmp ? ' + ' + nomeAmp : ''), 'magia'); pagouMagia(f); }
+    const r = pagarMagia(f, m);
     //  🌀 (ideia 53) a sem dano que pede teste vai à fila do mestre com os alvos
     const fila = lancarNaFila(f, m);
-    //  ⚗ o catalisador escolhido sai da mochila (ideia 46)
-    if ((p.total + extraAmp) && gastarCatalisador(f, m)) { salvar(); render(); }
-    else { if (amp) render(); pintarPmLog(); }
+    if (r.cat || r.armado) render(); else pintarPmLog();
     if (fila && fila.txt) avisoNaMagia(m, fila.txt, fila.s !== 'ok');
   }
   // "19/×3" → 19 · "18-20" → 18 · "×3" ou vazio → 20
@@ -8821,6 +8863,21 @@
       else if (cAntes) cAntes.remove();
       else if (cNovo) cx.insertAdjacentElement('afterend', cNovo);
     };
+    //  🔥🎲 lançar daqui: a MESMA conta do cartão (pagarMagia, rolarDadoDaMagia)
+    const acoesDaMagiaNoTurno = (id, b) => ({
+      gastar: fx => {
+        const m = (fx.magias || []).find(x => x.id === id);
+        if (!m) return;
+        const r = pagarMagia(fx, m), fila = lancarNaFila(fx, m);      // 🌀 (ideia 53)
+        dizer('🔥 ' + m.nome + (r.armado ? ' + ' + r.armado : '') + ' — ' + r.total + ' PM' + (r.cat ? ' (⚗ gastou 1 ' + r.cat + ')' : '') + ', sobraram ' +
+              (pmAtual(fx) + (fx.pm.temp || 0)) + (fila && fila.txt ? ' · ' + fila.txt : ''), null);
+        repintarVitais(); pintarPmLog();
+      },
+      rolar: fx => {
+        const x = rolarDadoDaMagia(fx, id, b, 'turno');
+        if (x) dizer('🎲 ' + x.m.nome + (x.d.rotulo ? ' — ' + x.d.rotulo : ''), x.r);
+      },
+    });
     repintarTurnoAberto = fx => {
       if (!overlay.isConnected) { repintarTurnoAberto = null; return; }
       if (fx && fx.id === f.id) { repintarVitais(fx); repintarAtaquesTurno(); }
@@ -8974,18 +9031,7 @@
         const m0 = f.magias[+btn.dataset.i];
         if (!m0 || !pmDaMagia(f, m0).total) return;
         //  🗡 (16/12/2026, ideia 58) a listinha de quem a magia pega, antes do PM sair
-        magiaComLista(f, m0, btn, 'pm', f => {
-          const m = (f.magias || []).find(x => x.id === m0.id);
-          const p = m ? pmDaMagia(f, m) : null;
-          if (!p || !p.total) return;
-          aplicarDano(f, 'pm', p.total, m.nome + (p.extra ? ' (aprimorada)' : ''), 'magia');
-          pagouMagia(f);                                                       // 🩹 (ideia 56)
-          const cat = gastarCatalisador(f, m), fila = lancarNaFila(f, m);      // 🌀 (ideia 53)
-          dizer('🔥 ' + m.nome + ' — ' + p.total + ' PM' + (cat ? ' (⚗ gastou 1 ' + cat + ')' : '') + ', sobraram ' +
-                (pmAtual(f) + (f.pm.temp || 0)) + (fila && fila.txt ? ' · ' + fila.txt : ''), null);
-          if (cat) salvar();
-          repintarVitais(); pintarPmLog();
-        });
+        magiaComLista(f, m0, btn, 'pm', acoesDaMagiaNoTurno(m0.id, 0));
         return;
       }
       if (ac === 'turno-magia-rolar') {
@@ -8993,16 +9039,8 @@
         const d0 = m0 && dadosDaMagia(m0).bases[b];
         if (!d0) return;
         //  🗡 (16/12/2026, ideia 58) a listinha, se o 🔥 não perguntou (a cura não pergunta)
-        const rolarJa = f => {
-          const m = (f.magias || []).find(x => x.id === m0.id), dd = m && dadosDaMagia(m), d = dd && dd.bases[b];
-          if (!d) return;
-          const xa = extraAlvoMagia(f, m, d);       // 🔮 com o alvo, igual ao 🎲 do cartão
-          dizer('🎲 ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : ''),
-                rolar(d.expr + dd.bonus,
-                      quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') +
-                      (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa), 'turno', '🎲 ' + m.nome, xa));
-        };
-        if (/cura|tempor/i.test(d0.rotulo || '')) rolarJa(f); else magiaComLista(f, m0, btn, 'dado', rolarJa);
+        const acoes = acoesDaMagiaNoTurno(m0.id, b);
+        if (/cura|tempor/i.test(d0.rotulo || '')) acoes.rolar(f); else magiaComLista(f, m0, btn, 'dado', acoes);
         return;
       }
       if (ac === 'turno-pm') {
@@ -16054,7 +16092,7 @@
     'gastar-magia'(e, btn, acao, f) {
       const m0 = magiaDoBotao(f, btn);
       if (!m0) return;
-      return magiaComLista(f, m0, btn, 'pm', f => { const m = (f.magias || []).find(x => x.id === m0.id); if (m) gastarMagia(f, m); });
+      return magiaComLista(f, m0, btn, 'pm', acoesDaMagiaNoCartao(m0.id, 0));
     },
     'mag-cat'(e, btn, acao, f) {
       const m = f.magias[+btn.dataset.i];
@@ -16068,15 +16106,8 @@
       const d0 = m0 && dadosDaMagia(m0).bases[b];
       if (!d0) return;
       //  🗡 (ideia 58) a listinha, se o 🔥 não perguntou (a cura não pergunta)
-      const rolarJa = f => {
-        const m = (f.magias || []).find(x => x.id === m0.id), dd = m && dadosDaMagia(m), d = dd && dd.bases[b];
-        if (!d) return;
-        const xa = extraAlvoMagia(f, m, d);       // 🔮 (ideia 23) a magia de um alvo só
-        rolar(d.expr + dd.bonus,
-              quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa),
-              'magia:' + m.id, '🎲 ' + m.nome, xa);
-      };
-      if (/cura|tempor/i.test(d0.rotulo || '')) rolarJa(f); else magiaComLista(f, m0, btn, 'dado', rolarJa);
+      const acoes = acoesDaMagiaNoCartao(m0.id, b);
+      if (/cura|tempor/i.test(d0.rotulo || '')) acoes.rolar(f); else magiaComLista(f, m0, btn, 'dado', acoes);
       return;
     },
     //  🎯 (15/12/2026, ideia 53) as criaturas da magia de área: liga/desliga, limpa
@@ -19616,7 +19647,7 @@
     areasDaFicha: function (fichaId) {
       const par = grupoCru().find(x => x.f.id === fichaId);
       if (!par) return [];
-      const f = par.f;
+      const f = par.f, ehFavorita = (fx, i) => ((fx.magias || []).some(m => m.fav && String(m.id) === i) ? 1 : 0);
       return (f.magias || []).map(m => {
         let x = null;
         try { x = pedidoAreaDaMagia(f, m); } catch (e) { x = null; }
@@ -19624,8 +19655,11 @@
         //  o jogador escolher no cartão: o mestre não lança "(escolha)" no mapa
         if (x && x.ef && x.ef.falta) x = null;
         //  `sem`: faltam PM agora (o botão do Owlbear fica aceso com 🔍: só para ver)
-        return x ? Object.assign({ i: String(m.id || '').slice(0, 40) }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
-      }).filter(Boolean).slice(0, 12)
+        return x ? Object.assign({ i: String(m.id || '').slice(0, 40), g: 1 }, x.area, x.p.total > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {}) : null;
+      }).filter(Boolean)
+        //  (17/12/2026) cabem 24 no token: as favoritas primeiro, para a que o
+        //  jogador usa não ficar de fora de uma lista comprida
+        .sort((a, b) => ehFavorita(f, b.i) - ehFavorita(f, a.i)).slice(0, 18)
         //  ✨ (04/12/2026) e os poderes com área (sacrários, rugido, auras, sopros)
         .concat((() => { try { return areasDosPoderes(f); } catch (e) { return []; } })()
           .map(x => Object.assign({ i: x.i }, x.area, (x.area.pm || 0) > pmAtual(f) + (f.pm.temp || 0) ? { sem: true } : {})).slice(0, 12));
