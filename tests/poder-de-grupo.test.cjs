@@ -10,7 +10,8 @@
 //      de Arton p. 57) — e só com o poder;
 //   3. enquanto o uso vale, 🎯 e 🔆 aparecem: o 🎯 manda ao Owlbear o círculo
 //      de 9 m em volta do bardo (ele fora, sem PM, o texto que a ficha dos
-//      aliados soma); o 🔆 abre a janela já preenchida;
+//      aliados soma); o 🔆 abre a lista de quem recebe (17/12/2026: e ela abre
+//      sozinha depois do «Usar»; a janela inteira ficou em «mais opções»);
 //   4. o uso acabou (✕, 🧹): os 🔆 que ele levou saem — só os dele.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -22,21 +23,25 @@ const ler = a => fs.readFileSync(path.join(raiz, 'js', a), 'utf8');
 const semAcento = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const K = 'fixa:bardo:Inspiração';
 
-function ficha(poderes, nivel, classe) {
+const AMIGOS = [{ fichaId: 'c1', uid: 'u1', nome: 'Caio' }, { fichaId: 'm1', uid: 'u2', nome: 'Mara' }], OGRO = [{ id: 'l1', nome: 'Ogro', criaturaId: 'og1' }];
+function ficha(poderes, nivel, classe, mundo = {}) {
   const pub = [], janelas = [];
   const window = { GA_esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     GA_semAcento: semAcento, addEventListener() {}, GA_guardar() { return true; }, GA_Dados: { rolar: () => 1 },
     GA_FichaMesa: { publicar() {}, guardarNaConta() {}, estado: () => ({}), porEnviar: () => null },
     GA_Rolagens: { publicar: e => { pub.push(json(e)); return 'ok'; }, emSegredo: () => false,
-      rolarEPublicar: expr => ({ total: 7, detalhe: expr, dados: [] }) } };
+      rolarEPublicar: expr => ({ total: 7, detalhe: expr, dados: [] }) },
+    GA_Disparos: { aliados: () => mundo.amigos || [], ajudar: () => Promise.resolve('') },
+    GA_AtaquesAlvo: { opcoes: () => mundo.criaturas || [], alvoDe: () => null, variosDe: () => [], definirVarios() {}, escolher() {}, marcarVarios() {} }, removeEventListener() {} };
   window.window = window;
   const el = () => ({ id: '', innerHTML: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {},
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, insertAdjacentHTML() {}, querySelector: () => null, querySelectorAll: () => [] });
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, insertAdjacentHTML() {}, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, contains: () => false, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }), focus() {} });
   const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null, createElement: el, body: el(), querySelector: () => null, querySelectorAll: () => [] },
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, confirm: () => true });
   for (const a of ['ficha-data.js', 'habilidades-classe-data.js', 'poderes-auto-data.js', 'ficha-tormenta.js', 'ficha.js', 'efeitos-area.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { grupoDoPoder, botoesDoGrupo, controleUso, faixaAuto, usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, pmAtual, aoClicar, defesa, recado: () => recadoUso }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { grupoDoPoder, botoesDoGrupo, controleUso, faixaAuto, usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, pmAtual, aoClicar, defesa, recado: () => recadoUso, cliqueNaListaDeAlvos, lista: () => _alvoCfg }; window.GA_Ficha = {');
     if (a === 'efeitos-area.js') s = s.replace('window.GA_EfeitosArea = {', 'window.__lido = () => { lidoDe = "@local"; }; window.GA_EfeitosArea = {');
     vm.runInContext(s, ctx, { filename: a });
   }
@@ -49,8 +54,9 @@ function ficha(poderes, nivel, classe) {
     ataques: [{ id: 'a1', nome: 'Florete', pericia: 'luta', dano: '1d6', critico: '18' }] });
   const t = window.__t, f = window.GA_Ficha.minhasFichas()[0], E = window.GA_EfeitosArea;
   f.pm.outros = 20;
-  const clicar = (acao, d) => t.aoClicar({ target: { closest: () => ({ dataset: Object.assign({ acao }, d) }) } });
-  return { t, f, E, w: window, pub, janelas, clicar };
+  const clicar = (acao, d) => t.aoClicar({ target: { closest: () => ({ dataset: Object.assign({ acao }, d), getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }) }) } });
+  const naLista = q => t.cliqueNaListaDeAlvos({ target: { closest: () => ({ disabled: false, dataset: q.op ? { op: q.op } : {}, hasAttribute: n => !!q[n.replace('data-op-', '')] }) } });
+  return { t, f, E, w: window, pub, janelas, clicar, naLista, lista: t.lista };
 }
 const soma = l => l.reduce((s, x) => s + x.v, 0);
 
@@ -144,21 +150,47 @@ test('🎯 o círculo de 9 m em volta do bardo: ele fora, sem PM, o texto que a 
   assert.deepEqual(json(D.lerEfeito(o.bonus).map(x => [x.alc, x.v])), [['pericias', 1], ['dano', 1]]);
 });
 
-test('🔆 a janela de quem recebe vem preenchida: o bardo fora, os jogadores aliados, os inimigos só com a Apresentação', () => {
-  const a = ficha([]);
+test('🔆 a lista de quem recebe: os amigos marcados, o bardo fora, os inimigos só com a Apresentação', () => {
+  const a = ficha([], 5, 'bardo', { amigos: AMIGOS, criaturas: OGRO });
   a.t.usarPoder(a.f, K);
   a.clicar('grupo-quem', { k: K });
+  const l = a.lista();
+  assert.deepEqual([l.titulo, json(l.grupos.map(g => [g.rot, g.ops.map(o => o.nome)])), json(l.sel)], ['👥 Quem recebe?', [['Aliados', ['Caio', 'Mara']]], ['f:c1', 'f:m1']]);
+  assert.match(l.nota, /^\+1 em testes de perícia\. Você já tem pelo uso\. Desmarque quem está a mais de 9 m\.$/);
+  //  «mais opções»: a janela inteira, preenchida como sempre foi
+  l.mais.find(x => x.rot === 'mais opções').fn();
   assert.deepEqual(json(a.janelas), [{ nome: 'Inspiração', magia: '', bonus: '+1 em testes de perícia', contra: '', duracao: '', pm: 0, fora: true,
     marcar: { jog: 'aliado', cri: '' } }]);
-  const b = ficha(['bardo--apresentacao-impactante']);
+  //  confirma: um 🔆 com os dois, que acaba com o uso
+  a.naLista({ ok: true });
+  const meus = () => Object.values(a.E.ativos()).filter(e => e.nome === 'Inspiração').map(e => [e.bonus, e.de, Object.values(e.alvos).map(x => x.rel + ' ' + x.nome).sort().join(', ')]);
+  assert.deepEqual(json(meus()), [['+1 em testes de perícia', 'Lira', 'aliado Caio, aliado Mara']]);
+  //  de novo: vem quem está, e a correção TROCA o 🔆 (não soma outro)
+  a.clicar('grupo-quem', { k: K });
+  a.naLista({ op: 'f:m1' }); a.naLista({ ok: true });
+  assert.deepEqual(json(meus()), [['+1 em testes de perícia', 'Lira', 'aliado Caio']]);
+  a.clicar('grupo-quem', { k: K });
+  assert.deepEqual(json(a.lista().sel), ['f:c1']);
+  a.naLista({ sem: true });                  // «Tirar de todos»
+  assert.deepEqual(meus(), []);
+  const b = ficha(['bardo--apresentacao-impactante'], 5, 'bardo', { amigos: AMIGOS, criaturas: OGRO });
   b.t.usarPoder(b.f, K);
   b.clicar('grupo-quem', { k: K });
-  assert.deepEqual([b.janelas[0].contra, b.janelas[0].marcar.cri], ['no próximo ataque ou resistência da cena, rola dois dados e usa o pior', 'inimigo']);
+  assert.deepEqual([b.lista().grupos.length, json(b.lista().sel)], [2, ['f:c1', 'f:m1', 'c:l1']]);
+  b.naLista({ ok: true });
+  const ef = Object.values(b.E.ativos())[0];
+  assert.deepEqual([ef.contrario, Object.values(ef.alvos).find(x => x.criaturaId === 'og1').rel], ['no próximo ataque ou resistência da cena, rola dois dados e usa o pior', 'inimigo']);
+  //  ninguém com ficha na mesa: diz, e não abre
+  const s = ficha([]);
+  s.t.usarPoder(s.f, K);
+  s.clicar('grupo-quem', { k: K });
+  assert.equal(s.lista(), null);
+  assert.match(s.t.recado().t, /nenhum amigo com ficha ativa/);
   //  sem o uso valendo, o clique não faz nada
   const c = ficha([]);
   c.clicar('grupo-quem', { k: K });
   c.clicar('grupo-mapa', { k: K });
-  assert.deepEqual([c.janelas.length, c.pub.length], [0, 0]);
+  assert.deepEqual([c.lista(), c.pub.length], [null, 0]);
 });
 
 test('👥 só o poder da tabela ganha os botões (a Fúria do bárbaro não)', () => {
@@ -172,7 +204,7 @@ test('👥 só o poder da tabela ganha os botões (a Fúria do bárbaro não)', 
   assert.doesNotMatch(t.controleUso(f, t.fonteAuto(f, 'fixa:barbaro:Fúria')), /grupo-/);
 });
 
-test('🌀 as auras (Ladainha de Combate, Transe Dançante) andam com quem usou; a Presença do Bem (adjacentes) vai só pela janela', () => {
+test('🌀 as auras (Ladainha de Combate, Transe Dançante) andam com quem usou; a Presença do Bem (adjacentes) vai só pela lista', () => {
   //  o santo (Heróis de Arton p. 38): aura de 9 m, +1 em ataque, dano e Defesa
   const s = ficha([], 5, 'santo'), KL = 'fixa:santo:Ladainha de Combate';
   s.t.usarPoder(s.f, KL);
@@ -191,14 +223,15 @@ test('🌀 as auras (Ladainha de Combate, Transe Dançante) andam com quem usou;
     [1, '+2 em testes de resistência · +2 na Defesa', 'uma ação de movimento a mais por turno (à mão)']);
   //  o pacificador (Deuses de Arton p. 117): adjacente não tem círculo
   const KP = 'poder:p-dist-pacificador-presenca-do-bem';
-  const p = ficha([{ pid: 'dist-pacificador-presenca-do-bem', custo: '1 PM' }]);
+  const p = ficha([{ pid: 'dist-pacificador-presenca-do-bem', custo: '1 PM' }], 5, 'bardo', { amigos: AMIGOS });
   p.t.usarPoder(p.f, KP);
   const html = p.t.controleUso(p.f, p.t.fonteAuto(p.f, KP));
   assert.doesNotMatch(html, /grupo-mapa/);
   assert.match(html, /data-acao="grupo-quem"/);
   p.clicar('grupo-mapa', { k: KP });
   p.clicar('grupo-quem', { k: KP });
-  assert.deepEqual([p.pub.length, p.janelas.length, p.janelas[0].bonus], [0, 1, '+2 na Defesa · +2 em testes de resistência · acaba para quem causar dano letal']);
+  p.naLista({ ok: true });
+  assert.deepEqual([p.pub.length, Object.values(p.E.ativos())[0].bonus], [0, '+2 na Defesa · +2 em testes de resistência · acaba para quem causar dano letal']);
 });
 
 // ═══ 4. O FIM ═════════════════════════════════════════════════════

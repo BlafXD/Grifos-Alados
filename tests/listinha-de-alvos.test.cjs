@@ -48,7 +48,7 @@ const MAGIAS = [
   { mid: 'toque-chocante', nome: 'Toque Chocante', circulo: 1 },
   { mid: 'cranio-voador-de-vladislav', nome: 'Crânio Voador de Vladislav', circulo: 2 },
   { mid: 'bola-de-fogo', nome: 'Bola de Fogo', circulo: 2, pm: 3 },
-  { mid: 'curar-ferimentos', nome: 'Curar Ferimentos', circulo: 1 },
+  { mid: 'curar-ferimentos', nome: 'Curar Ferimentos', circulo: 1, pm: 1 },
   { mid: 'enfeiticar', nome: 'Enfeitiçar', circulo: 1 },
 ];
 function maga(ops) {
@@ -155,7 +155,7 @@ test('🔮 o 🔥 do Crânio Voador com +1 alvo: marca até 2, o terceiro não e
 });
 
 //  (17/12/2026, defeito dele: "eu tinha 22 PM, mirei, apliquei e ainda ficou 22")
-test('🔮 o 🎲 com a lista LANÇA: gasta e rola; "só rolar" não gasta; a cura nunca pergunta', () => {
+test('🔮 o 🎲 com a lista LANÇA: gasta e rola; "só rolar" não gasta; a cura pergunta quem recebe', () => {
   const h = maga();
   const pm0 = h.t.pmAtual(h.f);
   h.clicar('turno-magia-rolar', { i: String(h.idx('bola-de-fogo')), b: '0' });
@@ -174,10 +174,11 @@ test('🔮 o 🎲 com a lista LANÇA: gasta e rola; "só rolar" não gasta; a cu
   h.clicar('turno-magia-rolar', { i: String(h.idx('bola-de-fogo')), b: '0' });
   h.naLista({ sem: true });
   assert.deepEqual([h.t.pmAtual(h.f), h.rolagens.length, h.rolagens.at(-1).extra], [pm1, 2, null]);
-  //  a cura rola na hora
+  //  (17/12/2026) a cura também lança, em quem recebe: aqui, sem amigos na mesa, só você
   const n = h.rolagens.length;
   h.clicar('turno-magia-rolar', { i: String(h.idx('curar-ferimentos')), b: '0' });
-  assert.equal(h.t.listaAberta(), null);
-  assert.equal(h.rolagens.length, n + 1);
-  assert.equal(h.rolagens.at(-1).extra, null);
+  assert.deepEqual([h.t.listaAberta().um, j(h.t.listaAberta().grupos)], [true, [{ rot: 'Aliados', ops: [{ id: 'eu', nome: 'Você' }] }]]);
+  assert.match(h.t.listaAberta().nota(), /^Cura 2d8\+2 PV\. Nenhum amigo com ficha ativa nesta campanha\.$/);
+  h.naLista({ op: 'eu' });
+  assert.deepEqual([h.rolagens.length, h.rolagens.at(-1).extra, h.t.pmAtual(h.f)], [n + 1, null, pm1 - 1], 'rolou uma vez, e o PM saiu');
 });

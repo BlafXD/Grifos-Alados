@@ -922,4 +922,34 @@
     'dist-vazio-conhecimento-obscuro': { cond: 'Fatigado', cresce: 1, desde: 2, nota: 'o teste sai com Misticismo no lugar da perícia, mesmo sem treino nela' },   // Heróis de Arton p. 177
     'dist-vazio-exercitar-os-musculos-arcanos': { cond: 'Fatigado', cresce: 1, desde: 2, menosPm: 1 },   // Heróis de Arton p. 177
   };
+
+  //  ═══ 💚 O PODER QUE CURA OUTRA PESSOA (17/12/2026) ═══
+  //  Da lista dele: "precisamos rever como está a ficha dos jogadores em relação
+  //  a buffar os outros amigos". O 🔥 destes só tirava o PM; agora abre a lista de
+  //  quem recebe (e de quantos PM), rola e leva a cura à ficha de cada um.
+  //    n, d, b    o que CADA PM cura: n dados de d faces, mais b
+  //    fixo       um preço só (o PM não cresce)
+  //    classe     a classe que dá o limite de PM (Tormenta20 p. 224)
+  //    de, cada   a partir do nível `de`, +1 PM a cada `cada` níveis
+  //    sab        também limitado pela Sabedoria
+  //    tormenta   +1 dado e +1 para cada dois outros poderes da Tormenta
+  //    um         um alvo só (sem ele, criaturas a sua escolha no alcance)
+  //    onde       até onde vai, na frase da lista
+  //    com        o poder que melhora a conta, e o que ele troca
+  //    menos      as divindades de energia negativa (o Canalizar delas não cura os vivos)
+  //    nota       o que quem recebe ainda faz à mão
+  window.GA_PODERES_AJUDA = {
+    'fixa:paladino:Cura pelas Mãos': { n: 1, d: 8, b: 1, classe: 'paladino', de: 2, cada: 4, um: 1, onde: 'em você ou em quem você toca',   // Tormenta20 p. 82
+      com: { 'paladino--virtude-paladinesca-compaixao': { n: 2, d: 6, onde: 'em alcance curto' } } },   // p. 83
+    'bardo--musica-melodia-curativa': { n: 1, d: 6, classe: 'bardo', onde: 'em alcance curto' },   // p. 45
+    'cacador--ervas-curativas': { n: 2, d: 6, classe: 'cacador', sab: 1, um: 1, onde: 'em você ou em quem está ao seu lado',   // p. 51
+      com: { 'cacador--curandeiro-dos-ermos': { d: 8 } } },   // Heróis de Arton p. 61
+    'clerigo--canalizar-energia-positiva-negativa': { n: 1, d: 6, classe: 'clerigo', onde: 'em alcance curto; a luz cura quem está vivo',   // Tormenta20 p. 57
+      menos: ['aharadak', 'kallyadranoch', 'megalokk', 'sszzaas', 'tenebra', 'garth', 'hurlaagh', 'kurur lianth', 'lamashtu', 'luvithy', 'mzzileyn',
+        'o deus do medo', 'piscigeros', 'sartan', 'sckhar', 'yasshara', 'zadbblein'],
+      com: { 'clerigo--canalizar-poderoso': { d: 10 } } },   // Heróis de Arton p. 65
+    'pureza-corporal': { n: 2, d: 6, b: 2, fixo: 1, um: 1, onde: 'em quem você toca' },   // Guia de Deuses Menores p. 13
+    'secrecao-cicatrizante': { n: 2, d: 6, b: 2, fixo: 1, tormenta: 1, um: 1, onde: 'em você ou em quem está ao seu lado',   // Heróis de Arton p. 83
+      nota: 'quem recebeu testa Fortitude: se falhar, fica enjoado por 1 rodada' },
+  };
 })();

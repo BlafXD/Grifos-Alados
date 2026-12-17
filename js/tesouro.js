@@ -162,6 +162,17 @@
       .map(u => Object.assign({ uid: u, papel: mesa.membros[u].papel }, nomesDe(u)))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
   }
+  //  🤝 (17/12/2026) as fichas da campanha, para quem ajuda um amigo fora do
+  //  combate (js/disparos.js): o nome e o dono, o que cada um já conta à mesa
+  function elencoDaMesa() {
+    const out = [];
+    Object.keys(elenco).forEach(u => {
+      const m = (mesa.membros || {})[u];
+      if (!m || m.papel === 'espectador') return;
+      Object.keys(elenco[u] || {}).forEach(id => { if (elenco[u][id] && !fora(id)) out.push({ uid: u, fichaId: id, nome: String(elenco[u][id]) }); });
+    });
+    return out;
+  }
   //  Cada um conta à mesa o NOME das suas fichas (nada além disso).
   let ultimoElenco = '';
   function publicarElenco() {
@@ -831,7 +842,7 @@
     if (window.GA_Ficha && window.GA_Ficha.aoMudar) { let t; window.GA_Ficha.aoMudar(() => { clearTimeout(t); t = setTimeout(() => { publicarElenco(); pintarPopups(); recuperar(); }, 800); }); }
   }
   //  `pessoas`: quem está na mesa, com o nome das fichas ativas (as 🖼 Cartas usam)
-  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, pessoas: pessoas, _pacotes: () => pacotes,
+  window.GA_Tesouro = { abrir: abrirDisparador, faixa: htmlFaixa, puro: puro, pessoas: pessoas, elenco: elencoDaMesa, _pacotes: () => pacotes,
     _buscar: t => { buscaLivro = String(t || ''); return achados(); }, _itemDaBusca: itemDaBusca };
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

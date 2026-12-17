@@ -343,7 +343,9 @@
     let cab = p.querySelector('.gd-pilha-cab');
     if (n > 1) {
       if (!cab) { cab = document.createElement('div'); cab.className = 'gd-pilha-cab'; p.insertBefore(cab, p.firstChild); }
-      cab.textContent = '📨 ' + n + ' pedidos do mestre — role para ver todos';
+      //  (17/12/2026) a cura e o bônus dos amigos caem na mesma pilha: não são pedidos do mestre
+      const dos = [...cards].filter(c => c.classList.contains('gd-pop--efeito')).length;
+      cab.textContent = dos === n ? '✨ ' + n + ' ajudas dos amigos — role para ver todas' : '📨 ' + n + (dos ? ' avisos' : ' pedidos do mestre') + ' — role para ver todos';
     } else if (cab) cab.remove();
   }
   function fecharCartao(c) {
@@ -351,6 +353,19 @@
     contarPilha();
     Object.keys(abertos).forEach(k => { if (abertos[k] === c) delete abertos[k]; });
     pintarEspera();
+  }
+  //  🔆 (17/12/2026) o recado que não pergunta nada: o bônus do amigo que já entrou
+  //  na ficha. Na mesma pilha, mas fora da conta dos pedidos, e some sozinho.
+  function avisoBreve(a) {
+    const c = document.createElement('div');
+    c.className = 'gd-breve' + (a.ruim ? ' gd-breve--ruim' : '');
+    c.innerHTML = '<p class="gd-breve-txt"><strong>' + esc(a.nome || 'Efeito') + '</strong> em ' + esc(a.em || 'você') + (a.de ? ' <small>por ' + esc(a.de) + '</small>' : '') + '<br>' + esc(a.texto || '') + '</p>' +
+      '<button type="button" class="gd-breve-x" aria-label="Fechar o aviso">✕</button>';
+    const tira = () => { if (c.parentNode) c.parentNode.removeChild(c); };
+    c.querySelector('button').addEventListener('click', tira);
+    pilha().appendChild(c);
+    setTimeout(tira, 9000);
+    return c;
   }
   //  📳 o aviso para quem está em outra aba (o mesmo do "é a sua vez")
   function chamar(titulo, corpo) { const A = window.GA_AvisoVez; if (A && A.chegou) { try { A.chegou(titulo, corpo); } catch (e) {} } }
@@ -771,14 +786,16 @@
 
   function textoDaAcao(acao) {
     if (!acao) return '';
-    if (acao.cura) return '+' + acao.cura + ' PV de cura' + (acao.curaExpr ? ' (' + acao.curaExpr + ')' : '');
+    const l = [];
+    if (acao.cura) l.push('+' + acao.cura + ' PV de cura' + (acao.curaExpr ? ' (' + acao.curaExpr + ')' : ''));
+    if (acao.pvTemp) l.push(acao.pvTemp + ' PV temporários');
     if (acao.efeito) {
       const e = acao.efeito;
       const alc = { tudo: 'perícias, ataque e dano', pericias: 'perícias', ataquedano: 'ataque e dano', defesa: 'Defesa' }[e.alcance] || e.alcance;
       const dur = { cena: 'cena', dia: '1 dia', rodadas: 'rodadas', permanente: 'permanente', outro: 'outro' }[e.duracao] || e.duracao;
-      return sinal(parseInt(e.valor, 10) || 0) + ' em ' + alc + ' (' + dur + ')';
+      l.push(sinal(parseInt(e.valor, 10) || 0) + ' em ' + alc + ' (' + dur + ')');
     }
-    return '';
+    return l.join(' e ');
   }
   function popupEfeito(id, d) {
     //  De jogador para jogador só passa o que AJUDA: cura e bônus. Dano e
@@ -787,11 +804,17 @@
     const acao = { porQue: bruto.porQue || '' };
     if (bruto.cura) { acao.cura = bruto.cura; acao.curaExpr = bruto.curaExpr || ''; }
     if (bruto.efeito) acao.efeito = bruto.efeito;
+    //  ❤ (17/12/2026) os PV temporários da magia do amigo (o Heroísmo). Magias não
+    //  se acumulam (p. 228): na ficha fica o maior, como no 🔥 em você
+    const pt = Math.round(Number(bruto.pvTemp) || 0);
+    if (pt > 0) { acao.pvTemp = Math.min(999, pt); acao.maior = 1; }
+    const nota = String(bruto.nota || '').slice(0, 160);
     const fonte = (acao.efeito && acao.efeito.fonte) || acao.porQue || '';
     const c = cartao(`
       <p class="gd-pop-de">✨ ${esc(d.deNome || 'Um aliado')} ${fonte ? 'usou <strong>' + esc(fonte) + '</strong> em você' : 'mandou para você'}</p>
       <h3 class="gd-pop-tit">${esc(textoDaAcao(acao))}</h3>
       <p class="gd-pop-quem">${esc(d.fichaNome || 'Seu personagem')}</p>
+      ${nota ? '<p class="gd-pop-motivo">' + esc(nota) + '</p>' : ''}
       <div class="gd-pop-acoes">
         <button type="button" class="gd-btn gd-btn--forte" data-gd-sim data-gd-foco>✔ Aceitar</button>
         <button type="button" class="gd-btn" data-gd-nao>Recusar</button>
@@ -1547,9 +1570,25 @@
   //  Os alvos saem da lista de iniciativa (que todo membro lê): quem é
   //  jogador e tem a ficha amarrada. A ficha dos outros o jogador não lê —
   //  e nem precisa: manda para a caixa do aliado, que aceita lá.
+  //  (17/12/2026) E do elenco da campanha (js/tesouro.js): fora do combate não
+  //  havia ninguém na lista, e a cura depois da luta não tinha para onde ir.
   function aliados() {
-    const lista = (window.GA_Iniciativa && window.GA_Iniciativa.combatentes) ? window.GA_Iniciativa.combatentes() : [];
-    return lista.filter(c => c.tipo === 'jogador' && c.uid && c.fichaId);
+    const F = window.GA_Ficha, T = window.GA_Tesouro, daqui = id => !!(F && F.ehDaqui && F.ehDaqui(id)), tem = {};
+    const luta = (window.GA_Iniciativa && window.GA_Iniciativa.combatentes) ? window.GA_Iniciativa.combatentes() : [];
+    const lista = luta.filter(c => c.tipo === 'jogador' && c.fichaId && (c.uid || daqui(c.fichaId)));
+    lista.forEach(c => { tem[c.fichaId] = 1; });
+    return lista.concat((T && T.elenco ? T.elenco() : []).filter(c => !tem[c.fichaId]));
+  }
+  //  🤝 (17/12/2026) manda a ajuda para a caixa do amigo: { cura, curaExpr, pvTemp,
+  //  efeito, porQue, nota }. `deNome` é o personagem que ajudou. Devolve uma
+  //  promessa com o erro ('' se foi)
+  function ajudar(a, acao, deNome) {
+    const b = db();
+    if (!b || !escreve()) return Promise.resolve('entre na mesa (podendo escrever) para mandar a ajuda');
+    if (!a || !a.uid || !a.fichaId) return Promise.resolve('não achei o dono dessa ficha na mesa');
+    return b.ref(base() + '/' + a.uid + '/' + novoId()).set({ tipo: 'efeito', de: meuUid(), deNome: String(deNome || meuNome()).slice(0, 80), em: carimbo(),
+      fichaId: a.fichaId, fichaNome: String(a.nome || '').slice(0, 80), acao: acao })
+      .then(() => '', e => 'o banco recusou: ' + ((e && e.message) || 'erro'));
   }
   function abrirAjuda() {
     if (!window.GA_abrirModal) return;
@@ -1560,7 +1599,7 @@
         <button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div>
       <div class="gd-ctl">
         ${!podeAgora ? '<p class="gd-vazio">Entre na conta e na mesa (como jogador) para mandar ajuda.</p>' : !lista.length
-          ? '<p class="gd-vazio">Os aliados aparecem aqui quando o mestre monta a iniciativa com as fichas de vocês.</p>' : `
+          ? '<p class="gd-vazio">Os aliados são as fichas desta campanha: ninguém mais tem uma ficha ativa nela.</p>' : `
         <div class="gd-bloco">
           <p class="gd-bloco-tit">Para quem</p>
           <select id="gdAliado">${lista.map(c => `<option value="${esc(c.uid + '|' + c.fichaId)}" data-nome="${esc(c.nome)}">${esc(c.nome)}</option>`).join('')}</select>
@@ -1572,10 +1611,14 @@
           <datalist id="gdMagiasLista">${(window.GA_MAGIAS || []).map(m => `<option value="${esc(m.nome)}">`).join('')}</datalist>
           <div class="gd-teste">
             <label class="gd-check"><input type="radio" name="gdQue" value="cura" checked> 💚 cura</label>
+            <label class="gd-check"><input type="radio" name="gdQue" value="temp"> ❤ PV temporários</label>
             <label class="gd-check"><input type="radio" name="gdQue" value="bonus"> ✨ bônus</label>
           </div>
           <div class="gd-teste" data-gd-se="cura">
             <label>Quanto cura <input type="text" id="gdCura" placeholder="ex.: 2d8+2" autocomplete="off"></label>
+          </div>
+          <div class="gd-teste" data-gd-se="temp" hidden>
+            <label>Quantos <input type="text" id="gdTemp" placeholder="ex.: 10 ou 2d10" autocomplete="off"></label>
           </div>
           <div class="gd-teste" data-gd-se="bonus" hidden>
             <label>Valor <input type="number" id="gdValor" value="1" step="1" inputmode="numeric"></label>
@@ -1608,32 +1651,28 @@
       const fonte = overlay.querySelector('#gdFonte').value.trim().slice(0, 80);
       const que = (overlay.querySelector('input[name="gdQue"]:checked') || {}).value;
       const acao = { porQue: fonte };
-      if (que === 'cura') {
-        const expr = overlay.querySelector('#gdCura').value.trim();
-        if (!expr) return dizer('Quanto cura? (um número ou um dado, ex.: 2d8+2)');
+      if (que === 'cura' || que === 'temp') {
+        const expr = overlay.querySelector(que === 'cura' ? '#gdCura' : '#gdTemp').value.trim();
+        if (!expr) return dizer((que === 'cura' ? 'Quanto cura?' : 'Quantos PV temporários?') + ' (um número ou um dado, ex.: 2d8+2)');
         let total = 0;
         if (/^\d+$/.test(expr)) total = parseInt(expr, 10);
         else {
           try { total = Math.max(0, Math.round(window.GA_Dados.avaliar(expr).total)); }
           catch (err) { return dizer('Não entendi o dado: ' + (err && err.message)); }
         }
-        if (!total) return dizer('A cura saiu 0.');
-        acao.cura = total; acao.curaExpr = expr;
+        if (!total) return dizer(que === 'cura' ? 'A cura saiu 0.' : 'Saiu 0.');
+        if (que === 'cura') { acao.cura = total; acao.curaExpr = expr; } else acao.pvTemp = total;
       } else {
         const valor = parseInt(overlay.querySelector('#gdValor').value, 10) || 0;
         if (!valor) return dizer('O bônus precisa de um valor.');
         acao.efeito = { fonte: fonte || 'ajuda', valor: valor,
           alcance: overlay.querySelector('#gdAlcance').value, duracao: overlay.querySelector('#gdDuracao').value };
       }
-      const b = db(); if (!b || !uid) return dizer('Sem conexão com a mesa.');
-      const id = novoId();
-      b.ref(base() + '/' + uid + '/' + id).set({ tipo: 'efeito', de: meuUid(), deNome: meuNome(), em: carimbo(),
-        fichaId: fichaId, fichaNome: nomeAliado, acao: acao })
-        .then(() => {
-          dizer('Mandado para ' + nomeAliado + ' — ' + textoDaAcao(acao) + '. Entra na ficha quando aceitarem.');
-          try { if (acao.cura && window.GA_Rolagens) window.GA_Rolagens.publicar({ criatura: '💚 ' + (fonte || 'Cura'), pericia: nomeAliado, formula: esc(acao.curaExpr) + ' = <strong>' + acao.cura + '</strong>', tipo: 'disparo' }); } catch (err) {}
-        })
-        .catch(err => dizer('O banco recusou: ' + (err && err.message)));
+      ajudar({ uid: uid, fichaId: fichaId, nome: nomeAliado }, acao).then(err => {
+        if (err) return dizer(err.charAt(0).toUpperCase() + err.slice(1) + '.');
+        dizer('Mandado para ' + nomeAliado + ' — ' + textoDaAcao(acao) + '. Entra na ficha quando aceitarem.');
+        try { if (acao.cura && window.GA_Rolagens) window.GA_Rolagens.publicar({ criatura: '💚 ' + (fonte || 'Cura'), pericia: nomeAliado, formula: esc(acao.curaExpr) + ' = <strong>' + acao.cura + '</strong>', tipo: 'disparo' }); } catch (e) {}
+      });
     });
   }
 
@@ -1648,9 +1687,11 @@
       quemFalta: quemFalta, aplicarLote: aplicarLote, por: c => { caixa = c || {}; }, esperando: esperandoAqui, tratar: tratarMinhaCaixa },
     _teste: { passa: passa, passouNoTeste: passouNoTeste },   // para os testes: o 20/1 natural (p. 221)
     _climaDaCaixa: () => Object.keys(caixa).filter(k => k.indexOf('clima-') === 0).map(k => caixa[k]),
-    abrirAjuda: abrirAjuda,
+    abrirAjuda: abrirAjuda, aliados: aliados, ajudar: ajudar,      // 🤝 a magia que ajuda (js/ficha.js)
+    _efeito: { popup: popupEfeito, texto: textoDaAcao },
     avisarTeste: avisarTeste,
     pilha: pilha,              // o convite do modo combate entra na mesma pilha (js/modo-combate.js)
+    avisoBreve: avisoBreve,    // 🔆 o bônus que um amigo lançou na sua ficha (js/ficha.js)
     _reacao: { mandarAvisos: mandarAvisos, usarNoAliado: usarNoAliado, receberReacao: receberReacao, voltaDaReacao: voltaDaReacao,
       pendentes: lerPendentes, somar: reacoesDosAliados, popupAviso: popupAvisoReacao },
     podeControlar: mando,

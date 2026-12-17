@@ -260,9 +260,15 @@
   }
 
   // ── O SELETOR / A OFICINA (o modal de criar) ─────────────────────
+  //  (17/12/2026) sem combate, as fichas da campanha: dava para lançar, mas não
+  //  para dizer em quem
   function combatentes() {
-    try { return (window.GA_Iniciativa && window.GA_Iniciativa.combatentes) ? window.GA_Iniciativa.combatentes() : []; }
-    catch (e) { return []; }
+    try {
+      const l = (window.GA_Iniciativa && window.GA_Iniciativa.combatentes) ? window.GA_Iniciativa.combatentes() : [];
+      if (l.length) return l;
+      const G = window.GA_Disparos;
+      return (G && G.aliados ? G.aliados() : []).map(a => ({ id: 'f_' + a.fichaId, nome: a.nome, tipo: 'jogador', fichaId: a.fichaId, uid: a.uid || '', criaturaId: '', morto: false }));
+    } catch (e) { return []; }
   }
   //  Casa um alvo SALVO de um efeito ao combatente de AGORA (por ficha,
   //  uid ou nome) — os ids da iniciativa mudam quando o combate é remontado.
@@ -659,23 +665,43 @@
   //  🎯 (17/12/2026) em vários de uma vez, cada um do seu lado: o «Mirar» do card
   //  da criatura (a Oração, as Ordens) e quem lança uma magia nos amigos. Cada
   //  alvo: { rel: 'aliado'|'inimigo', nome, fichaId, uid, criaturaId }
+  //  Lançada de novo por quem já a tinha nas mesmas criaturas, a magia RENOVA: a
+  //  antiga sai (magia não se acumula com ela mesma, p. 228). `d.troca`: os ids
+  //  que esta substitui de qualquer jeito (o poder de grupo com a lista mudada).
   function lancarEmVarios(d, lista, aoTerminar) {
     const alvos = {};
     (lista || []).forEach(a => {
-      const fid = String((a && a.fichaId) || ''), cid = String((a && a.criaturaId) || '');
-      if ((!fid && !cid) || (a.rel !== 'aliado' && a.rel !== 'inimigo')) return;
-      const x = { rel: a.rel, nome: String(a.nome || '').slice(0, 60), fichaId: fid, uid: String(a.uid || '') };
+      const fid = String((a && a.fichaId) || ''), cid = String((a && a.criaturaId) || ''), nome = String((a && a.nome) || '').slice(0, 60);
+      if ((!fid && !cid && !nome) || (a.rel !== 'aliado' && a.rel !== 'inimigo')) return;
+      const x = { rel: a.rel, nome: nome, fichaId: fid, uid: String(a.uid || '') };
       if (cid) x.criaturaId = cid;
-      alvos[((fid ? 'f_' : 'c_') + (fid || cid)).replace(/[.#$\[\]\/]/g, '_').slice(0, 92)] = x;
+      //  a linha escrita à mão na iniciativa não tem ficha nem card: vale o nome
+      alvos[(fid ? 'f_' + fid : cid ? 'c_' + cid : 'n_' + semAcento(nome)).replace(/[.#$\[\]\/\s]/g, '_').slice(0, 92)] = x;
     });
     if (!Object.keys(alvos).length) { if (aoTerminar) aoTerminar('sem alvo'); return ''; }
-    const id = 'eaf' + novoId().slice(2);
+    const id = 'eaf' + novoId().slice(2), de = String(d.de || meuNome() || 'alguém').slice(0, 60), nomeMg = String(d.nome || 'Magia').trim();
+    const saem = Object.keys(efeitos).filter(x => {
+      const ef = efeitos[x];
+      if ((d.troca || []).indexOf(x) >= 0) return true;
+      return /^eaf/.test(x) && !!ef && !!d.magia && String(ef.magia || '') === String(d.magia) && mesmoDe(ef, de.trim()) && String(ef.nome || '').trim() === nomeMg &&
+        Object.keys(ef.alvos || {}).every(k => Object.keys(alvos).some(n => mesmoAlvo(alvos[n], ef.alvos[k])));
+    });
     gravar(id, {
       nome: String(d.nome || 'Magia').slice(0, 60), bonus: String(d.bonus || '').slice(0, 240), contrario: String(d.contra || '').slice(0, 240),
       duracao: String(d.duracao || '').slice(0, 40), magia: String(d.magia || '').slice(0, 60), porTurno: '', porTurnoTipo: '',
-      de: String(d.de || meuNome() || 'alguém').slice(0, 60), autorUid: meuUid(), alvos: alvos, criadoEm: Date.now(),
-    }, aoTerminar);
+      de: de, autorUid: meuUid(), alvos: alvos, criadoEm: Date.now(),
+    }, err => {
+      //  a antiga só sai depois que a nova entrou
+      if (!err) saem.filter(x => x !== id).forEach(remover);
+      if (aoTerminar) aoTerminar(err);
+    });
     return id;
+  }
+  function mesmoAlvo(a, b) {
+    if (!a || !b) return false;
+    if (a.fichaId || b.fichaId) return !!a.fichaId && a.fichaId === b.fichaId;
+    if (a.criaturaId || b.criaturaId) return !!a.criaturaId && a.criaturaId === b.criaturaId;
+    return semAcento(a.nome || '') === semAcento(b.nome || '');
   }
   //  🧹 o fim da cena de quem lançou: os 🔆 de magia dele que duram a cena
   //  `de` é o nome do personagem que lançou (o do mapa também: o mestre grava

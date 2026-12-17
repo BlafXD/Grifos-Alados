@@ -10,8 +10,9 @@
 //      quem lança — e o alcance ampliado aumenta o círculo;
 //   2. 🎯 a área que a ficha manda leva o que a magia soma (com os
 //      aprimoramentos e a escolha), quem ela pega e quem fica de fora;
-//   3. 🔆 / ⚡ / ☐ eu também: o cartão lança sem o Owlbear — a janela já vem
-//      preenchida, o PM sai, a ✋ da sustentada fica ligada ao efeito;
+//   3. 🔥 / ☐ eu também: o cartão lança sem o Owlbear — a pessoal entra em você, a
+//      que ajuda abre a lista dos amigos (17/12/2026); o PM sai e a ✋ da sustentada
+//      fica ligada ao efeito;
 //   4. ⏳ o fim: a ✋ largada, o 🧹 de quem lançou e o fim do combate encerram;
 //   5. 🦉 o Owlbear: o 🔆 nasce com a área, a magia de alvo guarda quem pegou.
 const { test } = require('node:test');
@@ -26,21 +27,26 @@ let L = null;
 const logica = async () => (L = L || await import(pathToFileURL(path.join(raiz, 'owlbear/logica.js')).href));
 
 // ═══ A FICHA, com a tabela de efeitos e o 🔆 de verdade (sem mesa) ═══
-function ficha(magias, dados = {}) {
+//  os outros da mesa: dois amigos com ficha e uma criatura na luta
+const MUNDO = { amigos: [{ fichaId: 'b', uid: 'u2', nome: 'Bhardo' }, { fichaId: 'c', uid: 'u3', nome: 'Mara' }], criaturas: [{ id: 'l1', nome: 'Ogro', criaturaId: 'og1' }] };
+function ficha(magias, dados = {}, mundo = {}) {
   const pub = [], janelas = [];
   const window = { GA_esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
     GA_semAcento: semAcento, addEventListener() {}, GA_guardar() { return true; }, GA_Dados: {},
     GA_FichaMesa: { publicar() {}, guardarNaConta() {}, estado: () => ({}), porEnviar: () => null },
     GA_Rolagens: { publicar: e => { e.id = 'k' + pub.length; pub.push(json(e)); return 'ok'; }, emSegredo: () => false,
-      rolarEPublicar: expr => ({ total: 7, detalhe: expr }) } };
+      rolarEPublicar: expr => ({ total: 7, detalhe: expr }) },
+    GA_Disparos: { aliados: () => mundo.amigos || [], ajudar: () => Promise.resolve('') },
+    GA_AtaquesAlvo: { opcoes: () => mundo.criaturas || [], alvoDe: () => null, variosDe: () => [], definirVarios() {}, escolher() {}, marcarVarios() {} }, removeEventListener() {} };
   const el = () => ({ id: '', innerHTML: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {},
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, insertAdjacentHTML() {}, querySelector: () => null, querySelectorAll: () => [] });
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, insertAdjacentHTML() {}, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, contains: () => false, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }), focus() {} });
   const ctx = vm.createContext({ window, console, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, activeElement: null, createElement: el, body: el(), querySelector: () => null, querySelectorAll: () => [] },
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, confirm: () => true });
   //  o círculo máximo de quem lança vem das regras do gerador (como na página)
   for (const a of ['condicoes-data.js', 'magias-data.js', 'ficha-data.js', 'ficha-gerador.js', 'magias-efeitos-data.js', 'ficha.js', 'efeitos-area.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { owDaMagia, ampliarOw, pedidoAreaDaMagia, emDoisDe80, cartaoMagia, mirarNoOwlbear, pmAtual, pmDaMagia, largarNoMapa, defesa, sincronizarDeArea, aoClicar, gravarCampo, linhaEfeito, res: () => resultados }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { owDaMagia, ampliarOw, pedidoAreaDaMagia, emDoisDe80, cartaoMagia, mirarNoOwlbear, pmAtual, pmDaMagia, largarNoMapa, defesa, sincronizarDeArea, aoClicar, gravarCampo, linhaEfeito, res: () => resultados, cliqueNaListaDeAlvos, lista: () => _alvoCfg }; window.GA_Ficha = {');
     if (a === 'efeitos-area.js') s = s.replace('window.GA_EfeitosArea = {', 'window.__lido = () => { lidoDe = "@local"; }; window.GA_EfeitosArea = {');
     vm.runInContext(s, ctx, { filename: a });
   }
@@ -52,8 +58,10 @@ function ficha(magias, dados = {}) {
     magias: magias.map(m => mag(m.mid, m)) }, dados));
   const t = window.__t, f = window.GA_Ficha.minhasFichas()[0], M = window.GA_MAGIAS, E = window.GA_EfeitosArea, F = window.GA_Ficha;
   const i = mid => f.magias.findIndex(m => m.mid === mid), m = mid => f.magias[i(mid)];
-  const clicar = (acao, d) => t.aoClicar({ target: { closest: () => ({ dataset: Object.assign({ acao }, d) }) } });
-  return { t, f, M, E, F, w: window, pub, janelas, i, m, clicar, base: mid => M.find(x => x.id === mid) };
+  const clicar = (acao, d) => t.aoClicar({ target: { closest: () => ({ dataset: Object.assign({ acao }, d), getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }) }) } });
+  //  um botão da lista: o nome (`op`), o 🔥 (`ok`), o secundário (`sem`) ou o ✕ (`x`)
+  const naLista = q => t.cliqueNaListaDeAlvos({ target: { closest: () => ({ disabled: false, dataset: q.op ? { op: q.op } : {}, hasAttribute: n => !!q[n.replace('data-op-', '')] }) } });
+  return { t, f, M, E, F, w: window, pub, janelas, i, m, clicar, naLista, lista: t.lista, base: mid => M.find(x => x.id === mid) };
 }
 
 // ═══ 1. 👥 O GRUPO NO ALCANCE ═════════════════════════════════════
@@ -123,56 +131,76 @@ test('🎯 a lista da vez do mestre: a magia que soma vai com o número; a que p
   assert.deepEqual(lista(), [['Oração', '+2 em perícias, ataque e dano', 1, 0], ['Físico Divino', '+2 em Destreza', 0, 1]]);
 });
 
-// ═══ 3. O CARTÃO: 🔆 / ⚡ / ☐ eu também ═══════════════════════════════
-test('🔆 o cartão: o botão de quem recebe, o ⚡ da pessoal, a escolha e o «eu também»', () => {
-  const { t, f, m, i } = ficha([{ mid: 'bencao' }, { mid: 'armadura-arcana' }, { mid: 'fisico-divino' }, { mid: 'bola-de-fogo' }]);
+// ═══ 3. O CARTÃO: o 🔥 que entrega / ☐ eu também ══════════════════════
+test('🔥 o cartão: um 🔥 só para quem ajuda; o 🔆 fica na que depende do teste; a escolha e o «eu também»', () => {
+  const { t, f, m, i } = ficha([{ mid: 'bencao' }, { mid: 'armadura-arcana' }, { mid: 'fisico-divino' }, { mid: 'bola-de-fogo' }, { mid: 'ferver-sangue' }, { mid: 'curar-ferimentos' }]);
   const c = mid => t.cartaoMagia(f, m(mid), i(mid));
-  assert.match(c('bencao'), /data-acao="magia-quem"/);
-  assert.match(c('bencao'), /data-acao="magia-eu"[^>]*aria-pressed="false"/);
-  assert.match(c('armadura-arcana'), /data-acao="magia-em-mim"/);
-  assert.doesNotMatch(c('armadura-arcana'), /data-acao="magia-quem"/, 'a pessoal é em você');
+  assert.match(c('bencao'), /data-acao="gastar-magia"/);
+  assert.doesNotMatch(c('bencao'), /magia-quem|magia-em-mim/, 'quem recebe se marca no 🔥');
+  assert.match(c('bencao'), /class="[^"]*fi-mag-eu[^"]*"[^>]*data-acao="magia-eu"[^>]*aria-pressed="false"/);
+  assert.doesNotMatch(c('armadura-arcana'), /magia-em-mim|magia-quem/);
   assert.match(c('fisico-divino'), /data-campo="magias\.2\.esc"[\s\S]*— escolha —/);
   assert.doesNotMatch(c('bola-de-fogo'), /fi-mag-soma|magia-quem|magia-em-mim/, 'sem número na tabela: nada muda');
+  assert.match(c('ferver-sangue'), /data-acao="magia-quem"/, 'o número só vale para quem falha: o 🔆 continua');
+  assert.doesNotMatch(c('curar-ferimentos'), /data-acao="rolar-magia"/, 'a cura rola pelo 🔥');
+  assert.match(c('bola-de-fogo'), /data-acao="rolar-magia"/);
 });
 
-test('🔆 quem recebe: a janela vem preenchida, o PM sai ao criar, a ✋ fica ligada ao efeito', () => {
-  const { t, f, m, E, janelas, clicar, i } = ficha([{ mid: 'oracao' }, { mid: 'bencao' }, { mid: 'resistencia-a-energia', esc: 'fogo' }, { mid: 'fisico-divino', apr: [0] }]);
-  clicar('magia-quem', { i: String(i('oracao')) });
+test('🔥 quem recebe: a lista dos amigos, o PM ao confirmar, a ✋ ligada ao efeito', () => {
+  const { t, f, m, E, janelas, clicar, naLista, lista, i } = ficha([{ mid: 'oracao' }, { mid: 'bencao' }, { mid: 'resistencia-a-energia', esc: 'fogo' }, { mid: 'fisico-divino', apr: [0] }], {}, MUNDO);
+  const pm = t.pmAtual(f);
+  clicar('gastar-magia', { i: String(i('oracao')) });
+  let c = lista();
+  assert.deepEqual([c.titulo, c.sub, c.um, json(c.grupos.map(g => [g.rot, g.ops.map(o => o.nome)])), json(c.sel)],
+    ['🔮 Em quem?', 'Oração · 3 PM', false, [['Aliados', ['Você', 'Bhardo', 'Mara']], ['Inimigos', ['Ogro']]], ['eu', 'f:b', 'f:c', 'c:l1']]);
+  assert.match(c.nota(), /^Aliados: \+2 em perícias, ataque e dano · inimigos: −2 em perícias, ataque e dano\. Desmarque quem não está no alcance \(curto\)\.$/);
+  //  «mais opções»: a janela inteira do 🔆, preenchida como sempre foi
+  c.mais.find(x => x.rot === 'mais opções').fn();
   const p = janelas[0];
   assert.deepEqual([p.nome, p.magia, p.bonus, p.contra, p.duracao, p.pm, p.fora, json(p.marcar)],
     ['Oração', 'Oração', '+2 em perícias, ataque e dano', '−2 em perícias, ataque e dano', 'sustentada', 3, false, { jog: 'aliado', cri: 'inimigo' }]);
-  //  o 🔆 nasceu (aqui, à mão): o PM sai e a sustentada fica ligada a ele
-  E.criarDoMapa('eafOracao', { nome: 'Oração', bonus: p.bonus, contra: p.contra, alvos: {} });
-  const pm = t.pmAtual(f);
-  p.aoCriar('eafOracao', true);
-  const linha = f.condicoesLivres.find(c => c.tipo === 'sustentada');
-  assert.deepEqual([t.pmAtual(f), linha.texto, linha.magia, linha.ea], [pm - 3, 'Oração', true, 'eafOracao']);
+  assert.equal(t.pmAtual(f), pm, 'nada sai antes da confirmação');
+  naLista({ op: 'f:c' });                    // a Mara está longe
+  naLista({ ok: true });
+  const [id] = Object.keys(E.ativos()), ef = E.ativos()[id];
+  assert.deepEqual([ef.nome, ef.magia, ef.bonus, ef.contrario, ef.duracao, ef.de], ['Oração', 'Oração', '+2 em perícias, ataque e dano', '−2 em perícias, ataque e dano', 'sustentada', 'Aria']);
+  assert.deepEqual(json(Object.values(ef.alvos).map(a => [a.rel, a.nome])), [['aliado', 'Aria'], ['aliado', 'Bhardo'], ['inimigo', 'Ogro']]);
+  const linha = f.condicoesLivres.find(x => x.tipo === 'sustentada');
+  assert.deepEqual([t.pmAtual(f), linha.texto, linha.magia, linha.ea], [pm - 3, 'Oração', true, id]);
   //  ✋ largar encerra o efeito para todos
   t.largarNoMapa(f, [linha]);
-  assert.equal(E.ativos().eafOracao, undefined);
-  //  Bênção: quem lança fora, e só os aliados marcados; com o «eu também», dentro
-  clicar('magia-quem', { i: String(i('bencao')) });
-  assert.deepEqual([janelas[1].fora, json(janelas[1].marcar)], [true, { jog: 'aliado', cri: '' }]);
-  clicar('magia-eu', { i: String(i('bencao')) });
-  clicar('magia-quem', { i: String(i('bencao')) });
-  assert.deepEqual([m('bencao').eu, janelas[2].fora], [true, false]);
-  //  a de alvo: quem lança escolhe (ninguém marcado de antemão)
-  clicar('magia-quem', { i: String(i('resistencia-a-energia')) });
-  assert.deepEqual([janelas[3].bonus, json(janelas[3].marcar)], ['RD fogo 10', {}]);
-  //  sem a escolha, ou sem PM: não abre, e diz por quê
-  clicar('magia-quem', { i: String(i('fisico-divino')) });
-  assert.equal(janelas.length, 4);
-  assert.match(t.res()['magia:' + m('fisico-divino').id].erro, /escolha «Atributo»/);
+  assert.equal(E.ativos()[id], undefined);
+  //  Bênção: «seus aliados» — quem lança vem desmarcado, e marcar fica lembrado
+  clicar('gastar-magia', { i: String(i('bencao')) });
+  assert.deepEqual([json(lista().sel), lista().grupos.length], [['f:b', 'f:c'], 1], 'sem o lado dos inimigos: a Bênção não os toca');
+  naLista({ op: 'eu' }); naLista({ ok: true });
+  assert.equal(m('bencao').eu, true);
+  clicar('gastar-magia', { i: String(i('bencao')) });
+  assert.deepEqual(json(lista().sel), ['eu', 'f:b', 'f:c']);
+  naLista({ op: 'eu' }); naLista({ ok: true });
+  assert.equal(m('bencao').eu, undefined, 'desmarcar também');
+  //  lançada de novo nos mesmos: renova, não empilha
+  assert.equal(Object.values(E.ativos()).filter(x => x.nome === 'Bênção').length, 2, 'a 1ª (com a Aria) continua nela; a dos outros foi trocada');
+  //  a de alvo: um clique no nome escolhe e lança
+  clicar('gastar-magia', { i: String(i('resistencia-a-energia')) });
+  c = lista();
+  assert.deepEqual([c.um, json(c.sel), c.esc.v, c.esc.obriga], [true, [], 'fogo', false]);
+  naLista({ op: 'f:b' });
+  assert.equal(Object.values(E.ativos()).find(x => x.nome === 'Resistência a Energia').bonus, 'RD fogo 10');
+  //  sem a escolha, os nomes esperam; sem PM, nem abre, e diz por quê
+  clicar('gastar-magia', { i: String(i('fisico-divino')) });
+  assert.deepEqual([lista().esc.r, lista().esc.obriga, lista().esc.v], ['Atributo', true, '']);
+  naLista({ x: true });
   f.pm.atual = 0;
-  clicar('magia-quem', { i: String(i('oracao')) });
-  assert.equal(janelas.length, 4);
+  clicar('gastar-magia', { i: String(i('oracao')) });
+  assert.equal(lista(), null);
   assert.match(t.res()['magia:' + m('oracao').id].erro, /faltam PM/);
 });
 
 test('⚡ em você: o efeito entra na ficha e soma; a armadura vestida segura a Armadura Arcana', () => {
   const { t, f, E, clicar, i } = ficha([{ mid: 'armadura-arcana' }, { mid: 'campo-de-forca' }, { mid: 'vitalidade-fantasma' }]);
   const def = t.defesa(f), pm = t.pmAtual(f);
-  clicar('magia-em-mim', { i: String(i('armadura-arcana')) });
+  clicar('gastar-magia', { i: String(i('armadura-arcana')) });
   const ids = Object.keys(E.ativos());
   assert.equal(ids.length, 1);
   assert.match(ids[0], /^eaf/);
@@ -184,13 +212,13 @@ test('⚡ em você: o efeito entra na ficha e soma; a armadura vestida segura a 
   assert.equal(t.defesa(f), def + 2 + 3);
   //  PV temporários: o do livro, ou o rolado; magias não se acumulam (p. 228) — fica o maior
   f.pv.temp = 40;
-  clicar('magia-em-mim', { i: String(i('campo-de-forca')) });
+  clicar('gastar-magia', { i: String(i('campo-de-forca')) });
   assert.equal(f.pv.temp, 40);
   f.pv.temp = 0;
-  clicar('magia-em-mim', { i: String(i('campo-de-forca')) });
+  clicar('gastar-magia', { i: String(i('campo-de-forca')) });
   assert.equal(f.pv.temp, 30);
   f.pv.temp = 0;
-  clicar('magia-em-mim', { i: String(i('vitalidade-fantasma')) });
+  clicar('gastar-magia', { i: String(i('vitalidade-fantasma')) });
   assert.equal(f.pv.temp, 7, 'os 2d10 rolados (o dado de mentira dá 7)');
 });
 
@@ -199,7 +227,7 @@ test('⚡ em você: o efeito entra na ficha e soma; a armadura vestida segura a 
 test('⚡ em você numa ficha de OUTRA campanha (ou de nenhuma): soma do mesmo jeito, só pelo id', () => {
   const { t, f, E, clicar, i } = ficha([{ mid: 'armadura-arcana' }], { mesa: 'outra' });
   const def = t.defesa(f), pm = t.pmAtual(f);
-  clicar('magia-em-mim', { i: String(i('armadura-arcana')) });
+  clicar('gastar-magia', { i: String(i('armadura-arcana')) });
   t.sincronizarDeArea();
   assert.deepEqual([t.defesa(f), t.pmAtual(f)], [def + 5, pm - 1], 'a lista lida é a do navegador, e a ficha é da mesa «outra»');
   assert.equal(f.efeitosEmJogo[0].sala, '@local');
@@ -219,7 +247,7 @@ test('⚡ em você numa ficha de OUTRA campanha (ou de nenhuma): soma do mesmo j
 
 test('🧥 a armadura que cobre a Armadura Arcana: a linha diz por que não soma (ou quanto soma)', () => {
   const { t, f, clicar, i } = ficha([{ mid: 'armadura-arcana' }]);
-  clicar('magia-em-mim', { i: String(i('armadura-arcana')) });
+  clicar('gastar-magia', { i: String(i('armadura-arcana')) });
   t.sincronizarDeArea();
   const ef = f.efeitosEmJogo[0], linha = () => (/data-efj-arm>([^<]*)</.exec(t.linhaEfeito(f, ef, 0)) || [])[1] || '';
   assert.equal(linha(), '', 'sem armadura não há o que dizer');

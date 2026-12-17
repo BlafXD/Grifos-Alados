@@ -139,9 +139,10 @@
     (itens || []).forEach(x => { if (!x.acabou) ids[x.i] = 1; });
     const vale = e => e.i.some(i => ids[i]);
     //  cada lançamento de efeito (m:) e cada uso de poder (u:) tem o seu id: o
-    //  que não gastou PM conta por ele
+    //  que não gastou PM conta por ele. O poder de grupo tem os dois, e mudar
+    //  quem recebe refaz o m: sem ser outro uso
     const com = (e, p) => e.i.filter(i => i.indexOf(p) === 0).length;
-    const vezes = e => Math.max(1, e.x, com(e, 'm:'), com(e, 'u:'));
+    const vezes = e => Math.max(1, e.x, com(e, 'u:') || com(e, 'm:'));
     const usou = l.usou.filter(e => e.k !== 'item').map(e => ({ n: e.n, vale: vale(e),
       det: [e.em.length ? 'em ' + lista(e.em) : '', vezes(e) > 1 ? vezes(e) + ' vezes' : '', e.pm ? e.pm + ' PM' : ''].filter(Boolean).join(' · ') }));
     const veio = l.veio.map(e => ({ n: e.n, vale: vale(e), det: [e.de ? 'de ' + e.de : '', e.v].filter(Boolean).join(' · ') }));
