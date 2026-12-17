@@ -91,6 +91,7 @@ label.campo select { width: 100%; }
 /* ⚡ o resolver do mestre: a área com efeito na hora */
 .cartao--resolver { border: 1px solid color-mix(in srgb, var(--ruim) 60%, transparent); }
 .res-resumo { font-weight: 600; margin-top: 6px; }
+.res-escolhe { margin-top: 6px; font-style: italic; }
 .res-det { font-size: 12px; overflow-wrap: anywhere; }
 .res-lista { margin-top: 6px; }
 .res-linha { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--linha); }

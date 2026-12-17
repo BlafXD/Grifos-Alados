@@ -406,6 +406,11 @@
       //  teste; co: a condição de quem falha (o mestre aplica com um clique)
       if (a.sd) o.sd = 1;
       if (a.co) o.co = String(a.co).slice(0, 40);
+      //  (17/12/2026) o que sofre quem PASSA, quando o texto diz: tp, o dano
+      //  ("reduz para 3d12"); cp, a condição ("reduz para abalado")
+      const tp = n(a.tp, 1, 9999);
+      if (tp !== undefined) o.tp = tp;
+      if (a.cp) o.cp = String(a.cp).slice(0, 40);
     }
     return o;
   }
@@ -451,7 +456,10 @@
     if (o.area) lin.area = o.area;
     if (o.fimArea) lin.fimArea = o.fimArea;
     if (o.doMapa) lin.doMapa = true;
-    if (o.alvo && o.atq) { lin.alvo = o.alvo; lin.atq = o.atq; }
+    //  🗡 (17/12/2026) o golpe escondido já entrou na fila do mestre: o que ele
+    //  resolveu não volta para lá só porque a rolagem foi revelada
+    const A = window.GA_AtaquesAlvo;
+    if (o.alvo && o.atq && !(A && A.resolvido && A.resolvido(id))) { lin.alvo = o.alvo; lin.atq = o.atq; }
     return b.ref('mesas/' + s + '/rolagens').push(lin).then(() => {
       delete revelando[id];
       if (Array.isArray(ocultas[s])) ocultas[s] = ocultas[s].filter(x => x.id !== id);

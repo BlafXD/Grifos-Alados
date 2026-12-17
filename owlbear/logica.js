@@ -236,7 +236,9 @@ export const CORES_AREA = Object.freeze({ ouro: '#ffd23f', vermelho: '#e5533d', 
 export const TESTES_AREA = Object.freeze({ fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' });
 //  os alcances do ⚡ da ficha (js/ficha.js, EFEITO_ALCANCES), menos "uma perícia"
 export const ALCANCES_MOD = Object.freeze({ tudo: 'perícias, ataque e dano', pericias: 'perícias', ataquedano: 'ataque e dano', defesa: 'Defesa', deslocamento: 'deslocamento' });
-export const QUEM_AREA = Object.freeze({ todos: 'Todos dentro', inimigos: 'Só os inimigos', aliados: 'Só os aliados' });
+//  `escolhe` (17/12/2026): a habilidade de um alvo, ou de até N. A forma é o
+//  ALCANCE dela, e quem é pego o mestre marca no ⚡
+export const QUEM_AREA = Object.freeze({ todos: 'Todos dentro', inimigos: 'Só os inimigos', aliados: 'Só os aliados', escolhe: 'Só quem o mestre marcar' });
 //  os mesmos tipos do 🎯 controlador do Grifos (js/disparos.js)
 export const TIPOS_DANO = Object.freeze(['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas']);
 const temChave = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
@@ -367,7 +369,15 @@ export const d20 = (rnd = Math.random) => 1 + Math.floor(rnd() * 20);
 
 // ── ⚡ RESOLVER A ÁREA NA HORA ────────────────────────────────────────
 //  Quem a área pega de saída, pelo "em quem" (todos, só inimigos, só aliados)
-export function pegaNaHora(rel, quem) { return quem === 'inimigos' ? rel === 'inimigo' : quem === 'aliados' ? rel === 'aliado' : true; }
+//  Na de escolher, só vem marcado quando não há escolha: um adversário só no
+//  alcance (ou, na cura, um aliado só).
+export function pegaNaHora(rel, quem, hora, dentro) {
+  if (quem === 'escolhe') {
+    const lado = hora && hora.cura && !hora.dano && !hora.cond ? 'aliado' : 'inimigo';
+    return rel === lado && (dentro || []).filter(x => x && x.rel === lado).length === 1;
+  }
+  return quem === 'inimigos' ? rel === 'inimigo' : quem === 'aliados' ? rel === 'aliado' : true;
+}
 //  T20 arredonda para baixo. Sem teste (ou não rolou ainda: null): o dano todo.
 export function danoSugerido(total, passou, regra) {
   const t = Math.max(0, Math.round(Number(total) || 0));
@@ -509,7 +519,11 @@ export function limparPedidoArea(ar) {
   if (ba) o.ba = ba;
   if (bi) o.bi = bi;
   if (ar.lq === 'inimigos' || ar.lq === 'aliados') o.lq = ar.lq;
-  for (const k of ['fx', 'au', 'fo']) if (ar[k] === 1 || ar[k] === true) o[k] = 1;
+  //  `bo` (17/12/2026): o alcance conta da BORDA de quem lança (as da criatura);
+  //  `es`: não é área, é escolher até N alvos no alcance
+  for (const k of ['fx', 'au', 'fo', 'bo']) if (ar[k] === 1 || ar[k] === true) o[k] = 1;
+  const es = inteiro(ar.es, 1, 20);
+  if (es) o.es = es;
   return o;
 }
 //  🎯 A LISTA DA VEZ (03/12/2026, ideia 3): as magias de área da ficha, cada
@@ -537,8 +551,8 @@ export const MAX_CATALOGO = 24;
 export function detalhesDaMira(x) {
   const p = areaDoPedido(x);
   if (!p) return '';
-  const h = p.hora || {}, l = [textoDaForma(p.forma, p.m, p.n).replace(/ de (?=\d)/, ' ').replace(/ de (?:raio|lado)$/, '')];
-  if (p.alcance) l.push(p.alcance === 'pessoal' ? 'em quem lança' : 'alcance ' + String(ALCANCES_AREA[p.alcance]).split(' (')[0].toLowerCase());
+  const h = p.hora || {}, l = [p.es ? textoDosAlvos(p.es) + ' a até ' + fmtMetros(p.m) : textoDaForma(p.forma, p.m, p.n).replace(/ de (?=\d)/, ' ').replace(/ de (?:raio|lado)$/, '')];
+  if (p.alcance && !p.es) l.push(p.alcance === 'pessoal' ? 'em quem lança' : 'alcance ' + String(ALCANCES_AREA[p.alcance]).split(' (')[0].toLowerCase());
   if (h.dano) l.push(h.dano + (h.tipo ? ' ' + h.tipo : ''));
   if (h.cura) l.push('cura ' + h.cura);
   if (h.cond) l.push(h.cond);
@@ -548,6 +562,8 @@ export function detalhesDaMira(x) {
   if (p.du) l.push(String(DURACOES_AREA[p.du] || p.du).split(' (')[0].toLowerCase());
   return l.join(' · ');
 }
+//  quantos a habilidade pega: "1 alvo", "até 3 alvos" (20 = quantos quiser)
+export const textoDosAlvos = n => (n === 1 ? '1 alvo' : n >= 20 ? 'alvos à escolha' : 'até ' + n + ' alvos');
 //  ⟳ a área que caiu é de uma criatura e a habilidade dela tem limite de uso (a
 //  recarga do dragão, "uma vez por cena"): o mestre avisa o Grifos, que marca
 export function temLimite(a, mesa) {
@@ -563,7 +579,7 @@ export function areaDoPedido(ar) {
   const f = lerAreaTexto(p.a), res = lerResistencia(p.r);
   const alcance = saiDeQuemLanca(f.forma) ? '' : lerAlcanceTexto(p.al);
   const hora = limparHora({ dano: p.d || '', tipo: TIPOS_DANO.includes(p.ti) ? p.ti : '', cura: p.cu || '', cond: p.co || '',
-    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.lq || (p.d || p.co ? 'todos' : p.cu ? 'aliados' : 'todos') });
+    teste: res.teste, cd: p.cd, passou: res.passou, quem: p.es ? 'escolhe' : p.lq || (p.d || p.co ? 'todos' : p.cu ? 'aliados' : 'todos') });
   const o = { nome: p.n, quem: p.q || '', forma: f.forma, m: f.m, alcance, hora, du: lerDuracaoTexto(p.du) };
   if (f.n) o.n = f.n;
   if (f.alt) o.alt = f.alt;
@@ -571,7 +587,8 @@ export function areaDoPedido(ar) {
   //  ✨ (ideia 49) o 🔆 nasce com a área: o texto de cada lado e as marcas
   if (p.ba) o.bonus = p.ba;
   if (p.bi) o.contra = p.bi;
-  for (const k of ['fx', 'au', 'fo']) if (p[k]) o[k] = 1;
+  for (const k of ['fx', 'au', 'fo', 'bo']) if (p[k]) o[k] = 1;
+  if (p.es) o.es = p.es;
   //  a peça posta em cima de quem recebe (Físico Divino em um aliado): quem está
   //  debaixo dela recebe, seja ficha ou criatura — o lado é o do que ela faz
   if (p.fx && /^\s*\d+ cubos? de 1,5\s?m\b/i.test(p.a) && !p.ba !== !p.bi) o.lado = p.ba ? 'aliados' : 'inimigos';

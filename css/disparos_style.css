@@ -37,6 +37,11 @@
 .gd-linha { padding: 0.15rem 0; }
 .gd-linha-nome { font-weight: 600; margin-right: 0.3rem; }
 .gd-esperando { color: var(--text-dim); font-style: italic; }
+/* ✕ o mestre desiste do pedido (17/12/2026): um link na linha de quem ainda espera */
+.gd-cancelar { margin-left: 0.25rem; padding: 0.25rem 0.5rem; font: inherit; font-size: var(--fs-md); cursor: pointer; color: var(--carmim); background: none; border: 0; text-decoration: underline; text-underline-offset: 2px; }
+.gd-cancelar:hover { color: var(--ink); }
+.gd-cancelar:disabled { opacity: 0.55; cursor: default; }
+@media (max-width: 820px) { .gd-cancelar { min-height: 44px; } }
 .gd-ok { color: var(--verde-dark, var(--verde)); font-weight: 700; }
 .gd-falhou { color: var(--carmim); font-weight: 700; }
 .gd-aplicado { font-size: 0.85rem; color: var(--text-mid); }

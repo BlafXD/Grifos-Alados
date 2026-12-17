@@ -214,7 +214,7 @@ function religar() {
   if (s) { s.fechar(); s = null; }
   clearInterval(batida); mesa = null; chaveVez = ''; inicioVez = null;
   if (papel === 'GM') {
-    s = sessao(st => { mesa = st.estado === 'negado' ? null : st.mesa; avisoDoGrifos(); agendar(); });
+    s = sessao(st => { mesa = st.estado === 'negado' ? null : st.mesa; avisoDoGrifos(); miraDoGrifos(); agendar(); });
     if (s.st.cod) {
       const bate = () => marcarVisto(s.st).catch(() => {});
       bate(); batida = setInterval(bate, 30000);
@@ -389,6 +389,27 @@ function avisoDoGrifos() {
   if (!a || typeof a !== 'object' || !a.i || a.i === avisoVisto) return;
   avisoVisto = String(a.i);
   if (papel === 'GM' && Math.abs(Date.now() - (Number(a.em) || 0)) < 120000) OBR.notification.show('⚠ ' + String(a.t || '').slice(0, 180), 'WARNING').catch(() => {});
+}
+//  🎯 (17/12/2026, pedido dele) O «MIRAR NO OWLBEAR» do card da criatura: o
+//  mestre clicou lá, e aqui a mira da habilidade já começa no token dela. O
+//  pedido vem no resumo (`mi`) e vale dois minutos. Com dois mestres na sala, o
+//  segundo espera e não repete se a área já caiu.
+let miVista = '';
+async function miraDoGrifos() {
+  const mi = mesa && mesa.mi;
+  if (!mi || typeof mi !== 'object' || !/^[A-Za-z0-9]{1,30}$/.test(String(mi.i || '')) || mi.i === miVista) return;
+  miVista = mi.i;
+  if (papel !== 'GM' || Math.abs(Date.now() - (Number(mi.q) || 0)) > 120000) return;
+  const cr = mesa.criaturas && mesa.criaturas[mi.f], x = L.limparCatalogo(cr && cr.ar).find(y => y.i === mi.a), rq = 'mi' + mi.i;
+  if (!x) return;
+  try {
+    const gms = (await OBR.party.getPlayers()).filter(p => p.role === 'GM').map(p => p.id);
+    if (gms.some(id => id < OBR.player.id)) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (areasAgora.some(a => a.rq === rq)) return;
+    }
+  } catch (e) {}
+  pedidoDaFicha({ id: rq, ar: x, f: String(mi.f), t: 'c', cat: true }, true);
 }
 //  ✋ (04/12/2026, pedido dele) A SUSTENTADA QUE SAIU DO MAPA (🗑, duração,
 //  fim do combate, apagada à mão): a linha ✋ da ficha sai junto — senão o
@@ -763,7 +784,7 @@ async function pedidoDaFicha(r, forcar) {
   const cfg = { nome: p.nome, forma: p.forma, metros: p.m, cor: r.t === 'c' ? 'vermelho' : 'ouro', efeito: comEfeito ? 'novo' : '', lado: p.lado || (r.t === 'c' ? 'cr' : 'pj'),
     bonus: p.bonus || '', contra: p.contra || '', ma: null, mi: null, fx: !!p.fx, fora: !!p.fo,
     hora: p.hora, de: String((lig && lig.n) || p.quem || '').slice(0, 40), noToken: tok ? tok.id : null, presa: !!(p.au && tok), visivel: true,
-    alcance: p.alcance, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p, { fp: r.f || '', ft: r.t }), n: p.n || 0, alt: p.alt || null, du: p.du || '',
+    alcance: p.alcance, bo: !!p.bo, es: p.es || 0, rq: r.id, modelo: r.cat ? null : L.modeloDoPedido(p, { fp: r.f || '', ft: r.t }), n: p.n || 0, alt: p.alt || null, du: p.du || '',
     pm: p.pm || 0, fp: r.f || '', ft: r.t === 'c' ? 'c' : 'f', soVer: !!r.soVer };
   naFila(() => mirarNova(cfg, pedido));
 }

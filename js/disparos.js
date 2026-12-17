@@ -145,7 +145,7 @@
       const acao = acaoDoTeste(d);
       if (!(window.GA_Ficha && window.GA_Ficha.ehDaqui && window.GA_Ficha.ehDaqui(d.fichaId))) { avisarLonge(id, d, acao); return; }
       tratados.add('cons:' + id);
-      if (!acao.dano && !acao.condicao) {
+      if (!acao.dano && !acao.condicao && !acao.gastaPm) {
         reivindicar(id, 'aplicado', { em: Date.now(), msg: 'passou: nada acontece', danoPendente: false });
         return;
       }
@@ -165,12 +165,25 @@
       if (id.indexOf('longe:') === 0) { const dl = caixa[id.slice(6)]; if (!dl || dl.aplicado) { fecharCartao(c); delete abertos[id]; } return; }
       if (c._respondiAqui) return;
       const idReal = id.indexOf('sug:') === 0 ? id.slice(4) : id, dr = caixa[idReal];
-      if (id !== idReal) { if (!dr || dr.danoDecidido) { fecharCartao(c); delete abertos[id]; } return; }
-      if (!d || d.resposta || d.aplicado) { fecharCartao(c); delete abertos[id]; }
+      if (id !== idReal) {
+        if (!dr || (dr.danoDecidido && dr.danoDecidido.cancelado)) cancelado(id, c, 'O mestre retirou este dano: nada saiu da ficha.');
+        else if (dr.danoDecidido) { fecharCartao(c); delete abertos[id]; }
+        return;
+      }
+      if (!d && c.classList && c.classList.contains('gd-pop--rolagem')) cancelado(id, c, 'O mestre cancelou este pedido.');
+      else if (!d || d.resposta || d.aplicado) { fecharCartao(c); delete abertos[id]; }
     });
     pintarEspera();
   }
 
+  //  ✕ (17/12/2026) o mestre voltou atrás: o cartão diz isso e sai sozinho, em
+  //  vez de sumir da mão de quem ia clicar
+  function cancelado(id, c, txt) {
+    delete abertos[id];
+    c._respondiAqui = true;                          // o ✕ não pergunta "fechar sem rolar?"
+    c.innerHTML = '<p class="gd-pop-quem" role="status">' + esc(txt) + '</p>';
+    setTimeout(() => fecharCartao(c), 4000);
+  }
   // ── 💥 O QUE FICOU SEM DECISÃO (12/12/2026, ideia 50) ──────────────
   //  Da mesa dele: "o pop-up do dano só apareceu uma vez". O ✕ fechava o cartão
   //  sem decidir, e o dano só voltava no F5. Agora o que falta (o dano a aplicar,
@@ -251,6 +264,8 @@
     const acao = { porQue: (String(d.porQue || (d.alvo && d.alvo.rotulo) || 'Teste').slice(0, 60) + (passou ? ' — passou' : ' — falhou')).slice(0, 80) };
     if (n(c.dano)) { acao.dano = n(c.dano); if (c.tipoDano) acao.tipoDano = String(c.tipoDano).slice(0, 30); }
     if (c.condicao) acao.condicao = String(c.condicao).slice(0, 40);
+    //  (17/12/2026) e o PM que a habilidade tira (a Insanidade da Tormenta)
+    if (n(c.pm)) acao.gastaPm = n(c.pm);
     //  quem passou já recebe a metade pronta: o cartão diz de quanto, e não oferece
     //  o ½ de novo (12/12: "precisa do sopro pela metade do dano")
     const todo = n((d.seFalhar || {}).dano);
@@ -602,7 +617,7 @@
       //  🎯 com consequência (área do 🦉 mapa): diz já o que vem
       if (typeof d.cd === 'number' && (d.seFalhar || d.sePassar)) {
         const cc = (passa(total, d20, d.cd) ? d.sePassar : d.seFalhar) || {};
-        const partes = [cc.dano ? cc.dano + ' de dano' + (cc.tipoDano ? ' de ' + cc.tipoDano : '') + ' (sugestão)' : '', cc.condicao ? cc.condicao : ''].filter(Boolean);
+        const partes = [cc.dano ? cc.dano + ' de dano' + (cc.tipoDano ? ' de ' + cc.tipoDano : '') + ' (sugestão)' : '', cc.condicao ? cc.condicao : '', cc.pm ? '−' + cc.pm + ' PM' : ''].filter(Boolean);
         veredito += partes.length ? ' → ' + partes.join(' e ') : ' → nada acontece';
       }
       res.hidden = false;
@@ -860,6 +875,52 @@
     });
     return Object.keys(porLote).map(k => porLote[k]).sort((a, b) => b.em - a.em);
   }
+  // ── ✕ CANCELAR O PEDIDO (17/12/2026, pedido dele) ─────────────────
+  //  "Seria bom ter algo para o mestre cancelar o pedido do pop up aos jogadores."
+  //  Três coisas esperam o jogador: o teste a rolar e o "aplicar" que ainda não
+  //  chegou (saem da caixa dele) e o dano sugerido sem decisão (fica marcado como
+  //  retirado, e o resultado do teste continua na lista). O que já foi respondido
+  //  não se cancela: a transação confere na hora.
+  function oQueCancelar(d) {
+    if (!d || typeof d !== 'object') return '';
+    if (d.tipo === 'rolagem' && !(d.resposta && typeof d.resposta.total === 'number')) return 'pedido';
+    if (d.tipo !== 'rolagem' && d.tipo !== 'aplicar') return '';
+    if (d.aplicado) return d.aplicado.danoPendente && !d.danoDecidido ? 'dano' : '';
+    return d.tipo === 'aplicar' && !temXp(d) ? 'pedido' : '';      // o ⭐ XP tem o ↩ dele, no Grupo
+  }
+  const cancelados = new Set();
+  function cancelarPedido(uid, id) {
+    const b = db(), q = oQueCancelar((todas[uid] || {})[id]);
+    if (!b || !mando() || !q) return Promise.resolve(false);
+    const erro = e => { console.warn('[disparos] cancelar:', e && e.message); return false; }, caminho = base() + '/' + uid + '/' + id;
+    if (q === 'dano') return b.ref(caminho + '/danoDecidido').transaction(a => (a ? undefined : { valor: 0, cancelado: true, em: Date.now() })).then(r => !!(r && r.committed), erro);
+    return b.ref(caminho).transaction(d => (oQueCancelar(d) === 'pedido' ? null : undefined)).then(r => {
+      if (!r || !r.committed) return false;
+      cancelados.add(id);
+      b.ref('mesas/' + sala() + '/disparosCd/' + id).remove().catch(erro);
+      tirarAvisosDeReacao(b);
+      return true;
+    }, erro);
+  }
+  //  ⚡ o aviso que os aliados com reação receberam desses testes sai junto
+  function tirarAvisosDeReacao(b) {
+    const patch = {};
+    Object.keys(todas).forEach(u => Object.keys(todas[u] || {}).forEach(i => {
+      const d = todas[u][i], r = d && d.tipo === 'efeito' && !d.resposta && d.acao && d.acao.reacao, al = (r && r.alvos) || {};
+      const ps = Object.keys(al).map(k => al[k] && al[k].p).filter(Boolean);
+      if (ps.length && ps.every(p => cancelados.has(p))) patch[u + '/' + i] = null;
+    }));
+    if (Object.keys(patch).length) b.ref(base()).update(patch).catch(e => console.warn('[disparos] aviso de reação:', e && e.message));
+  }
+  function abertosDoLote(lote) {
+    const out = [];
+    Object.keys(todas).forEach(u => Object.keys(todas[u] || {}).forEach(i => { const d = todas[u][i]; if (d && d.lote === lote && oQueCancelar(d)) out.push([u, i]); }));
+    return out;
+  }
+  //  tudo o que ainda espera alguém de um pedido; devolve quantos saíram
+  function cancelarLote(lote) { return Promise.all(abertosDoLote(String(lote || '')).map(x => cancelarPedido(x[0], x[1]))).then(l => l.filter(Boolean).length); }
+  const btCancelar = (d, rot) => ' <button type="button" class="gd-cancelar" data-gd-cancelar="' + esc(d.uid + '/' + d.id) + '" aria-label="' + esc(rot + ' de ' + (d.fichaNome || 'ficha')) + '">' + esc(rot.split(' ')[0].toLowerCase()) + '</button>';
+
   function cdDe(d) {
     if (typeof d.cd === 'number') return d.cd;
     const s = cds[d.id];
@@ -881,18 +942,18 @@
         const ap = l.aplicados.filter(a => a.fichaId === d.fichaId).concat(auto && d.aplicado ? [Object.assign({}, d, { acao: acaoDoTeste(d) })] : []).map(a => {
           const partes = [];
           if (a.aplicado && a.aplicado.msg) partes.push('🌀 ' + a.aplicado.msg);
-          if (a.acao && a.acao.dano) partes.push(a.danoDecidido ? (a.danoDecidido.valor ? '💥 aplicou ' + a.danoDecidido.valor + ' de ' + a.acao.dano + ' sugeridos' : '💥 não aplicou os ' + a.acao.dano + ' sugeridos') : '💥 ' + a.acao.dano + ' sugeridos — esperando o jogador');
+          if (a.acao && a.acao.dano) partes.push(a.danoDecidido ? (a.danoDecidido.cancelado ? '💥 retirado por você' : a.danoDecidido.valor ? '💥 aplicou ' + a.danoDecidido.valor + ' de ' + a.acao.dano + ' sugeridos' : '💥 não aplicou os ' + a.acao.dano + ' sugeridos') : '💥 ' + a.acao.dano + ' sugeridos — esperando o jogador');
           return partes.join(' · ') || (a.aplicado ? '✔ recebido' : '⏳ a caminho');
         }).join(' · ');
-        let estado = '<span class="gd-esperando">⏳ esperando o jogador rolar</span>';
+        let estado = '<span class="gd-esperando">⏳ esperando o jogador rolar</span>' + btCancelar(d, 'Cancelar o pedido');
         if (r && typeof r.total === 'number') {
           const passou = cd == null ? null : passa(r.total, r.d20, cd);
           estado = '<strong>' + r.total + '</strong> <small>(' + r.d20 + ' ' + sinal(r.bonus || 0) + (r.extra ? ' ' + sinal(r.extra) : '') + ')</small> ' +
             (passou === null ? '' : passou ? '<span class="gd-ok">✔ passou</span>' : '<span class="gd-falhou">✖ falhou</span>');
         }
-        return `<li class="gd-linha"><span class="gd-linha-nome">🧑 ${esc(d.fichaNome || 'ficha')}</span> ${estado}${ap ? ' <span class="gd-aplicado">' + esc(ap) + '</span>' : ''}</li>`;
+        return `<li class="gd-linha"><span class="gd-linha-nome">🧑 ${esc(d.fichaNome || 'ficha')}</span> ${estado}${ap ? ' <span class="gd-aplicado">' + esc(ap) + '</span>' : ''}${l.aplicados.filter(a => a.fichaId === d.fichaId).concat(auto ? [d] : []).filter(a => a.resposta || a.tipo === 'aplicar').filter(oQueCancelar).map(a => btCancelar(a, 'Retirar o dano')).join('')}</li>`;
       }).join('');
-      const resp = l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number').length;
+      const resp = l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number').length, faltaRolar = l.itens.length - resp;
       const rolou = l.itens.filter(d => d.resposta && typeof d.resposta.total === 'number');
       const passaram = cd == null ? [] : rolou.filter(d => passa(d.resposta.total, d.resposta.d20, cd)).map(d => d.fichaNome);
       const falharam = cd == null ? [] : rolou.filter(d => !passa(d.resposta.total, d.resposta.d20, cd)).map(d => d.fichaNome);
@@ -903,10 +964,10 @@
       return `
         <div class="gd-lote" data-gd-lote="${esc(l.id)}">
           <p class="gd-lote-cab"><strong>${esc((primeiro.alvo && primeiro.alvo.rotulo) || 'Teste')}</strong> · CD ${cd == null ? '?' : cd}${typeof primeiro.cd === 'number' ? ' (revelada)' : ' (secreta)'}
-            ${primeiro.motivo ? ' · ' + esc(primeiro.motivo) : ''} <small>${resp}/${l.itens.length} rolaram</small></p>
+            ${primeiro.motivo ? ' · ' + esc(primeiro.motivo) : ''} <small>${resp}/${l.itens.length} rolaram</small>${faltaRolar > 1 ? ' <button type="button" class="gd-cancelar" data-gd-cancelar-lote="' + esc(l.id) + '">cancelar para quem falta (' + faltaRolar + ')</button>' : ''}</p>
           <ul class="gd-linhas">${linhas}</ul>
           ${resumo}
-          ${auto ? `<p class="gd-mini">⚡ Este teste veio do 🦉 Owlbear com a consequência pronta: a ficha de cada um aplica sozinha ao rolar (o dano chega como sugestão).</p>` : `
+          ${auto ? `<p class="gd-mini">⚡ Este teste já leva a consequência: a ficha de cada um aplica sozinha ao rolar (o dano chega como sugestão).</p>` : `
           <div class="gd-aplicar">
             ${sg.de ? `<p class="gd-mini gd-sugestao">🐉 Sugerido por ${esc(sg.de)}: confira antes de aplicar.</p>` : ''}
             <span class="gd-aplicar-tit">💥 Dano</span>
@@ -1150,6 +1211,9 @@
       if (sp) return nivelAoVivo([fichaDoAlvo(sp.dataset.ficha)].filter(Boolean), null, true);
       const cl = e.target.closest('[data-gd-clima]');
       if (cl) return enviarClima(el, cl.dataset.gdClima === 'normal');
+      const cn = e.target.closest('[data-gd-cancelar]'), cl1 = e.target.closest('[data-gd-cancelar-lote]');
+      if (cn) { cn.disabled = true; const p = cn.dataset.gdCancelar.split('/'); return void cancelarPedido(p[0], p[1]).then(avisar); }
+      if (cl1) { cl1.disabled = true; return void cancelarLote(cl1.dataset.gdCancelarLote).then(avisar); }
       const ap = e.target.closest('[data-gd-aplicar]');
       if (ap) {
         const deNovo = ap.dataset.gdTodosDeNovo === '1';
@@ -1398,6 +1462,42 @@
     return (f.nome || 'a ficha') + ': enviado' + (acao.dano ? ' (o jogador confere o dano' + (acao.tipoDano ? ' de ' + acao.tipoDano : '') + ' e a RD)' : '');
   }
 
+  // ═══ 🎯 O TESTE COM CONSEQUÊNCIA, PEDIDO PRONTO (17/12/2026) ═══════
+  //  Nasceu no ⚡ resolver do Owlbear (02/12) e agora serve também o «Mirar» do
+  //  card da criatura: o jogador recebe o pop-up de sempre, com a CD à vista,
+  //  rola com o bônus da ficha dele, e a própria ficha aplica o que vier.
+  //  `x`: { teste, cd, porQue, lote, falha, passa }, e `falha`/`passa` dizem o
+  //  que cada resultado traz: { dano, tipoDano, condicao, pm }. O dano chega
+  //  como SUGESTÃO (ele confere a RD). Devolve { id, txt } ou null.
+  function consequencia(c) {
+    const n = v => Math.max(0, Math.min(9999, Math.round(Number(v) || 0))), o = {};
+    if (c && n(c.dano)) { o.dano = n(c.dano); if (c.tipoDano) o.tipoDano = String(c.tipoDano).slice(0, 30); }
+    if (c && c.condicao) o.condicao = String(c.condicao).slice(0, 40);
+    if (c && n(c.pm)) o.pm = n(c.pm);
+    return Object.keys(o).length ? o : null;
+  }
+  const textoDaConsequencia = c => !c ? 'nada' : [c.dano ? c.dano + ' de dano' + (c.tipoDano ? ' de ' + c.tipoDano : '') : '', c.condicao || '', c.pm ? '−' + c.pm + ' PM' : ''].filter(Boolean).join(' e ');
+  function pedirTeste(f, x) {
+    const b = db(), t = x && Object.prototype.hasOwnProperty.call(RESIST, x.teste) ? x.teste : '';
+    if (!b || !mando() || !f || !f.id || !f.dono || !t) return null;
+    const cd = Math.max(1, Math.min(99, Math.round(Number(x.cd) || 0))), sf = consequencia(x.falha), sp = consequencia(x.passa), porQue = String(x.porQue || 'Teste').slice(0, 60);
+    const passou = sp ? (sf && sp.dano && !sp.condicao && !sp.pm ? String(sp.dano) : textoDaConsequencia(sp)) : sf && !sf.dano && sf.condicao ? 'sem ' + sf.condicao : 'nada';
+    const id = novoId(), d = {
+      tipo: 'rolagem', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(),
+      lote: String(x.lote || novoId()).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40),
+      fichaId: String(f.id), fichaNome: String(f.nome || '').slice(0, 80),
+      alvo: { tipo: 'pericia', chave: t, rotulo: RESIST[t] }, cd: cd,
+      motivo: (porQue + ' — falhou: ' + (sf ? textoDaConsequencia(sf) : 'o efeito') + ' · passou: ' + passou).slice(0, 160), porQue: porQue,
+    };
+    if (sf) d.seFalhar = sf;
+    if (sp) d.sePassar = sp;
+    b.ref(base() + '/' + f.dono + '/' + id).set(d)
+      //  ⚡ (15/12/2026, ideia 36) os aliados com reação ficam sabendo do teste
+      .then(() => avisarTeste({ uid: f.dono, fichaId: f.id, fichaNome: f.nome, id: id, tipo: 'pericia', chave: t, cd: cd, lote: d.lote }))
+      .catch(e => console.warn('[disparos] teste:', e && e.message));
+    return { id: id, txt: RESIST[t] + ' CD ' + cd };
+  }
+
   // ═══ ⭐ O XP DO MESTRE (08/12/2026, ideia 6) ══════════════════════
   //  Quem dá é o 👥 Grupo (js/grupo.js); a conta (ND × 1.000, dividido…) é
   //  dele. Aqui só o caminho: uma linha por ficha na caixa do dono, com o
@@ -1540,7 +1640,8 @@
   // ═══ INÍCIO ═══════════════════════════════════════════════════════
   window.GA_Disparos = {
     abrirControlador: abrirControlador,
-    mandarAplicar: mandarAplicar,
+    mandarAplicar: mandarAplicar, pedirTeste: pedirTeste, cancelarLote: cancelarLote,
+    _cancelar: { oQue: oQueCancelar, um: cancelarPedido, por: t => { todas = t || {}; }, html: () => htmlRespostas() },
     darXp: darXp, xpDados: xpDados, cancelarXp: cancelarXp,
     _xp: { temXp: temXp, xpPendente: xpPendente, patchDeLimpar: patchDeLimpar },
     _dano: { acaoDoTeste: acaoDoTeste, textoDaPrevia: textoDaPrevia, textoDoTeste: textoDoTeste, textoDaEspera: textoDaEspera, oQueVem: oQueVem,

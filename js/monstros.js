@@ -665,6 +665,7 @@
       cr.magiasHtml = umaLinhaPorHabilidade(cr.magiasHtml);
       cr.espacamentoHabilidadesV2 = true;
     }
+    separarHabilidadesDasMagias(cr);
     // montaria opcional da criatura (com nível de parceiro)
     if (!cr.montaria || typeof cr.montaria !== 'object') cr.montaria = { chave: '', nivel: 'iniciante' };
     if (typeof cr.montaria.chave !== 'string') cr.montaria.chave = '';
@@ -4178,6 +4179,7 @@
               <div class="mz-ataques mz-magias-caixa" contenteditable="true" spellcheck="true"
                    data-ph="• Bola de Fogo (Padrão, 5 PM) Esfera incandescente explode… (Ref reduz à metade)"
                    data-campo="magias" ${ds}>${cr.magiasHtml || ''}</div>
+              ${blocoMirar(cr, ds, true)}
             </div>
           </div>`;
   }
@@ -4609,6 +4611,7 @@
             <div class="mz-ataques" contenteditable="true" spellcheck="false"
                  data-campo="ataques" ${ds}>${cr.ataques || ''}</div>
             ${blocoAtaqueBotoes(cr, ds, si)}
+            ${blocoMirar(cr, ds, false)}
             ${blocoNaoProntas(cr, ds)}
             ${blocoInvocar(cr, ds)}
           </div>
@@ -5216,6 +5219,20 @@
       if (!cr.areaNao.length) delete cr.areaNao;
       salvar(); render(); avisarLuta(); return;
     }
+    //  🎯 (17/12/2026) mirar uma habilidade ou magia dela, direto do card
+    if (acao === 'mirar-hab') {
+      const cr = pegarCriatura(alvo), M = window.GA_MiraCriatura;
+      if (cr && M) M.abrir({ id: cr.id, i: Number(alvo.dataset.i) || 0, aoFeito: (m, lote) => { recadoMira[cr.id] = { t: m, lote: lote }; render(); } });
+      return;
+    }
+    //  ✕ (17/12/2026) o teste ou o dano que ainda espera na tela de um jogador volta atrás
+    if (acao === 'mirar-cancelar') {
+      const cr = pegarCriatura(alvo), rc = cr && recadoMira[cr.id], G = window.GA_Disparos;
+      if (!rc || !rc.lote || !G || !G.cancelarLote) return;
+      G.cancelarLote(rc.lote).then(n => { recadoMira[cr.id] = { t: rc.t + (n ? ' · cancelado para ' + n : ' · ninguém mais esperava: nada foi cancelado'), lote: '' }; render(); });
+      return;
+    }
+    if (acao === 'mirar-recado-x') { const cr = pegarCriatura(alvo); if (cr) { delete recadoMira[cr.id]; render(); } return; }
     //  ⟳ (12/12/2026, ideia 51) a habilidade descarregada volta, direto do card
     if (acao === 'recarregar-hab') {
       const cr = pegarCriatura(alvo);
@@ -6672,6 +6689,10 @@
   // encontra o índice de uma âncora (regex) no texto; -1 se não houver
   function _idx(txt, re) { const m = txt.match(re); return m ? m.index : -1; }
 
+  //  o parêntese da execução de uma habilidade: "(Livre, 1 PM, sustentada)". A
+  //  Recarga fica de fora: ela FECHA a habilidade de cima, não abre texto
+  const RE_SO_EXECUCAO = /(?:^|[^a-zà-ú])(?!Recarga\b)[A-ZÀ-Ý][^\s(]*\s*\((?:Livre|Padr[ãa]o|Rea[çc][ãa]o|Movimento|Completa|Reativa|\d+\s*PM)\b[^()]*\)$/i;
+
   // dá uma quebra de linha antes de marcadores e de "Habilidade (execução)"
   function _formatarAtaques(bloco) {
     let t = ' ' + bloco.trim();
@@ -6687,16 +6708,21 @@
     t = t.replace(/([.)!?])\s+(Magias\b)/g, '$1\n$2');
     // "Nome Da Habilidade (Livre/Padrão/Reação/…)" -> quebra antes (ancorada em pontuação,
     // para não quebrar no meio de nomes de duas palavras como "Agarrar Aprimorado")
-    t = t.replace(/([.)!?])\s+(?=[A-ZÀ-Ý][^.•()\n]{0,44}\((?:Livre|livre|Padr[ãa]o|Rea[çc][ãa]o|Movimento|movimento|Completa|Reativa|\d+\s*PM)\b)/g, '$1\n');
+    t = t.replace(/([.)!?])\s+(?=[A-ZÀ-Ý][^.•()\n]{0,44}\((?:[Ll]ivre|[Pp]adr[ãa]o|[Rr]ea[çc][ãa]o|[Mm]ovimento|[Cc]ompleta|[Rr]eativa|\d+\s*PM)\b)/g, '$1\n');
     // "…até o fim da cena. Sensibilidade ao Sol Quando exposto…" — nem toda
     // habilidade traz a execução entre parênteses. Nome de habilidade é
     // Título Em Maiúsculas (duas palavras ou mais, ligadas por de/a/com…);
     // frase comum começa com artigo ou pronome em minúscula logo depois
     // ("Uma criatura que…"), e por isso não quebra. O artigo de uma letra
     // fica de fora porque "A vítima fica…" é continuação, não habilidade.
+    //  (17/12/2026, ideia 61) logo depois do parêntese da execução vem o TEXTO
+    //  dela: «Táticas Supremas (Movimento) Von Krauser grita ordens…» virava uma
+    //  habilidade «Von», e a de verdade ficava sem texto. E «Alenn Toren só pode
+    //  usar esta habilidade…» é o fim da habilidade de cima
     t = t.replace(
       /([.)!?])\s+(?=(?!A\s|O\s|E\s)[A-ZÀ-Ý][^\s.•()]*(?:\s+(?:d[aeoi]s?|[ao]s?|à|ao|aos|e|com|em|no|na|nos|nas|por|para))*\s+[A-ZÀ-Ý])/g,
-      '$1\n');
+      (tudo, p1, pos) => (p1 === ')' && RE_SO_EXECUCAO.test(t.slice(Math.max(0, pos - 90), pos + 1)) ? tudo : p1 + '\n'));
+    t = t.replace(/\n(?=[A-ZÀ-Ý][^\n•✦(.]{1,50} só pode (?:usar|ser usad[ao])\b)/g, ' ');
     // habilidade que abre com reticências: "…Para Morrer!" é o par da
     // piada "Burro Demais…" do ogro, e é habilidade separada
     t = t.replace(/([.!?])\s+(?=(?:\.\.\.|…)\s*[A-ZÀ-Ý])/g, '$1\n');
@@ -6758,11 +6784,52 @@
     if (i < 0 || !temBullet(linhas.slice(i + 1))) {
       return { ataques: texto, cab: '', magias: '' };
     }
+    const depois = linhas.slice(i + 1), fim = fimDasMagias(depois);
     return {
-      ataques: linhas.slice(0, i).concat(antes ? [antes] : []).join('\n').trim(),
+      ataques: linhas.slice(0, i).concat(antes ? [antes] : [], depois.slice(fim)).join('\n').trim(),
       cab:     linhas[i].trim().replace(RE_CAB_MAGIAS, '').replace(/\s*\.\s*$/, '').trim(),
-      magias:  linhas.slice(i + 1).join('\n').trim(),
+      magias:  depois.slice(0, fim).join('\n').trim(),
     };
+  }
+  //  🐉 (17/12/2026, da mesa dele: «Sopro e Varrer não são MAGIA! E estão dentro
+  //  da lista de magia») O livro não fecha a lista: depois da última magia vêm o
+  //  Sopro, a Recarga e o Varrer dos dragões, o Filactério do lich, a Voz Mítica…
+  //  Devolve onde elas começam (o fim da lista, quando não há): a primeira linha
+  //  sem • depois da última magia que abre uma habilidade. O que vem sem • no
+  //  MEIO da lista é a continuação da magia de cima e fica («Recebe RD 5 até o
+  //  final da cena.»). Nas 680 fichas: 24 linhas saem, em 15 fichas; 2 ficam.
+  function fimDasMagias(linhas) {
+    let u = -1;
+    linhas.forEach((l, k) => { if (/^\s*[•·]/.test(l)) u = k; });
+    if (u < 0) return linhas.length;
+    for (let k = u + 1; k < linhas.length; k++) if (_abreHabilidade(linhas[k])) return k;
+    return linhas.length;
+  }
+  function _abreHabilidade(l) {
+    const s = String(l || '').trim();
+    if (/^✦/.test(s)) return true;
+    const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)/.exec(s);
+    if (cab && /^[A-ZÀ-Ý]/.test(s) && /\b(?:livre|padr[ãa]o|rea[çc][ãa]o|movimento|completa|rodadas?)\b/i.test(cab[2])) return true;
+    return !!nomeSemPonto(s) || /^[A-ZÀ-Ý][^.()]{1,48}\.\s+[A-ZÀ-Ý]/.test(s);
+  }
+  //  A ficha que já estava na cena (o bloco guardado com o Sopro dentro das
+  //  magias): as habilidades de depois passam para a caixa de cima, uma vez só
+  //  (a marca `magiasSeparadasV1`). Só mexe quando as marcas do texto fecham dos
+  //  dois lados do corte: com um grifo aberto no meio, fica como está.
+  function separarHabilidadesDasMagias(cr) {
+    if (cr.magiasSeparadasV1) return;
+    cr.magiasSeparadasV1 = true;
+    const h = String(cr.magiasHtml || '');
+    if (!/[•·]/.test(h)) return;
+    const ped = h.split(/<br\s*\/?>/i), txt = ped.map(p => textoDasLinhas(p).join(' '));
+    const fim = fimDasMagias(txt);
+    if (fim >= ped.length) return;
+    const fecha = l => { const x = l.join(' '); return (x.match(/<[a-z][^>]*>/gi) || []).length === (x.match(/<\/[a-z]+>/gi) || []).length; };
+    const ficam = ped.slice(0, fim), saem = ped.slice(fim);
+    if (!fecha(ficam) || !fecha(saem)) return;
+    cr.magiasHtml = umaLinhaPorHabilidade(ficam.join('<br>'));
+    cr.magias = textoDasLinhas(cr.magiasHtml).join('\n');
+    cr.ataques = anexarLinhaRica(cr.ataques, umaLinhaPorHabilidade(saem.join('<br>')));
   }
 
   // texto -> HTML (escapado, com <br>). Marca termos de regra (condições
@@ -9133,52 +9200,210 @@
       .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
     return t.split(/\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   }
-  //  `magia`/`cabMag`: a linha é do bloco das magias (a CD dela é a do cabeçalho)
-  function areaDaLinha(linha, magia, cabMag) {
-    const s = String(linha || '').replace(/^[•·\-–]\s*/, '');
-    const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s);
-    const nome = cab ? cab[1].trim() : (/^([^.]{2,50})\.\s/.exec(s) || [])[1];
-    if (!nome) return null;
-    const meta = cab ? cab[2] : '', corpo = cab ? cab[3] : s;
-    const num = v => String(v).replace(',', '.');
-    let a = '', x, al = '';
-    if ((x = /\bcone de (\d+(?:,\d+)?)\s*m\b/i.exec(corpo))) a = 'cone de ' + num(x[1]) + 'm';
-    else if ((x = /\blinha de (\d+(?:,\d+)?)\s*m\b/i.exec(corpo))) a = 'linha de ' + num(x[1]) + 'm';
+  //  O nome, o parêntese e o texto de uma linha. Sem parêntese nem ponto depois
+  //  do nome (o PDF perde o ponto), o nome são as palavras com maiúscula do começo.
+  //  null: a linha não abre habilidade nenhuma
+  function partesDaLinha(s) {
+    const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s), ponto = /^([^.(]{2,50})\.\s+(.+)$/.exec(s);
+    if (cab && cab[3].replace(/[.\s]/g, '')) return { n: cab[1].trim(), m: cab[2].trim(), t: cab[3].trim() };
+    if (ponto) return { n: ponto[1].trim(), m: '', t: ponto[2].trim() };
+    const nm = nomeSemPonto(s);
+    return nm ? { n: nm.replace(/:$/, ''), m: '', t: s.slice(nm.length).trim() } : null;
+  }
+  //  🎯 A ÁREA DITA NO TEXTO (refeita em 17/12/2026, pedido dele: "quero que em
+  //  TODAS as fichas do livro tenham o botão de mirar"). Das 680 fichas, 349 linhas
+  //  com cara de área não eram lidas: "em um raio de 6m", "cubo de 9m", a aura de
+  //  30m, as criaturas adjacentes, o alcance longo e os nomes sem ponto do PDF.
+  //  Devolve { a, al, bo }: `bo` = medida a partir da BORDA de quem usa (alcance e
+  //  adjacente contam do espaço da criatura, não do meio dela).
+  const GENTE = '(?:(?:criaturas(?: e objetos)?|inimigos|aliados|seres|alvos|personagens|participantes|subordinados|animais|humanoides|oponentes|orcs|goblins)'
+    + '|(?:cada|qualquer|tod[ao]|uma) (?:outr[ao] )?(?:criatura|inimigo|aliado|ser|alvo|personagem|animal|humanoide|oponente))';
+  const RE_ADJ = new RegExp('\\b' + GENTE + '(?: e objetos)?[^.;]{0,30}?\\badjacentes?\\b', 'i');
+  const RE_ATE = new RegExp('\\b' + GENTE + '\\b[^.;]{0,25}?\\ba (?:at[ée] )?(\\d+(?:,\\d+)?)\\s*m\\b', 'i');
+  const RE_NO_ALCANCE = new RegExp('\\b' + GENTE + '\\b[^.;]{0,60}?\\bem alcance (curto|m[eé]dio|longo)\\b', 'i');
+  //  "uma criatura em alcance médio" é um alvo só; "uma criatura que comece seu
+  //  turno em alcance curto" é a área de quem está perto
+  const UM_ALVO = /\b(?:uma?|outra?|at[ée] \S+|\d+|duas|dois|tr[êe]s|quatro|cinco|seis|oito|dez|essa|esta|cada um d[ao]s) (?:[úu]nic[ao] |outras? )?(?:criaturas?|alvos?|inimigos?|aliados?|seres?|anima(?:l|is)|humanoides?|personage(?:m|ns)|oponentes?)\b(?! que (?:comec|inici|entr|termin|est))/i;
+  const ATINGE = /\b(?:sofrem?|perdem?|recebem?|ganham?|curam?|recuperam?|caus(?:a|am|ando)|deixa(?:m|ndo)?|afeta(?:m|ndo)?|fi(?:ca|cam|que|quem)|(?:s[ãa]o|[ée]) (?:empurrad|puxad|arremessad|lan[çc]ad|expost)[ao]s?|deve(?:m)? (?:fazer|passar))\b/i;
+  //  a primeira vez que o texto fala de um GRUPO (e não de um alvo só)
+  function primeiroGrupo(re, t) {
+    const g = new RegExp(re.source, 'gi');
+    let x;
+    while ((x = g.exec(t))) {
+      if (!UM_ALVO.test(t.slice(Math.max(0, x.index - 14), x.index + x[0].length)) && !/\bentre criaturas\b/i.test(t.slice(Math.max(0, x.index - 8), x.index + 12))) return x;
+      g.lastIndex = x.index + 4;
+    }
+    return null;
+  }
+  //  🎯 QUANTOS ALVOS (17/12/2026) a que não é de área pega, e de que distância:
+  //  "até 10 criaturas em alcance médio", "uma criatura adjacente", "dois alvos a
+  //  até 3m". A que vem com o golpe ("Se acertar, a vítima…") não tem alcance
+  //  próprio. Devolve { n (0 = quantas quiser), m } ou null.
+  const QUANTOS = { um: 1, uma: 1, outro: 1, outra: 1, dois: 2, duas: 2, tres: 3, 'três': 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+  const RE_ONDE = '[^.;]{0,70}?\\b(?:em alcance (curto|m[eé]dio|longo)|adjacentes?|a at[ée] (\\d+(?:,\\d+)?)\\s*m)\\b';
+  const RE_ALVOS = new RegExp('(?:\\bat[ée] )?\\b(uma?|outr[ao]|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|\\d+)(?: outr[ao]s?| [úu]nic[ao])? (?:criaturas?|alvos?|inimigos?|aliados?|seres?|anima(?:l|is)|humanoides?|personage(?:m|ns)|oponentes?|objeto|pessoas?)\\b' + RE_ONDE, 'i');
+  const RE_ENTRE = new RegExp('\\bentre criaturas\\b' + RE_ONDE, 'i');
+  function alvosDoTexto(t) {
+    const s = String(t || ''), x = RE_ALVOS.exec(s), y = x ? null : RE_ENTRE.exec(s);
+    if (!x && !y) return null;
+    const al = x ? x[2] : y[1], m = x ? x[3] : y[2];
+    return { n: x ? QUANTOS[x[1].toLowerCase()] || Math.min(20, Number(x[1]) || 1) : 0, m: al ? ALC_M[al.toLowerCase()] : m ? Number(m.replace(',', '.')) : 1.5 };
+  }
+  //  A habilidade cuja linha só diz o teste ("Aura Aterradora Vontade CD 31
+  //  evita."): o efeito está no quadro do GRUPO. A dos dragões, Tormenta20 p. 311
+  //  (quem começa o turno em alcance longo fica abalado até o fim da cena; com até
+  //  4 níveis, apavorado); o Mau Cheiro dos trogs, Ameaças de Arton p. 39 (alcance
+  //  curto, enjoado por 1d6 rodadas).
+  const QUADROS = { 'aura aterradora': { m: 90, cs: [{ c: 'Abalado', t: 'cena' }], ate4: 'Apavorado' }, 'mau cheiro': { m: 9, cs: [{ c: 'Enjoado', t: '1d6' }] } };
+  function quadroDoGrupo(nome, t) {
+    const k = String(nome || '').replace(/^✦\s*/, '').trim().toLowerCase(), q = Object.prototype.hasOwnProperty.call(QUADROS, k) ? QUADROS[k] : null;
+    return q && !/\bem alcance\b|\d\s*m de raio/i.test(t) ? q : null;
+  }
+  function areaDoTexto(nome, corpo) {
+    const t = String(corpo || ''), num = v => String(v).replace(',', '.'), qd = quadroDoGrupo(nome, t);
+    if (qd) return { a: 'esfera com ' + qd.m + 'm de raio centrada em você', al: 'pessoal', bo: 1 };
+    //  um muro não é área de efeito; a Visão Mística só enxerga
+    if (/\bmuralha\b|^✦?\s*vis[ãa]o m[íi]stica\b/i.test(nome)) return null;
+    const fraseDe = i => {
+      const a = Math.max(t.lastIndexOf('. ', i), t.lastIndexOf('; ', i)) + 1, fim = t.slice(i).search(/[.;](?:\s|$)/);
+      return t.slice(a, fim < 0 ? t.length : i + fim);
+    };
+    const alcance = i => {
+      const f = fraseDe(i), emX = s => (/\bem alcance (curto|m[eé]dio|longo)\b/i.exec(s) || [])[1];
+      if (/\b(?:aura|emana|emite|exala|irradia|ao (?:seu )?redor|em volta)\b/i.test(f) && !/\bredor d[ao] alvo\b/i.test(f)) return 'pessoal';
+      const x = emX(f) || emX(t);
+      return x ? x.toLowerCase().replace('medio', 'médio') : /\bd[ao] alvo\b|\bimpacto\b/i.test(f) ? '' : null;
+    };
+    let x;
+    if ((x = /\bcones?\b[^.;]{0,25}?\b(?:de|com) (\d+(?:,\d+)?)\s*m\b/i.exec(t))) return { a: 'cone de ' + num(x[1]) + 'm', al: 'pessoal' };
+    if ((x = /\blinha\b[^.;]{0,20}?\b(?:de|com) (\d+(?:,\d+)?)\s*m\b/i.exec(t))) return { a: 'linha de ' + num(x[1]) + 'm', al: 'pessoal' };
     //  "em uma linha com alcance médio" (o Relâmpago das criaturas): a linha vai até o alcance
-    else if ((x = /\blinha (?:com|de|em) alcance (curto|m[eé]dio|longo)\b/i.exec(corpo))) a = 'linha de ' + ALC_M[x[1].toLowerCase()] + 'm';
-    else if ((x = /\b(?:esfera|explos[aã]o|nuvem|cilindro|c[ií]rculo|área)\b[^.;]{0,20}?(\d+(?:,\d+)?)\s*m(?:\s+de\s+raio)?\b/i.exec(corpo))) a = 'esfera com ' + num(x[1]) + 'm de raio';
-    else if ((x = /\b(?:cubo|quadrado)\b[^.;]{0,15}?(\d+(?:,\d+)?)\s*m\s+de\s+lado\b/i.exec(corpo))) a = 'quadrado de ' + num(x[1]) + 'm de lado';
-    else if ((x = /\b(?:todas? as criaturas|todos os (?:inimigos|seres|alvos)|criaturas)\b[^.;]{0,40}?\bem alcance (curto|m[eé]dio)\b/i.exec(corpo))) {
-      a = 'esfera com ' + ALC_M[x[1].toLowerCase()] + 'm de raio centrada em você'; al = 'pessoal';
+    if ((x = /\blinha (?:com|de|em) alcance (curto|m[eé]dio|longo)\b/i.exec(t))) return { a: 'linha de ' + ALC_M[x[1].toLowerCase()] + 'm', al: 'pessoal' };
+    if ((x = /\b(?:cubos?|quadrados?)\b[^.;]{0,30}?\b(?:de|com) (\d+(?:,\d+)?)\s*m\b/i.exec(t))) return { a: 'quadrado de ' + num(x[1]) + 'm de lado', al: alcance(x.index) || '' };
+    if ((x = /(\d+(?:,\d+)?)\s*m\s+de\s+raio\b|\braio\s+de\s+(\d+(?:,\d+)?)\s*m\b/i.exec(t))) {
+      const al = alcance(x.index);
+      //  "em um raio de 9m", sem dizer de onde: é em volta de quem usa
+      return { a: 'esfera com ' + num(x[1] || x[2]) + 'm de raio', al: al == null ? (x[2] ? 'pessoal' : '') : al };
     }
-    if (!a) return null;
-    if (!al) { const y = /\bem alcance (curto|m[eé]dio|longo)\b/i.exec(corpo); al = /^(cone|linha)/.test(a) ? 'pessoal' : y ? y[1].toLowerCase().replace('medio', 'médio') : ''; }
-    const o = { n: nome.slice(0, 60), a: a, al: al };
-    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+pontos de (?:dano(?: de ([a-zà-ú]+))?|vida)/i.exec(corpo);
-    if (dn) { o.d = dn[1].replace(/\s+/g, '').replace('−', '-'); if (dn[2]) o.ti = dn[2].toLowerCase(); else if (/pontos de vida/i.test(dn[0])) o.ti = 'perda de vida'; }
-    //  o teste: "(Ref CD 25 reduz à metade)"; sem CD na linha (magia da criatura), a CD do cabeçalho das magias
-    const rs = /\((Ref(?:lexos)?|Fort(?:itude)?|Von(?:tade)?)\.?\s*(?:CD\s*(\d+))?([^)]*)\)/i.exec(corpo);
-    if (rs) {
-      const t = /^ref/i.test(rs[1]) ? 'Reflexos' : /^fort/i.test(rs[1]) ? 'Fortitude' : 'Vontade';
-      o.r = (t + ' ' + rs[3].replace(/^[\s,;]+/, '')).trim().slice(0, 60);
-      if (rs[2]) o.cd = Number(rs[2]);
+    //  ("á" não é letra para o \b do JavaScript: a "área de 3m" nunca casava)
+    if ((x = /ocupa uma [áa]rea de (\d+(?:,\d+)?)\s*m\b/i.exec(t))) return { a: 'quadrado de ' + num(x[1]) + 'm de lado', al: alcance(x.index) || '' };
+    if ((x = /(?:\b(?:esfera|explos[aã]o|nuvem|cilindro|c[ií]rculo|domo|aura)|[áa]rea)\b[^.;]{0,30}?(\d+(?:,\d+)?)\s*m\b/i.exec(t))) return { a: 'esfera com ' + num(x[1]) + 'm de raio', al: alcance(x.index) || '' };
+    //  as que só dizem QUEM pega: precisam fazer alguma coisa com eles
+    if (!ATINGE.test(t)) return null;
+    const gr = [[RE_ATE, y => num(y[1])], [RE_NO_ALCANCE, y => ALC_M[y[1].toLowerCase()]], [RE_ADJ, () => '1.5']]
+      .map(g => ({ x: primeiroGrupo(g[0], t), m: g[1] })).filter(g => g.x).sort((p, q) => p.x.index - q.x.index)[0];
+    if (!gr) return null;
+    //  "a todas as criaturas em alcance curto dele": em volta do ALVO (o alcance é o dele)
+    const i = gr.x.index, fim = i + gr.x[0].length, noAlvo = /^\s*(?:a |ao |d)(?:ele|ela|[ao] alvo|[ao] criatura|alvo)\b/i.test(t.slice(fim)) || /\bd[ao] alvo\b/i.test(fraseDe(i));
+    const lado = { a: 'esfera com ' + gr.m(gr.x) + 'm de raio', al: 'pessoal', bo: 1 };
+    if (!noAlvo) { lado.a += ' centrada em você'; return lado; }
+    const y = /\bem alcance (curto|m[eé]dio|longo)\b/i.exec(t.slice(0, i));
+    return { a: lado.a, al: y ? y[1].toLowerCase().replace('medio', 'médio') : '' };
+  }
+  //  `magia`/`cabMag`: a linha é do bloco das magias (a CD dela é a do cabeçalho)
+  function areaDaLinha(linha, magia, cabMag, mae) {
+    const p = partesDaLinha(String(linha || '').replace(/^[•·\-–]\s*/, ''));
+    if (!p) return null;
+    const nome = p.n, meta = p.m, corpo = p.t;
+    let ar = areaDoTexto(nome, corpo), es = 0;
+    if (!ar) {
+      //  sem área, mas com alvo a distância: o mapa mostra o alcance e o mestre
+      //  marca quem é (`es`: até quantos)
+      const av = alvosDoTexto(corpo);
+      if (!av) return null;
+      es = av.n || 20;
+      ar = { a: 'esfera com ' + av.m + 'm de raio centrada em você', al: 'pessoal', bo: 1 };
     }
-    //  (12/12/2026, da mesa dele) o leitor do painel 🐉 (37b) conhece mais jeitos
-    //  de o livro escrever o teste ("teste de Reflexos (CD 35)", no meio de outro
-    //  parêntese) e a CONDIÇÃO de quem falha: o sopro no mapa deixava de mandar o
-    //  Em Chamas. A condição só vai quando a frase do teste fala dela ("evita a
-    //  condição", "reduz para abalada"); "reduz à metade" sozinho é do dano, e a
-    //  condição do texto pode ser de outro (o corcel que fica imóvel e explode).
-    const te = testeDaHabilidade({ n: nome, t: corpo, mg: !!magia }, cabMag, '', !!magia);
+    const o = { n: nome.slice(0, 60), a: ar.a, al: ar.al };
+    if (ar.bo) o.bo = 1;
+    const dn = danoDoTexto(corpo);
+    if (dn.d) { o.d = dn.d; if (dn.ti) o.ti = dn.ti; } else if (dn.cu) o.cu = dn.cu;
+    const te = testeDaHabilidade({ n: nome, t: corpo, mg: !!magia }, cabMag, mae || '', !!magia);
     if (te) {
-      if (!o.r) { o.r = ({ reflexos: 'Reflexos', fortitude: 'Fortitude', vontade: 'Vontade' }[te.s] + ' ' + (te.r || '')).trim().slice(0, 60); if (te.cd) o.cd = te.cd; }
-      if (te.co && /\b(?:evita|anula|nega|(?:reduz|muda|diminui) (?:para|a dura[çc][ãa]o))\b/.test(te.r || '')) o.co = te.co;
+      //  (12/12/2026, da mesa dele) a frase do teste vai por extenso ("Reflexos
+      //  reduz à metade e evita a condição") com a CD; a CONDIÇÃO de quem falha só
+      //  vai quando a frase fala dela: "reduz à metade" sozinho é do dano, e a
+      //  condição do texto pode ser de outro (o corcel que fica imóvel e explode)
+      o.r = ({ reflexos: 'Reflexos', fortitude: 'Fortitude', vontade: 'Vontade' }[te.s] + ' ' + (te.r || '')).trim().slice(0, 60);
+      if (te.cd) o.cd = te.cd;
+      if (te.co && /\b(?:evita|anula|nega|(?:reduz|muda|diminui) (?:para|a dura[çc][ãa]o|de|o dano|a condi))/.test(te.r || '')) o.co = te.co;
+      if (te.cp) o.cp = te.cp;
+    } else {
+      //  sem teste nenhum, a condição pega quem está dentro ("criaturas dentro da
+      //  nuvem ficam ofuscadas e surdas")
+      const co = condicaoSemTeste(corpo);
+      if (co) o.co = co;
+    }
+    if (es) {
+      if (!o.d && !o.co && !o.cu) return null;      // nada que o mapa aplique
+      o.es = es;
+    } else {
+      const lq = ladoDoEfeito(quemPega(corpo), corpo, !!te, o);
+      if (lq && (o.d || o.co || o.cu)) o.lq = lq;
     }
     const pm = /(\d+)\s*PM\b/i.exec(meta);
     if (pm) o.pm = Number(pm[1]);
     if (/sustentad/i.test(meta)) o.du = 'sustentada';
     else if (/at[eé] o fim da cena/i.test(corpo)) o.du = 'cena';
-    else { const r = /\bpor (\d+) rodadas?\b/i.exec(corpo); if (r && /\bárea\b/i.test(corpo)) o.du = r[1] + ' rodadas'; }
+    //  a ÁREA que fica ("a nuvem permanece por 3 rodadas"), não a condição que ela põe
+    else { const r = /\b(?:permanec|persist|dur)[a-zà-ú]*\b[^.;]{0,25}?\bpor (\d+) rodadas\b/i.exec(corpo); if (r) o.du = r[1] + ' rodadas'; }
+    return o;
+  }
+  //  o lado que a frase diz pode ser o do bônus ("aliados na área recebem +10 na
+  //  Defesa… cada inimigo que entra fica lento, Von evita"): quem faz o teste é o
+  //  inimigo, e quem cura ("criaturas escolhidas curam") é o aliado
+  function ladoDoEfeito(lq, t, temTeste, o) {
+    if (o.cu && !o.d && !o.co) return lq === 'inimigos' ? 'aliados' : lq;
+    return temTeste && lq === 'aliados' ? (/\binimig/i.test(t) ? 'inimigos' : '') : lq;
+  }
+  //  "todos os inimigos que entrem na aura" / "aliados nessa área curam": de que
+  //  lado é quem a área pega ('' = todo mundo dentro)
+  function quemPega(t) {
+    const s = String(t || '');
+    if (/\b(?:todas? as|outras|as|qualquer|cada) criaturas?\b|\bcriaturas (?:na|nessa|nesta|dentro|em|a)\b/i.test(s)) return /\bcriaturas? (?:escolhidas?|[àa] (?:sua )?escolha)\b/i.test(s) ? 'inimigos' : '';
+    if (/\binimigos\b/i.test(s) && !/\baliados\b[^.;]*\b(?:sofrem|perdem)\b/i.test(s)) return /\baliados\b[^.;]*\b(?:curam|recebem|recuperam|ganham)\b/i.test(s) && !/\binimigos\b[^.;]*\b(?:sofrem|perdem|ficam)\b/i.test(s) ? 'aliados' : 'inimigos';
+    if (/\baliados\b[^.;]*\b(?:curam|recebem|recuperam|ganham)\b/i.test(s)) return 'aliados';
+    return /\bcriaturas (?:escolhidas|[àa] (?:sua )?escolha)\b/i.test(s) ? 'inimigos' : '';
+  }
+  //  💥 O NÚMERO DO TEXTO (17/12/2026): o primeiro dano ("6d6+5 pontos de dano de
+  //  fogo", "300 pontos de dano", "perdem 4d6 PV"), com o que vem colado nele
+  //  ("mais 6d6 pontos de dano de luz" = outra parte, de outro tipo), ou a cura.
+  //  O "+2d6 pontos de dano" é bônus de ataque, não é dano de ninguém; e "curam
+  //  6d8+6 pontos de vida" saía como perda de vida.
+  //  Devolve { d, ti, p, cu }: d soma as partes; p = [{ d, ti }] quando há mais de uma.
+  const RE_NUMERO = /(\+\s*)?(\d+d\d+(?:\s*[+−-]\s*\d+)?|\d{1,4})\s+(?:pontos\s+de\s+(dano|vida)\b(?:\s+de\s+([a-zà-ú]+(?:\s+vermelha)?))?|(PV)\b(?!\s+tempor)|(ácido|corte|eletricidade|essência|fogo|frio|impacto|luz|perfuração|psíquico|trevas)\b)/gi;
+  function danoDoTexto(t) {
+    const s = String(t || ''), o = numerosDoTexto(s, true), q = o.d || o.cu ? o : numerosDoTexto(s, false);
+    const pm = /(?:\bperd[a-zà-ú]+\s+|^)(\d+d\d+(?:\s*\+\s*\d+)?)\s+PM\b(?!\s+tempor)/i.exec(s);
+    if (pm) q.pm = pm[1].replace(/\s+/g, '');      // a Insanidade da Tormenta: quem falha perde PM
+    return q;
+  }
+  function numerosDoTexto(s, soDado) {
+    const junto = v => v.replace(/\s+/g, '').replace('−', '-'), o = {};
+    RE_NUMERO.lastIndex = 0;
+    let x;
+    while ((x = RE_NUMERO.exec(s))) {
+      const antes = s.slice(Math.max(0, x.index - 60), x.index), vida = !!(x[5] || /vida/i.test(x[3] || '')), dado = /d/i.test(x[2]);
+      if (soDado ? !dado : dado || !/\b(?:sofrem?|causa(?:m|ndo)?|perdem?|curam?|recuperam?)\s+(?:a ele |ao alvo )?$/i.test(antes)) continue;
+      if (x[1] || /\b(?:redu[çc][ãa]o de|RD|abaixo de|menos de|mais de|com|a cada|para cada|de seus|reduzid[ao]s? a|at[ée] um (?:limite )?m[áa]ximo de|limite de)\s*$/i.test(antes)) continue;
+      const cura = vida && /\b(?:cura(?:m|r|ndo)?|recupera(?:m|r|ndo)?|restaura(?:m|r)?|ganham?|recebem?|regeneram?)\b[^.;]{0,40}$/i.test(antes);
+      if (cura) { if (!o.cu && !o.d) o.cu = junto(x[2]); continue; }
+      //  "perde 10 PV" conta; "com 100 PV" e "tem 20 pontos de vida" não
+      if (vida && !/(?:^|\b(?:perd|sofr|drena|causa|tira|sug)[a-zà-ú]*\b[^.;]{0,40})$/i.test(antes)) continue;
+      const tipoDe = y => { const k = String(y || '').toLowerCase(); return TIPOS_DO_DANO.indexOf(k) >= 0 ? k : ''; };
+      o.d = junto(x[2]);
+      o.ti = vida ? 'perda de vida' : tipoDe(x[4] || x[6]);
+      if (!o.ti) { const m = /^\s*(?:pontos de dano)?,?\s*metade (?:de )?([a-zà-ú]+) e (?:a outra )?metade (?:de )?([a-zà-ú]+)/i.exec(s.slice(RE_NUMERO.lastIndex)); if (m && tipoDe(m[1])) { o.ti = tipoDe(m[1]); if (tipoDe(m[2])) o.tx = tipoDe(m[1]) + ' e ' + tipoDe(m[2]); } }
+      const partes = [{ d: o.d, ti: o.ti }];
+      let resto = s.slice(RE_NUMERO.lastIndex), y;
+      while (partes.length < 4 && (y = /^\s*(?:,|,?\s*mais|\be\b|\s)\s*(?:mais\s+)?(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+(?:pontos\s+de\s+dano\s+)?(?:de\s+)?([a-zà-ú]+)/i.exec(resto)) && tipoDe(y[2])) {
+        partes.push({ d: junto(y[1]), ti: tipoDe(y[2]) });
+        resto = resto.slice(y[0].length);
+      }
+      if (partes.length > 1) { o.d = partes.map(q => q.d).join('+'); o.p = partes; }
+      break;
+    }
+    if (!o.ti) delete o.ti;
     return o;
   }
   //  🎯 O TESTE QUE A HABILIDADE PEDE (37b, 11/12/2026): para o painel da vez
@@ -9203,6 +9428,48 @@
     ['pasm[ao]', 'Pasmo'], ['petrificad', 'Petrificado'], ['sangrando', 'Sangrando'], ['surd[ao]', 'Surdo'], ['vulner[áa]ve', 'Vulnerável']];
   const RE_CONDICAO = new RegExp('\\bfi(?:ca|cam|que|quem|car)\\s+(?:[a-zà-ú]+\\s+){0,2}?(' + CONDICAO_DO_TEXTO.map(x => x[0]).join('|') + ')', 'i');
   const TIPOS_DO_DANO = ['ácido', 'corte', 'eletricidade', 'essência', 'fogo', 'frio', 'impacto', 'luz', 'perfuração', 'psíquico', 'trevas'];
+  //  🌀 AS CONDIÇÕES DE UMA FRASE (17/12/2026): a primeira e as coladas nela
+  //  ("ofuscadas e surdas", "caídas e presas (agarradas)"), cada uma com o tempo
+  //  que o livro dá ("por 1d4 rodadas"; 'cena'). "…e depois abalado" é outra hora,
+  //  e "enfeitiçada ou fascinada" é escolha: ficam de fora. "Inconsciente e caída
+  //  ou, se estiver em combate, exausta por 1 rodada": vale a do combate.
+  const C_ALT = CONDICAO_DO_TEXTO.map(x => x[0]).join('|');
+  const RE_TEMPO = /^(?:\s+por veneno)?(?:\s+por\s+(uma?|\d+(?:d\d+)?(?:\s*\+\s*\d+)?)\s+(?:rodadas?|turnos?)|\s+(?:at[ée] o (?:fim|final) da|pela)\s+(cena)\b)?/i;
+  const RE_MAIS_UMA = new RegExp('^\\s*(?:,|e)\\s+(?:pres[ao]s?\\s*\\()?(?:fi(?:ca|cam)\\s+)?(' + C_ALT + ')[a-zà-ú]*\\)?', 'i');
+  const RE_EM_COMBATE = new RegExp('\\b(?:ou, se estiver(?:em)?\\s[^,]*\\b(?:combate|perigosa?)\\b[^,]*|criaturas em combate, em vez disso),\\s*(?:fi(?:ca|cam)\\s+)?(' + C_ALT + ')', 'i');
+  //  "um discurso que deixa todos os inimigos em alcance curto pasmos por 1 rodada"
+  //  ("não o deixa sangrando" é o contrário: o espectro da ilusão não sangra ninguém)
+  const RE_DEIXA = new RegExp('(?<!\\bn[ãa]o (?:[oa]s? )?)\\bdeixa(?:m|ndo)?\\s+[^.;]{0,70}?\\b(' + C_ALT + ')', 'i');
+  //  o veneno começa pelo efeito: "Paralisado por 1 rodada", "Condição fraco", "urticante (cego e vulnerável…"
+  const RE_SO_COND = new RegExp('^(?:[a-zà-ú ]{0,40}\\(|condi[çc][ãa]o\\s+)?(' + C_ALT + ')', 'i');
+  const nomeDaCondicao = w => { const k = CONDICAO_DO_TEXTO.find(y => new RegExp('^' + y[0], 'i').test(w)); return k ? k[1] : ''; };
+  //  `depois`: o texto logo depois do radical da primeira condição (`primeira`)
+  function condicoesSeguidas(primeira, depois) {
+    const out = [];
+    let w = primeira, resto = String(depois || '').replace(/^[a-zà-ú]*/i, '');
+    for (let k = 0; k < 4 && w; k++) {
+      const tm = RE_TEMPO.exec(resto), t = tm[1] ? (/^um/i.test(tm[1]) ? '1' : tm[1].replace(/\s+/g, '')) : tm[2] ? 'cena' : '';
+      const c = nomeDaCondicao(w);
+      if (c && !out.some(y => y.c === c)) out.push(t ? { c: c, t: t } : { c: c });
+      resto = resto.slice(tm[0].length);
+      const y = RE_MAIS_UMA.exec(resto);
+      w = '';
+      if (y && !/^\s+ou\s(?!,)/i.test(resto.slice(y[0].length))) { w = y[1]; resto = resto.slice(y[0].length); }
+    }
+    return out;
+  }
+  function condicoesDoTexto(t) {
+    const s = String(t || ''), luta = RE_EM_COMBATE.exec(s);
+    const m = luta || RE_CONDICAO.exec(s) || /\bevita a condi[çc][ãa]o\s+([a-zà-ú]+)/i.exec(s) || RE_DEIXA.exec(s) || RE_SO_COND.exec(s);
+    return m ? condicoesSeguidas(m[1], s.slice(m.index + m[0].length)) : [];
+  }
+  const nomesDasCondicoes = l => (l.length > 1 ? l.slice(0, -1).map(x => x.c).join(', ') + ' e ' + l[l.length - 1].c : l.length ? l[0].c : '');
+  //  a condição de quem está na área, quando o texto não pede teste: a frase tem
+  //  de falar das criaturas ("O corcel fica imóvel" é de outro)
+  function condicaoSemTeste(t) {
+    const f = String(t || '').split(/(?<=[.;])\s+/).find(x => (RE_CONDICAO.test(x) || RE_DEIXA.test(x)) && /\b(?:criaturas?|inimigos|alvos?|todos|personagens?|v[ií]tima)\b[^.;]*\bfi(?:ca|cam)\b|\bdeixa(?:m|ndo)?\b/i.test(x) && !/\b(?:se estiver|caso|quando (?:est|for)|que esteja|uma criatura (?:apavorada|abalada))\b/i.test(x));
+    return f ? nomesDasCondicoes(condicoesDoTexto(f)) : '';
+  }
   //  a CD das magias, pelo cabeçalho: "(CD 26, 28 para necromancia*)" dá a
   //  segunda às magias com *; "(CD 33) … +2 na CD de encantamento*" soma
   function cdDoCabecalho(cab, nome) {
@@ -9238,7 +9505,8 @@
     }
     if (!s) return null;
     //  só a primeira frase ("…, Vontade CD 31 evita. Uma vez por cena…")
-    const r = resto.split(/\.(?=\s|$)/)[0].replace(/\s+/g, ' ').trim().toLowerCase();
+    //  sem a remissão ("veja o quadro na página 311") e sem a vírgula solta do começo
+    const r = resto.split(/\.(?=\s|$)/)[0].replace(/\s+/g, ' ').toLowerCase().replace(/\s*[;,(]*\s*\b(?:veja|tormenta20)\b.*$/, '').replace(/^[\s,;:]+/, '').trim().slice(0, 200);
     const c = /metade/.test(r) ? 'metade' : /\b(?:evita|anula|nega)\b/.test(r) ? 'evita' : '';
     //  o item com marcador sem CD própria: a da linha que abre a lista; se ela
     //  não tiver, a do cabeçalho das magias — mas só se for uma lista de magias
@@ -9251,10 +9519,26 @@
     if (cd == null && !c && !(h.mg && r)) return null;
     const o = { s: s, cd: cd, c: c };
     if (r) o.r = r.slice(0, 60);
-    const dn = /(\d+d\d+(?:\s*[+−-]\s*\d+)?)\s+pontos de dano(?: de ([a-zà-ú]+))?/i.exec(t);
-    if (dn) { o.d = dn[1].replace(/\s+/g, '').replace('−', '-'); if (dn[2] && TIPOS_DO_DANO.indexOf(dn[2].toLowerCase()) >= 0) o.ti = dn[2].toLowerCase(); }
-    const co = RE_CONDICAO.exec(t) || /\bevita a condi[çc][ãa]o\s+([a-zà-ú]+)/i.exec(t);
-    if (co) { const k = CONDICAO_DO_TEXTO.find(y => new RegExp('^' + y[0], 'i').test(co[1])); if (k) o.co = k[1]; }
+    const dn = danoDoTexto(t);
+    if (dn.d) { o.d = dn.d; if (dn.ti) o.ti = dn.ti; if (dn.tx) o.tx = dn.tx; if (dn.p) o.p = dn.p; }
+    if (dn.pm) o.pmx = dn.pm;
+    const qd = quadroDoGrupo(h.n, t), cs = qd ? qd.cs : condicoesDoTexto(t);
+    if (cs.length) { o.co = nomesDasCondicoes(cs); if (cs.some(x => x.t)) o.cs = cs; }
+    if (qd && qd.ate4) o.ate4 = qd.ate4;      // quem tem até 4 níveis fica pior
+    //  🌀 A CONDIÇÃO DE QUEM PASSA (17/12/2026; D29): "reduz para abalado por 1d4
+    //  rodadas", "muda a condição para lento", "reduz a duração para 1 rodada"
+    //  (a mesma, mais curta). E "reduz para 3d12": o dano de quem passa
+    const q = /\b(?:reduz|muda|diminui)\b[^.;)]*?\bpara\s+(.+)$/.exec(r);
+    if (q) {
+      const w = new RegExp('^(?:apenas )?(' + C_ALT + ')', 'i').exec(q[1]);
+      //  "evita a condição pasmo e reduz as demais para 1 rodada": o pasmo não entra
+      const ev = (/\bevita as? condi[çc](?:[ãa]o|[õo]es)\s+([a-zà-ú]+(?:\s+e\s+[a-zà-ú]+)?)/.exec(r) || [])[1] || '';
+      const fora = ev.split(/\s+e\s+/).map(nomeDaCondicao).filter(Boolean);
+      const ps = w ? condicoesSeguidas(w[1], q[1].slice(w[0].length)) : /^(?:uma?|\d+(?:d\d+)?)\s+(?:rodadas?|turnos?)\b/.test(q[1]) && cs.length
+        ? cs.filter(x => fora.indexOf(x.c) < 0).map(x => ({ c: x.c, t: (/^(?:uma?|(\d+(?:d\d+)?))/.exec(q[1])[1]) || '1' })) : [];
+      if (ps.length) { o.cp = nomesDasCondicoes(ps); if (ps.some(x => x.t)) o.cps = ps; }
+      else { const dq = /^(\d+d\d+(?:\s*[+−-]\s*\d+)?)(?!\s*(?:rodadas?|turnos?))/.exec(q[1]); if (dq) o.dp = dq[1].replace(/\s+/g, ''); }
+    }
     return o;
   }
   //  ⟳ O LIMITE DE USO (37c, 11/12/2026). Tormenta20 p. 284: a habilidade que
@@ -9421,6 +9705,23 @@
     });
     return out;
   }
+  //  🎯 «MIRAR» (17/12/2026, pedido dele: "em TODAS as fichas do livro tenham o
+  //  botão de mirar, tanto habilidades ou magias"): um botão por habilidade que
+  //  o leitor entende (área, teste, dano, condição ou cura). A janela é do
+  //  js/mira-criatura.js; o recado do último uso fica no card, até fechar.
+  const recadoMira = {};
+  function blocoMirar(cr, ds, magia) {
+    const M = window.GA_MiraCriatura;
+    if (!M || !M.miravel || cr.statusMorte && !cr.statusMorte.vivo) return '';
+    const habs = habilidadesDaCriatura(cr), l = habs.map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magia && M.miravel(x.h) && !M.repetida(habs, x.i));
+    const rc = !magia && recadoMira[cr.id], rec = rc ? `<p class="mz-rm-recado" role="status">${esc(rc.t)} ${rc.lote ? `<button type="button" class="mz-atk-roll-btn" data-acao="mirar-cancelar" ${ds}>Cancelar o pedido</button> ` : ''}<button type="button" class="mz-cond-x" data-acao="mirar-recado-x" ${ds} aria-label="Fechar">✕</button></p>` : '';
+    if (!l.length) return rec;
+    return `
+          <div class="mz-mirar" role="group" aria-label="${magia ? 'Mirar uma magia' : 'Mirar uma habilidade'}"><span class="mz-mirar-tit">Mirar</span>
+            ${l.map(x => { const r = M.rotulo(x.h); return `<button type="button" class="mz-atk-roll-btn" data-acao="mirar-hab" ${ds} data-i="${x.i}"
+                    title="${esc(String(x.h.t || '').slice(0, 300))}">${esc(String(x.h.n || 'habilidade').replace(/^✦\s*/, ''))}${r ? ' <small>' + esc(r) + '</small>' : ''}</button>`; }).join('')}
+          </div>${rec}`;
+  }
   function blocoNaoProntas(cr, ds) {
     const l = naoProntas(cr);
     return l.length ? '<div class="mz-usos">' + l.map(x => `<span class="mz-uso"><strong>${esc(x.nome)}</strong> ${esc(x.u)}
@@ -9467,19 +9768,89 @@
     return n;
   }
 
-  function areasDaCriatura(cr) {
+  //  As linhas do card, prontas para ler: { s: sem o marcador, k: a posição (o
+  //  "h12" da área), mk: veio com •, mag: é da lista das magias, mae: a linha sem
+  //  marcador que abre a lista dela }. Os ataques ficam de fora.
+  //  (17/12/2026) O que o PDF (ou a ficha guardada antes do conserto) partiu em
+  //  duas volta a ser uma: o nome sozinho ("Táticas Supremas (Movimento)") leva o
+  //  texto da linha de baixo, e a linha sem • no meio das magias é da de cima.
+  //  a linha curta que fecha a habilidade de cima ("Recarga (movimento).", "Veneno.")
+  const linhaSolta = s => /^Recarga\s*\(/i.test(s) || (s.length <= 40 && !/^[^(.]{2,50}?\s*\([^)]*\)\s*[^.\s]/.test(s) && !/^[^.(]{2,50}\.\s+./.test(s));
+  const RE_SO_NOME = /^[✦•·\s]*[A-ZÀ-Ý][^(.]{1,49}\((?:Livre|Padr[ãa]o|Rea[çc][ãa]o|Movimento|Completa|Reativa|\d+\s*PM)\b[^()]*\)\.?$/i;
+  function linhasDaFicha(cr) {
     if (!cr) return [];
     const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
+    const fim = fimDasMagias(mag), comMarca = mag.some(l => /^[•·]/.test(l)), out = [];
+    let mae = '';
+    hab.concat(mag).forEach((l, k) => {
+      const j = k - hab.length;
+      l = l.replace(/^✦\s*[•·]\s*/, '• ✦ ');      // "✦ • Início (Padrão)": o item é poder mágico
+      if (j === 0) mae = '';
+      if (j < 0 && /^(Corpo a Corpo|À Dist[âa]ncia|A Dist[âa]ncia)\b/i.test(l)) {
+        //  "Corpo a Corpo Mordida +12 (2d6+8). Teia (padrão) A aranha…": na ficha
+        //  guardada, a habilidade ficou dentro da linha do ataque
+        const y = /[.)]\s+([A-ZÀ-Ý][^.•()]{0,44}\((?:[Ll]ivre|[Pp]adr[ãa]o|[Rr]ea[çc][ãa]o|[Mm]ovimento|[Cc]ompleta)\b.*)$/.exec(l);
+        if (!y) return;
+        l = y[1];
+      }
+      const mk = /^[•·]/.test(l), s = l.replace(/^[•·\-–]\s*/, ''), ant = out[out.length - 1];
+      //  `bloco`: está na caixa das magias; `mag`: é magia (a de antes do fim da
+      //  lista; sem marcador nenhum, a caixa inteira é de magias escritas à mão)
+      const bloco = j >= 0, naLista = bloco && (j < fim || !comMarca);
+      if (ant && ant.bloco === bloco && !mk && !/^✦/.test(s) && (RE_SO_NOME.test(ant.s) && !/^Recarga\b/i.test(ant.s) && !RE_SO_NOME.test(s)
+        || (naLista && comMarca && ant.mag) || /^[A-ZÀ-Ý][^•✦(.]{1,50} só pode (?:usar|ser usad[ao])\b/.test(s))) { ant.s = ant.s + ' ' + s; return; }
+      const solta = !!ant && linhaSolta(s);
+      if (!mk && !naLista && !(solta && !/\bCD\s*\d/i.test(s))) mae = s;
+      out.push({ s: s, k: k, mk: mk, mag: naLista, bloco: bloco, mae: mk ? mae : '', solta: solta });
+    });
+    return out;
+  }
+  //  ✨ É MAGIA? (17/12/2026, da mesa dele: "Sopro e Varrer não são magia!") Só o
+  //  que está na lista das magias, ou o item com • que custa PM ou que a linha de
+  //  cima chama de magia ("pode lançar as seguintes magias"). O • sozinho é uma
+  //  lista qualquer: as cabeças da Quimera, as mutações do kaijin (149 linhas, em
+  //  34 fichas, apareciam como magia).
+  const RE_LISTA_DE_MAGIAS = /\blan[çc][a-zà-ú]*\b[^.]*\bmagias?\b|\bmagias? (?:a seguir|seguintes|abaixo)\b|\b(?:seguintes|uma das) magias\b/i;
+  const ehMagia = (x, pm) => x.mag || (x.mk && (!!pm || RE_LISTA_DE_MAGIAS.test(x.mae)));
+  //  (17/12/2026) A leitura de uma ficha custa uns 0,4 ms, e o card, o painel 🐉
+  //  e o resumo do Owlbear a pedem a cada desenho: fica guardada até o texto mudar.
+  //  Quem recebe a lista só lê. (`V`: o leitor dos bônus carrega depois deste arquivo.)
+  const lidas = new WeakMap();
+  function leituraDe(cr, parte, ler) {
+    const V = window.GA_VezCriatura, ch = [cr.nome, cr.magiasCab, cr.magiasAtivo, cr.ataques, cr.magiasHtml, cr.magias, !!(V && V.bonusDaHabilidade)].join('\u0001');
+    let x = lidas.get(cr);
+    if (!x || x.ch !== ch) { x = { ch: ch }; lidas.set(cr, x); }
+    return x[parte] || (x[parte] = ler(cr));
+  }
+  function areasDaCriatura(cr) { return cr ? leituraDe(cr, 'areas', lerAreas) : []; }
+  function habilidadesDaCriatura(cr) { return cr ? leituraDe(cr, 'habs', lerHabilidades) : []; }
+  //  ✨ (17/12/2026) a habilidade que só mexe em números (a Oração, as Ordens, a
+  //  Aura Sagrada) leva os dois lados: no mapa, ela nasce como 🔆. A que dura
+  //  ("até o fim da cena") fica em quem foi pego (`fx`); a sem prazo é aura e
+  //  anda com a criatura (`au`); a nuvem fica no lugar dela.
+  function comBonus(o, s) {
+    const V = window.GA_VezCriatura, p = partesDaLinha(s), b = V && V.bonusDaHabilidade && !o.r && p ? V.bonusDaHabilidade({ t: p.t, m: p.m }) : null;
+    if (!b) return o;
+    if (b.bonus) o.ba = b.bonus;
+    if (b.contra) o.bi = b.contra;
+    if (!o.du && b.du) o.du = b.du;
+    if (o.al === 'pessoal') o[b.du && b.du !== 'sustentada' ? 'fx' : 'au'] = 1;
+    if (!b.eu) o.fo = 1;
+    return o;
+  }
+  function lerAreas(cr) {
     const cdMag = (/\bCD\s*(\d+)/i.exec(cr.magiasCab || '') || [])[1];
     const vistos = {}, out = [];
-    hab.concat(mag).forEach((l, k) => {
-      const o = areaDaLinha(l, k >= hab.length, cr.magiasCab);
+    linhasDaFicha(cr).forEach(x => {
+      const o = areaDaLinha(x.s, x.mag || x.mk, x.mag ? cr.magiasCab : /\bmagias?\b/i.test(x.mae) ? cr.magiasCab : '', x.mae);
       if (!o || vistos[o.n]) return;
-      if (o.r && !o.cd && k >= hab.length && cdMag) o.cd = Number(cdMag);
+      if (o.r && !o.cd && x.mag && cdMag) o.cd = Number(cdMag);
       vistos[o.n] = 1;
-      out.push(Object.assign({ i: 'h' + k }, o, { q: cr.nome || '' }));
+      comBonus(o, x.s);
+      out.push(Object.assign({ i: 'h' + x.k }, o, ehMagia(x, o.pm) ? { g: 1 } : {}, { q: cr.nome || '' }));
     });
-    return out.slice(0, 12);
+    //  a lista do mapa leva 24 (eram 12): as áreas de verdade primeiro
+    return out.length > 24 ? out.filter(a => !a.es).concat(out.filter(a => a.es)).slice(0, 24) : out;
   }
   //  ── 🦉 A FICHA DA CRIATURA NO OWLBEAR (08/12/2026, pedido dele) ──────
   //  "É como se eu tivesse a ficha inteira dela no Owlbear": os ataques com o
@@ -9552,46 +9923,49 @@
   //  Distância") e as de magia, uma por habilidade: "Sopro (Padrão) Todas as
   //  criaturas…". A linha solta que vem logo depois ("Recarga (movimento).")
   //  é parte da de cima. `ar`: a área dela na lista de áreas (o 🎯 mira).
-  function habilidadesDaCriatura(cr) {
-    if (!cr) return [];
-    const hab = textoDasLinhas(cr.ataques), mag = cr.magiasAtivo === false && !cr.magias ? [] : textoDasLinhas(cr.magiasHtml || cr.magias);
-    const comArea = new Set(areasDaCriatura(cr).map(a => a.i));
-    const out = [], maes = [];
-    let mae = '';   // a última linha sem marcador, na mesma seção: a que abre a lista
-    hab.concat(mag).forEach((l, k) => {
-      if (k === hab.length) mae = '';
-      if (k < hab.length && /^(Corpo a Corpo|À Dist[âa]ncia|A Dist[âa]ncia)\b/i.test(l)) return;
-      const magia = /^[•·]/.test(l), s = l.replace(/^[•·\-–]\s*/, '');
-      const cab = /^([^(.]{2,50}?)\s*\(([^)]*)\)\s*(.*)$/.exec(s), ponto = /^([^.(]{2,50})\.\s+(.+)$/.exec(s);
-      const ant = out[out.length - 1];
-      //  ⟳ "Recarga (movimento), veneno." (Golem de Ferro) e "Recarga (movimento,
-      //  apenas com sobrecarga 0)." (Kishinauros) fecham a habilidade de cima: o
-      //  "(movimento)" fazia a linha parecer uma habilidade nova (37c, 11/12/2026)
-      if (!magia && ant && /^Recarga\s*\(/i.test(s)) { ant.t = (ant.t + ' ' + s).slice(0, 700); return; }
-      let n = '', m = '', t = '';
-      if (cab && cab[3].replace(/[.\s]/g, '')) { n = cab[1].trim(); m = cab[2].trim(); t = cab[3].trim(); }
-      else if (ponto) { n = ponto[1].trim(); t = ponto[2].trim(); }
-      //  linha curta e solta logo depois de uma habilidade ("Recarga (movimento)."): é dela
-      //  (e não abre lista, a não ser que traga a CD: "Magias Como um mago de 9º nível (CD 33).")
-      else if (ant && s.length <= 40) { ant.t = (ant.t + ' ' + s).slice(0, 700); if (!magia && /\bCD\s*\d/i.test(s)) mae = s; return; }
-      //  o PDF perde o ponto depois do nome ("Frenesi O goblin recebe…", "Fluxo de
-      //  Mana O necrodraco…"): o nome são as palavras com maiúscula do começo,
-      //  até a que abre a frase (O, A, Caso, Vontade…) ou um número
-      else {
-        const nm = nomeSemPonto(s);
-        if (nm) { n = nm; t = s.slice(nm.length).trim(); } else t = s;
-      }
-      const pm = (/(\d+)\s*PM\b/.exec(m) || [])[1];
-      if (!magia) mae = s;
-      maes.push([magia ? mae : '', k >= hab.length]);
-      out.push({ n: n, m: m, t: t, mg: magia, pm: pm ? Number(pm) : 0, ar: comArea.has('h' + k) ? 'h' + k : '' });
+  function lerHabilidades(cr) {
+    const areas = {};
+    areasDaCriatura(cr).forEach(a => { areas[a.i] = a; });
+    const out = [], de = [];
+    linhasDaFicha(cr).forEach(x => {
+      const s = x.s, ant = out[out.length - 1];
+      //  ⟳ a linha solta logo depois de uma habilidade é dela: "Recarga (movimento).",
+      //  "Recarga (movimento), veneno." (Golem de Ferro) e "Recarga (movimento, apenas
+      //  com sobrecarga 0)." (Kishinauros), que pareciam uma habilidade nova (37c)
+      if (x.solta && ant) { ant.t = (ant.t + ' ' + s).slice(0, 700); return; }
+      const p = partesDaLinha(s) || { n: '', m: '', t: s };
+      const pm = (/(\d+)\s*PM\b/.exec(p.m) || [])[1];
+      de.push({ mae: x.mae, mag: x.mag, mk: x.mk || x.mag });
+      const a = areas['h' + x.k];
+      //  `es` (17/12/2026): não é área, é escolher até N alvos no alcance
+      out.push(Object.assign({ n: p.n, m: p.m, t: p.t, mg: ehMagia(x, pm), pm: pm ? Number(pm) : 0, ar: a ? a.i : '' }, a && a.es ? { es: a.es } : {}));
     });
     //  🎯 o teste que ela pede (37b) — no fim, porque a linha solta ainda entra no texto
     out.forEach((h, i) => {
-      const te = testeDaHabilidade(h, cr.magiasCab, maes[i][0], maes[i][1]); if (te) h.te = te;
+      const te = testeDaHabilidade(Object.assign({}, h, { mg: de[i].mk }), cr.magiasCab, de[i].mae, de[i].mag); if (te) h.te = te;
+      else { const ef = efeitoSemTeste(h); if (ef) h.ef = ef; }
       const li = limiteDaHabilidade(h); if (li) h.li = li;    // ⟳ 37c
     });
     return out;
+  }
+  //  🎯 (17/12/2026) O que a habilidade faz com os outros SEM teste: o dano da
+  //  aura, do enxame e do sangue ácido, a condição de quem está na nuvem, a cura.
+  //  É o que o botão de mirar aplica. null: não atinge ninguém (bônus próprio…).
+  function efeitoSemTeste(h) {
+    const t = String((h && h.t) || ''), o = {};
+    if (!t) return null;
+    const dn = danoDoTexto(t), outros = /\b(?:criaturas?|alvos?|inimigos?|v[ií]timas?|personage(?:m|ns)|atacante|aliados?|objetos?|todos|quem)\b/i;
+    if (dn.d && (/^✦?\s*enxame\b/i.test(h.n) || outros.test(t))) { o.d = dn.d; if (dn.ti) o.ti = dn.ti; if (dn.tx) o.tx = dn.tx; if (dn.p) o.p = dn.p; }
+    else if (dn.cu && outros.test(t)) o.cu = dn.cu;
+    const co = condicaoSemTeste(t);
+    if (co) o.co = co;
+    const lq = ladoDoEfeito(quemPega(t), t, false, o);
+    if (dn.pm) o.pmx = dn.pm;
+    if (!o.d && !o.cu && !o.co && !o.pmx) return null;
+    //  "teste de Intimidação oposto pela Vontade", a manobra: só quem perdeu sofre
+    if (/\bopost[oa]s?\b|\bmanobra\b|\b(?:falh|venc)[a-zà-ú]+\b/i.test(t)) o.op = 1;
+    if (lq) o.lq = lq;
+    return o;
   }
   function fichaParaFora(cr, si) {
     const pm = (cr.stats || {}).pm || {}, pmMax = numeroDoPv(pm.padrao), pmA = numeroDoPv(pm.atual);
@@ -9610,14 +9984,14 @@
     };
   }
   const ABRE_FRASE = /^(O|A|Os|As|Um|Uma|Uns|Umas|Ele|Ela|Seu|Sua|Se|Caso|Quando|No|Na|Nos|Nas|Em|Ao|Até|Todas?|Todos|Sempre|Enquanto|Uma|Cada|Vontade|Fortitude|Reflexos|Von|Fort|Ref|Inimigos|Criaturas|Por|Para|Este|Esta|Esse|Essa)$/;
-  const LIGA_NOME = /^(de|do|da|dos|das|e|no|na|nos|nas|em|por|pelo|pela|a|à|ao|aos|as|os|com|para|sem)$/;
+  const LIGA_NOME = /^(de|do|da|dos|das|e|no|na|nos|nas|em|por|pelo|pela|a|o|à|ao|aos|as|os|com|para|sem)$/;
   const MAIUSC = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/;
   function nomeSemPonto(s) {
     const pal = String(s || '').split(' ');
     let k = pal[0] === '✦' ? 1 : 0, ini = k, fimMaiusc = false;
     while (k < pal.length && k - ini < 6) {
       const w = pal[k];
-      if (k > ini && (ABRE_FRASE.test(w) || /^[0-9+−-]/.test(w))) break;
+      if (k > ini && (ABRE_FRASE.test(w) || /^[0-9+−-]/.test(w) || pal[ini] === 'Veneno')) break;
       if (k > ini && LIGA_NOME.test(w)) { k++; continue; }
       if (!MAIUSC.test(w)) {
         //  "Veneno Condição fraco…": a frase começou na última palavra com maiúscula
@@ -10081,7 +10455,7 @@
     _nomeDeMembro: nomeDeMembro, _singular: singularDoNome, _membrosDaLuta: () => membrosDaLuta(criaturasDaLuta()), _alternarMembro: alternarMembro,
     invocar: invocarPeloPainel,
     _curaAcelerada: curaAceleradaDe,
-    _testeDaHabilidade: testeDaHabilidade,
+    _testeDaHabilidade: testeDaHabilidade, _leitor: { habilidades: habilidadesDaCriatura, areas: areasDaCriatura, areaDoTexto: areaDoTexto, alvosDoTexto: alvosDoTexto, danoDoTexto: danoDoTexto, separar: separarHabilidadesDasMagias },
     //  ⟳ os usos (37c): o painel 🐉 marca, recarrega e lê
     usosDe: usosDe, usar: usarHabilidade, recarregar: recarregarHabilidade,
     usarPeloNome: usarPeloNome, recarregarPeloNome: recarregarPeloNome, usoCurto: usoCurto, _blocoNaoProntas: blocoNaoProntas,

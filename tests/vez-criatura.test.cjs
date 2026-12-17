@@ -11,12 +11,12 @@ const j = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ═══ O PAINEL (js/vez-criatura.js) ═════════════════════════════════
-function painel() {
+function painel(comMira) {
   const window = { GA_esc: escHtml, GA_guardar() { return true; } };
-  vm.runInNewContext(fs.readFileSync(path.join(raiz, 'js/vez-criatura.js'), 'utf8'), {
+  for (const arq of ['vez-criatura.js'].concat(comMira ? ['mira-criatura.js'] : [])) vm.runInNewContext(fs.readFileSync(path.join(raiz, 'js', arq), 'utf8'), {
     window, console, localStorage: { getItem: () => null },
     document: { readyState: 'complete', addEventListener() {} },
-  }, { filename: 'vez-criatura.js' });
+  }, { filename: arq });
   return window.GA_VezCriatura;
 }
 const V = painel();
@@ -107,7 +107,6 @@ test('🔥 habilidades e magias em blocos separados; o PM que falta avisa sem im
   assert.match(h, /<details data-vc-k="h0" open>/, 'o que estava aberto continua aberto');
   assert.match(h, /✦ Magias[\s\S]*Magias \(CD 25\)[\s\S]*Bola de Fogo/);
   assert.match(h, /vc-hab vc-hab--cara[\s\S]*data-vc="pm" data-i="1"[^>]*title="Ela não tem PM bastante \(tem 3\)/);
-  assert.match(h, /📍 área/);
   assert.match(h, /<summary>Um texto solto sem nome que é bem comprido e passa de sess…<\/summary>/, 'sem nome: o começo do texto, sem negrito');
 });
 
@@ -267,7 +266,7 @@ test('🎯 a leitura do teste: as quatro formas do livro, as abreviações e a C
   assert.deepEqual(te('A vítima é lançada e fica caída (Reflexo CD 24 reduz à metade e evita a condição caído). Sofre 2d6 pontos de dano de impacto.'),
     { s: 'reflexos', cd: 24, c: 'metade', r: 'reduz à metade e evita a condição caído', d: '2d6', ti: 'impacto', co: 'Caído' }, '"Reflexo" no singular');
   assert.deepEqual(te('Uma criatura fica atordoada por uma rodada (só uma vez por cena; Fort CD 26 evita).'),
-    { s: 'fortitude', cd: 26, c: 'evita', r: 'evita', co: 'Atordoado' }, 'no meio de um parêntese maior');
+    { s: 'fortitude', cd: 26, c: 'evita', r: 'evita', co: 'Atordoado', cs: [{ c: 'Atordoado', t: '1' }] }, 'no meio de um parêntese maior; o tempo da condição vem junto (17/12)');
   assert.deepEqual(te('Quem a vê precisa de um teste de Vontade (CD 29) ou fica fascinado.'), { s: 'vontade', cd: 29, c: '', r: 'ou fica fascinado', co: 'Fascinado' }, '"teste de X (CD n)"');
   assert.deepEqual(te('Seres a até 9m ficam apavorados, Vontade CD 31 evita.'), { s: 'vontade', cd: 31, c: 'evita', r: 'evita', co: 'Apavorado' });
   assert.equal(te('Recebe +2 em Reflexos, Fortitude e Vontade.'), null, 'bônus em resistência não é teste');
@@ -285,7 +284,7 @@ test('🎯 a CD das magias: o cabeçalho, a segunda CD das marcadas com * e o "+
   assert.equal(mg('Medo*', 'Ficam apavorados (Von reduz para abalado).', 'Como uma bruxa de 9º nível (CD 24). Foco: +2 na CD de encantamento* e necromancia*').cd, 26);
   assert.equal(mg('Medo', 'Ficam apavorados (Von reduz para abalado).', 'Como uma bruxa de 9º nível (CD 24). Foco: +2 na CD de encantamento*').cd, 24, 'sem *, a CD de base');
   assert.deepEqual(mg('Fantoche*', 'Controla o corpo de um alvo; ele faz um teste de Fortitude no início dos turnos dele.', 'CD 20'), { s: 'fortitude', cd: 20, c: '' }, 'a magia que diz "teste de X" sem CD');
-  assert.deepEqual(mg('Enfraquecer', 'Os alvos ficam exaustos (Fort reduz para fatigado).', ''), { s: 'fortitude', cd: null, c: '', r: 'reduz para fatigado', co: 'Exausto' }, 'sem cabeçalho: a CD fica para o mestre');
+  assert.deepEqual(mg('Enfraquecer', 'Os alvos ficam exaustos (Fort reduz para fatigado).', ''), { s: 'fortitude', cd: null, c: '', r: 'reduz para fatigado', co: 'Exausto', cp: 'Fatigado' }, 'sem cabeçalho: a CD fica para o mestre; `cp` é a condição de quem passa (17/12)');
   //  🦉 (12/12/2026) a ÁREA do mapa lê com o mesmo leitor: teste escrito por extenso, CD e condição
   const ar = (l, mag, cab) => j(C._areaDaLinha(l, mag, cab));
   let a = ar('Sopro (Padrão) O dragão sopra um cone de 9m. Criaturas na área sofrem 6d12 pontos de dano de fogo e ficam em chamas (Ref CD 25 reduz à metade e evita a condição).');
@@ -325,12 +324,18 @@ test('🐉 o pedido do teste: quem rola, o que o passo 3 traz e a nota', () => {
   assert.equal(j(V._pedidoDoTeste(cr, { n: 'Grito', te: { s: 'vontade', cd: 15, c: '', r: 'reduz para abalado', co: 'Apavorado' } }, null)).sugestao.passou, '0', 'sem dano, quem passa não sofre nada');
 });
 
-test('🐉 o 🎯 da habilidade: botão numa mesa ao vivo, selo fora dela', () => {
-  const base = cr({ ficha: { defesa: 17, ataques: [], habilidades: [{ n: 'Cauda Farpada', m: 'Padrão', t: '…', te: { s: 'reflexos', cd: 21, c: 'metade', d: '4d6', ti: 'perfuração' } }] } });
-  assert.match(V._htmlPainel(opcoes({ cr: base, podeTeste: true })), /<button[^>]*data-vc="teste" data-i="0"[\s\S]*?title="Pedir o teste pelo 🎯 Controlador: Reflexos CD 21 · quem falha: 4d6 de perfuração">🎯 Ref CD 21<\/button>/);
-  const fora = V._htmlPainel(opcoes({ cr: base, podeTeste: false }));
-  assert.doesNotMatch(fora, /data-vc="teste"/);
-  assert.match(fora, /<span class="vc-selo vc-selo--teste"[^>]*>🎯 Ref CD 21<\/span>/);
+test('🎯 o «Mirar» do painel da vez: um botão só, em tudo que o leitor entende, com ou sem mesa ao vivo (17/12)', () => {
+  const M = painel(true), habs = [
+    { n: 'Cauda Farpada', m: 'Padrão', t: '…', te: { s: 'reflexos', cd: 21, c: 'metade', d: '4d6', ti: 'perfuração' } },
+    { n: 'Nuvem', m: 'Padrão, 3 PM', t: '…', ar: 'h1', pm: 3 },
+    { n: 'Faro', t: 'Sente cheiros de longe.' },
+    { n: 'Pele Dura', m: 'Livre, 2 PM', t: 'Endurece.', pm: 2 },
+  ];
+  const h = M._htmlPainel(opcoes({ cr: cr({ ficha: { defesa: 17, pm: { atual: 9, max: 9 }, ataques: [], habilidades: habs } }) }));
+  assert.deepEqual([...h.matchAll(/data-vc="mirar" data-i="(\d+)"/g)].map(x => x[1]), ['0', '1'], 'o teste e a área ganham o botão; o faro e a pele, não');
+  assert.match(h, /title="Reflexos CD 21 · quem falha: 4d6 de perfuração\. Escolha quem é pego[^"]*">Mirar · Ref CD 21<\/button>/);
+  assert.deepEqual([...h.matchAll(/data-vc="pm" data-i="(\d+)"/g)].map(x => x[1]), ['3'], 'quem mira já gasta o PM: o 🔥 sobra só na que não mira');
+  assert.doesNotMatch(h, /📍 área|data-vc="teste"/, 'o selo e o 🎯 de antes viraram o «Mirar»');
 });
 
 test('🎯 o Controlador preenchido: o passo 2, e o passo 3 do lote novo com a sugestão (e com o que o mestre digitar)', () => {

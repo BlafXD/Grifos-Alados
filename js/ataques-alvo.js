@@ -154,12 +154,46 @@
   //  (nenhuma RD reduz; a imunidade a veneno zera): vão pela conta das partes,
   //  com uma parte só. O resto, a conta de sempre.
   function danoUm(valor, tipoTxt, defs, op) {
-    const t = sem(tipoTxt).trim(), esp = t === 'veneno' ? 'veneno' : /^perda( de pv)?$/.test(t) ? 'perda' : '';
+    const t = sem(tipoTxt).trim(), esp = t === 'veneno' ? 'veneno' : /^perda( de (?:pv|vida))?$/.test(t) ? 'perda' : '';
     if (!esp) return danoFinal(valor, tipoTxt, defs, op);
     const r = danoPartes([{ t: valor, td: esp }], defs, op);
     r.passos.shift();                    // "12 veneno": a linha do 🎲 já diz
     if (!r.passos.length && defs) r.passos.push(ESPECIAIS[esp] + ': nenhuma RD reduz');
     return r;
+  }
+  //  (17/12/2026) a metade de um dano em partes: a soma cai para a metade (para
+  //  baixo) e cada parte acompanha. Antes, quem passava na resistência de uma
+  //  habilidade de dois tipos sofria o dano inteiro.
+  function metadeDasPartes(p) {
+    const l = (p || []).map(x => ({ t: Math.floor((Number(x.t) || 0) / 2), td: x.td })), todo = (p || []).reduce((s, x) => s + (Number(x.t) || 0), 0);
+    const falta = Math.floor(todo / 2) - l.reduce((s, x) => s + x.t, 0);
+    if (l.length && falta > 0) l[0].t += falta;
+    return l;
+  }
+  //  🌀 a condição que cabe a esta criatura: a de quem falha ou, se ela passou e
+  //  o texto dá outra, a de quem passa (17/12/2026)
+  const condDoGolpe = (d, sv) => (!d ? '' : sv && sv.s === 'passou' && d.cp ? d.cp : d.co || '');
+  //  🎠 (17/12/2026) a condição que o «Aplicar» põe junto do dano: a de quem falhou,
+  //  ou a de quem passou quando o texto dá uma; sem teste, a da habilidade. Nada
+  //  enquanto o teste não foi decidido, nem com a resistência que a fila não lê
+  function condicaoDevida(d, res) {
+    if (!d) return '';
+    if (!res) return d.rs ? '' : d.co || '';
+    if (!res.salva) return '';
+    return (res.salva.s === 'passou' ? d.cp : d.co) || '';
+  }
+  //  🎠 o próximo passo de um golpe, na ordem em que o mestre o resolve: rolar o
+  //  teste (ou dizer quem passou, quando a criatura não tem o número), aplicar,
+  //  pôr a condição. `x` é o `info` do golpe; `posta`, se a condição já entrou
+  function passoDoGolpe(x, posta) {
+    const d = x.d, r = x.res;
+    if (!x.cr) return { k: 'fora' };
+    if (x.a && x.ver && x.ver.k === 'erro') return { k: 'errou' };
+    if (!d) return { k: 'espera' };
+    if (r && !r.salva) return { k: r.mod != null ? 'rolar' : 'decidir' };
+    const cond = posta ? '' : condicaoDevida(d, r);
+    if (d.sd) return cond ? { k: 'cond', cond: cond } : { k: 'feito' };
+    return { k: 'aplicar', n: x.fim ? x.fim.v : 0, cond: cond };
   }
   //  o nome dos tipos de um dano em partes, para o histórico ("corte + fogo")
   function tiposDasPartes(p) {
@@ -247,7 +281,8 @@
     return cob === 'l' ? { def: def + 5, nota: def + ' + 5 de cobertura leve' } : { def: def, nota: '' };
   }
   const PURO = { tiposDe: tiposDe, lerDefesas: lerDefesas, danoFinal: danoFinal, danoUm: danoUm, danoPartes: danoPartes, tiposDasPartes: tiposDasPartes, veredito: veredito, golpes: golpes,
-    defesaComCobertura: defesaComCobertura, alvosDaLinha: alvosDaLinha };
+    defesaComCobertura: defesaComCobertura, alvosDaLinha: alvosDaLinha, metadeDasPartes: metadeDasPartes, condDoGolpe: condDoGolpe,
+    condicaoDevida: condicaoDevida, passoDoGolpe: passoDoGolpe };
   window.GA_AtaquesAlvo = { _puro: PURO, opcoes: () => [], alvoDe: () => null, escolher: () => {}, variosDe: () => [], marcarVarios: () => {}, definirVarios: () => {} };
   if (typeof document === 'undefined') return;
 
@@ -370,6 +405,8 @@
   const editados = {}, magicos = {};
   //  🌀 (ideia 53) a condição da magia já posta numa criatura do golpe (o dano vem depois)
   const condPosta = {};
+  //  🎠 os golpes que estão no cartão do canto, e o que acabou de ser resolvido nele
+  const noCar = {}, nomeNoCar = {}, recemFeitos = [];
   //  🔮 (ideia 23) a resistência da criatura contra a magia, por golpe: { s: passou|falhou, t, nat }
   const salvas = {};
   const RES = { fort: ['fortitude', 'Fortitude'], ref: ['reflexos', 'Reflexos'], von: ['vontade', 'Vontade'] };
@@ -395,7 +432,9 @@
     const R = window.GA_Rolagens;
     if (!R || !R.lista || !naMesa()) return [];
     const agora = Date.now();
-    return golpes(R.lista()).filter(g => agora - g.em < PRAZO || feitosDaSala()[g.id]);
+    //  🙈 (17/12/2026) a habilidade que o mestre usou com as rolagens escondidas:
+    //  a linha só existe neste aparelho, e a criatura que ela pegou entra na fila igual
+    return golpes(R.lista().concat(R.ocultas ? R.ocultas() : [])).filter(g => agora - g.em < PRAZO || feitosDaSala()[g.id]);
   }
   const pendentes = () => todos().filter(g => !feitosDaSala()[g.id]);
   const criaturas = () => { const C = window.GA_Combates; try { return C && C.emCombate ? C.emCombate() : []; } catch (e) { return []; } };
@@ -411,13 +450,14 @@
     const op = { magico: !!magicos[g.id], ign: (d && d.ir) || 0 };
     //  🔮 a magia: quem passa na resistência sofre metade (para baixo) ou nada
     const res = resDaMagia(g, d, cr);
-    let v0 = d ? d.t : 0, passoRes = '';
+    let v0 = d ? d.t : 0, passoRes = '', partes = d && Array.isArray(d.p) && d.p.length > 1 ? d.p : null;
     if (res && res.salva && res.salva.s === 'passou') {
-      if (res.ef === 'metade') { v0 = Math.floor(v0 / 2); passoRes = 'passou: metade = ' + v0; }
-      else if (res.ef === 'anula') { v0 = 0; passoRes = 'passou: anula'; }
+      if (res.ef === 'metade') { v0 = Math.floor(v0 / 2); passoRes = 'passou: metade = ' + v0; partes = partes && metadeDasPartes(partes); }
+      else if (res.ef === 'anula') { v0 = 0; passoRes = 'passou: anula'; partes = null; }
+      else if (typeof d.tp === 'number') { v0 = d.tp; passoRes = 'passou: ' + v0; partes = null; }
     }
     //  (ideia 53) sd: a magia sem dano veio só pelo teste — não há número a aplicar
-    const fim = !d || d.sd ? null : Array.isArray(d.p) && d.p.length > 1 ? danoPartes(d.p, defs, op) : danoUm(v0, d.td || (a && a.td) || '', defs, op);
+    const fim = !d || d.sd ? null : partes ? danoPartes(partes, defs, op) : danoUm(v0, d.td || (a && a.td) || '', defs, op);
     if (fim && passoRes) fim.passos.unshift(passoRes);
     return { cr: cr, def: def, ver: ver, defs: defs, fim: fim, a: a, d: d, res: res, cob: cob };
   }
@@ -440,7 +480,7 @@
     const nt = (a && a.nt) || (d && d.nt);
     if (nt) linhas.push('<p class="aa-linha">🔨 <span class="aa-det">' + esc(nt) + '</span></p>');
     //  🌀 (ideia 53) a condição de quem falha: a magia sem dano só tem isto
-    if (d && d.co) linhas.push('<p class="aa-linha">🌀 ' + (d.sd ? 'quem falha fica' : 'quem falha também fica') + ' <b>' + esc(d.co) + '</b>' +
+    if (d && d.co) linhas.push('<p class="aa-linha">🌀 ' + (!d.rs ? 'quem é pego fica' : d.sd ? 'quem falha fica' : 'quem falha também fica') + ' <b>' + esc(d.co) + '</b>' + (d.cp ? ', quem passa fica <b>' + esc(d.cp) + '</b>' : '') +
       (condPosta[g.id] ? ' <span class="aa-ok">✔ posta</span>' : '') + '</p>');
     else if (d && d.sd) linhas.push('<p class="aa-linha">🌀 <span class="aa-det">sem dano: o que a falha faz está no texto da magia</span></p>');
     if (d && d.sd && x.res && x.res.ef === 'parcial' && x.res.salva && x.res.salva.s === 'passou')
@@ -462,11 +502,15 @@
     const erro = x.ver && x.ver.k === 'erro';
     const acoes = [];
     const sv = x.res && x.res.salva;
-    if (d && d.co && x.cr && !condPosta[g.id]) acoes.push(`<button type="button" class="${d.sd && sv && sv.s === 'falhou' ? 'ga-btn-principal' : 'ga-btn-sec'} aa-cond" data-aa="cond" data-id="${esc(g.id)}">🌀 Pôr ${esc(d.co)}</button>`);
+    //  (17/12/2026) decidido o teste, o «Aplicar» já põe a condição junto do dano:
+    //  antes eram dois cliques, e quem só aplicava o dano perdia a condição
+    const junto = d && !d.sd && !condPosta[g.id] ? condicaoDevida(d, x.res) : '';
+    const cond = junto ? '' : condDoGolpe(d, sv);
+    if (cond && x.cr && !condPosta[g.id] && !(x.res && sv && !d.sd)) acoes.push(`<button type="button" class="${d.sd && sv && (sv.s === 'falhou' || d.cp) ? 'ga-btn-principal' : 'ga-btn-sec'} aa-cond" data-aa="cond" data-id="${esc(g.id)}">🌀 Pôr ${esc(cond)}</button>`);
     if (d && d.sd) acoes.push(`<button type="button" class="ga-btn-sec" data-aa="feito" data-id="${esc(g.id)}">✔ Resolvido</button>`);
     else if (d && x.cr) {
       acoes.push(`<label class="aa-num-rot">−<input type="number" min="0" max="9999" class="aa-num" data-aa-num="${esc(g.id)}" value="${esc(String(val))}" aria-label="PV que ${esc(g.alvo.n)} perde"> PV</label>`);
-      acoes.push(`<button type="button" class="${erro ? 'ga-btn-sec' : 'ga-btn-principal'} aa-aplicar" data-aa="aplicar" data-id="${esc(g.id)}">${erro ? 'Aplicar mesmo assim' : 'Aplicar'}</button>`);
+      acoes.push(`<button type="button" class="${erro ? 'ga-btn-sec' : 'ga-btn-principal'} aa-aplicar" data-aa="aplicar" data-id="${esc(g.id)}">${erro ? 'Aplicar mesmo assim' : 'Aplicar' + (junto ? ' e pôr ' + esc(junto) : '')}</button>`);
       if (temMagico) acoes.push(`<label class="aa-mag" title="A RD com /mágico não vale contra arma ou habilidade mágica"><input type="checkbox" data-aa-magico="${esc(g.id)}"${magicos[g.id] ? ' checked' : ''}> ✨ arma mágica</label>`);
     }
     acoes.push(`<button type="button" class="ga-btn-sec" data-aa="${erro ? 'errou' : 'fora'}" data-id="${esc(g.id)}">${erro ? '✖ Errou' : 'Dispensar'}</button>`);
@@ -539,23 +583,24 @@
     const passou = nat === 20 || (nat !== 1 && res.cd != null && total >= res.cd);
     salvas[id] = { s: passou ? 'passou' : 'falhou', t: total, nat: nat };
     delete editados[id];
-    if (!semPintar) pintarModal();
+    if (!semPintar) repintar();
   }
   //  🌀 (ideia 53) a condição da magia na criatura do golpe; na magia sem dano,
   //  pôr a condição resolve o golpe
   function porCondicao(id) {
     const g = todos().find(x => x.id === id), C = window.GA_Combates;
     if (!g || !g.dano || !C || !C.aplicar) return;
-    const x = info(g), d = x.d;
-    if (!x.cr || !d.co) return;
+    const x = info(g), d = x.d, cond = condDoGolpe(d, x.res && x.res.salva);
+    if (!x.cr || !cond) return;
     const fn = d.fn || g.autor || 'jogador';
-    const txt = C.aplicar(g.alvo.c, { condicao: d.co, porQue: (d.a || 'magia') + ' de ' + fn, via: 'pela magia de ' + fn });
+    const txt = C.aplicar(g.alvo.c, { condicao: cond, porQue: (d.a || 'magia') + ' de ' + fn, via: 'pela magia de ' + fn });
     if (d.sd) {
-      marcar(id, 'ap', txt || d.co);
+      marcar(id, 'ap', txt || cond);
       contar(g, 'atingiu');
       delete salvas[id];
-    } else { condPosta[id] = true; pintarModal(); }
+    } else { condPosta[id] = true; repintar(); }
   }
+  function repintar() { pintarModal(); pintarCarrossel(); }
   function pintarModal() {
     if (!modal || !modal.isConnected) { modal = null; return; }
     const c = modal.querySelector('[data-aa-corpo]');
@@ -565,7 +610,7 @@
     const crs = criaturas(), lista = todos(), f = feitosDaSala();
     const pend = lista.filter(g => !f[g.id]).reverse(), prontos = lista.filter(g => f[g.id]).reverse().slice(0, 6);
     c.innerHTML = `<label class="aa-avisar"><input type="checkbox" data-aa-avisar${avisarMesa ? ' checked' : ''}> 📣 contar à mesa se acertou ou errou <small>(só a palavra, sem números)</small></label>
-      <label class="aa-avisar"><input type="checkbox" data-aa-abrir${abrirSozinho ? ' checked' : ''}> 🔔 abrir sozinha quando chegar um ataque <small>(neste aparelho)</small></label>
+      <label class="aa-avisar"><input type="checkbox" data-aa-abrir${abrirSozinho ? ' checked' : ''}> 🔔 mostrar no canto da tela o ataque ou a magia que chegar <small>(neste aparelho)</small></label>
       ${pend.length ? '<ul class="aa-lista">' + blocos(pend).map(b => (b.gs.length > 1 ? htmlGrupo(b, crs) : '') + b.gs.map(g => htmlGolpe(g, crs)).join('')).join('') + '</ul>'
         : '<p class="aa-vazio">Nenhum ataque esperando. Quando um jogador escolhe o <strong>🗡 Alvo</strong> na ficha (ou seleciona o token da criatura no 🦉 Owlbear), o 🎯 e o dano chegam aqui — os do melhor amigo também. A magia vem com o teste de resistência de cada criatura: a de um alvo pelo 🗡 Alvo, a de área pelos chips 🎯 Na área (a sem dano chega quando o PM sai).</p>'}
       ${prontos.length ? '<p class="aa-feitos-tit">Resolvidos</p><ul class="aa-feitos">' + prontos.map(g => {
@@ -574,6 +619,7 @@
       }).join('') + '</ul>' : ''}`;
   }
   function marcar(id, s, t) {
+    if (noCar[id]) { recemFeitos.push({ n: nomeNoCar[id] || '', t: String(t || '') }); delete noCar[id]; }
     feitosDaSala()[id] = { s: s, t: String(t || '').slice(0, 120), em: Date.now() };
     delete editados[id]; delete magicos[id]; delete condPosta[id];
     guardarFeitos(); pintar();
@@ -590,8 +636,10 @@
     if (!x.cr || !x.fim) return;      // a magia sem dano (sd) não tem número
     const bruto = editados[id] != null && editados[id] !== '' ? editados[id] : x.fim.v;
     const v = Math.max(0, Math.min(9999, Math.round(Number(bruto) || 0))), d = x.d, fn = d.fn || g.autor || 'jogador';
-    const txt = v ? C.aplicar(g.alvo.c, { dano: v, tipoDano: (Array.isArray(d.p) && d.p.length > 1 ? tiposDasPartes(d.p) : d.td) || '', porQue: (d.a || 'ataque') + ' de ' + fn, via: 'pelo ataque de ' + fn }) : '';
-    marcar(id, 'ap', v ? (txt || '−' + v + ' PV') : 'nenhum dano (' + (x.fim.imune ? 'imune' : x.res && x.res.salva && x.res.salva.s === 'passou' && x.res.ef === 'anula' ? 'resistiu' : 'a RD segurou') + ')');
+    const cond = condPosta[id] ? '' : condicaoDevida(d, x.res);
+    const txt = v || cond ? C.aplicar(g.alvo.c, Object.assign(v ? { dano: v, tipoDano: (Array.isArray(d.p) && d.p.length > 1 ? tiposDasPartes(d.p) : d.td) || '' } : {}, cond ? { condicao: cond } : {},
+      { porQue: (d.a || 'ataque') + ' de ' + fn, via: 'pelo ataque de ' + fn })) : '';
+    marcar(id, 'ap', v || (cond && txt) ? (txt || '−' + v + ' PV') : 'nenhum dano (' + (x.fim.imune ? 'imune' : x.res && x.res.salva && x.res.salva.s === 'passou' && x.res.ef === 'anula' ? 'resistiu' : 'a RD segurou') + ')');
     //  (09/12/2026) a magia que a criatura resistiu não "atingiu" sem mais
     const salvou = d.k === 'mag' && x.res && x.res.salva && x.res.salva.s === 'passou';
     if (d.k !== 'mag') contar(g, 'acertou');
@@ -607,7 +655,7 @@
     //  🎯 (ideia 53) a magia em várias criaturas, de uma vez
     if (k === 'res-todos' || k === 'aplicar-todos' || k === 'cond-todos') {
       const gs = pendentes().filter(x => x.grupo && x.grupo === b.dataset.grupo);
-      if (k === 'res-todos') { gs.forEach(x => { const r = info(x).res; if (r && r.mod != null && !r.salva) rolarResistencia(x.id, true); }); return pintarModal(); }
+      if (k === 'res-todos') { gs.forEach(x => { const r = info(x).res; if (r && r.mod != null && !r.salva) rolarResistencia(x.id, true); }); return repintar(); }
       //  🌋 no ataque em área, quem o 🎯 errou sai como erro (sem dano)
       if (k === 'aplicar-todos') {
         gs.forEach(x => {
@@ -627,27 +675,29 @@
       return;
     }
     if (k === 'cond') return porCondicao(id);
+    if (k.indexOf('car-') === 0) return clicarNoCar(k, b);
     const g = todos().find(x => x.id === id);
     if (!g) return;
     if (k === 'errou') { marcar(id, 'erro', 'errou'); return contar(g, 'errou'); }
     if (k === 'fora') return marcar(id, 'fora', 'dispensado');
-    if (k === 'feito') {
-      const s = salvas[id] && salvas[id].s, parcial = g.dano && g.dano.atq.ef === 'parcial';
-      marcar(id, 'ap', s === 'passou' ? (parcial ? 'passou (parcial)' : 'resistiu') : s === 'falhou' ? 'falhou no teste' : 'resolvido');
-      if (s === 'passou') contar(g, parcial ? 'atingiu' : 'não afetou', parcial ? ', que resistiu em parte' : ' (resistiu)');
-      else if (s === 'falhou') contar(g, 'atingiu');
-      delete salvas[id];
-      return;
-    }
+    if (k === 'feito') return darPorFeito(g);
     if (k === 'res-rolar') return rolarResistencia(id);
     if (k === 'res-passou' || k === 'res-falhou') {
       const s2 = k === 'res-passou' ? 'passou' : 'falhou', era = salvas[id];
       if (era && era.s === s2 && era.t == null) delete salvas[id];      // clicar de novo desmarca
       else salvas[id] = { s: s2, t: null, nat: null };
       delete editados[id];
-      return pintarModal();
+      return repintar();
     }
     if (k === 'voltar') { delete feitosDaSala()[id]; guardarFeitos(); pintar(); }
+  }
+  //  ✔ a magia sem dano resolvida à mão: o recado diz o que o teste deu
+  function darPorFeito(g) {
+    const id = g.id, s = salvas[id] && salvas[id].s, parcial = g.dano && g.dano.atq.ef === 'parcial';
+    marcar(id, 'ap', s === 'passou' ? (parcial ? 'passou (parcial)' : 'resistiu') : s === 'falhou' ? 'falhou no teste' : 'resolvido');
+    if (s === 'passou') contar(g, parcial ? 'atingiu' : 'não afetou', parcial ? ', que resistiu em parte' : ' (resistiu)');
+    else if (s === 'falhou') contar(g, 'atingiu');
+    delete salvas[id];
   }
   function abrir() {
     modal = window.GA_abrirModal('<div class="ga-modal-cab"><span>🗡 Ataques no alvo</span><button type="button" class="ga-modal-x" data-ga-fechar aria-label="Fechar">✕</button></div><div class="aa-corpo" data-aa-corpo></div>');
@@ -667,19 +717,151 @@
   //  O lançador na coluna da mesa (a doca o veste de aba): só para quem manda
   //  e tem o Painel de combate na página — é lá que a criatura perde o PV.
   //  🔔 (15/12/2026, ideia 53) "aparecesse para mim o ataque e a rolagem de dano":
-  //  o golpe NOVO (rolado depois que esta página abriu) abre a janela sozinho.
-  //  Não abre por cima de outra janela nem no meio de um campo sendo digitado —
-  //  fica para o próximo aviso (o selo da aba 🗡 conta enquanto isso).
+  //  o golpe NOVO (rolado depois que esta página abriu) aparece sozinho. Desde
+  //  17/12 é o cartão do canto, e não a janela inteira: não trava a página nem
+  //  tira o foco de quem está digitando.
   const inicio = Date.now(), jaAbriu = {};
   function abrirSeChegou(pend) {
-    const novos = pend.filter(g => g.em > inicio && !jaAbriu[g.id]);
+    //  o dano que chega depois do 🎯 conta como novidade: quem fechou o cartão
+    //  enquanto ele esperava o dano o vê de novo
+    const emDe = g => Math.max(g.em, g.dano ? Number(g.dano.roladaEm || g.dano.quando) || 0 : 0), chave = g => g.id + (g.atq && g.dano ? '+' : '');
+    const novos = pend.filter(g => emDe(g) > inicio && !jaAbriu[chave(g)]);
     if (!novos.length) return;
-    if (modal && modal.isConnected) { novos.forEach(g => { jaAbriu[g.id] = 1; }); return; }
-    if (!abrirSozinho) return;
-    const foco = document.activeElement;
-    if ((document.querySelector && document.querySelector('.ga-modal-overlay')) || (foco && foco.matches && foco.matches('input, textarea, select, [contenteditable="true"]'))) return;
-    novos.forEach(g => { jaAbriu[g.id] = 1; });
-    abrir();
+    novos.forEach(g => { jaAbriu[chave(g)] = 1; });
+    if (!abrirSozinho || (modal && modal.isConnected)) return;
+    recemFeitos.length = 0;
+    novos.forEach(g => { noCar[g.id] = 1; nomeNoCar[g.id] = g.alvo.n; });
+    const b = (novos[0].atq || novos[0].dano).atq;
+    anuncio = (b.a || 'Ataque') + ' de ' + (b.fn || novos[0].autor || 'alguém') + ': ' + (novos.length > 1 ? novos.length + ' criaturas para resolver' : novos[0].alvo.n);
+  }
+
+  // ── 🎠 O CARTÃO DO CANTO (17/12/2026, pedido dele) ────────────────
+  //  "Quando o jogador utiliza uma magia que tem CD… poderia aparecer o dado para
+  //  o mestre rolar para a criatura afetada (ou várias!)… quando é mais de um, o
+  //  design teria que ser mais simples e não tão grande, tipo carrossel, passando
+  //  para o lado para rolar e aplicar." Uma criatura por vez, ◀ ▶ (ou arrastar, ou
+  //  as setas), e um botão só para o grupo: rolar todas, depois aplicar em todas.
+  //  O botão cheio é sempre o próximo passo, no mesmo lugar: dois cliques (ou dois
+  //  Enter) resolvem a magia. A fila 🗡 inteira continua na doca.
+  let car = null, carI = 0, carPorCima = false, carAdiado = false, carRelogio = 0, carObs = null, anuncio = '';
+  function tirarCarrossel() {
+    clearTimeout(carRelogio); carRelogio = 0;
+    if (carObs) { carObs.disconnect(); carObs = null; }
+    if (car) car.remove();
+    car = null; carI = 0; carPorCima = false; carAdiado = false; recemFeitos.length = 0;
+    Object.keys(noCar).forEach(k => { delete noCar[k]; });
+  }
+  const noCarrossel = () => pendentes().filter(g => noCar[g.id]);
+  const rotDe = p => p.k === 'aplicar' ? (p.n || p.cond ? 'Aplicar' + (p.cond ? ' e pôr ' + p.cond : '') : 'Ok, sem dano') : p.k === 'cond' ? 'Pôr ' + p.cond : p.k === 'feito' ? 'Resolvido' : p.k === 'errou' ? 'Ok, errou' : 'Resolvi à mão';
+  function htmlCartao(g, pend, crs) {
+    const x = info(g, crs), a = x.a, d = x.d, b = a || d, p = passoDoGolpe(x, condPosta[g.id]), n = pend.length, id = esc(g.id), i = pend.indexOf(g);
+    const grupo = g.grupo ? pend.filter(y => y.grupo === g.grupo) : [g], varios = grupo.length > 1, l = [];
+    if (a && x.ver) l.push('<p>' + (x.ver.k === 'erro' ? '<b class="aa-erro">errou</b>' : x.ver.k === 'crit' ? '<b class="aa-crit">crítico</b>' : x.ver.k === 'acerto' ? '<b class="aa-ok">acertou</b>' : '') + ' <span class="aa-det">' + esc(x.ver.txt) + '</span></p>');
+    if (!x.cr) l.push('<p class="aa-aviso">Sem ficha na luta deste aparelho: aplique à mão no card.</p>');
+    if (x.cob === 't') l.push('<p class="aa-aviso">Cobertura total pelo mapa: confira se dava para atingir.</p>');
+    if (d && d.k === 'mag' && x.cr) {
+      const r = x.res, sv = r && r.salva;
+      if (!r) l.push('<p class="aa-det">' + (d.rs ? 'resistência que a fila não lê: confira o texto' : 'sem teste de resistência') + '</p>');
+      else l.push('<div class="aa-car-teste" role="group" aria-label="' + esc(r.nome + ' de ' + g.alvo.n) + '"><span><b>' + esc(r.nome) + '</b>' + (r.cd != null ? ' CD ' + r.cd : '') + (sv && sv.t != null ? ' · tirou <b>' + sv.t + '</b>' : '') + '</span>' +
+        (r.mod != null && !sv ? '<button type="button" class="' + (varios ? 'ga-btn-sec' : 'ga-btn-principal') + ' aa-res"' + (varios ? '' : ' data-car-foco') + ' data-aa="res-rolar" data-id="' + id + '" title="Rola escondido (só você vê)">🎲 Rolar ' + (r.mod >= 0 ? '+' : '') + r.mod + '</button>' : '') +
+        ['passou', 'falhou'].map(s => '<button type="button" class="ga-btn-sec aa-res" data-aa="res-' + s + '" data-id="' + id + '" aria-pressed="' + !!(sv && sv.s === s) + '">' + s + '</button>').join('') + '</div>');
+    }
+    if (d && !d.sd && p.k !== 'errou') l.push('<p><b>' + esc(String(d.t)) + '</b>' + (Array.isArray(d.p) && d.p.length > 1 ? '' : d.td ? ' de ' + esc(d.td) : '') + (d.k === 'crit' ? ' (crítico)' : '') +
+      (x.fim && x.fim.passos.length ? ' <span class="aa-det">' + esc(x.fim.passos.join(' · ')) + '</span>' : '') + '</p>');
+    else if (!d && p.k === 'espera') l.push('<p class="aa-espera">esperando o dano…</p>');
+    if (d && d.co && (p.k === 'rolar' || p.k === 'decidir')) l.push('<p class="aa-det">quem falha fica ' + esc(d.co) + (d.cp ? ', quem passa fica ' + esc(d.cp) : '') + '</p>');
+    if (x.res && x.res.ef === 'parcial' && x.res.salva && x.res.salva.s === 'passou' && !d.cp && d.tp == null) l.push('<p class="aa-aviso">Resistência parcial: o texto da magia diz o que sobra.</p>');
+    const acoes = [], temMagico = p.k === 'aplicar' && x.defs && x.defs.rd.some(r => r.exceto.indexOf('magico') >= 0);
+    if (p.k === 'aplicar') acoes.push('<label class="aa-num-rot">−<input type="number" min="0" max="9999" class="aa-num" data-aa-num="' + id + '" value="' + esc(String(editados[g.id] != null && editados[g.id] !== '' ? editados[g.id] : p.n)) + '" aria-label="PV que ' + esc(g.alvo.n) + ' perde"> PV</label>');
+    if (temMagico) acoes.push('<label class="aa-mag" title="A RD com /mágico não vale contra arma ou habilidade mágica"><input type="checkbox" data-aa-magico="' + id + '"' + (magicos[g.id] ? ' checked' : '') + '> ✨ mágico</label>');
+    if (p.k !== 'rolar' && p.k !== 'decidir' && p.k !== 'espera') acoes.push('<button type="button" class="' + (varios ? 'ga-btn-sec' : 'ga-btn-principal') + '"' + (varios ? '' : ' data-car-foco') + ' data-aa="car-ok" data-id="' + id + '">' + esc(rotDe(p)) + '</button>');
+    const seta = (k, rot, s) => n > 1 ? '<button type="button" class="aa-car-seta" data-aa="' + k + '" aria-label="' + rot + '">' + s + '</button>' : '';
+    return '<p class="aa-car-cab"><span><strong>' + esc(b.a || 'ataque') + '</strong> de ' + esc(b.fn || g.autor || 'alguém') + '</span>' + (n > 1 ? '<b class="aa-car-num">' + (i + 1) + ' de ' + n + '</b>' : '') +
+      '<button type="button" class="aa-car-x" data-aa="car-fechar" aria-label="Fechar o cartão (continua na aba Ataques)" title="Fechar (continua na aba 🗡 Ataques)">✕</button></p>' +
+      '<div class="aa-car-alvo">' + seta('car-ant', 'Criatura anterior', '‹') + '<p class="aa-car-nome">' + esc(g.alvo.n) + '</p>' + seta('car-prox', 'Próxima criatura', '›') + '</div>' +
+      '<div class="aa-car-corpo">' + l.join('') + (acoes.length ? '<div class="aa-acoes">' + acoes.join('') + '</div>' : '') + '</div>' +
+      (n > 1 ? '<p class="aa-car-pontos" aria-hidden="true">' + pend.map(y => { const s = y.id === g.id ? { x: x } : { x: info(y, crs) }, r = s.x.res && s.x.res.salva, v = s.x.ver;
+        return '<i class="' + (y.id === g.id ? 'aa-p-eu ' : '') + (r ? 'aa-p-' + r.s : v && v.k === 'erro' ? 'aa-p-passou' : v && v.k !== 'sem' ? 'aa-p-falhou' : '') + '"></i>'; }).join('') + '</p>' : '') +
+      '<div class="aa-car-pe">' + (varios ? htmlPeDoGrupo(g.grupo, grupo, crs) : '') + '<span class="aa-car-links">' + (p.k !== 'errou' && p.k !== 'fora' ? '<button type="button" class="aa-car-link" data-aa="fora" data-id="' + id + '" aria-label="' + esc('Dispensar ' + g.alvo.n) + '">dispensar</button>' : '') + '<button type="button" class="aa-car-link" data-aa="car-fila">ver a fila</button></span></div>';
+  }
+  //  o botão cheio do grupo: rolar todas; com tudo decidido, aplicar em todas
+  function htmlPeDoGrupo(grupo, gs, crs) {
+    const xs = gs.map(g => { const x = info(g, crs); return { x: x, p: passoDoGolpe(x, condPosta[g.id]) }; }), conta = s => xs.filter(y => y.x.res && y.x.res.salva && y.x.res.salva.s === s).length;
+    const rolar = xs.filter(y => y.p.k === 'rolar').length, prontos = xs.filter(y => ['aplicar', 'cond', 'feito', 'errou'].indexOf(y.p.k) >= 0).length;
+    const f = conta('falhou'), p = conta('passou'), bt = (k, r) => '<button type="button" class="ga-btn-principal" data-car-foco data-aa="' + k + '" data-grupo="' + esc(grupo) + '">' + r + '</button>';
+    return (f || p ? '<p class="aa-car-conta">' + [f ? '<b class="aa-erro">' + f + (f > 1 ? ' falharam' : ' falhou') + '</b>' : '', p ? '<b class="aa-ok">' + p + (p > 1 ? ' passaram' : ' passou') + '</b>' : ''].filter(Boolean).join(' · ') + '</p>' : '') +
+      (rolar ? bt('res-todos', '🎲 Rolar ' + (rolar > 1 ? 'as ' + rolar : 'a que falta')) : prontos ? bt('car-todos', 'Aplicar ' + (prontos > 1 ? 'nas ' + prontos : 'na que falta')) : '');
+  }
+  function resolverPasso(g) {
+    const x = info(g), p = passoDoGolpe(x, condPosta[g.id]);
+    if (p.k === 'aplicar') return aplicar(g.id);
+    if (p.k === 'cond') return porCondicao(g.id);
+    if (p.k === 'feito') return darPorFeito(g);
+    if (p.k === 'errou') { marcar(g.id, 'erro', 'errou'); return contar(g, 'errou'); }
+    if (p.k === 'fora') return marcar(g.id, 'fora', 'resolvido à mão');
+  }
+  function clicarNoCar(k, b) {
+    const pend = noCarrossel();
+    if (k === 'car-fechar') return tirarCarrossel();
+    if (k === 'car-fila') { tirarCarrossel(); return abrir(); }
+    if (k === 'car-abrir') { carPorCima = true; pintarCarrossel(); const f = car && car.querySelector('[data-car-foco]'); if (f) f.focus(); return; }
+    if (k === 'car-ant' || k === 'car-prox') { carI = (carI + (k === 'car-ant' ? -1 : 1) + pend.length) % (pend.length || 1); return pintarCarrossel(); }
+    if (k === 'car-todos') return pend.filter(x => x.grupo && x.grupo === b.dataset.grupo && ['aplicar', 'cond', 'feito', 'errou'].indexOf(passoDoGolpe(info(x), condPosta[x.id]).k) >= 0).forEach(resolverPasso);
+    if (k === 'car-ok') { const g = pend.find(x => x.id === b.dataset.id); if (g) resolverPasso(g); }
+  }
+  function nascerCarrossel() {
+    car = document.createElement('div');
+    car.className = 'aa-car';
+    car.setAttribute('role', 'region'); car.setAttribute('aria-label', 'Golpe para resolver');
+    car.innerHTML = '<p class="ga-sr" role="status"></p><div data-car-corpo></div>';
+    car.addEventListener('click', clicar);
+    car.addEventListener('input', e => { const id = e.target.dataset && e.target.dataset.aaNum; if (id) editados[id] = e.target.value; });
+    car.addEventListener('change', e => { const id = e.target.dataset && e.target.dataset.aaMagico; if (id) { magicos[id] = e.target.checked; delete editados[id]; repintar(); } });
+    car.addEventListener('focusout', () => { if (carAdiado) setTimeout(pintarCarrossel, 250); });   // depois do clique que tirou o foco
+    car.addEventListener('keydown', e => {
+      const num = e.target.dataset && e.target.dataset.aaNum;
+      if (num && e.key === 'Enter') { e.preventDefault(); return aplicar(num); }
+      if (!num && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && noCarrossel().length > 1) { e.preventDefault(); clicarNoCar(e.key === 'ArrowLeft' ? 'car-ant' : 'car-prox'); }
+    });
+    //  passar para o lado com o dedo
+    let x0 = null, y0 = 0;
+    car.addEventListener('pointerdown', e => { x0 = e.pointerType === 'mouse' ? null : e.clientX; y0 = e.clientY; });
+    car.addEventListener('pointerup', e => {
+      const dx = x0 == null ? 0 : e.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 45 && Math.abs(e.clientY - y0) < 40 && noCarrossel().length > 1) clicarNoCar(dx > 0 ? 'car-ant' : 'car-prox');
+    });
+    document.body.appendChild(car);
+  }
+  function pintarCarrossel() {
+    if (!car && !Object.keys(noCar).length) return;
+    if (!mando() || (modal && modal.isConnected)) return tirarCarrossel();
+    const pend = noCarrossel();
+    if (!pend.length && !(car && recemFeitos.length)) return tirarCarrossel();
+    if (!car) nascerCarrossel();
+    const corpo = car.querySelector('[data-car-corpo]'), dito = car.querySelector('[role="status"]'), foco = document.activeElement, dentro = !!(foco && foco !== document.body && car.contains && car.contains(foco));
+    if (dentro && foco.matches('input[type=number]') && pend.some(g => g.id === foco.dataset.aaNum)) { carAdiado = true; return; }
+    carAdiado = false; clearTimeout(carRelogio); carRelogio = 0;
+    if (anuncio) { dito.textContent = anuncio; anuncio = ''; }
+    //  uma janela aberta na frente: vira uma tarja com o número, e o clique a abre por cima
+    const mini = !!pend.length && !carPorCima && !!(document.querySelector && document.querySelector('.ga-modal-overlay'));
+    car.classList.toggle('aa-car--mini', mini);
+    if (mini && !carObs && typeof MutationObserver !== 'undefined') { carObs = new MutationObserver(() => pintarCarrossel()); carObs.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+    if (!mini && carObs) { carObs.disconnect(); carObs = null; }
+    const crs = criaturas();
+    if (mini) { const b = (pend[0].atq || pend[0].dano).atq; corpo.innerHTML = '<button type="button" class="aa-car-tarja" data-aa="car-abrir"><strong>' + esc(b.a || 'Ataque') + '</strong> <span>' + pend.length + ' para resolver</span></button>'; return; }
+    if (!pend.length) {
+      //  acabou: o que entrou em cada uma fica uns segundos na tela
+      const v = recemFeitos.slice(-5), mais = recemFeitos.length - v.length, txt = v.map(y => y.n + ': ' + y.t);
+      corpo.innerHTML = '<p class="aa-car-cab"><span><strong>Pronto</strong></span><button type="button" class="aa-car-x" data-aa="car-fechar" aria-label="Fechar">✕</button></p><ul class="aa-car-fim">' + (mais > 0 ? '<li>e mais ' + mais + ' antes destas</li>' : '') + txt.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+      dito.textContent = 'Pronto. ' + txt.join('. ');
+      if (dentro) car.querySelector('.aa-car-x').focus();
+      carRelogio = setTimeout(tirarCarrossel, 7000);
+      return;
+    }
+    carI = Math.max(0, Math.min(carI, pend.length - 1));
+    const antes = dentro ? foco.dataset.aa || '' : '';
+    corpo.innerHTML = htmlCartao(pend[carI], pend, crs);
+    if (dentro) { const f = (/^car-(?:ant|prox)$/.test(antes) && corpo.querySelector('[data-aa="' + antes + '"]')) || corpo.querySelector('[data-car-foco]') || corpo.querySelector('button'); if (f) f.focus(); }
   }
   function pintar() {
     const col = window.GA_ColunaMesa ? window.GA_ColunaMesa() : null;
@@ -695,7 +877,7 @@
         if (!botao.parentNode) col.appendChild(botao);
       }
     }
-    pintarModal();
+    repintar();
   }
   let t = 0;
   const depois = () => { if (!t) t = setTimeout(() => { t = 0; pintar(); }, 60); };
@@ -721,6 +903,6 @@
     });
     avisarFicha(); pintar();
   }
-  Object.assign(window.GA_AtaquesAlvo, { abrir: abrir, pendentes: () => pendentes().length });
+  Object.assign(window.GA_AtaquesAlvo, { abrir: abrir, pendentes: () => pendentes().length, resolvido: id => !!feitosDaSala()[id] });
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

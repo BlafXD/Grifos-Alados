@@ -277,7 +277,8 @@ function bancoFalso(inicial) {
   });
   return { ref, escritas, pegar };
 }
-function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp, usos, capangas, aqui = [] } = {}) {
+//  `disparos`: com o js/disparos.js de verdade (o teste com consequência mora nele)
+function ponte({ disparos = false, papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, criaturas, ini, efeitos, lidoDe = 's1', emCombate = 0, rolagens, areas, rolarResp, usos, capangas, aqui = [] } = {}) {
   const banco = bancoFalso({ mesas: { s1: { owlbearChave: chave || null } } });
   const feitos = { combate: [], deFora: [], passar: 0, abrir: 0, area: [], log: [], rolar: [], uso: [] };
   const window = {
@@ -328,6 +329,11 @@ function ponte({ papel = 'mestre', chave = 'Ab3dEf6hIj9kLmN0pQrStUvWx', fichas, 
     },
   };
   let pronto;
+  if (disparos) {
+    const el = () => ({ parentNode: {}, style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, addEventListener() {}, appendChild() {}, insertBefore() {}, querySelector: () => el(), querySelectorAll: () => [], remove() {} });
+    vm.runInNewContext(fs.readFileSync(path.join(raiz, 'js/disparos.js'), 'utf8'), { window, console, setTimeout: fn => { fn(); return 0; }, clearTimeout() {},
+      document: { readyState: 'complete', addEventListener() {}, createElement: el, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], body: el() } }, { filename: 'disparos.js' });
+  }
   const ctx = vm.createContext({ window, console, crypto: require('node:crypto').webcrypto, location: { origin: 'https://grifos-alados.vercel.app' },
     firebase: { database: { ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } } },
     setTimeout: fn => { fn(); return 0; }, clearTimeout() {}, setInterval: () => 0,
@@ -837,7 +843,7 @@ test('ponte: o resumo leva as resistências das criaturas, quem falta rolar e as
   assert.deepEqual(m.rol, [{ id: 'r0', a: 'ana', c: 'Bhardo · Percepção', p: '1d20+3', t: 4, nat: 1, q: 1 }, { id: 'r1', a: 'ana', c: 'Bhardo · Iniciativa', p: '1d20+10', t: 30, nat: 20, q: 2 }], 'o total é o último número em negrito; a sem hora não vai');
 });
 test('ponte: 🎯 o teste de resistência da área — o jogador rola na ficha, com o que acontece se passar e se falhar', async () => {
-  const p = ponte(); await espera();
+  const p = ponte({ disparos: true }); await espera();
   const ped = (id, v) => p.banco.ref('mesas/s1/owlbear/' + p.chave + '/pedidos/' + id).set(Object.assign({ em: 1 }, v));
   await ped('t1', { tipo: 'teste', teste: 'reflexos', cd: 18, passou: 'metade', valor: 35, tipoDano: 'fogo', cond: 'Em Chamas', porQue: 'Sopro (de Lucas)', lote: 'S1', alvo: { t: 'f', id: 'bh', n: 'Bhardo' } });
   await espera();

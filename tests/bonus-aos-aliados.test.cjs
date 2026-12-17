@@ -109,7 +109,10 @@ test('🛡 53: a medida — 26 habilidades nas 680 fichas, todas com um número 
     }
   }
   assert.equal(n, 680);
-  assert.equal(achou.length, 26, achou.map(x => x.q).join('\n'));
+  //  eram 26 em 16/12; em 17/12 entraram a RD («recebem redução de dano 5»), o
+  //  «cada aliado recebe», os orcs «sob comando» e a lista de três («na Defesa, em
+  //  testes de perícia e em rolagens de dano»)
+  assert.equal(achou.length, 33, achou.map(x => x.q).join('\n'));
   achou.forEach(x => assert.ok(D.lerEfeito(x.b.b).length, x.q + ' soma'));
   const capitao = achou.filter(x => /^Capitão-Baluarte/.test(x.q)).map(x => x.b.b);
   assert.deepEqual(j(capitao), ['+4 em testes de ataque e rolagens de dano', '+2 na Defesa']);

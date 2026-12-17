@@ -229,21 +229,7 @@ test('fila: na resistência parcial quem passa fica para o mestre; o ✔ Resolvi
   assert.equal(UM.A.pendentes(), 0);
 });
 
-test('🔔 a janela abre sozinha quando chega um golpe novo — não o velho, não por cima de outra, não com o 🔕', () => {
-  const golpe = (id, q) => ({ id, uid: 'ana', quando: q, alvo: { l: 'l1', c: 'c1', n: 'Goblin 1' }, atq: { k: 'atq', a: 'Espada', i: 0, f: 'bh', fn: 'Bhardo', t: 18, nat: 11 } });
-  const F = fila({ rolagens: [golpe('velho', antes())], criaturas: [G1] });
-  assert.equal(F.abertas(), 0, 'o que já estava no log quando a página abriu não abre nada');
-  F.chegar(golpe('n1', Date.now() + 5));
-  assert.equal(F.abertas(), 1, 'chegou um novo: abre');
-  F.chegar(golpe('n2', Date.now() + 6));
-  assert.equal(F.abertas(), 1, 'já aberta: só repinta');
-  const calado = fila({ criaturas: [G1], abrir: '0' });
-  calado.chegar(golpe('n3', Date.now() + 5));
-  assert.equal(calado.abertas(), 0, '🔕 neste aparelho');
-  const ocupado = fila({ criaturas: [G1], outroModal: true });
-  ocupado.chegar(golpe('n4', Date.now() + 5));
-  assert.equal(ocupado.abertas(), 0, 'outra janela aberta: espera');
-});
+//  🔔 o golpe novo que aparece sozinho mora em tests/cartao-de-golpes.test.cjs (17/12/2026)
 
 // a ficha: os chips e o que vai junto
 function fichaVarios(varios, extra) {

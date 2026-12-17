@@ -281,27 +281,54 @@
     const D = window.GA_FichaData;
     if (!D || !D.lerEfeito) return '';
     if (D.lerEfeito(b).length) return b;
+    //  (17/12/2026) "+2 na Defesa, em testes de perícia e em rolagens de dano": o
+    //  número vale para cada item da lista, se TODOS forem entendidos
+    const v = /^([+−–-]\s?\d+)\s+(.+)$/.exec(b), l = v ? v[2].split(/,\s+|\s+e\s+/).map(x => v[1] + ' ' + (/^(?:em|n[ao]s?)\s/i.test(x) ? x : 'em ' + x)) : [];
+    if (l.length > 1 && l.every(x => D.lerEfeito(x).length)) return l.join(' · ');
     const p = b.split(/ e (?!em |n[ao]s? )/).join(' · ');
     return p !== b && D.lerEfeito(p).length ? p : '';
   }
+  const frasesDe = t => String(t || '').replace(/\s+/g, ' ').replace(/,?\s+e\s+(?=(?:todos\s+)?(?:os\s+)?(?:seus\s+)?inimigos\b)/gi, '. ').replace(/\be de resist[êe]ncia\b/gi, 'e testes de resistência').split(/(?<=[.;])\s+/);
+  const DURA = '(?:\\s+(até o (?:fim|final) da (?:rodada|cena)|por (?:uma|\\d+) rodadas?))?\\s*[.;]?$';
+  function duracaoLida(d, m) {
+    return !d ? (/sustentad/i.test(m || '') ? 'sustentada' : '') : /cena$/i.test(d) ? 'cena'
+      : /rodada$/i.test(d) && /fi(?:m|nal)/i.test(d) ? 'até o fim da rodada' : d.replace(/^por uma rodada$/i, '1 rodada').replace(/^por /i, '');
+  }
+  const RE_RECEBEM = new RegExp('\\b(?:recebem|ganham|cada aliado(?: [^.;]{0,40}?)? recebe)\\s+((?:\\+|RD |redução de dano )[^.;]*?)' + DURA, 'i');
   function bonusAosAliados(t, m) {
-    const fr = String(t || '').replace(/\s+/g, ' ').split(/(?<=[.;])\s+/);
+    const fr = frasesDe(t);
     for (let i = 0; i < fr.length; i++) {
-      const x = /\b(?:recebem|ganham)\s+(\+[^.;]*?)(?:\s+(até o fim da (?:rodada|cena)|por (?:uma|\d+) rodadas?))?\s*[.;]?$/i.exec(fr[i]);
+      const x = RE_RECEBEM.exec(fr[i]);
       if (!x) continue;
       const quem = fr[i] + (/^\s*Eles\b/.test(fr[i]) && i ? ' ' + fr[i - 1] : '');
-      if (!/\baliad|\bparticipantes\b/i.test(quem)) continue;
-      const d = x[2] || '';
-      const du = !d ? (/sustentad/i.test(m || '') ? 'sustentada' : '') : /cena$/i.test(d) ? 'cena'
-        : /rodada$/i.test(d) && /fim/i.test(d) ? 'até o fim da rodada' : d.replace(/^por uma rodada$/i, '1 rodada').replace(/^por /i, '');
+      if (!/\baliad|\bparticipantes\b|\bsob (?:o )?comando\b|\bcriaturas (?:escolhidas|[àa] (?:sua )?escolha)\b/i.test(quem)) continue;
       const b = bonusLido(x[1].trim());
       if (!b) return null;
-      return { b: b.slice(0, 120), du: du, eu: /\be (?:todos )?(?:os )?seus aliados\b|\bparticipantes\b/i.test(quem) };
+      return { b: b.slice(0, 120), du: duracaoLida(x[2], m), eu: /\be (?:todos )?(?:os )?seus aliados\b|\bparticipantes\b/i.test(quem) };
     }
     return null;
   }
+  //  (17/12/2026) e a PENALIDADE de quem está contra, quando não há teste: a
+  //  Perdição («criaturas escolhidas sofrem −1…»), a outra metade da Oração, a
+  //  aura de Marah. A que depende de um teste fica no texto.
+  const RE_SOFREM = new RegExp('\\b(?:criaturas|inimigos)\\b[^.;]*?\\b(?:sofrem|recebem)\\s+(?:uma penalidade de\\s+)?([−–-]\\s?\\d[^.;]*?)' + DURA, 'i');
+  function penalNosInimigos(t, m) {
+    const fr = frasesDe(t);
+    for (let i = 0; i < fr.length; i++) {
+      const x = RE_SOFREM.exec(fr[i]), b = x && bonusLido(x[1].replace(/^[–-]/, '−').trim());
+      if (b) return { b: b.slice(0, 120), du: duracaoLida(x[2], m) };
+    }
+    return null;
+  }
+  //  OS DOIS LADOS de uma habilidade ou magia que só mexe em números: é o que o
+  //  «Mirar» põe em jogo, como 🔆, em quem o mestre marcar
+  function bonusDaHabilidade(h) {
+    if (!h || !h.t || h.te) return null;
+    const a = bonusAosAliados(h.t, h.m), c = penalNosInimigos(h.t, h.m);
+    return a || c ? { bonus: a ? a.b : '', contra: c ? c.b : '', du: (a && a.du) || (c && c.du) || '', eu: !!(a && a.eu) } : null;
+  }
   //  As habilidades (ou as magias): o nome à mostra, o texto ao abrir.
-  function htmlHabs(cr, magias, abertos, podeTeste, usos, podeAliados) {
+  function htmlHabs(cr, magias, abertos, usos, podeAliados) {
     const f = cr.ficha || {};
     const lista = (f.habilidades || []).map((h, i) => ({ h: h, i: i })).filter(x => !!x.h.mg === magias && (x.h.n || x.h.t));
     if (!lista.length) return '';
@@ -311,18 +338,18 @@
       const u = (usos || []).find(y => y.i === x.i), gasta = !!(h.li && u && !u.livre);
       //  linha sem nome (o PDF não deu): o começo do texto faz as vezes
       const t = String(h.t || ''), nome = h.n || (t.length > 60 ? t.slice(0, 58).trim() + '…' : t);
-      const al = podeAliados && !magias ? bonusAosAliados(t, h.m) : null;
+      //  🎯 (17/12/2026) um botão só: o «Mirar» gasta o PM, marca o uso, rola e pede o teste
+      const M = window.GA_MiraCriatura, mira = !!(M && M.miravel && M.miravel(h) && !M.repetida(f.habilidades, x.i));
+      const al = podeAliados && !magias && (!mira || h.te) ? bonusAosAliados(t, h.m) : null;
       return `
         <li class="vc-hab${cara ? ' vc-hab--cara' : ''}${gasta ? ' vc-hab--gasta' : ''}">
           <details data-vc-k="h${x.i}"${abertos.has('h' + x.i) ? ' open' : ''}>
-            <summary>${h.n ? '<strong>' + esc(nome) + '</strong>' : esc(nome)}${h.m ? ' <em>(' + esc(h.m) + ')</em>' : ''}${h.ar ? ' <span class="vc-selo" title="Tem área: mire no 🦉 Owlbear">📍 área</span>' : ''}</summary>
+            <summary>${h.n ? '<strong>' + esc(nome) + '</strong>' : esc(nome)}${h.m ? ' <em>(' + esc(h.m) + ')</em>' : ''}</summary>
             <p class="vc-hab-txt">${esc(t)}</p>
           </details>
-          ${h.te ? (podeTeste
-            ? `<button type="button" class="ga-btn-sec vc-b vc-b--teste" data-vc="teste" data-i="${x.i}"
-                  title="${esc('Pedir o teste pelo 🎯 Controlador: ' + tituloTeste(h))}">🎯 ${esc(rotuloTeste(h.te))}</button>`
-            : `<span class="vc-selo vc-selo--teste" title="${esc(tituloTeste(h) + '. O 🎯 Controlador pede o teste numa mesa ao vivo.')}">🎯 ${esc(rotuloTeste(h.te))}</span>`) : ''}
-          ${h.pm ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
+          ${mira ? `<button type="button" class="ga-btn-sec vc-b vc-b--mirar" data-vc="mirar" data-i="${x.i}"
+                  title="${esc((h.te ? tituloTeste(h) + '. ' : '') + 'Escolha quem é pego: o PM, o uso, o dano e o teste saem daqui.')}">Mirar${h.te ? ' · ' + esc(rotuloTeste(h.te)) : ''}</button>` : ''}
+          ${h.pm && !mira ? `<button type="button" class="ga-btn-sec vc-b" data-vc="pm" data-i="${x.i}"
                   title="${esc((cara ? 'Ela não tem PM bastante (tem ' + pmA + '). ' : '') + 'Gastar ' + h.pm + ' PM do card: ' + (h.n || 'habilidade'))}">🔥 ${h.pm} PM</button>` : ''}
           ${podeAliados && al ? `<button type="button" class="ga-btn-sec vc-b vc-b--aliados" data-vc="aliados" data-i="${x.i}"
                   title="${esc('Abre o 🔆 já preenchido: ' + al.b + (al.du ? ' (' + al.du + ')' : '') + '. Confira quem está no alcance e confirme: o número entra sozinho na conta de cada criatura marcada.')}">🛡 Nos aliados</button>` : ''}
@@ -442,10 +469,10 @@
 
   function htmlSaidas(saidas) {
     return `<div class="vc-saida" role="status" aria-live="polite">${(saidas || []).map((s, k) =>
-      `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s)}</p>`).join('')}</div>`;
+      `<p class="vc-saida-lin${k === 0 ? ' vc-saida-lin--nova' : ''}">${esc(s && s.t != null ? s.t : s)}${s && s.lote ? ` <button type="button" class="ga-btn-sec vc-b" data-vc="cancelar-pedido" data-lote="${esc(s.lote)}">Cancelar o pedido</button>` : ''}</p>`).join('')}</div>`;
   }
 
-  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, podeTeste, usos, capangas }
+  //  A caixa inteira. `o`: { cr, cena, vez, rodada, alvos, alvoK, abertos, saidas, curou, ligado, podePassar, usos, capangas }
   function htmlPainel(o) {
     const cr = o.cr;
     return `
@@ -459,8 +486,8 @@
       ${htmlSaidas(o.saidas)}
       ${htmlComeco(cr, o.curou, o.usos)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
-      ${htmlHabs(cr, false, o.abertos, o.podeTeste, o.usos, o.podeAliados)}
-      ${htmlHabs(cr, true, o.abertos, o.podeTeste, o.usos)}
+      ${htmlHabs(cr, false, o.abertos, o.usos, o.podeAliados)}
+      ${htmlHabs(cr, true, o.abertos, o.usos)}
       ${htmlInvocar(cr, o.capangas, o.chamados, o.alvos, o.alvoK)}
       <div class="ga-modal-acoes vc-pe">
         ${htmlCalar(o.ligado)}
@@ -496,7 +523,6 @@
       alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas,
       curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
-      podeTeste: !!(window.GA_Disparos && window.GA_Disparos.podeControlar && window.GA_Disparos.podeControlar()),
       podeAliados: !!(window.GA_EfeitosArea && window.GA_EfeitosArea.abrirCriar),
       usos: c && c.usosDe ? c.usosDe(atual.id) : [],
       capangas: c && c.capangasDe ? c.capangasDe(atual.id) : [],
@@ -593,9 +619,11 @@
     return '';
   }
 
-  function dizer(msg) {
+  //  `lote` (17/12/2026): o pedido que saiu daqui e ainda dá para cancelar
+  function dizer(msg, lote) {
     if (!atual || !msg) return;
-    atual.saidas.unshift(String(msg).slice(0, 400));
+    const t = String(msg).slice(0, 400);
+    atual.saidas.unshift(lote ? { t: t, lote: String(lote) } : t);
     atual.saidas = atual.saidas.slice(0, 3);
   }
 
@@ -665,13 +693,20 @@
       dizer((m ? '🔥 ' + cr.nome + ': ' + m : '🔥 ' + cr.nome + ': a ficha não tem PM para descontar') + (mu ? ' · ' + mu : ''));
       return repintar();
     }
-    if (acao === 'teste') {
-      const h = ((cr.ficha || {}).habilidades || [])[i], G = window.GA_Disparos;
-      if (!h || !h.te || !G || !G.abrirControlador) return;
-      //  ⟳ o uso conta quando o teste é PEDIDO (o 🎲 Pedir), não ao abrir o Controlador
-      const pre = pedidoDoTeste(cr, h, alvos(id).find(a => a.k === atual.alvo) || null);
-      if (h.li) pre.aoPedir = () => { const mu = marcarUso(c, id, i, h); if (mu && atual && atual.id === id) { dizer('🎯 ' + cr.nome + ' · ' + mu); repintar(); } };
-      G.abrirControlador(pre);
+    //  🎯 (17/12/2026) a janela de mirar, por cima; o que ela fez volta para cá
+    if (acao === 'mirar') {
+      const M = window.GA_MiraCriatura;
+      if (M && M.abrir) M.abrir({ id: id, i: i, alvo: atual.alvo, aoFeito: (m, lote) => { if (atual && atual.id === id) { dizer(m, lote); repintar(); } } });
+      return;
+    }
+    //  ✕ (17/12/2026) o pedido que ainda espera na tela de um jogador volta atrás
+    if (acao === 'cancelar-pedido') {
+      const D = window.GA_Disparos, lote = b.dataset.lote;
+      if (D && D.cancelarLote) D.cancelarLote(lote).then(n => {
+        if (!atual) return;
+        atual.saidas = atual.saidas.map(s => (s && s.lote === lote ? s.t : s));
+        dizer(n ? 'Pedido cancelado para ' + n : 'Ninguém mais esperava: nada foi cancelado'); repintar();
+      });
       return;
     }
     if (acao === 'invocar') {
@@ -706,6 +741,18 @@
       dizer(msg);
       return repintar();
     }
+  }
+
+  //  🎯 o teste pelo Controlador (37b), para a CD secreta e os ajustes à mão: a
+  //  janela de mirar oferece. `alvoK`: o jogador já marcado lá ('f:<ficha>')
+  function pedirPeloControlador(id, i, alvoK, aoFeito) {
+    const c = C(), cr = dados(id), h = cr && ((cr.ficha || {}).habilidades || [])[i], G = window.GA_Disparos;
+    if (!h || !h.te || !G || !G.abrirControlador) return false;
+    const pre = pedidoDoTeste(cr, h, String(alvoK || '').indexOf('f:') === 0 ? { t: 'f', id: String(alvoK).slice(2) } : null);
+    //  ⟳ o uso conta quando o teste é PEDIDO (o 🎲 Pedir), não ao abrir o Controlador
+    if (h.li) pre.aoPedir = () => { const mu = marcarUso(c, id, i, h); if (mu && aoFeito) aoFeito(cr.nome + ' · ' + mu); };
+    G.abrirControlador(pre);
+    return true;
   }
 
   //  🐾 (37d) os cliques da caixa do capanga
@@ -812,6 +859,7 @@
     avisoLinha: avisoLinha,
     abrir: id => abrir(String(id), false),
     abrirLinha: linha => abrirLinha(String(linha), false),
+    pedirPeloControlador: pedirPeloControlador, bonusDaHabilidade: bonusDaHabilidade,
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
     _htmlPainel: htmlPainel, _bonusAosAliados: bonusAosAliados, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,

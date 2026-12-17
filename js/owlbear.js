@@ -82,7 +82,7 @@
       //  🐾 (59) `sa`: o capanga não rola ataque (a ação padrão causa o dano); `ae`: o dano cai numa área
       at: (x.ataques || []).slice(0, 10).map(a => limpo({ n: s(a.nome, 40), c: a.corpo ? 1 : undefined, b: s(a.bonus, 8), d: s(a.dado, 30), x: s(a.dentro, 30) || undefined, o: s(a.nota, 80) || undefined,
         sa: a.semAtaque ? 1 : undefined, ae: s(a.area, 30) || undefined })),
-      h: (x.habilidades || []).slice(0, 16).map((h, i) => limpo({ lm: (usos && usos[i] && usos[i].lm) || undefined, u: (usos && usos[i] && usos[i].u) || undefined, rc: (usos && usos[i] && usos[i].u && usos[i].rc) || undefined, n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined })),
+      h: (x.habilidades || []).slice(0, 16).map((h, i) => limpo({ lm: (usos && usos[i] && usos[i].lm) || undefined, u: (usos && usos[i] && usos[i].u) || undefined, rc: (usos && usos[i] && usos[i].u && usos[i].rc) || undefined, n: s(h.n, 50) || undefined, m: s(h.m, 40) || undefined, t: s(h.t, 320), g: h.mg ? 1 : undefined, pm: h.pm || undefined, ar: s(h.ar, 40) || undefined, es: h.es || undefined })),
     });
   }
   function resumo() {
@@ -150,9 +150,21 @@
       ef: window.GA_EfeitosArea && window.GA_EfeitosArea.lidoDe && window.GA_EfeitosArea.lidoDe() === sala() ? 1 : undefined,
       //  ⚠ o pedido do mapa que não deu certo: o fundo do mestre mostra lá
       av: recadoMapa && Date.now() - recadoMapa.em < 120000 ? recadoMapa : undefined,
+      //  🎯 o «Mirar no Owlbear» do card: a mira começa lá sozinha
+      mi: miraMapa && Date.now() - miraMapa.q < 120000 ? miraMapa : undefined,
     });
   }
-  let recadoMapa = null;
+  let recadoMapa = null, miraMapa = null;
+  //  🎯 (17/12/2026, pedido dele: "se eu tiver com o owlbear eu posso mirar por
+  //  lá") o card da criatura pede a mira de uma habilidade (`ar`: o id da área
+  //  dela). O mapa só atende se foi visto há menos de 90 s.
+  const podeMirar = () => ativo() && estadoVisto().ok;
+  function mirarNoMapa(criaturaId, ar) {
+    if (!podeMirar() || !criaturaId || !ar) return false;
+    miraMapa = { i: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), f: String(criaturaId).slice(0, 80), a: String(ar).slice(0, 40), q: Date.now() };
+    publicar();
+    return true;
+  }
   function avisarMapa(txt) { recadoMapa = { i: Date.now().toString(36), t: String(txt).slice(0, 180), em: Date.now() }; return '⚠ ' + txt; }
   //  (17/12/2026, defeito dele: "eu tinha 22 PM, mirei, apliquei e ainda ficou 22")
   //  A ficha que mirou pode estar FORA desta mesa: ela nasce sem campanha, e o 🎯
@@ -207,7 +219,9 @@
       cd: cd >= 1 && cd <= 99 ? cd : undefined, pm: pm >= 1 && pm <= 99 ? pm : undefined,
       //  ✨ (12/12/2026, ideia 49) o que a magia soma, e para quem (ver js/rolagens.js)
       ba: t(a.ba, 80), ba2: t(a.ba2, 80), bi: t(a.bi, 80), bi2: t(a.bi2, 80), lq: a.lq === 'inimigos' || a.lq === 'aliados' ? a.lq : undefined,
-      fx: a.fx ? 1 : undefined, au: a.au ? 1 : undefined, fo: a.fo ? 1 : undefined });
+      fx: a.fx ? 1 : undefined, au: a.au ? 1 : undefined, fo: a.fo ? 1 : undefined,
+      //  (17/12/2026) `bo`: o alcance conta da borda da criatura; `es`: escolher até N alvos
+      bo: a.bo ? 1 : undefined, es: a.es >= 1 && a.es <= 20 ? a.es : undefined });
   }
   function efeitosParaMapa() {
     const E = window.GA_EfeitosArea, saida = {};
@@ -474,32 +488,12 @@
       //  aplica o que vier — falhou: tudo (e a condição); passou: metade do
       //  dano (ou nada). O dano chega como SUGESTÃO: ele confere RD antes.
       if (tipo === 'teste') {
-        const TESTES = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
-        const chaveT = Object.prototype.hasOwnProperty.call(TESTES, p.teste) ? p.teste : '';
-        if (!chaveT) return '';
-        const cd = Math.max(1, Math.min(99, Math.round(Number(p.cd) || 0)));
-        const dano = n(p.valor), metade = p.passou === 'nada' ? 0 : Math.floor(dano / 2);
-        const tipoDano = String(p.tipoDano || '').slice(0, 30), cond = String(p.cond || '').slice(0, 40);
-        const deTxt = (dano ? dano + ' de dano' + (tipoDano ? ' de ' + tipoDano : '') : '') + (cond ? (dano ? ' e ' : '') + cond : '');
-        const passaTxt = dano ? (metade ? 'passou: ' + metade : 'passou: nada') : 'passou: sem ' + cond;
-        const se = (d, c) => { const o = {}; if (d) { o.dano = d; if (tipoDano) o.tipoDano = tipoDano; } if (c) o.condicao = c; return Object.keys(o).length ? o : null; };
-        const disp = {
-          tipo: 'rolagem', de: meuUid(), deNome: meuNome().slice(0, 80), em: carimbo(),
-          lote: 'ow' + String(p.lote || Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40),
-          fichaId: f.id, fichaNome: String(f.nome || '').slice(0, 80),
-          alvo: { tipo: 'pericia', chave: chaveT, rotulo: TESTES[chaveT] }, cd: cd,
-          motivo: ((porQue || 'Área do mapa') + ' — falhou: ' + (deTxt || 'o efeito') + ' · ' + passaTxt).slice(0, 160),
-          porQue: (porQue || 'pelo Owlbear').slice(0, 60),
-        };
-        const sf = se(dano, cond), sp = se(metade, '');
-        if (sf) disp.seFalhar = sf;
-        if (sp) disp.sePassar = sp;
-        const idT = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-        db().ref('mesas/' + sala() + '/disparos/' + f.dono + '/' + idT).set(disp)
-          //  ⚡ (15/12/2026, ideia 36) os aliados com reação ficam sabendo do teste
-          .then(() => { const G = window.GA_Disparos; if (G && G.avisarTeste) G.avisarTeste({ uid: f.dono, fichaId: f.id, fichaNome: f.nome, id: idT, tipo: 'pericia', chave: chaveT, cd: cd, lote: disp.lote }); })
-          .catch(e => console.warn('[owlbear] teste:', e && e.message));
-        return f.nome + ': 🎯 ' + TESTES[chaveT] + ' CD ' + cd + ' — o jogador rola na ficha';
+        //  (17/12/2026) o pedido é o mesmo do «Mirar» do card: mora no disparos.js
+        const G = window.GA_Disparos, dano = n(p.valor), tipoDano = String(p.tipoDano || '').slice(0, 30), cond = String(p.cond || '').slice(0, 40);
+        const r = G && G.pedirTeste ? G.pedirTeste(f, { teste: p.teste, cd: p.cd, porQue: porQue || 'Área do mapa',
+          lote: 'ow' + String(p.lote || Date.now().toString(36)), falha: { dano: dano, tipoDano: tipoDano, condicao: cond },
+          passa: { dano: p.passou === 'nada' ? 0 : Math.floor(dano / 2), tipoDano: tipoDano } }) : null;
+        return r ? f.nome + ': 🎯 ' + r.txt + ' — o jogador rola na ficha' : '';
       }
       const acao = { porQue: porQue || 'pelo Owlbear' };
       if (tipo === 'dano') { acao.dano = n(p.valor); if (p.tipoDano) acao.tipoDano = String(p.tipoDano).slice(0, 30); }
@@ -705,6 +699,6 @@
     setInterval(batimento, 60000);
     setInterval(() => { pintar(); pintarModal(); }, 15000);   // o "visto há…" envelhece
   }
-  window.GA_Owlbear = { abrir: abrir, _resumo: resumo, _executar: executar, codigo: codigo };
+  window.GA_Owlbear = { abrir: abrir, _resumo: resumo, _executar: executar, codigo: codigo, podeMirar: podeMirar, mirarNoMapa: mirarNoMapa };
   if (document.readyState === 'complete') init(); else document.addEventListener('DOMContentLoaded', init);
 })();

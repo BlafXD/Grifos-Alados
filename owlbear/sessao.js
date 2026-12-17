@@ -177,7 +177,12 @@ async function moldeDaArea(cfg) {
   //  o espaço de quem lança: o cone e a linha nascem na BORDA dele (p. 225), e
   //  a área de alcance pessoal nasce no meio dele
   const b = cfg.noToken ? await OBR.scene.items.getItemBounds([cfg.noToken]) : null;
-  const f = L.formaDaArea(cfg.forma, m, upm, gira && b ? Math.min(b.width, b.height) / 2 : 0);
+  //  📏 (17/12/2026) `bo`: o alcance conta da BORDA de quem lança, então o círculo
+  //  soma o corpo dele (o dragão de 3 m com 9 m de alcance chega a 10,5 m do meio).
+  //  "Adjacente" é a volta inteira de casas, os cantos também: sai como quadrado
+  const corpo = b ? Math.min(b.width, b.height) / 2 : 0;
+  const borda = !!cfg.bo && !!b && cfg.alcance === 'pessoal' && cfg.forma === 'circulo', volta = borda && m <= 1.5;
+  const f = volta ? L.formaDaArea('quadrado', 2 * (m + corpo / upm), upm, 0) : L.formaDaArea(cfg.forma, borda ? m + corpo / upm : m, upm, gira ? corpo : 0);
   if (!f) throw new Error('escreva o tamanho em metros');
   const pessoal = !gira && cfg.alcance === 'pessoal' && b;
   let pos = pessoal ? { ...b.center } : cfg.pos && Number.isFinite(cfg.pos.x) && Number.isFinite(cfg.pos.y) ? { x: cfg.pos.x, y: cfg.pos.y } : null;
@@ -189,7 +194,7 @@ async function moldeDaArea(cfg) {
   let rot = 0;
   if (gira) rot = Number.isFinite(cfg.rot) ? cfg.rot : cfg.noToken ? (await rumoDe(cfg.noToken, pos)) || 0 : 0;
   const cor = Object.prototype.hasOwnProperty.call(L.CORES_AREA, cfg.cor) ? L.CORES_AREA[cfg.cor] : L.CORES_AREA.ouro;
-  return { dpi, upm, m, f, pos, gira, rot, cor, traco: Math.max(3, Math.round(dpi * 0.03)) };
+  return { dpi, upm, m, f, pos, gira, rot, cor, volta, traco: Math.max(3, Math.round(dpi * 0.03)) };
 }
 //  o adversário mais perto de quem lança (L.rumoInicial), em graus
 async function rumoDe(tokenId, pos) {
@@ -237,7 +242,7 @@ export async function criarArea(cfg) {
   const alcance = Object.prototype.hasOwnProperty.call(L.ALCANCES_AREA, cfg.alcance) ? cfg.alcance : '';
   //  (12/12/2026, ideia 49) e quem a magia deixa de fora (`fora`: "as demais criaturas",
   //  "seus aliados"); o mal que só pega os inimigos não tira quem lança da aura
-  const foraQuemLanca = md.gira || !!cfg.fora || (alcance === 'pessoal' && hora && (hora.dano || hora.cond) && hora.quem === 'todos');
+  const foraQuemLanca = md.gira || !!cfg.fora || (alcance === 'pessoal' && hora && (hora.dano || hora.cond) && (hora.quem === 'todos' || hora.quem === 'escolhe'));
   //  🧩 a área de várias peças: as que a mira marcou (ou, sem mira, um bloco de
   //  cubos / as linhas abertas em V ou X) — a 1ª é a área; as outras vão presas a ela
   const varias = L.ehDeVarias(cfg.forma), n = L.quantasPecas(cfg.forma, cfg.n);
@@ -265,9 +270,9 @@ export async function criarArea(cfg) {
   //  o rótulo: na borda de cima do círculo e do quadrado; no MEIO do cone e da
   //  linha (15/12/2026). Ele vai preso sem girar junto (o texto não deita):
   //  quando a área gira, o fundo do mestre o leva de volta ao meio (fundo.js)
-  const quadrada = cfg.forma === 'quadrado' || cfg.forma === 'cubos';
+  const quadrada = cfg.forma === 'quadrado' || cfg.forma === 'cubos' || md.volta;
   const alto = md.f.forma === 'circulo' ? md.f.r : md.f.forma === 'poligono' && quadrada ? md.f.pontos[2][1] : 0;
-  const meio = pecas.length ? null : L.lugarDoRotulo({ forma: md.f.forma, feitio: cfg.forma, pontos: md.f.pontos, x: pos.x, y: pos.y, rot: md.rot });
+  const meio = pecas.length ? null : L.lugarDoRotulo({ forma: md.f.forma, feitio: md.volta ? 'quadrado' : cfg.forma, pontos: md.f.pontos, x: pos.x, y: pos.y, rot: md.rot });
   const itens = [area];
   //  🧩 as outras peças: o mesmo desenho, presas à 1ª (andam, giram e saem com ela)
   for (const p of pecas.slice(1)) {

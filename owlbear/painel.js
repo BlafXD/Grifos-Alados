@@ -402,7 +402,7 @@ function htmlFichaCriatura(m) {
     h += hs.map(x => '<div class="fcr-hab' + (x.g ? ' fcr-hab--magia' : '') + '"><div>' + (x.n ? '<b>' + (x.g ? '✨ ' : '') + esc(x.n) + '</b>' + (x.m ? ' <small>(' + esc(x.m) + ')</small>' : '') + ' ' : '')
       + (x.u ? '<small class="fcr-nota">⟳ ' + esc(x.u) + '</small> ' : '') + '<span>' + esc(x.t) + '</span></div>'
       + ((x.ar && tok) || x.pm || x.lm ? '<div class="chips-ef">'
-        + (x.ar && tok ? '<button type="button" class="chip-ef" data-a="magia-ficha" data-t="c" data-f="' + esc(id) + '" data-i="' + esc(x.ar) + '" data-n="' + esc(x.n || 'área') + '" title="Mira a área no mapa (o PM sai quando ela cair)">🎯 Área</button>' : '')
+        + (x.ar && tok ? '<button type="button" class="chip-ef" data-a="magia-ficha" data-t="c" data-f="' + esc(id) + '" data-i="' + esc(x.ar) + '" data-n="' + esc(x.n || 'área') + '" title="' + (x.es ? 'Mostra o alcance no mapa; quem é pego você marca no ⚡' : 'Mira a área no mapa') + ' (o PM sai quando ela cair)">🎯 ' + (x.es ? 'Alvo' : 'Área') + '</button>' : '')
         //  ⟳ (12/12/2026, ideia 51) o limite de uso: a área que cai marca sozinha; a
         //  habilidade sem área se marca aqui; a que não está pronta recarrega aqui
         + (x.lm && x.u ? chipRecarga(id, nome, x.n, x.rc, x.u) : '')
@@ -434,7 +434,7 @@ function modDe(m, x, teste) {
 function linhasDoResolver(a, m, r) {
   const h = a.hora, total = a.rolado && a.rolado.dano ? a.rolado.dano.t : 0;
   return (a.dentro || []).map(x => {
-    const k = kDe(x), marc = r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, h.quem);
+    const k = kDe(x), marc = r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, h.quem, h, a.dentro);
     const rol = h.teste && x.t === 'c' && r.rol ? r.rol[k] || null : null;
     const passou = rol ? !!rol.passou : null;
     const manual = r.dano && r.dano[k] != null && String(r.dano[k]).trim() !== '' ? Math.max(0, Math.round(Number(String(r.dano[k]).replace(',', '.')) || 0)) : null;
@@ -450,6 +450,7 @@ function htmlResolver(m) {
     let html = '<div class="cartao cartao--resolver"><div class="topo"><div><small>⚡ Efeito na hora' + (a.de ? ' · de ' + esc(a.de) : '') + '</small><div class="vez-nome">' + esc(a.nome) + '</div></div>'
       + '<button class="btn btn--mini" data-a="area-ir" data-id="' + esc(a.id) + '" title="Ir até a área">📍</button></div>'
       + '<p class="res-resumo">' + esc(L.resumoDaHora(h, a.rolado)) + '</p>' + (det ? '<p class="apagado res-det">' + esc(det) + '</p>' : '');
+    if (h.quem === 'escolhe' && rows.length && !rows.some(x => x.marc)) html += '<p class="res-escolhe">Marque quem a habilidade pega.</p>';
     if (!rows.length) html += '<p class="apagado">Ninguém ligado dentro da área ainda. Arraste ou gire a área no mapa (ou ligue os tokens).</p>';
     else html += '<div class="res-lista">' + rows.map(row => linhaResolver(a, h, row, ab)).join('') + '</div>';
     if (h.cond && h.teste) html += '<p class="apagado">🌀 ' + esc(h.cond) + ' só em quem falhar.</p>';
@@ -510,7 +511,7 @@ function rolarPendentes() {
     for (const x of a.dentro || []) {
       const k = kDe(x);
       if (x.t !== 'c' || (r.rol && r.rol[k])) continue;
-      if (!(r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, a.hora.quem))) continue;
+      if (!(r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, a.hora.quem, a.hora, a.dentro))) continue;
       rolarCriatura(a, r, k); mudou = true;
     }
     if (mudou) gravarRes(a.id, r);
@@ -523,7 +524,7 @@ async function aplicarArea(a) {
   //  um clique só: quem ainda não rolou, rola agora
   if (h.teste) for (const x of a.dentro || []) {
     const k = kDe(x);
-    if (x.t === 'c' && !(r.rol && r.rol[k]) && (r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, h.quem))) rolarCriatura(a, r, k);
+    if (x.t === 'c' && !(r.rol && r.rol[k]) && (r.marc && typeof r.marc[k] === 'boolean' ? r.marc[k] : L.pegaNaHora(x.rel, h.quem, h, a.dentro))) rolarCriatura(a, r, k);
   }
   gravarRes(a.id, r);
   const rows = linhasDoResolver(a, m, r).filter(x => x.marc);

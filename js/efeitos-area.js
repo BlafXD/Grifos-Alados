@@ -654,13 +654,26 @@
   function lancarEm(d, aoTerminar) {
     const a = (d && d.alvo) || {}, fid = String(a.fichaId || '');
     if (!fid) { if (aoTerminar) aoTerminar('sem ficha'); return ''; }
-    const id = 'eaf' + novoId().slice(2), k = 'f_' + fid.replace(/[.#$\[\]\/]/g, '_').slice(0, 90);
+    return lancarEmVarios(d, [{ rel: 'aliado', nome: a.nome, fichaId: fid, uid: a.uid || meuUid() }], aoTerminar);
+  }
+  //  🎯 (17/12/2026) em vários de uma vez, cada um do seu lado: o «Mirar» do card
+  //  da criatura (a Oração, as Ordens) e quem lança uma magia nos amigos. Cada
+  //  alvo: { rel: 'aliado'|'inimigo', nome, fichaId, uid, criaturaId }
+  function lancarEmVarios(d, lista, aoTerminar) {
+    const alvos = {};
+    (lista || []).forEach(a => {
+      const fid = String((a && a.fichaId) || ''), cid = String((a && a.criaturaId) || '');
+      if ((!fid && !cid) || (a.rel !== 'aliado' && a.rel !== 'inimigo')) return;
+      const x = { rel: a.rel, nome: String(a.nome || '').slice(0, 60), fichaId: fid, uid: String(a.uid || '') };
+      if (cid) x.criaturaId = cid;
+      alvos[((fid ? 'f_' : 'c_') + (fid || cid)).replace(/[.#$\[\]\/]/g, '_').slice(0, 92)] = x;
+    });
+    if (!Object.keys(alvos).length) { if (aoTerminar) aoTerminar('sem alvo'); return ''; }
+    const id = 'eaf' + novoId().slice(2);
     gravar(id, {
-      nome: String(d.nome || 'Magia').slice(0, 60), bonus: String(d.bonus || '').slice(0, 240), contrario: '',
+      nome: String(d.nome || 'Magia').slice(0, 60), bonus: String(d.bonus || '').slice(0, 240), contrario: String(d.contra || '').slice(0, 240),
       duracao: String(d.duracao || '').slice(0, 40), magia: String(d.magia || '').slice(0, 60), porTurno: '', porTurnoTipo: '',
-      de: String(d.de || meuNome() || 'alguém').slice(0, 60), autorUid: meuUid(),
-      alvos: { [k]: { rel: 'aliado', nome: String(a.nome || '').slice(0, 60), fichaId: fid, uid: String(a.uid || meuUid() || '') } },
-      criadoEm: Date.now(),
+      de: String(d.de || meuNome() || 'alguém').slice(0, 60), autorUid: meuUid(), alvos: alvos, criadoEm: Date.now(),
     }, aoTerminar);
     return id;
   }
@@ -755,6 +768,7 @@
     abrirCriar: abrirCriar,
     remover: remover,
     lancarEm: lancarEm,
+    lancarEmVarios: lancarEmVarios,
     encerrarCenaDe: encerrarCenaDe,
     encerrarPoderDe: encerrarPoderDe,
     criarDoMapa: criarDoMapa,
