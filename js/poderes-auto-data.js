@@ -952,4 +952,50 @@
     'secrecao-cicatrizante': { n: 2, d: 6, b: 2, fixo: 1, tormenta: 1, um: 1, onde: 'em você ou em quem está ao seu lado',   // Heróis de Arton p. 83
       nota: 'quem recebeu testa Fortitude: se falhar, fica enjoado por 1 rodada' },
   };
+
+  //  ✨ OS PODERES DE APRIMORAMENTO (17/12/2026, D10). Pedido dele: «Se no poder
+  //  ele tem o custo e ao lado escrito "Aprimoramento" ele conta para o limite de
+  //  PM da magia sim! Mas a magia recebe os benefícios daquele poder.» O livro
+  //  manda o mesmo: seguem as regras dos aprimoramentos e cabem quantos o limite
+  //  deixar (Tormenta20 p. 131). Os poderes que DÃO um aprimoramento às magias
+  //  («suas magias … recebem o seguinte aprimoramento: +1 PM…») entram também.
+  //  A ficha mostra cada um no ✨ das magias em que ele serve (ver
+  //  aprPoderesDaMagia em js/ficha.js). O texto daqui é resumo nosso.
+  //    pm     o PM a mais
+  //    modos  (Magia Ampliada) o alcance um passo acima OU a área dobrada
+  //    exec   só na magia de execução de movimento, padrão ou completa
+  //    area   só na magia de área (a que o mapa desenha)
+  //    dano   só na magia de dano: o tipo ('fogo'…) ou '' (qualquer um)
+  //    teste  só na magia com teste de resistência ('fortitude': só nessa)
+  //    dado   só na magia com dado
+  //    magia  só nesta magia (o id da base)
+  //    co     a condição de quem falha (vai à fila do mestre com o teste)
+  //    me     o recado ao mestre, quando a ficha não faz a conta sozinha
+  window.GA_PODERES_APR = {
+    'magia-acelerada': { pm: 4, exec: 1, faz: 'a execução vira ação livre (uma magia como ação livre por rodada)' },   // Tormenta20 p. 131
+    'magia-ampliada': { pm: 2, modos: ['alcance', 'area'] },                                                      // Tormenta20 p. 131
+    'magia-discreta': { pm: 2, faz: 'sem gesto nem palavra: serve preso ou amordaçado, e a arcana de armadura dispensa o teste de Misticismo; quem quiser perceber testa Misticismo (CD 20)' },   // Tormenta20 p. 131
+    'explosao-fulgente': { pm: 1, dano: 'fogo', teste: 1, co: 'Cego', faz: 'quem falha fica cego por 1 rodada (ofuscado, se já ficou cego por ele nesta cena)',
+      me: 'quem já ficou cego por ela nesta cena fica ofuscado no lugar' },                                       // Heróis de Arton p. 82
+    'genese-elemental': { pm: 3, dano: '', faz: '1d4 capangas elementais Pequenos (+1 por círculo) aparecem junto do alvo ou na área, até o fim da cena',
+      me: '1d4 (+1 por círculo) capangas elementais do tipo da magia, até o fim da cena' },                         // Heróis de Arton p. 82
+    'magia-dividida': { pm: 2, area: 1, faz: 'a área vira duas, cada uma com metade do tamanho, sem se sobrepor (o 🎯 desenha a área inteira: divida no mapa)',
+      me: 'são duas áreas com metade do tamanho cada' },                                                         // Heróis de Arton p. 82
+    'miasma-toxico': { pm: 1, dano: 'ácido', teste: 1, co: 'Enjoado', faz: 'quem falha fica enjoado por 1 rodada' },   // Heróis de Arton p. 82
+    'prisao-gelida': { pm: 1, dano: 'frio', teste: 1, co: 'Enredado', faz: 'quem falha fica enredado por 1 rodada' },  // Heróis de Arton p. 83
+    'trovao-retumbante': { pm: 1, dano: 'eletricidade', teste: 1, co: 'Caído e Surdo', faz: 'quem falha fica caído (só uma vez por cena) e surdo',
+      me: 'o caído só uma vez por cena' },                                                                       // Heróis de Arton p. 83
+    'dist-infiltrador-magia-traicoeira': { pm: 2, dano: '', faz: 'contra alvos desprevenidos, o seu ataque furtivo entra em um deles',
+      me: 'ataque furtivo em um alvo desprevenido' },                                                            // Heróis de Arton p. 174
+    'dist-arqueiro-flecha-explosiva': { pm: 2, area: 1, faz: 'um ataque à distância com o arco arcano faz parte da magia: acertando, causa o dano do ataque e a área nasce no alvo' },   // Heróis de Arton p. 120
+    'dist-bruxo-resistencia-a-tormenta': { pm: 2, magia: 'resistencia-a-energia', faz: 'o alvo fica protegido de certos efeitos das áreas de Tormenta e dos templos de Aharadak' },   // Heróis de Arton p. 123
+    'magia-venenosa': { pm: 1, teste: 'fortitude', faz: 'quem falha perde 1d12 PV por veneno; quem passa, 1d6',
+      me: 'quem falha perde 1d12 PV por veneno; quem passa, 1d6' },                                              // Deuses de Arton p. 45
+    'proeminencia-solar': { pm: 1, dano: 'fogo', teste: 1, co: 'Em Chamas e Lento', faz: 'quem falha fica em chamas e lento até apagar as chamas' },   // Deuses de Arton p. 47
+    'dist-numeromante-aplicar-constante-m': { pm: 2, teste: 1, faz: 'quem falha sofre −M (a sua Constante M) na Defesa e nos testes de resistência',
+      me: 'quem falha sofre −M (a Constante M de quem lançou) na Defesa e nos testes de resistência' },          // Deuses de Arton p. 114
+    'dist-numeromante-correcao-do-desvio-padrao': { pm: 3, dado: 1, faz: 'cada dado que rolar abaixo da metade do máximo vale a metade do máximo' },   // Deuses de Arton p. 114
+    'dist-numeromante-matriz-da-equacao-final': { pm: 2, dano: '', faz: 'no lugar dos dados de dano, role um só e multiplique pela quantidade' },   // Deuses de Arton p. 114
+    'dist-sombra-miragem-de-sombras': { pm: 2, magia: 'criar-ilusao', faz: 'as ilusões ganham uma aura de 3 m que dá camuflagem leve aos adjacentes (pede três outros poderes da distinção)' },   // Deuses de Arton p. 123
+  };
 })();

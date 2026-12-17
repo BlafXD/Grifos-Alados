@@ -832,6 +832,9 @@
     //  cópia é de propósito — uma ficha exportada num .json continua
     //  legível sem o site do lado.
     if (!Array.isArray(f.magias)) f.magias = [];
+    const podTem = {};
+    (Array.isArray(f.poderes) ? f.poderes : []).forEach(p => { if (p && typeof p.pid === 'string') podTem[p.pid] = 1; });
+    const aprPOk = s => typeof s === 'string' && !!podTem[s.split(':')[0]];
     f.magias = f.magias.map(m => ({
       id: (m && m.id) || novoId(),
       mid: String((m && m.mid) || ''),
@@ -860,6 +863,8 @@
       // base). Fica guardado porque na mesa se repete a mesma combinação
       // toda vez: "bola de fogo com +2d6" é a mesma magia de sempre.
       apr: Array.isArray(m && m.apr) ? m.apr.map(n => parseInt(n, 10)).filter(n => n >= 0) : [],
+      //  ✨ (17/12/2026, D10) os poderes de aprimoramento ligados nela (só os que a ficha tem)
+      ...(m && Array.isArray(m.aprP) && m.aprP.some(aprPOk) ? { aprP: m.aprP.filter(aprPOk).map(s => s.slice(0, 80)).slice(0, 12) } : {}),
       // ⭐ favorita: o jogador fixa as que mais usa no combate — sobe pro
       // topo e entra no filtro "só favoritos". Mora NA FICHA (ele mexe,
       // sincroniza entre aparelhos — ver [[nada-sintetico-na-ficha]]).
@@ -6426,7 +6431,7 @@
   //  🪄 o poder armado que serve nesta magia (ele sai junto, com o PM dele)
   function armadoNaMagia(f, m) {
     const b = f.armado ? daBase(m.mid) : null;
-    return b && ampliarOw(f, owDaMagia(m, b)) ? f.armado : null;
+    return b && ampliarOw(f, owDaMagia(m, b), m) ? f.armado : null;
   }
   function custoDaMagia(f, m) { const a = armadoNaMagia(f, m); return pmDaMagia(f, m).total + (a ? a.pm || 0 : 0); }
   //  🔥 O QUE SAI DA FICHA QUANDO A MAGIA É LANÇADA, num lugar só (17/12/2026):
@@ -6530,7 +6535,9 @@
   //  a condição de quem falha, quando a tabela das magias a conhece (e já escolhida)
   function condicaoDaMagia(f, m) {
     const ef = efeitoDaMagiaNaFicha(f, m);
-    return ef && ef.co && !ef.falta && !/[{}]/.test(ef.co) ? String(ef.co).slice(0, 40) : '';
+    const dela = ef && ef.co && !ef.falta && !/[{}]/.test(ef.co) ? String(ef.co) : '';
+    //  ✨ (17/12/2026, D10) e a do poder de aprimoramento ligado (Explosão Fulgente…)
+    return juntaCond(dela, condicoesDosPoderes(f, m)).slice(0, 40);
   }
   //  "Fortitude reduz à metade" → { rs: 'fort', ef: 'metade' }
   function resistenciaDaMagia(txt) {
@@ -6548,9 +6555,9 @@
     return lista.length ? { ow: um || varios, lista: lista } : null;
   }
   function atqDaMagia(f, m, ow) {
-    const r = resistenciaDaMagia(resistenciaNaFicha(f, m, ow)), i = f.magias.indexOf(m), co = condicaoDaMagia(f, m);
+    const r = resistenciaDaMagia(resistenciaNaFicha(f, m, ow)), i = f.magias.indexOf(m), co = condicaoDaMagia(f, m), nt = recadoDosPoderes(f, m);
     return Object.assign({ k: 'mag', a: m.nome || 'magia', i: i >= 0 && i < 100 ? i : 0, q: 'mag', f: f.id, fn: quem(f), cd: cdDaMagia(f, m) },
-      r.rs ? { rs: r.rs } : {}, r.ef ? { ef: r.ef } : {}, co ? { co: co } : {});
+      r.rs ? { rs: r.rs } : {}, r.ef ? { ef: r.ef } : {}, co ? { co: co } : {}, nt ? { nt: nt } : {});
   }
   function extraAlvoMagia(f, m, d) {
     const x = d && !/cura|tempor/i.test(d.rotulo || '') ? alvosDaMagia(f, m) : null;
@@ -9163,6 +9170,7 @@
   function poderesComPm(f) {
     const saida = [];
     f.poderes.forEach(p => {
+      if (aprDoPoder(p.pid)) return;   // (D10) sai com a magia
       const k = chavePmPoder(p);
       const s = pmDoPoder(f, k, p.custo, (p.texto || []).join(' '));
       const c = custoPm(f, k, s.pm);
@@ -12618,7 +12626,7 @@
                   aria-pressed="${p.fav}" title="${p.fav
                     ? 'Favorito — fica no topo da gaveta e aparece no «⭐ só favoritos». Clique para tirar.'
                     : 'Marcar favorito — sobe na gaveta e aparece no «⭐ só favoritos» do combate.'}">${p.fav ? '⭐' : '☆'}</button>
-          ${seloPm(f, kPm, montagemDe(p) && !montagemDe(p).forma ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
+          ${aprDoPoder(p.pid) ? '' : seloPm(f, kPm, montagemDe(p) && !montagemDe(p).forma ? custoMontado(p) : cPm.s.pm, p.nome, 'poder')}
           ${seloEmVoce(f, p)}
           ${p.pid ? '' : `<button type="button" class="fi-mini" data-acao="editar-poder" data-i="${i}"
                   title="Editar este poder escrito à mão">✍</button>`}
@@ -12649,7 +12657,7 @@
           ${faixaEmVoce(f, p)}
           ${p.pid ? blocoForma(f, p.pid) : ''}
           ${blocoMonta(f, p, i)}
-          ${montagemDe(p) || (emVoceTab(p.pid) || {}).menosPm ? '' : cPm.caixa}
+          ${aprDoPoder(p.pid) ? linhaAprPoder(f, p) : montagemDe(p) || (emVoceTab(p.pid) || {}).menosPm ? '' : cPm.caixa}
           <input class="fi-txt fi-pod-obs" type="text" value="${esc(p.obs)}" data-campo="poderes.${i}.obs"
                  placeholder="sua anotação (quando usou, com o que combina…)" autocomplete="off">
         </div>`}
@@ -13388,6 +13396,103 @@
     const b = daBase(m.mid);
     return (b && Array.isArray(b.aprimoramentos)) ? b.aprimoramentos : [];
   }
+  //  ── ✨ OS PODERES DE APRIMORAMENTO (17/12/2026, D10) ────────────────
+  //  Pedido dele: «Se no poder ele tem o custo e ao lado escrito "Aprimoramento"
+  //  ele conta para o limite de PM da magia sim! Mas a magia recebe os
+  //  benefícios daquele poder.» O livro diz o mesmo (Tormenta20 p. 131). Antes o
+  //  poder tinha um 🔥 só dele: o PM saía à parte, fora do limite, e a magia
+  //  ficava igual. Agora ele mora no ✨ de cada magia em que serve (`m.aprP`,
+  //  as chaves ligadas), soma no custo e no limite dela e faz o que diz: a Magia
+  //  Ampliada muda a área ou o alcance (no 🎯 e na lista), a Acelerada muda a
+  //  execução, os de condição levam a condição de quem falha à fila do mestre;
+  //  o resto vira recado (GA_PODERES_APR, js/poderes-auto-data.js).
+  function aprDoPoder(pid) { return (pid && (window.GA_PODERES_APR || {})[pid]) || null; }
+  //  as linhas de UMA magia: os poderes da ficha que servem nela
+  function aprPoderesDaMagia(f, m) {
+    const out = [], b = f && m ? daBase(m.mid) : null;
+    if (!b || !(f.poderes || []).some(p => p && aprDoPoder(p.pid))) return out;
+    const ow = owDoLivro(m, b), dd = dadosDaMagia(m);
+    const danos = dd.bases.filter(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
+    const res = String(resistenciaNaFicha(f, m, ow) || ''), exec = String(m.execucao || b.execucao || '');
+    const on = m.aprP || [], vistos = {};
+    f.poderes.forEach(p => {
+      const A = p && aprDoPoder(p.pid);
+      if (!A || vistos[p.pid]) return;
+      vistos[p.pid] = 1;
+      if (A.exec && !/movimento|padr[ãa]o|completa/i.test(exec)) return;
+      if (A.area && !(areaDesenhavelOw(ow.a) && !ow.grupo && !ow.alvos)) return;
+      if (A.dano != null && !danos.some(x => !A.dano || x.rotulo === A.dano || (x.rotulo === 'dano' && m.esc === A.dano))) return;
+      if (A.teste && !(A.teste === 'fortitude' ? /fortitude/i : /fortitude|reflexos|vontade/i).test(res)) return;
+      if (A.dado && !dd.bases.length) return;
+      if (A.magia && b.id !== A.magia) return;
+      const linha = (k, faz, mais) => out.push(Object.assign({ k: k, pid: p.pid, nome: p.nome || p.pid, pm: A.pm, A: A, faz: faz, on: on.indexOf(k) >= 0 }, mais));
+      if (A.modos) A.modos.forEach(mo => {
+        const amp = ampliarModo(ow, mo, false);
+        if (amp) linha(p.pid + ':' + mo, mo === 'area' ? 'dobra a área: ' + amp.a : 'alcance um passo acima: ' + ow.al + ' → ' + amp.al, { modo: mo, amp: amp });
+      });
+      else linha(p.pid, A.faz || '');
+    });
+    return out;
+  }
+  function aprPoderesLigados(f, m) { return m && m.aprP && m.aprP.length ? aprPoderesDaMagia(f, m).filter(x => x.on) : []; }
+  //  a Magia Ampliada ligada nesta magia: 'area', 'alcance' ou ''
+  function modoAmpliada(m) {
+    const k = ((m && m.aprP) || []).find(s => /^magia-ampliada:/.test(s));
+    return k ? k.split(':')[1] : '';
+  }
+  //  o poder saiu da ficha: sai também do ✨ das magias
+  function tirarAprPSemPoder(f) {
+    const tem = {};
+    (f.poderes || []).forEach(p => { if (p && p.pid) tem[p.pid] = 1; });
+    (f.magias || []).forEach(m => {
+      if (!m.aprP) return;
+      m.aprP = m.aprP.filter(s => tem[s.split(':')[0]]);
+      if (!m.aprP.length) delete m.aprP;
+    });
+  }
+  //  "Atordoado" + "Cego e Enjoado" → "Atordoado, Cego e Enjoado" (sem repetir)
+  function juntaCond(a, b) {
+    const l = [];
+    [a, b].forEach(s => String(s || '').split(/\s*,\s*|\s+e\s+/).forEach(x => {
+      x = x.trim();
+      if (x && !l.some(y => semAcento(y).toLowerCase() === semAcento(x).toLowerCase())) l.push(x);
+    }));
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || '';
+  }
+  //  a condição de quem falha que os poderes ligados acrescentam
+  function condicoesDosPoderes(f, m) { return juntaCond(aprPoderesLigados(f, m).map(x => x.A.co).filter(Boolean).join(', '), ''); }
+  //  o recado ao mestre: o que a ficha não conta sozinha
+  function recadoDosPoderes(f, m) {
+    return aprPoderesLigados(f, m).filter(x => x.A.me).map(x => x.nome + ': ' + x.A.me).join(' · ').slice(0, 120);
+  }
+  //  as linhas dos poderes no ✨ da magia
+  function linhasDosPoderes(m, i, l) {
+    if (!l.length) return '';
+    return '<li class="fi-apr-sub">dos seus poderes · contam no limite (Tormenta20 p. 131)</li>' + l.map(x => `
+        <li class="fi-apr fi-apr--poder${x.on ? ' fi-apr--on' : ''}">
+          <span class="fi-apr-ctrl"><button type="button" class="fi-apr-btn" data-acao="apr-poder" data-i="${i}" data-k="${esc(x.k)}"
+                  aria-pressed="${x.on}" title="${x.on ? 'Tirar ' + esc(x.nome) + ' desta magia' : 'Somar ' + esc(x.nome) + ' nesta magia'}${x.modo ? ' (é o alcance OU a área)' : ''}">
+             <span class="fi-apr-sinal" aria-hidden="true">${x.on ? '−' : '＋'}</span>
+             <span class="fi-apr-pm">+${x.pm} PM</span></button></span>
+          <span class="fi-apr-txt"><span class="fi-apr-marca">${esc(x.nome)}</span> ${esc(x.faz)}</span>
+        </li>`).join('');
+  }
+  //  o selo no nome da magia: o que muda à vista (a área, o alcance, a execução)
+  function seloAprPoder(f, m) {
+    const l = aprPoderesLigados(f, m), amp = l.find(x => x.modo), ac = l.find(x => x.pid === 'magia-acelerada');
+    return (amp ? `<span class="fi-mag-tag fi-mag-tag--amp" title="${esc(amp.nome)} (+${amp.pm} PM), ligado no ✨">🪄 ${amp.modo === 'area' ? 'área ' + esc(amp.amp.a) : 'alcance ' + esc(amp.amp.al)}</span>` : '')
+      + (ac ? `<span class="fi-mag-tag fi-mag-tag--amp" title="${esc(ac.nome)} (+${ac.pm} PM), ligado no ✨">ação livre</span>` : '');
+  }
+  function alcanceNaFicha(f, m) {
+    const x = aprPoderesLigados(f, m).find(y => y.modo === 'alcance');
+    return x ? x.amp.al + ' (' + x.nome + ')' : m.alcance;
+  }
+  //  no cartão do poder: o lugar dele é o ✨ das magias (o 🔥 próprio saiu)
+  function linhaAprPoder(f, p) {
+    const A = aprDoPoder(p.pid), em = (f.magias || []).filter(m => aprPoderesDaMagia(f, m).some(x => x.pid === p.pid));
+    return `<p class="fi-pod-apr">✨ <strong>Aprimoramento, +${A.pm} PM:</strong> ligue no ✨ da magia, junto dos aprimoramentos dela. O PM sai com a magia e conta no limite dela (Tormenta20 p. 131). ${em.length
+      ? 'Serve em: ' + em.map(m => esc(m.nome)).join(', ') + '.' : 'Nenhuma magia desta ficha tem o que ele pede.'}</p>`;
+  }
 
   //  ── APRIMORAMENTOS CUMULATIVOS (Magia, p. 171) ─────────────────
   //  O livro dá o teste pronto, e ele é literal:
@@ -13825,7 +13930,9 @@
   //  `reducaoAplicada` existem só para a conta por extenso.
   function pmDaMagia(f, m) {
     const lista = aprimoramentosDe(m);
-    const extra = (m.apr || []).reduce((s, k) => s + ((lista[k] && lista[k].pm) || 0), 0);
+    //  ✨ (17/12/2026, D10) os poderes de aprimoramento ligados somam como os da magia
+    const extraPoder = f ? aprPoderesLigados(f, m).reduce((s, x) => s + x.pm, 0) : 0;
+    const extra = (m.apr || []).reduce((s, k) => s + ((lista[k] && lista[k].pm) || 0), 0) + extraPoder;
     const livro = m.pm || 0;
     const meu = f ? custoEscrito(f, chavePmMagia(m)) : null;
     const base = meu == null ? livro : meu;
@@ -13835,7 +13942,7 @@
     //  habilidade de 0 PM continua 0 (não se inventa custo onde não há).
     const total = (reducao > 0 && bruto > 0) ? Math.max(1, bruto - reducao) : bruto;
     return {
-      livro: livro, meu: meu, base: base, extra: extra,
+      livro: livro, meu: meu, base: base, extra: extra, extraPoder: extraPoder,
       bruto: bruto, reducao: reducao, reducaoAplicada: bruto - total, total: total,
       trocado: meu != null && meu !== livro,
     };
@@ -14019,7 +14126,13 @@
   //   · "muda o alcance / a duração / a resistência para…";
   //   · "aumenta o raio (da área) em +Xm", "aumenta a área em +Xm de raio" e
   //     "aumenta o número de cubos … em +N" — cada um quantas vezes ligado.
+  //  (17/12/2026, D10) com a Magia Ampliada ligada no ✨, a área dobrada ou o
+  //  alcance um passo acima, em todo lugar que pergunta a forma da magia
   function owDaMagia(m, b) {
+    const o = owDoLivro(m, b), mo = modoAmpliada(m);
+    return (mo && ampliarModo(o, mo, false)) || o;
+  }
+  function owDoLivro(m, b) {
     const base = areaDoLivroOw(b);
     const o = { a: base.a, al: String(m.alcance || (b && b.alcance) || ''), du: String(m.duracao || (b && b.duracao) || ''),
       r: String(m.resistencia || (b && b.resistencia) || '') };
@@ -14098,7 +14211,7 @@
     if (!b) return null;
     const p0 = pmDaMagia(f, m), ow0 = owDaMagia(m, b), dd = dadosDaMagia(m);
     //  🪄 o poder armado amplia esta magia (se servir) e soma o PM dele
-    const amp = ampliarOw(f, ow0), ow = amp || ow0;
+    const amp = ampliarOw(f, ow0, m), ow = amp || ow0;
     const p = amp ? Object.assign({}, p0, { total: p0.total + f.armado.pm, amp: f.armado.nome }) : p0;
     const dano = dd.bases.find(x => x.rotulo !== 'cura' && x.rotulo !== 'PV temporários');
     const cura = dd.bases.find(x => x.rotulo === 'cura');
@@ -14119,6 +14232,9 @@
       if (ef.sh) { area.d = ''; area.ti = ''; area.cu = ''; }
     }
     //  👥 o grupo escolhido com dano ou condição: os inimigos (a cura vai aos aliados)
+    //  ✨ (D10) a condição de quem falha que o poder de aprimoramento acrescenta
+    const coP = area.d ? condicoesDosPoderes(f, m) : '';
+    if (coP) area.co = juntaCond(area.co, coP).slice(0, 40);
     if (ow.grupo && !area.lq && (area.d || area.co)) area.lq = 'inimigos';
     return { area: area, p: p, ow: ow, ef: ef };
   }
@@ -14457,6 +14573,7 @@
   function modificadoresDaFicha(f) {
     const out = [];
     (f.poderes || []).forEach(p => {
+      if (aprDoPoder(p.pid)) return;   // (17/12/2026, D10) a Magia Ampliada mora no ✨ de cada magia
       const b = daBasePoder(p.pid);
       const t = ((b && b.texto) || p.texto || []).join(' ');
       if (!/\bmagia/i.test(t)) return;
@@ -14470,11 +14587,20 @@
     return out;
   }
   //  o que o armado faz NESTA magia: null = não serve (ela sai normal)
-  function ampliarOw(f, ow) {
+  function ampliarOw(f, ow, m) {
     const a = f && f.armado;
     if (!a || !ow) return null;
-    if (a.modo === 'alcance') {
-      const k = String(ow.al || '').trim().toLowerCase(), novo = PASSO_ALC[k];
+    //  (17/12/2026, D10) a Magia Ampliada já ligada no ✨ desta magia não amplia de novo
+    if (m && /ampliada/i.test(a.nome || '') && modoAmpliada(m)) return null;
+    return ampliarModo(ow, a.modo, !/ampliada/i.test(a.nome || ''));
+  }
+  //  a conta de ampliar. (17/12/2026, D10) A Magia Ampliada sobe de curto para
+  //  médio e de médio para longo, e só (Tormenta20 p. 131); a Liberdade da
+  //  Pradaria também sobe o toque (`comToque`)
+  function ampliarModo(ow, modo, comToque) {
+    if (!ow) return null;
+    if (modo === 'alcance') {
+      const k = String(ow.al || '').trim().toLowerCase(), novo = comToque || k !== 'toque' ? PASSO_ALC[k] : null;
       if (!novo) return null;
       //  👥 o grupo no alcance: o círculo cresce com o alcance
       return Object.assign({}, ow, { al: novo }, ow.grupo ? { a: 'esfera com ' + ALC_GRUPO[novo] + 'm de raio centrada em você' } : {});
@@ -14487,7 +14613,7 @@
   //  o selo no cartão: esta magia sai ampliada pelo armado (ou ele não serve aqui)
   function seloArmado(f, m) {
     if (!f.armado) return '';
-    const b = daBase(m.mid), amp = b ? ampliarOw(f, owDaMagia(m, b)) : null;
+    const b = daBase(m.mid), amp = b ? ampliarOw(f, owDaMagia(m, b), m) : null;
     return amp ? `<span class="fi-mag-tag fi-mag-tag--amp" title="Sai ampliada por ${esc(f.armado.nome)}${f.armado.pm ? ' (+' + f.armado.pm + ' PM)' : ''}">🪄 ${f.armado.modo === 'area' ? 'área ' + esc(amp.a) : 'alcance ' + esc(amp.al)}</span>`
       : `<span class="fi-mag-tag" title="${esc(f.armado.nome)} não serve nesta magia: ela sai normal e ele continua armado">🪄 não serve</span>`;
   }
@@ -14582,8 +14708,8 @@
       </label>`;
   }
   function blocoAprimoramentos(f, m, i) {
-    const lista = aprimoramentosDe(m);
-    if (!lista.length) return '';
+    const lista = aprimoramentosDe(m), daFicha = aprPoderesDaMagia(f, m);
+    if (!lista.length && !daFicha.length) return '';
     const p = pmDaMagia(f, m);
     const limite = limiteDaMagia(f, m);
     const linhas = lista.map((a, k) => {
@@ -14626,7 +14752,7 @@
           ${p.extra ? `<button type="button" class="fi-mini" data-acao="apr-limpa" data-i="${i}"
                   title="Desligar todos os aprimoramentos desta magia">✦ limpar</button>` : ''}
         </div>
-        <ul class="fi-apr-lista">${linhas}</ul>
+        <ul class="fi-apr-lista">${linhas}${linhasDosPoderes(m, i, daFicha)}</ul>
       </div>`;
   }
   //  O total, e o aviso do teto quando ele estoura. A ficha AVISA e não
@@ -14699,7 +14825,7 @@
           <span class="fi-mag-nome">${esc(m.nome)}</span>
           ${m.escola ? `<span class="fi-mag-tag">${esc(m.escola)}</span>` : ''}
           ${m.tipo ? `<span class="fi-mag-tag fi-mag-tag--tipo">${esc(m.tipo)}</span>` : ''}
-          ${seloArmado(f, m)}
+          ${seloArmado(f, m)}${seloAprPoder(f, m)}
           ${m.atr ? `<span class="fi-mag-tag fi-mag-tag--atr" title="Esta magia usa ${esc(nomeAtr(m.atr))} como atributo-chave">🔑 ${esc(atrCurto(m.atr))} · CD <span data-der="cdmagia:${esc(m.id)}">${cdDaMagia(f, m)}</span></span>` : ''}
         </button>
         <span class="fi-mag-acoes">
@@ -14721,7 +14847,7 @@
         ${fechada ? '' : `
         <div class="fi-mag-corpo">
           <div class="fi-mag-linha">
-            ${campoMag('Execução', m.execucao)}${campoMag('Alcance', m.alcance)}
+            ${campoMag('Execução', aprPoderesLigados(f, m).some(x => x.pid === 'magia-acelerada') ? 'ação livre (Magia Acelerada)' : m.execucao)}${campoMag('Alcance', alcanceNaFicha(f, m))}
             ${campoMag('Alvo', m.alvo)}${campoMag('Duração', m.duracao)}
             ${campoMag('Resistência', m.resistencia)}
           </div>
@@ -16725,10 +16851,23 @@
       sujar(f.id, 'magias');
       salvar(); return render();
     },
+    //  ✨ (17/12/2026, D10) o poder de aprimoramento nesta magia; a Magia
+    //  Ampliada é o alcance OU a área: ligar um desliga o outro
+    'apr-poder'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i], k = String(btn.dataset.k || '');
+      if (!m || !aprPoderesDaMagia(f, m).some(x => x.k === k)) return;
+      const l = (m.aprP || []).slice(), j = l.indexOf(k), pid = k.split(':')[0];
+      if (j >= 0) l.splice(j, 1);
+      else { for (let n = l.length - 1; n >= 0; n--) if (l[n].split(':')[0] === pid) l.splice(n, 1); l.push(k); }
+      if (l.length) m.aprP = l; else delete m.aprP;
+      sujar(f.id, 'magias');
+      salvar(); return render();
+    },
     'apr-limpa'(e, btn, acao, f) {
       const m = f.magias[+btn.dataset.i];
-      if (!m || !m.apr.length) return;
+      if (!m || (!m.apr.length && !m.aprP)) return;
       m.apr = [];
+      delete m.aprP;
       sujar(f.id, 'magias');
       salvar(); return render();
     },
@@ -17018,7 +17157,8 @@
                    (p.obs ? '\n\nA sua anotação vai junto.' : ''))) return;
       if (poderesFechados[p.id]) { delete poderesFechados[p.id]; guardarPodFechados(); }
       f.poderes.splice(+btn.dataset.i, 1);
-      sujar(f.id, 'poderes'); salvar(); return render();
+      tirarAprPSemPoder(f);   // (D10) e do ✨ das magias
+      sujar(f.id, 'poderes'); sujar(f.id, 'magias'); salvar(); return render();
     },
     //  ⇈ ↑ ↓ do poder: andam DENTRO da gaveta em que o cartão está —
     //  o grupo, e nos de classe a classe. A lista guardada é uma só e
@@ -20374,7 +20514,7 @@
         //  🪄 a magia do mapa saiu ampliada (o custo já trazia o PM do armado): desarma
         if (f.armado && acao.magia) {
           const mm = (f.magias || []).find(x => x.nome === String(acao.magia)), bb = mm && daBase(mm.mid);
-          if (bb && ampliarOw(f, owDaMagia(mm, bb))) { partes.push('🪄 ' + f.armado.nome + ' usado'); f.armado = null; sujar(f.id, 'armado'); }
+          if (bb && ampliarOw(f, owDaMagia(mm, bb), mm)) { partes.push('🪄 ' + f.armado.nome + ' usado'); f.armado = null; sujar(f.id, 'armado'); }
         }
         //  ⚗ (12/12/2026, ideia 46) o catalisador escolhido no cartão: o custo do 🎯 já o descontava
         const mc = acao.magia && (f.magias || []).find(x => x.nome === String(acao.magia) && x.cat);

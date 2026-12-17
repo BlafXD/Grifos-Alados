@@ -5747,6 +5747,9 @@ html.ga-sem-movimento #fiClima * { animation: none !important; }
    (.fi-bd) com as criaturas da Iniciativa; a marcada usa a cor do chip ligado */
 /* por cima dos avisos de baixo (o 🎲 que acabou de rolar, a sala): a lista
    nasce do clique e some no próximo, não fica parada na frente de nada */
+/* ✨ (17/12/2026, D10) os poderes de aprimoramento no bloco da magia e no cartão do poder */
+.fi-apr-sub { list-style: none; margin: 0.5rem 0 0.25rem; font-family: 'Cinzel', serif; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faded); }
+.fi-pod-apr { margin: 0.5rem 0 0; font-size: var(--fs-md); color: var(--ink-faded); }
 .fi-alvo-pop { min-width: 13rem; max-width: min(22rem, 94vw); font-size: var(--fs-md); z-index: 10150; }
 .fi-alvo-pop-cab { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .fi-alvo-pop-cab small { font-weight: 400; }
