@@ -586,6 +586,9 @@
     if (typeof f.cdAtributo !== 'string') f.cdAtributo = 'int';
     //  🪄 (04/12/2026) o poder ARMADO para a próxima magia (Magia Ampliada…):
     //  nada gasto ainda; o PM sai junto com a magia que ele ampliar
+    //  ⚡ (17/12/2026, ideia 62) a situação que barateia magia agora (numa embarcação, de máscara…)
+    if (Array.isArray(f.pmAgora) && f.pmAgora.some(s => typeof s === 'string')) f.pmAgora = f.pmAgora.filter(s => typeof s === 'string').map(s => s.slice(0, 80)).slice(0, 12);
+    else delete f.pmAgora;
     if (!f.armado || typeof f.armado !== 'object' || !String(f.armado.nome || '').trim()) f.armado = null;
     else f.armado = { nome: String(f.armado.nome).slice(0, 60), modo: f.armado.modo === 'area' ? 'area' : 'alcance', pm: Math.max(0, Math.min(20, Math.round(Number(f.armado.pm) || 0))) };
     //  DUAS CDs (28/09/2026): a base é a mesma (10 + ½ nível + atributo),
@@ -863,6 +866,8 @@
       // base). Fica guardado porque na mesa se repete a mesma combinação
       // toda vez: "bola de fogo com +2d6" é a mesma magia de sempre.
       apr: Array.isArray(m && m.apr) ? m.apr.map(n => parseInt(n, 10)).filter(n => n >= 0) : [],
+      //  📖 (17/12/2026, ideia 62) aprendida de novo (a classe e um poder): o poder que a ensinou tira 1 PM
+      ...(m && m.denovo === true ? { denovo: true } : {}),
       //  ✨ (17/12/2026, D10) os poderes de aprimoramento ligados nela (só os que a ficha tem)
       ...(m && Array.isArray(m.aprP) && m.aprP.some(aprPOk) ? { aprP: m.aprP.filter(aprPOk).map(s => s.slice(0, 80)).slice(0, 12) } : {}),
       // ⭐ favorita: o jogador fixa as que mais usa no combate — sobe pro
@@ -4216,6 +4221,13 @@
   //  A magia paga leva o −1 PM guardado (ele já entrou no total pela
   //  reducoesDaMagia); a linha do mini-log dela guarda isso, e o ↩ devolve
   function pagouMagia(f) {
+    //  ⚡ (17/12/2026, ideia 62) o desejo do Qareen barateia UMA magia
+    const T = window.GA_PM_PODERES || {}, so1 = pid => !!(T[pid] && T[pid].uma);
+    if (f.pmAgora && f.pmAgora.some(so1)) {
+      f.pmAgora = f.pmAgora.filter(pid => !so1(pid));
+      if (!f.pmAgora.length) delete f.pmAgora;
+      sujar(f.id, 'pmAgora');
+    }
     const l = emVoceNaCena(f).filter(x => x.r && x.T.menosPm);
     if (!l.length) return;
     l.forEach(x => { delete estadoAuto(f, x.k).r; });
@@ -13626,6 +13638,8 @@
     if (f && m) efeitosAuto(f, ['pmMagia'], (ef, escolha) => reducaoServe(ef, escolha, m)).forEach(x =>
       (x.ef.acum ? acum : nao).push({ de: x.nome + (x.ef.e === 'escola' ? ' (' + x.esc + ')' : ''), v: x.v, auto: true }));
     //  ⚗ o catalisador escolhido no cartão, se ainda há na mochila
+    //  ⚡ (17/12/2026, ideia 62) a magia que o poder ensinou e foi aprendida de novo; a situação de agora
+    if (f && m) pmDosPoderes(f, m).forEach(x => { if (x.vale) nao.push({ de: x.nome + (x.qd ? ' (' + x.qd + ')' : x.denovo ? ' (aprendida de novo)' : ''), v: x.v, auto: true }); });
     const cat = f && m && catalisadorDaMagia(f, m);
     if (cat) acum.push({ de: '⚗ ' + cat.nome, v: 1, cat: true });
     //  🩹 (16/12/2026, ideia 56) o −1 PM que o Exercitar os Músculos Arcanos
@@ -13643,6 +13657,47 @@
     if (ef.e === 'escola') return !!escolha && semAcento(escolha) === es;
     if (ef.e === 'magia') return !!escolha && escolha === m.nome;
     return true;
+  }
+  //  ── ⚡ O PM QUE O PODER TIRA DA MAGIA (17/12/2026, ideia 62) ─────────
+  //  40 poderes barateiam uma magia e a ficha não somava nenhum. Os que ensinam a
+  //  magia tiram 1 PM de quem a aprendeu DE NOVO (pela classe, por outro poder):
+  //  só o jogador sabe, e diz uma vez, na própria magia (📖, `m.denovo`). Os de
+  //  situação (numa embarcação, de máscara, em transe, o desejo do Qareen) valem
+  //  com o botão ligado (`f.pmAgora`, da ficha: a situação é de quem lança); o
+  //  do desejo desliga quando a magia é paga. A tabela é GA_PM_PODERES
+  //  (js/poderes-auto-data.js); não soma com outra redução (Tormenta20 p. 226).
+  function pmDosPoderes(f, m) {
+    const T = window.GA_PM_PODERES, b = m ? daBase(m.mid) : null;
+    if (!T || !f || !m) return [];
+    const tem = {}, out = [], agora = f.pmAgora || [];
+    (f.poderes || []).forEach(p => { if (p && p.pid && T[p.pid] && !tem[p.pid]) tem[p.pid] = p; });
+    Object.keys(tem).forEach(pid => {
+      const A = T[pid], p = tem[pid];
+      const da = A.mg ? !!b && A.mg.indexOf(b.id) >= 0
+        : A.qual ? m.tipo === A.qual.tipo && semAcento(String(m.escola || '')) === semAcento(A.qual.escola) && (m.circulo || 0) === A.qual.circulo
+        : A.tipo ? m.tipo === A.tipo
+        : A.luz ? curaDeLuz(m)
+        : true;
+      if (!da) return;
+      let v = A.v || 1;
+      Object.keys(A.com || {}).forEach(o => { if ((f.poderes || []).some(q => q && q.pid === o)) v = A.com[o]; });
+      const denovo = !!(A.mg || A.qual), on = !A.qd || agora.indexOf(pid) >= 0;
+      out.push({ pid: pid, nome: p.nome || pid, v: v, qd: A.qd || '', uma: !!A.uma, denovo: denovo, on: on, vale: (!denovo || !!m.denovo) && on });
+    });
+    return out;
+  }
+  //  o Mago Branco: as magias que curam com luz
+  function curaDeLuz(m) {
+    const b = daBase(m.mid);
+    return !!b && dadosDaMagia(m).bases.some(x => x.rotulo === 'cura') && /\bluz\b/i.test((b.descricao || []).join(' '));
+  }
+  //  os botões do bloco ⚡ da magia: 📖 aprendida de novo; ⚡ a situação
+  function chipsDosPoderes(f, m, i) {
+    const pp = pmDosPoderes(f, m), dn = pp.filter(x => x.denovo);
+    return (dn.length ? [`<button type="button" class="fi-sit${m.denovo ? ' fi-sit--on' : ''}" data-acao="mag-denovo" data-i="${i}" aria-pressed="${!!m.denovo}"
+              title="${esc('Você aprendeu esta magia por outro caminho também (a classe, outro poder)? ' + dn.map(x => x.nome).join(', ') + ' tira ' + dn[0].v + ' PM dela' + (m.denovo ? '. Clique para desmarcar.' : '.'))}">📖 aprendi de novo −${dn[0].v} PM</button>`] : [])
+      .concat(pp.filter(x => x.qd).map(x => `<button type="button" class="fi-sit${x.on ? ' fi-sit--on' : ''}" data-acao="pm-agora" data-pid="${esc(x.pid)}" aria-pressed="${x.on}"
+              title="${esc(x.nome + ': −' + x.v + ' PM ' + x.qd + (x.uma ? '. Desliga sozinho quando a magia for paga.' : '. Vale em todas as magias em que serve, até desligar.'))}">⚡ ${esc(x.qd)} −${x.v} PM</button>`)).join('');
   }
   //  ⚗ (12/12/2026, ideia 46) os catalisadores de escola (Tormenta20 p. 161): os
   //  da mochila que servem nesta magia, e o escolhido (m.cat) enquanto ainda há
@@ -13670,8 +13725,8 @@
   //  A linha do cartão: as reduções que valem nesta magia e os catalisadores
   //  da mochila que servem nela (um por vez)
   function blocoReducaoDaMagia(f, m, i) {
-    const r = reducoesDaMagia(f, m), cats = catalisadoresDaMagia(f, m);
-    if (!r.nao.length && !r.acum.length && !cats.length) return '';
+    const r = reducoesDaMagia(f, m), cats = catalisadoresDaMagia(f, m), cp = chipsDosPoderes(f, m, i);
+    if (!r.nao.length && !r.acum.length && !cats.length && !cp) return '';
     const partes = r.nao.map(x => esc(x.de) + ' −' + x.v + (r.nao.length > 1 ? (x === r.maior ? ' <em>(a maior: vale esta)</em>' : ' <em>(não acumula)</em>') : ''))
       .concat(r.acum.filter(x => !x.cat).map(x => esc(x.de) + ' −' + x.v + ' <em>(acumula)</em>'));
     const chips = cats.map(c => {
@@ -13684,6 +13739,7 @@
         <span class="fi-mag-red-tit">⚡ Redução de custo</span>
         ${partes.length ? '<span class="fi-mag-red-lista">' + partes.join(' · ') + '</span>' : ''}
         ${chips ? '<span class="fi-mag-red-cats" role="group" aria-label="Catalisadores da mochila">' + chips + '</span>' : ''}
+        ${cp ? '<span class="fi-mag-red-cats" role="group" aria-label="O que os seus poderes tiram desta magia">' + cp + '</span>' : ''}
       </div>`;
   }
   function quantos(m, k) {
@@ -16777,6 +16833,21 @@
       const m0 = magiaDoBotao(f, btn);
       if (!m0) return;
       return magiaComLista(f, m0, btn, 'pm', acoesDaMagiaNoCartao(m0.id, 0));
+    },
+    //  📖 (17/12/2026, ideia 62) aprendida de novo: o poder que a ensinou tira 1 PM
+    'mag-denovo'(e, btn, acao, f) {
+      const m = f.magias[+btn.dataset.i];
+      if (!m) return;
+      if (m.denovo) delete m.denovo; else m.denovo = true;
+      sujar(f.id, 'magias'); salvar(); return render();
+    },
+    //  ⚡ a situação de agora (numa embarcação, de máscara…): é de quem lança
+    'pm-agora'(e, btn, acao, f) {
+      const pid = String(btn.dataset.pid || ''), l = (f.pmAgora || []).slice(), j = l.indexOf(pid);
+      if (!pid || !(window.GA_PM_PODERES || {})[pid]) return;
+      if (j >= 0) l.splice(j, 1); else l.push(pid);
+      if (l.length) f.pmAgora = l; else delete f.pmAgora;
+      sujar(f.id, 'pmAgora'); salvar(); return render();
     },
     'mag-cat'(e, btn, acao, f) {
       const m = f.magias[+btn.dataset.i];

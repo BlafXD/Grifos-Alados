@@ -971,6 +971,60 @@
   //    magia  só nesta magia (o id da base)
   //    co     a condição de quem falha (vai à fila do mestre com o teste)
   //    me     o recado ao mestre, quando a ficha não faz a conta sozinha
+  //  ⚡ O PM QUE O PODER TIRA DA MAGIA (17/12/2026, ideia 62). Os poderes que
+  //  ensinam uma magia barateiam quem a aprende DE NOVO («caso aprenda
+  //  novamente…»); os outros, numa situação (numa embarcação, de máscara). Como
+  //  toda redução, não somam entre si: vale a maior (Tormenta20 p. 226).
+  //    mg    as magias (ids da base) que o poder ensina: o −1 só vale depois que
+  //          o jogador diz, na própria magia, que a aprendeu de novo
+  //    qual  em vez de mg, a magia que o poder deixa escolher (o filtro)
+  //    v     quanto tira (1 quando não diz)
+  //    qd    a situação: só vale com o botão dela ligado
+  //    uma   o botão desliga quando a magia é paga (o desejo do Qareen)
+  //    com   o poder que muda o valor (o Primeiro Desejo: −2)
+  //    tipo  só nas magias deste tipo; luz: só nas que curam com luz
+  window.GA_PM_PODERES = {
+    'cancao-divina': { mg: ['despedacar'] },                                                    // Canção Divina — Guia de Deuses Menores p. 14
+    'chamado-monstruoso': { mg: ['conjurar-monstro'] },                                         // Chamado Monstruoso — Deuses de Arton p. 43
+    'dedo-verde': { mg: ['controlar-plantas'] },                                                // Dedo Verde — Tormenta20 p. 133
+    'dom-da-profecia': { mg: ['augurio'] },                                                     // Dom da Profecia — Tormenta20 p. 133
+    'farsa-do-fingidor': { mg: ['criar-ilusao'] },                                              // Farsa do Fingidor — Tormenta20 p. 133
+    'fisgar-coracoes': { mg: ['enfeiticar'] },                                                  // Fisgar Corações — Guia de Deuses Menores p. 29
+    'manto-ardiloso': { mg: ['disfarce-ilusorio'] },                                            // Manto Ardiloso — Deuses de Arton p. 45
+    'manto-da-penumbra': { mg: ['escuridao'] },                                                 // Manto da Penumbra — Tormenta20 p. 134
+    'mar-aberto': { mg: ['caminhos-da-natureza'] },                                             // Mar Aberto — Guia de Deuses Menores p. 34
+    'mestre-dos-mares': { mg: ['acalmar-animal'] },                                             // Mestre dos Mares — Tormenta20 p. 134
+    'olhar-amedrontador': { mg: ['amedrontar'] },                                               // Olhar Amedrontador — Tormenta20 p. 134
+    'palavra-de-poder': { mg: ['comando'] },                                                    // Palavra de Poder — Deuses de Arton p. 46
+    'palavras-de-bondade': { mg: ['enfeiticar'] },                                              // Palavras de Bondade — Tormenta20 p. 134
+    'pureza-corporal': { mg: ['purificacao'] },                                                 // Pureza Corporal — Guia de Deuses Menores p. 13
+    'toque-pestilento': { mg: ['infligir-ferimentos'] },                                        // Toque Pestilento — Guia de Deuses Menores p. 34
+    'transmissao-da-loucura': { mg: ['sussurros-insanos'] },                                    // Transmissão da Loucura — Tormenta20 p. 135
+    'trilha-desimpedida': { mg: ['caminhos-da-natureza'] },                                     // Trilha Desimpedida — Deuses de Arton p. 47
+    'voz-da-natureza': { mg: ['acalmar-animal'] },                                              // Voz da Natureza — Tormenta20 p. 136
+    'mente-do-devorador': { qual: { tipo: 'Arcana', escola: 'Encantamento', circulo: 1 } },     // Mente do Devorador — Ameaças de Arton p. 62
+    'olhos-do-devorador': { mg: ['visao-da-verdade'] },                                         // Olhos do Devorador — Ameaças de Arton p. 62
+    'arsenal-de-lisandra': { mg: ['armamento-da-natureza'] },                                   // Arsenal de Lisandra — Heróis de Arton p. 84
+    'raca-dahllan': { mg: ['controlar-plantas'] },                                              // Dahllan — Tormenta20 p. 21
+    'raca-kappa': { mg: ['curar-ferimentos'] },                                                 // Kappa — Ameaças de Arton p. 158
+    'raca-sereia-tritao': { mg: ['amedrontar', 'comando', 'despedacar', 'enfeiticar', 'hipnotismo', 'sono'] },// Sereia/Tritão — Tormenta20 p. 29
+    'raca-silfide': { mg: ['criar-ilusao', 'enfeiticar', 'luz', 'sono'] },                      // Sílfide — Tormenta20 p. 30
+    'raca-suraggel': { mg: ['luz', 'escuridao'] },                                              // Suraggel — Tormenta20 p. 30
+    'raca-satiro': { mg: ['amedrontar', 'enfeiticar', 'hipnotismo', 'sono'] },                  // Sátiro — Heróis de Arton p. 15
+    'dist-arqueiro-energizar-arco': { mg: ['arma-magica'] },                                    // Energizar Arco — Heróis de Arton p. 120
+    'dist-bruxo-resistencia-a-tormenta': { mg: ['resistencia-a-energia'] },                     // Resistência à Tormenta — Heróis de Arton p. 123
+    'dist-dracomante-verdadeiro-poder': { mg: ['metamorfose', 'transformacao-em-dragao'] },     // Verdadeiro Poder — Heróis de Arton p. 153
+    'dist-infiltrador-criar-armadilha-magica': { mg: ['conjurar-armadilha'] },                  // Criar Armadilha Mágica — Heróis de Arton p. 174
+    'dist-desejos-sempre-disponivel': { mg: ['salto-dimensional'] },                            // Sempre Disponível — Heróis de Arton p. 192
+    'dist-sombra-caminhar-nas-trevas': { mg: ['manto-de-sombras'] },                            // Caminhar nas Trevas — Deuses de Arton p. 123
+    'dist-taumaturgista-auxiliar-divino': { mg: ['conjurar-monstro', 'montaria-arcana', 'servos-invisiveis'] },// Auxiliar Divino — Deuses de Arton p. 132
+    'mascara-mistica': { mg: ['disfarce-ilusorio', 'protecao-divina'], qd: 'de máscara' },      // Máscara Mística — Guia de Deuses Menores p. 12
+    'dist-dancarina-no-ritmo-da-magia': { mg: ['salto-dimensional'], qd: 'em Transe Dançante' },// No Ritmo da Magia — Deuses de Arton p. 84
+    'navegador-sagrado': { v: 2, qd: 'numa embarcação', tipo: 'Divina' },                       // Navegador Sagrado — Deuses de Arton p. 46
+    'raca-qareen': { qd: 'alguém pediu esta magia', uma: 1, com: { 'dist-desejos-o-primeiro-desejo': 2 } },// Qareen — Tormenta20 p. 26
+    'frade--mago-branco': { luz: 1 },                                                           // Mago Branco — Deuses de Arton p. 40
+  };
+
   window.GA_PODERES_APR = {
     'magia-acelerada': { pm: 4, exec: 1, faz: 'a execução vira ação livre (uma magia como ação livre por rodada)' },   // Tormenta20 p. 131
     'magia-ampliada': { pm: 2, modos: ['alcance', 'area'] },                                                      // Tormenta20 p. 131
