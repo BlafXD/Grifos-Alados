@@ -156,7 +156,7 @@
   // `avisar` é o que faz o PV da lista de iniciativa acompanhar o da
   // ficha. Fica no salvamento, e não em cada tecla, porque o salvamento
   // já é a rede que segura a digitação (250 ms).
-  function gravarTudo() { gravar(); subir(); avisar(); }
+  function gravarTudo() { vigiarLutas(); gravar(); subir(); avisar(); }
   function gravar() {
     try { window.GA_guardar(STORAGE_KEY, JSON.stringify(dados)); _sujo = false; }
     catch (e) { console.warn('[ficha] não deu para salvar:', e && e.message); }
@@ -606,6 +606,10 @@
     //  que foi gasto na luta fica gasto.
     if (!f.combate || typeof f.combate !== 'object') f.combate = { ativo: false, snap: null };
     if (typeof f.combate.ativo !== 'boolean') f.combate.ativo = false;
+    //  (17/12/2026) o balanço da luta: o que saiu da ficha e o que caiu nela desde
+    //  que entrou no modo combate (js/modo-combate.js). Fica depois de sair, até a
+    //  próxima luta. Sem luta o campo nem existe: a ficha fica igual à de antes
+    { const M = window.GA_ModoCombate, l = M ? M.limpar(f.luta) : f.luta; if (l) f.luta = l; else delete f.luta; }
     //  ORIGEM ESCOLHIDA (28/09/2026): a origem do seletor e os benefícios
     //  marcados (perícias/poderes; pela regra, 2). O campo `origem` de texto
     //  livre continua existindo — é o rótulo; este é a escolha estruturada.
@@ -4089,6 +4093,40 @@
     n += zerarEmVoce(f);
     return { n: n, devolveu: devolveu };
   }
+  //  🧹 O que o fim da cena leva desta ficha (null = nada). Num lugar só
+  //  (17/12/2026): o 🧹 do «afetando agora» e a saída do modo combate usam
+  function oQueACenaLeva(f) {
+    if (!f || !Array.isArray(f.efeitosEmJogo)) return null;
+    const daCena = f.efeitosEmJogo.filter(ef => ef.duracao === 'cena'), n = daCena.length;
+    const usos = usosEmJogo(f), nomes = [];
+    usos.forEach(u => { if (nomes.indexOf(u.fo.nome) < 0) nomes.push(u.fo.nome); });
+    const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
+    //  ×N (ideia 45) a conta dos que crescem na mesa
+    const pilhas = pilhasContando(f).filter(fo => nomes.indexOf(fo.nome) < 0);
+    //  🩹 (ideia 56) a conta da cena dos poderes que põem condição em você
+    const emVoce = emVoceNaCena(f).filter(x => nomes.indexOf(x.p.nome) < 0);
+    //  🔆 (ideia 49) as magias de cena que este personagem lançou acabam para todos
+    const meus = meusCenaDe(f), lancou = meus.length;
+    if (!n && !usos.length && !pilhas.length && !lancou && !emVoce.length) return null;
+    const partes = [];
+    if (lancou) partes.push(lancou === 1 ? 'a magia de «Cena» que você lançou (para todos)' : 'as ' + lancou + ' magias de «Cena» que você lançou (para todos)');
+    if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
+    if (nomes.length) partes.push('o uso de ' + nomes.join(', '));
+    if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
+    if (emVoce.length) partes.push('a conta da cena de ' + emVoce.map(x => x.p.nome).join(', '));
+    //  pelo nome, para a janela de saída: a magia que você lançou sai para todos
+    const ditos = [], diz = t => { const s = String(t || '').trim(); if (s && ditos.indexOf(s) < 0) ditos.push(s); };
+    meus.forEach(e => diz(e.nome + ' (para todos)'));
+    daCena.filter(ef => !meus.some(e => e.id === ef.deArea)).forEach(ef => diz(ef.fonte || 'um efeito sem nome'));
+    nomes.concat(pilhas.map(fo => fo.nome), emVoce.map(x => x.p.nome)).forEach(diz);
+    return { n: n, usos: usos, pilhas: pilhas, emVoce: emVoce, lancou: lancou, partes: partes, pmVolta: pmVolta,
+      resumo: ditos.slice(0, 8).join(', ') + (ditos.length > 8 ? ' e mais ' + (ditos.length - 8) : '') };
+  }
+  function limparCena(f, c) {
+    if (c.n) { recusarDeArea(f, f.efeitosEmJogo.filter(ef => ef.duracao === 'cena')); f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
+    if (c.usos.length || c.pilhas.length || c.emVoce.length) fimDaCena(f);
+    if (c.lancou && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarCenaDe) window.GA_EfeitosArea.encerrarCenaDe(quem(f));
+  }
   //  Os usos de agora, para o 🧹 e para o «⚡ O que está me afetando agora»
   function usosEmJogo(f) {
     const l = [];
@@ -4351,6 +4389,7 @@
     //  🎯 (ideia 41) acabou a Marca, sai o chip da presa
     if (x.dur && fo && (usoTab(fo) || {}).presa && f.situacao && f.situacao.presa && !marcaAtiva(f)) { delete f.situacao.presa; sujar(f.id, 'situacao'); }
     const fim = acabou || (x.dur === 'cena' && !usoRecente(x));
+    if (!x.pm && !x.atq && !x.serviu && !fim) desanotarLuta(f, { n: fo ? fo.nome : '', i: 'u:' + x.t });      // desfeito antes de servir
     if (x.atq || !x.pm || x.serviu || (x.dur && fim)) {
       const r = { devolveu: 0, nome: fo ? fo.nome : '', dur: x.dur || '' };
       if (x.dur === 'cena' && x.pm && !acabou) r.ficou = x.pm;
@@ -4362,6 +4401,7 @@
     const q = f.pmLog[j].quanto;
     curarPontos(f, 'pm', q);
     f.pmLog.splice(j, 1);
+    desanotarLuta(f, { n: nome, pm: q, i: 'u:' + x.t });
     sujar(f.id, 'pm'); sujar(f.id, 'pmLog');
     return { devolveu: q, nome: nome, dur: x.dur || '' };
   }
@@ -5448,6 +5488,112 @@
     });
   }
 
+  // ── O BALANÇO DA LUTA (17/12/2026, pedido dele) ─────────────────
+  //  "um pop up final mostrando (…) a lista de tudo o que ele usou quando
+  //  estava no modo combate". A conta mora em js/modo-combate.js; aqui ficam os
+  //  lugares por onde tudo passa: o gasto de PM (anotarPm), o dano e a cura, e o
+  //  vigiarLutas, que a cada gravação compara a ficha com o que havia ao entrar.
+  //  Assim nenhum botão novo precisa se lembrar de anotar.
+  function naLuta(f) { return f && f.combate && f.combate.ativo && f.luta && !f.luta.ate ? window.GA_ModoCombate || null : null; }
+  function anotarLuta(f, x) { const M = naLuta(f); if (M && M.anotar(f.luta, x)) sujar(f.id, 'luta'); }
+  function desanotarLuta(f, x) { const M = naLuta(f); if (M && M.desanotar(f.luta, x)) sujar(f.id, 'luta'); }
+  function contarLuta(f, campo, n) { if (n > 0 && naLuta(f)) { f.luta[campo] = (f.luta[campo] || 0) + n; sujar(f.id, 'luta'); } }
+  //  o que chegou de fora já dizendo de onde (`i`: o id que o vigiar vai achar)
+  function cairNaLuta(f, n, de, v, i) { const M = naLuta(f); if (M && M.olhar(f.luta, [{ i: i || 't:' + novoId(), n: n, de: de, v: v }])) sujar(f.id, 'luta'); }
+  function vigiarLuta(f) {
+    const M = naLuta(f);
+    if (!M) return false;
+    //  a condição que já estava ao entrar e saiu: se voltar, é nova
+    f.luta.tinha = f.luta.tinha.filter(i => i.indexOf('c:') !== 0 || f.condicoes.indexOf(i.slice(2)) >= 0);
+    if (!M.olhar(f.luta, itensDaLuta(f))) return false;
+    sujar(f.id, 'luta');
+    return true;
+  }
+  //  só as deste aparelho: quem escreve a ficha continua sendo o dono dela
+  function vigiarLutas() {
+    let mudou = false;
+    (dados.fichas || []).forEach(f => { if (vigiarLuta(f)) mudou = true; });
+    return mudou;
+  }
+  //  Tudo o que está na ficha, ou que ela pôs nos outros, e tem um id que não
+  //  muda. `meu`: saiu desta ficha · `acabou`: já serviu, só conta como usado
+  function itensDaLuta(f) {
+    const eu = quem(f).trim().slice(0, 40), dela = e => String((e && e.de) || '').trim().slice(0, 40) === eu, out = [];
+    (f.condicoes || []).forEach(k => out.push({ i: 'c:' + k, n: nomeCondK(k) }));
+    condLivres(f).forEach(c => out.push(c.tipo === 'sustentada' ? { i: 'l:' + c.id, n: c.texto, k: 'magia', meu: true }
+      : { i: 'l:' + c.id, n: c.texto, v: [c.porTurno ? c.porTurno + (c.porTurnoTipo === 'cura' ? ' de cura' : ' de dano') + ' por turno' : '', c.turnos ? c.turnos + (c.turnos === 1 ? ' turno' : ' turnos') : ''].filter(Boolean).join(', ') }));
+    //  o 🔆 que o jogador tirou da conta dele (✕, 🧹) não vale mais para ele
+    const saiu = id => (f.areaNao || []).some(x => x.indexOf('ea_' + id + '_') === 0) && !(f.efeitosEmJogo || []).some(x => x.deArea === id);
+    efeitosDaFicha(f).filter(e => !dela(e)).forEach(e => out.push({ i: 'e:' + e.id, n: e.nome, de: e.de, v: e.texto, t: e.criadoEm, acabou: saiu(e.id) }));
+    (f.efeitosEmJogo || []).filter(x => x && !x.deArea && !x.forma).forEach(x => out.push({ i: 'j:' + x.id, n: x.fonte,
+      v: x.valor ? D.textoDoEfeito([{ alc: x.alcance, v: x.valor, qual: x.pericia }]) : '' }));
+    usosEmJogo(f).forEach(u => out.push({ i: 'u:' + u.x.t, n: u.fo.nome, k: 'poder', meu: true, acabou: !!u.x.atq }));
+    const E = window.GA_EfeitosArea, todos = E && E.ativos ? E.ativos() : {};
+    Object.keys(todos).filter(id => dela(todos[id])).forEach(id => {
+      const al = todos[id].alvos || {};
+      out.push({ i: 'm:' + id, n: todos[id].nome, k: 'magia', meu: true, t: todos[id].criadoEm,
+        em: Object.keys(al).map(k => (String((al[k] || {}).fichaId || '') === String(f.id) ? 'você' : String((al[k] || {}).nome || ''))) });
+    });
+    return out;
+  }
+  function entrarNoCombate(f) {
+    const M = window.GA_ModoCombate;
+    f.combate = { ativo: true, snap: snapshotCombate(f) };
+    if (M) { f.luta = M.nova(Date.now(), { pv: pvAtual(f), pm: pmAtual(f), itens: itensDaLuta(f) }); sujar(f.id, 'luta'); }
+    sujar(f.id, 'combate'); salvar();
+  }
+  //  op: { cena: tira também o que dura a cena, ficar: não devolve os números }
+  function sairDoCombate(f, op) {
+    const o = op || {}, c = o.cena ? oQueACenaLeva(f) : null;
+    if (c) limparCena(f, c);
+    vigiarLuta(f);
+    if (f.luta && !f.luta.ate) { f.luta.ate = Date.now(); f.luta.pvF = pvAtual(f); f.luta.pmF = pmAtual(f); sujar(f.id, 'luta'); }
+    if (!o.ficar) restaurarCombate(f);
+    f.combate = { ativo: false, snap: null };
+    // vários grupos podem ter voltado — sobe todos os que o snap mexe
+    ['atributos', 'defesa', 'pericias', 'oficios', 'deslocamento', 'deslocMods',
+     'cdMagiaOutros', 'cdHabOutros', 'combate'].forEach(g => sujar(f.id, g));
+    salvar();
+  }
+  //  O que o sair vai devolver, dito antes: quem esqueceu o modo ligado e subiu
+  //  de nível com ele vê aqui que a mudança ia embora, e pode ficar com ela
+  function voltaAoQueEra(f) {
+    const s = f.combate && f.combate.snap;
+    if (!s) return [];
+    const g = clonar(f), out = [], muda = (rot, x, y) => { if (x !== y) out.push(rot + ' ' + x + ' → ' + y); };
+    const difere = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+    restaurarCombate(g);
+    D.ATRIBUTOS.forEach(a => muda(a.nome, f.atributos[a.chave], g.atributos[a.chave]));
+    if (difere(f.defesa, g.defesa)) out.push('as fontes e o «outros» da Defesa');
+    muda('Deslocamento', metrosTxt(f.deslocamento), metrosTxt(g.deslocamento));
+    if (difere(f.deslocMods, g.deslocMods)) out.push('os ajustes do deslocamento');
+    muda('CD das magias (outros)', sinal(f.cdMagiaOutros || 0), sinal(g.cdMagiaOutros || 0));
+    muda('CD das habilidades (outros)', sinal(f.cdHabOutros || 0), sinal(g.cdHabOutros || 0));
+    const linha = (rot, x, y) => {
+      muda(rot, sinal(x.outros || 0), sinal(y.outros || 0));
+      if (!!x.treinada !== !!y.treinada) out.push(rot + (y.treinada ? ' volta a ser treinada' : ' deixa de ser treinada'));
+    };
+    Object.keys(f.pericias || {}).forEach(k => { if (g.pericias[k]) linha((D.pericia(k) || { nome: k }).nome, f.pericias[k], g.pericias[k]); });
+    (f.oficios || []).forEach((x, i) => { if (g.oficios[i]) linha('Ofício' + (x.nome ? ' (' + x.nome + ')' : ''), x, g.oficios[i]); });
+    return out;
+  }
+  function metrosTxt(m) { return String(m || 0).replace('.', ',') + ' m'; }
+  function abrirSaidaDoCombate(f, soVer) {
+    const M = window.GA_ModoCombate, id = f.id;
+    if (!M || !window.GA_abrirModal) {
+      if (soVer || !confirm('Sair do combate devolve atributos, perícias, ofícios, defesa e deslocamento ao ' +
+                            'que eram antes da luta. O PV e o PM gastos continuam gastos. Sair?')) return null;
+      sairDoCombate(f);
+      return render();
+    }
+    vigiarLuta(f);
+    const c = soVer ? null : oQueACenaLeva(f);
+    return M.abrirSaida({ nome: quem(f), luta: f.luta || null, itens: itensDaLuta(f), soVer: !!soVer,
+      agora: soVer ? null : { pv: pvAtual(f), pm: pmAtual(f) }, volta: soVer ? [] : voltaAoQueEra(f), cena: c ? c.resumo : '',
+      //  a ficha pode ter chegado de novo do banco enquanto a janela estava aberta
+      aoSair: op => { const g = fichaPorId(id); if (!g || !g.combate || !g.combate.ativo) return; sairDoCombate(g, op); render(); } });
+  }
+
   // ── CARGA (p. 141) ──────────────────────────────────────────────
   //  Sai do inventário, não mais de um número digitado à mão. Cada
   //  linha vale `espacos × qtd` (o normal) ou `espacos` fechado, se o
@@ -5875,6 +6021,7 @@
     const m = (f.magias || []).find(x => x.id === id), dd = m && dadosDaMagia(m), d = dd && dd.bases[b];
     if (!d) return null;
     const xa = extraAlvoMagia(f, m, d);
+    if (xa) anotarLuta(f, { n: m.nome, k: 'magia', x: 0, em: listaDoAlvo(xa.alvo) });
     return { m: m, d: d, r: rolar(d.expr + dd.bonus,
       quem(f) + ' · ' + m.nome + (d.rotulo ? ' — ' + d.rotulo : '') + (dd.bonus ? ' (aprimorada)' : '') + setaAlvo(xa), slot || 'magia:' + m.id, '🎲 ' + m.nome, xa) };
   }
@@ -5933,11 +6080,12 @@
         ir ? { ir: ir } : {}, nt ? { nt: nt } : {}) };
   }
   //  os nomes do alvo da rolagem: o primeiro e, na magia de várias criaturas, os outros (n2…)
-  function nomesDoAlvo(a) {
+  function listaDoAlvo(a) {
     const out = [a.n];
     for (let j = 2; j <= 12 && a['l' + j]; j++) out.push(a['n' + j]);
-    return out.filter(Boolean).join(', ');
+    return out.filter(Boolean);
   }
+  function nomesDoAlvo(a) { return listaDoAlvo(a).join(', '); }
   const setaAlvo = x => (x ? ' → ' + nomesDoAlvo(x.alvo) : '');
   //  o alvo que vai na rolagem — 🧱 (ideia 21) com a cobertura que o mapa mediu
   function alvoDaRolagem(alvo) {
@@ -6029,6 +6177,7 @@
     if (!atq.rs) return null;
     const alvo = alvosDaRolagem(x.lista), RS = { fort: 'Fortitude', ref: 'Reflexos', von: 'Vontade' };
     const teste = RS[atq.rs] + ' CD ' + atq.cd;
+    anotarLuta(f, { n: m.nome, k: 'magia', x: 0, em: listaDoAlvo(alvo) });
     const s = R.publicar({ criatura: '🔮 ' + quem(f) + ' · ' + m.nome + ' → ' + nomesDoAlvo(alvo), pericia: teste + (atq.co ? ' · quem falha: ' + atq.co : ''),
       formula: '', tipo: 'chat', alvo: alvo, atq: atq });
     return { s: s, txt: s === 'ok' ? '🌀 foi ao mestre: ' + teste + ' de ' + nomesDoAlvo(alvo)
@@ -6168,6 +6317,7 @@
     const r = gastarPontos(f, qual, n);
     if (antes) window.GA_HistoricoJogo.registrar('ficha:' + (donoDe(f.id) || meuUid || 'local') + ':' + f.id, (f.nome || 'Personagem') + ' perdeu ' + n + ' ' + rot, antes, f);
     sujar(f.id, qual);
+    if (qual === 'pv') contarLuta(f, 'dano', n);
     //  Todo gasto de mana passa por aqui, e é aqui que ele vira linha do
     //  mini-log — nenhum caminho do site escapa (ver anotarPm).
     if (qual === 'pm' && n > 0) anotarPm(f, n, porQue, tipo);
@@ -6190,6 +6340,7 @@
     const noTeto = qual === 'pv' && preso > 0 && pvAtual(f) >= tetoPv(f);
     const pvAntesCura = pvAtual(f);
     const ganho = curarPontos(f, qual, n);
+    if (qual === 'pv') contarLuta(f, 'cura', ganho);
     const vital = qual === 'pv' ? transicaoVital(f, pvAntesCura) : '';
     if (antes) window.GA_HistoricoJogo.registrar('ficha:' + (donoDe(f.id) || meuUid || 'local') + ':' + f.id, (f.nome || 'Personagem') + ' recuperou ' + ganho + ' ' + rot, antes, f);
     sujar(f.id, qual);
@@ -7320,11 +7471,11 @@
       return `
         <div class="fi-cartao fi-combate fi-combate--on">
           <h2 class="fi-cartao-tit">⚔ Em combate</h2>
-          <p class="fi-combate-txt">Mexa à vontade em <strong>atributos, perícias, ofícios, defesa,
-            deslocamento</strong> e no <strong>Outros</strong> das CDs — é tudo rascunho. Ao sair, esses
-            valores voltam ao que eram; o <strong>PV e o PM</strong> que você gastou continuam gastos.</p>
+          <p class="fi-combate-txt">${f.luta && f.luta.de ? 'Desde ' + esc(dataHora(f.luta.de)) + '. ' : ''}Mexa à vontade em <strong>atributos, perícias, ofícios, defesa,
+            deslocamento</strong> e no <strong>Outros</strong> das CDs: ao sair, voltam ao que eram. O <strong>PV e o PM</strong>
+            que você gastou continuam gastos.</p>
           <button type="button" class="fi-add fi-combate-btn fi-combate-btn--sair" data-acao="combate-sair">
-            ⏹ Sair do combate e restaurar</button>
+            ⏹ Sair do modo combate</button>
           ${morto}
         </div>`;
     }
@@ -7332,10 +7483,12 @@
       <div class="fi-cartao fi-combate fi-combate--off">
         <div class="fi-combate-off-linha">
           <button type="button" class="fi-add fi-combate-btn" data-acao="combate-entrar">⚔ Entrar em combate</button>
-          <p class="fi-combate-txt">Um rascunho por cima da ficha para a luta: bagunça atributos, perícias,
-            defesa e deslocamento à vontade. Ao sair, tudo isso volta ao <em>valor real</em> — só o PV e o PM
-            gastos é que ficam.</p>
+          <p class="fi-combate-txt">Um rascunho para a luta: o que você mexer em atributos, perícias, defesa e
+            deslocamento volta ao <em>valor real</em> quando sair. Só o PV e o PM gastos é que ficam.</p>
         </div>
+        ${window.GA_ModoCombate && window.GA_ModoCombate.cabeConvite() ? `<label class="fi-combate-soz"><input type="checkbox" data-acao="combate-sozinho"${window.GA_ModoCombate.sozinho() ? ' checked' : ''}>
+          Entrar sozinho quando o mestre montar a iniciativa</label>` : ''}
+        ${f.luta && f.luta.ate ? '<button type="button" class="fi-combate-lista" data-acao="combate-lista">Ver o que foi usado no último combate</button>' : ''}
         ${morto}
       </div>`;
   }
@@ -9512,7 +9665,7 @@
         ${linhaRecadoUso(f, '', 'efj')}
         <div class="fi-efj-botoes">
           <button type="button" class="fi-add fi-add--menor" data-acao="add-efeito">＋ Acrescentar efeito</button>
-          ${(lista.some(ef => ef.duracao === 'cena') || emUso || meusCenaDe(f)) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
+          ${(lista.some(ef => ef.duracao === 'cena') || emUso || meusCenaDe(f).length) ? `<button type="button" class="fi-mini fi-efj-limpar" data-acao="limpar-cena"
                   title="Tirar da lista todos os efeitos de duração «Cena» — o fim da luta —, os poderes em uso (⚔ ⏱ 🎬) e a conta dos ×N. Os de 1 dia, rodadas e permanente ficam.">🧹 Limpar os de Cena</button>` : ''}
         </div>
         <p class="fi-nota">Cada efeito diz a <strong>fonte</strong>, por <strong>quanto</strong>, em <strong>quê</strong>
@@ -10127,6 +10280,11 @@
     espacosDoPacote(it);
     sujar(f.id, 'inventario');
     pintarMunicao(f, it);
+    itemNaLuta(f, it.nome, d);
+  }
+  //  o que saiu da mochila na luta (e o ＋ de quem apertou a mais)
+  function itemNaLuta(f, nome, d) {
+    if (d === -1) anotarLuta(f, { n: nome || 'item', k: 'item' }); else if (d === 1) desanotarLuta(f, { n: nome || 'item' });
   }
   const POUCA_MUNICAO = 5;
   //  O número muda no lugar, sem redesenhar a ficha (a pílula do resultado fica).
@@ -12992,6 +13150,7 @@
     if (!c) return '';
     c.it.qtd = Math.max(0, (c.it.qtd || 0) - 1);
     sujar(f.id, 'inventario');
+    itemNaLuta(f, c.nome, -1);
     return c.nome;
   }
   //  A linha do cartão: as reduções que valem nesta magia e os catalisadores
@@ -13175,6 +13334,7 @@
     });
     f.pmLog = f.pmLog.slice(0, PMLOG_MAX);
     sujar(f.id, 'pmLog');
+    anotarLuta(f, { n: de, k: tipo, pm: quanto });
   }
   const PM_ICONE = { magia: '✦', poder: '◈', habilidade: '🎓', sustentar: '✋', outro: '⚡' };
   function linhasPmLog(f) {
@@ -13628,7 +13788,7 @@
   function meusCenaDe(f) {
     const E = window.GA_EfeitosArea, todos = E && E.ativos ? E.ativos() : {};
     return Object.keys(todos).filter(id => /^(?:eaf|owx)/.test(id) && todos[id] && todos[id].de === quem(f)
-      && /^\s*(?:1\s+)?cena\b/i.test(String(todos[id].duracao || ''))).length;
+      && /^\s*(?:1\s+)?cena\b/i.test(String(todos[id].duracao || ''))).map(id => ({ id: id, nome: String(todos[id].nome || 'magia') }));
   }
   //  ✨ O QUE ELA SOMA, no cartão: com os aprimoramentos ligados, a escolha que
   //  ela pede e o «eu também» das que o livro dá só a «seus aliados»
@@ -15868,6 +16028,7 @@
       const k = btn.dataset.k || '', E = emVoceDe(f, k);
       if (!E || !E.T.menosPm || (estadoAuto(f, k) || {}).r) return;
       const ev = usarEmVoce(f, k), st = estadoParaUso(f, k), v = limpaEmVoce(ev);
+      anotarLuta(f, { n: E.nome, k: 'poder' });
       st.r = 1;
       if (v) st.v = v; else delete st.v;
       sujar(f.id, 'auto');
@@ -15881,6 +16042,7 @@
       const v = st.v;
       delete st.v;
       desfazerEmVoce(f, v);
+      desanotarLuta(f, { n: E.nome });
       sujar(f.id, 'auto');
       recadoDoUso(f, '↩ ' + E.nome + ': uso desfeito (a próxima magia volta ao custo de antes' +
         (v && v.p ? ', e ' + nomeCond(v.p) + ' saiu' : '') + ')', false, k, ondeDoUso(btn));
@@ -16269,12 +16431,13 @@
       const it = f.inventario[+btn.dataset.i];
       if (!it) return;
       const antes = window.GA_HistoricoJogo?.foto(f, ['inventario']);
+      if (acao === 'inv-mais' || it.qtd > 0) itemNaLuta(f, it.nome, acao === 'inv-mais' ? 1 : -1);
       it.qtd = Math.max(0, (it.qtd || 0) + (acao === 'inv-mais' ? 1 : -1));
       espacosDoPacote(it);
       pintarMunicao(f, it);
       registrarHistoricoFicha(f, 'Alterou quantidade de ' + (it.nome || 'item'), antes);
       sujar(f.id, 'inventario');
-      const campo = secao.querySelector('[data-campo="inventario.' + btn.dataset.i + '.qtd"]');
+      const campo = secao && secao.querySelector('[data-campo="inventario.' + btn.dataset.i + '.qtd"]');
       if (campo) campo.value = it.qtd;
       atualizarDerivados(); return salvar();
     },
@@ -16769,29 +16932,10 @@
     //  🧹 O fim da luta: tira de uma vez os efeitos de duração «Cena».
     //  ⚔⏱ (ideia 35b) e os poderes em uso: a cena acabou, o turno também
     'limpar-cena'(e, btn, acao, f) {
-      if (!f || !Array.isArray(f.efeitosEmJogo)) return;
-      const n = f.efeitosEmJogo.filter(ef => ef.duracao === 'cena').length;
-      const usos = usosEmJogo(f), nomes = [];
-      usos.forEach(u => { if (nomes.indexOf(u.fo.nome) < 0) nomes.push(u.fo.nome); });
-      const pmVolta = usos.some(u => !u.x.atq && !u.x.dur && u.x.pm);      // o pronto; o que dura (⏱ 🎬) foi gasto
-      //  ×N (ideia 45) a conta dos que crescem na mesa
-      const pilhas = pilhasContando(f).filter(fo => nomes.indexOf(fo.nome) < 0);
-      //  🩹 (ideia 56) a conta da cena dos poderes que põem condição em você
-      const emVoce = emVoceNaCena(f).filter(x => nomes.indexOf(x.p.nome) < 0);
-      //  🔆 (ideia 49) as magias de cena que este personagem lançou acabam para todos
-      const lancou = meusCenaDe(f);
-      if (!n && !usos.length && !pilhas.length && !lancou && !emVoce.length) return;
-      const partes = [];
-      if (lancou) partes.push(lancou === 1 ? 'a magia de «Cena» que você lançou (para todos)' : 'as ' + lancou + ' magias de «Cena» que você lançou (para todos)');
-      if (n) partes.push(n === 1 ? 'o efeito de «Cena»' : 'os ' + n + ' efeitos de «Cena»');
-      if (nomes.length) partes.push('o uso de ' + nomes.join(', '));
-      if (pilhas.length) partes.push('a conta de ' + pilhas.map(fo => fo.nome).join(', '));
-      if (emVoce.length) partes.push('a conta da cena de ' + emVoce.map(x => x.p.nome).join(', '));
-      if (!confirm('Tirar ' + partes.join(' e ') + '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.' +
-        (pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
-      if (n) { recusarDeArea(f, f.efeitosEmJogo.filter(ef => ef.duracao === 'cena')); f.efeitosEmJogo = f.efeitosEmJogo.filter(ef => ef.duracao !== 'cena'); sujar(f.id, 'efeitosEmJogo'); }
-      if (usos.length || pilhas.length || emVoce.length) fimDaCena(f);
-      if (lancou && window.GA_EfeitosArea && window.GA_EfeitosArea.encerrarCenaDe) window.GA_EfeitosArea.encerrarCenaDe(quem(f));
+      const c = oQueACenaLeva(f);
+      if (!c || !confirm('Tirar ' + c.partes.join(' e ') + '?\n\nSaem da lista. Os de 1 dia, rodadas e permanente ficam.' +
+        (c.pmVolta ? '\nO PM do poder pronto que não chegou a ser usado num ataque volta.' : ''))) return;
+      limparCena(f, c);
       salvar(); return render();
     },
     'ro-*'(e, btn, acao, f) { return acaoRegra(acao, btn, f); },
@@ -16871,19 +17015,15 @@
     },
 
     // ── ESTADO DE COMBATE ──────────────────────────────────────────
-    'combate-entrar'(e, btn, acao, f) {
-      f.combate = { ativo: true, snap: snapshotCombate(f) };
-      sujar(f.id, 'combate'); salvar(); return render();
-    },
-    'combate-sair'(e, btn, acao, f) {
-      if (!confirm('Sair do combate devolve atributos, perícias, ofícios, defesa e deslocamento ao ' +
-                   'que eram antes da luta. O PV e o PM gastos continuam gastos. Sair?')) return;
-      restaurarCombate(f);
-      f.combate = { ativo: false, snap: null };
-      // vários grupos podem ter voltado — sobe todos os que o snap mexe
-      ['atributos', 'defesa', 'pericias', 'oficios', 'deslocamento', 'deslocMods',
-       'cdMagiaOutros', 'cdHabOutros', 'combate'].forEach(g => sujar(f.id, g));
-      salvar(); return render();
+    'combate-entrar'(e, btn, acao, f) { entrarNoCombate(f); return render(); },
+    'combate-sair'(e, btn, acao, f) { return abrirSaidaDoCombate(f); },
+    //  (17/12/2026) a lista da última luta, depois de sair
+    'combate-lista'(e, btn, acao, f) { return abrirSaidaDoCombate(f, true); },
+    //  entrar sozinho quando o mestre monta a iniciativa (só neste aparelho)
+    'combate-sozinho'(e, btn, acao, f) {
+      const M = window.GA_ModoCombate;
+      if (M) M.definirSozinho(!M.sozinho());
+      return render();
     },
     //  Fora de combate (morto/inconsciente): só liga/desliga o `morto`; o
     //  iniciativa.js é quem o deixa de fora das novas montagens.
@@ -17105,6 +17245,7 @@
       //  🩹 (ideia 56) e a condição que ele pôs em você sai
       const desfez = desfazerEmVoce(f, x.ev);
       f.pmLog.splice(i, 1);
+      desanotarLuta(f, { n: x.de, pm: x.quanto, i: 'u:' + x.quando });
       sujar(f.id, 'pm'); sujar(f.id, 'pmLog');
       if (tirou || desfez) { pmLogAberto = true; salvar(); return render(); }
       salvar(); pintarPmLog();
@@ -17643,6 +17784,7 @@
 
     if (mudouSinc) guardarSinc();
     if (mudou) gravar();
+    if (mudou && vigiarLutas()) salvar();      // o mestre pôs uma condição: entra no balanço da luta
     if (mudou || antes !== canon(remotas) || antesGaveta !== canon(gaveta)) { render(); avisar(); }
   }
 
@@ -18057,7 +18199,7 @@
     poderesOrdem: 'ordem das gavetas de poder', auto: 'poderes que somam sozinhos',
     ataques: 'ataques', forma: 'forma selvagem', treinador: 'treinador', moedasPesam: 'peso das moedas',
     amigos: 'melhor amigo', amigosPv: 'PV do melhor amigo', parceiros: 'parceiros',
-    blocos: 'textos',
+    blocos: 'textos', combate: 'modo combate', luta: 'lista do último combate',
   };
   function gruposDiferentes(a, b) {
     const chaves = {}, saida = [];
@@ -19608,6 +19750,22 @@
     esperarConferencia: esperarConferencia, // entrou: o banco não entra por cima até conferir
     conferir: conferir,                // a gaveta (e a mesa) responderam: decide ficha a ficha
     mesaMudou: mesaMudou,              // login/papel mudou → redesenhar a barra
+    //  ⚔ (17/12/2026) o modo combate, para o convite da iniciativa (js/modo-combate.js):
+    //  só as fichas deste aparelho. A saída abre a janela com a lista da luta
+    modoCombate: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      return f ? { nome: quem(f), ativo: !!(f.combate && f.combate.ativo) } : null;
+    },
+    entrarEmCombate: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      if (!f || (f.combate && f.combate.ativo)) return false;
+      entrarNoCombate(f); renderSemArrancar();
+      return true;
+    },
+    sairDoCombate: function (fichaId) {
+      const f = (dados.fichas || []).find(x => x.id === fichaId);
+      return f && f.combate && f.combate.ativo ? abrirSaidaDoCombate(f) : null;
+    },
     minhasFichas: () => dados.fichas.slice(),
     referenciasCaderno: () => {
       const lista = dados.fichas.map(f => ({ f, dono: meuUid || 'local' }));
@@ -19831,12 +19989,14 @@
       if (n(acao.pvTemp)) {
         f.pv.temp = (Number(f.pv.temp) || 0) + n(acao.pvTemp);
         sujar(f.id, 'pv');
+        cairNaLuta(f, 'PV temporários', porQue, '+' + n(acao.pvTemp));
         partes.push('+' + n(acao.pvTemp) + ' PV temporários (agora ' + f.pv.temp + ')');
       }
       if (acao.condicao) {
         D.separarCondicoes(acao.condicao).map(chaveCond).forEach(k => {
           if (!acharCond(k) || f.condicoes.indexOf(k) >= 0) return;
           f.condicoes.push(k); sujar(f.id, 'condicoes');
+          cairNaLuta(f, nomeCondK(k), porQue, '', 'c:' + k);
           partes.push('condição ' + acharCond(k).nome);
         });
       }
@@ -19932,7 +20092,7 @@
     if (!window.GA_EfeitosArea || !window.GA_EfeitosArea.aoMudar) return;
     window.GA_EfeitosArea.aoMudar(function () {
       const mudou = sincronizarDeArea();
-      if (mudou) salvar();
+      if (vigiarLutas() || mudou) salvar();
       if (document.getElementById('ficha-content') && fichaAberta()) render();
     });
     //  a lista pode ter chegado ANTES deste ouvinte (saiu da área com a aba fechada)

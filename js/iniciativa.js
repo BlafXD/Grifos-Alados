@@ -1531,6 +1531,10 @@
       };
     },
     aoMudar: function (fn) { if (typeof fn === 'function') ouvintesFora.push(fn); },
+    //  (17/12/2026) qual combate é este: o carimbo de quando a lista foi montada
+    //  (1 na somada linha a linha, 0 sem lista) — o convite do modo combate
+    //  (js/modo-combate.js) pergunta uma vez por combate
+    montagem: function () { return Object.keys(linhas).length ? montadaEm || 1 : 0; },
     //  🩸 o mestre mostra o estado das criaturas? (o 🦉 põe a palavra no token)
     estadoVisivel: function () { return estadoOn && naMesa(); },
     _estimativa: estimativa,

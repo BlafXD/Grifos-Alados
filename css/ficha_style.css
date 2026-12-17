@@ -720,6 +720,11 @@
 .fi-combate--on .fi-cartao-tit { background: var(--carmim); border-bottom-color: var(--carmim); }
 .fi-combate--on .fi-combate-txt { color: var(--ink); margin-bottom: 0.5rem; }
 .fi-combate-btn--sair { margin-top: 0.2rem; }
+/* (17/12/2026) entrar sozinho e a lista da última luta, embaixo do convite */
+.fi-combate-soz { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: var(--fs-md); cursor: pointer; }
+.fi-combate-lista { display: block; margin-top: 0.5rem; padding: 0; background: none; border: none; font: inherit; font-size: var(--fs-md);
+  color: var(--rust-dark); text-decoration: underline; cursor: pointer; text-align: left; }
+@media (max-width: 820px) { .fi-combate-soz, .fi-combate-lista { min-height: 44px; } }
 /* fora de combate (💀): discreto quando desligado, carmim quando ligado */
 .fi-morto-btn {
   margin-top: 0.5rem; display: inline-block; cursor: pointer;

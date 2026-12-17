@@ -239,13 +239,13 @@ test('🐉 quem já tem mordida: a Transformação em Dragão sobe o dano dela d
   assert.equal(h.t.sincronizarDeArea(), true);
   const mo = h.f.ataques.find(a => a.id === 'mo');
   assert.deepEqual(json(h.f.ataques.map(a => a.nome)), ['Mordida', 'Cajado'], 'nenhuma mordida a mais');
-  assert.deepEqual(json(mo.eap), { i: 'eaf1', n: 'Transformação em Dragão', v: 2 });
+  assert.deepEqual(json(mo.eap), { i: 'eaf1', n: 'Transformação em Dragão', v: 2, s: '@local' }, 's: a mesa de onde veio');
   assert.equal(h.t.passosAutoAtq(h.f, mo), 2);
   assert.equal(h.t.danoDoAtaque(mo, 2).dado, '1d10', '1d6 → 1d8 → 1d10 (Tabela 3-2)');
   assert.equal(h.t.fontesPassosAuto(h.f, mo), '🔆 Transformação em Dragão +2');
   assert.equal(h.t.passosAutoAtq(h.f, h.f.ataques.find(a => a.id === 'ca')), 0, 'o cajado não');
   assert.equal(h.t.sincronizarDeArea(), false, 'já está: nada muda');
-  assert.deepEqual(json(h.t.normalizar(json(h.f)).ataques.find(a => a.id === 'mo').eap), { i: 'eaf1', n: 'Transformação em Dragão', v: 2 });
+  assert.deepEqual(json(h.t.normalizar(json(h.f)).ataques.find(a => a.id === 'mo').eap), { i: 'eaf1', n: 'Transformação em Dragão', v: 2, s: '@local' });
   area.existe = false;
   assert.equal(h.t.sincronizarDeArea(), true);
   assert.equal(mo.eap, undefined, 'a magia acabou: o dano volta');

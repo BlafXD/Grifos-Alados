@@ -1650,6 +1650,7 @@
     _climaDaCaixa: () => Object.keys(caixa).filter(k => k.indexOf('clima-') === 0).map(k => caixa[k]),
     abrirAjuda: abrirAjuda,
     avisarTeste: avisarTeste,
+    pilha: pilha,              // o convite do modo combate entra na mesma pilha (js/modo-combate.js)
     _reacao: { mandarAvisos: mandarAvisos, usarNoAliado: usarNoAliado, receberReacao: receberReacao, voltaDaReacao: voltaDaReacao,
       pendentes: lerPendentes, somar: reacoesDosAliados, popupAviso: popupAvisoReacao },
     podeControlar: mando,
