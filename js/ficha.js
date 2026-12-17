@@ -362,6 +362,8 @@
       ...(x && x.magia ? { magia: 1 } : {}), ...(x && x.soma ? { soma: 1 } : {}), ...(x && x.arm ? { arm: 1 } : {}),
       //  🐾 (ideia 48) a linha que a forma pôs: o ↩ Voltar ao normal tira
       ...(x && x.forma ? { forma: 1 } : {}),
+      //  🎲 (17/12/2026, ideia 63c) o dado que o efeito põe no dano («+1d8»)
+      ...(x && /^\d{1,2}d\d{1,3}$/.test(String(x.dado || '')) ? { dado: String(x.dado) } : {}),
     }));
     //  🐾 a forma em que a ficha está (ideia 48): o id da tabela, a forma, o
     //  patamar e o benefício escolhido
@@ -1028,6 +1030,8 @@
         if (x.r === 1) limpo[k].r = 1;
         const v = limpaEmVoce(x.v);
         if (v) limpo[k].v = v;
+        //  ✚ (17/12/2026, D6) o turno em que a Regeneração já curou
+        if (typeof x.tk === 'string' && x.tk) limpo[k].tk = x.tk.slice(0, 80);
       });
       //  a versão do meio fica a mesma (a 3, com a 4 de hoje): só não passa da de hoje
       f.auto = a.ver ? { ver: Math.max(1, Math.min(VER_AUTO, parseInt(a.ver, 10) || 1)), f: limpo } : { f: limpo };
@@ -3519,6 +3523,8 @@
   function botoesDeFuria(f, acao) {
     return acoesDeFuria(f).map(x => {
       const o = [x.pv ? '+' + x.pv + ' PV' : '', x.pm ? '+' + x.pm + ' PM' : '', x.pvTemp ? pvTempDaFuria(f, x) + ' PV temporários' : ''].filter(Boolean).join(' e ');
+      //  ✚ (D6) o que cura sozinho no começo do turno não é botão: diz que vem
+      if (x.turno) return `<span class="fi-sit fi-furia-faz fi-furia-faz--so" title="${esc(x.quando)}">${esc(x.ic + ' ' + x.nome + ': ' + o + ' no começo do turno')}</span>`;
       return `<button type="button" class="fi-sit fi-furia-faz" data-acao="${acao || 'furia-faz'}" data-pid="${esc(x.pid)}"
         title="${esc(x.quando)}">${esc(x.ic + ' ' + x.nome + ': ' + o)}</button>`;
     }).join('');
@@ -4043,8 +4049,24 @@
       if (!P || (P.dura !== 'turno' && P.dura !== 'proximo') || (st && st.nk === K)) return;
       if (zeraPilha(f, fo)) { mudou = true; if (saiu.indexOf(fo.nome) < 0) saiu.push(fo.nome); }
     });
+    //  ✚ (17/12/2026, D6) a Cura Acelerada da Regeneração Sobrenatural (Tormenta20
+    //  p. 228) cura sozinha no começo do turno: o jogador clicava, e nada
+    //  impedia o segundo clique. A chave do turno trava (outro aparelho, a página
+    //  que reabre no mesmo turno)
+    const fez = [];
+    acoesDeFuria(f).filter(x => x.turno).forEach(x => {
+      const p = (f.poderes || []).find(q => q && q.pid === x.pid);
+      if (!p) return;
+      if (!f.auto || typeof f.auto !== 'object') f.auto = { f: {} };
+      if (!f.auto.f) f.auto.f = {};
+      const ch = chavePmPoder(p), st = f.auto.f[ch] || (f.auto.f[ch] = { l: '', e: {} });
+      if (st.tk === K) return;
+      const r = fazerNaFuria(f, x.pid);
+      if (r.erro) return;
+      st.tk = K; mudou = true; fez.push(r.txt);
+    });
     if (mudou) sujar(f.id, 'auto');
-    return { mudou: mudou, saiu: saiu };
+    return fez.length ? { mudou: mudou, saiu: saiu, fez: fez } : { mudou: mudou, saiu: saiu };
   }
   //  ⏱ O FIM DE UM TURNO, de quem for: a Mira Apurada e o «todo o turno» vão
   //  até o fim do turno em que nasceram; a Torre Armada, até o fim do turno
@@ -9290,8 +9312,9 @@
   function linhaSaiuNoTurno(f) {
     const s = saiuNoTurno;
     saiuNoTurno = { id: '', nomes: [] };
-    if (s.id !== f.id || !s.nomes.length) return '';
-    return `<p class="fi-turno-saiu" role="status">⏱ Acabou no começo do seu turno: <strong>${esc(s.nomes.join(', '))}</strong></p>`;
+    if (s.id !== f.id || (!s.nomes.length && !(s.fez || []).length)) return '';
+    return (s.nomes.length ? `<p class="fi-turno-saiu" role="status">⏱ Acabou no começo do seu turno: <strong>${esc(s.nomes.join(', '))}</strong></p>` : '')
+      + ((s.fez || []).length ? `<p class="fi-turno-saiu" role="status">No começo do seu turno: <strong>${esc(s.fez.join(' · '))}</strong></p>` : '');
   }
   //  `forcado` é o botão 🌀 do cartão Vida & Mana: abre o painel na mão,
   //  fora de combate e mesmo com o "não abrir sozinho" ligado.
@@ -10044,6 +10067,7 @@
         ${marcaDaArea(f, ef)}
         <input class="fi-num fi-num--mini fi-efj-valor" type="number" value="${ef.valor}" data-campo="efeitosEmJogo.${i}.valor"
                title="Quanto soma (+) ou tira (−). Entra na conta assim que você escreve; desligue o ∑ para ficar só de lembrete.">
+        ${ef.dado ? `<span class="fi-efj-dado" title="${esc('Este dado entra na rolagem de dano, como dano extra (não dobra no crítico)')}">+${esc(ef.dado)}</span>` : ''}
         <select class="fi-sel fi-sel--mini fi-efj-alc" data-campo="efeitosEmJogo.${i}.alcance" aria-label="Em que o efeito pega">${opsAlc}</select>
         ${selPer}
         <select class="fi-sel fi-sel--mini fi-efj-dur" data-campo="efeitosEmJogo.${i}.duracao" aria-label="Duração">${opsDur}</select>
@@ -10994,7 +11018,14 @@
   //  Flamejante), que nunca dobram no crítico.
   function extrasAtivos(a, f) {
     const mao = ((a && a.danoExtra) || []).filter(e => e.ativo && String(e.dado || '').trim());
-    return f ? mao.concat(extrasDoItemAuto(f, a)) : mao;
+    return f ? mao.concat(extrasDoItemAuto(f, a), extrasDoEfj(f, a)) : mao;
+  }
+  //  🎲 (17/12/2026, ideia 63c) o dado que um efeito em jogo põe no dano (o
+  //  «+1d8+5 em rolagens de dano» das Táticas Supremas): entra como dano extra,
+  //  do tipo da arma, e não dobra no crítico (o dado extra só dobra com o 💥)
+  function extrasDoEfj(f, a) {
+    return efeitosDoAlvo(f, 'dano', a && a.pericia).filter(e => e.somar && e.dado && !cobertaPor(f, e))
+      .map(e => ({ dado: e.dado, ativo: true, fonte: e.fonte || 'efeito', tipo: 'arma', critico: false, efj: 1 }));
   }
   //  A expressão de dano COM os extras ligados somados ao fim, e a lista
   //  dos que entraram (para o rótulo da rolagem).
@@ -14538,6 +14569,26 @@
   //  Feiticeiro de linhagem dracônica: o kallyanach pode trocar a Constituição do
   //  sopro pelo Carisma (Ameaças p. 151). Como é escolha, vale o maior dos dois.
   const feiticeiroDraconico = f => (f.classes || []).some(c => ehArcanista(c) && c.caminho === 'feiticeiro' && (linhagemDe(c.linhagem) || {}).chave === 'draconica');
+  //  ⏱ (17/12/2026, D30) A AURA QUE AGE NO COMEÇO DO TURNO de cada inimigo
+  //  (GA_AURAS_DO_TURNO): o Manto da Justiça punha o enjoado só quando a aura
+  //  caía no mapa, e o livro manda testar a cada turno de quem começa dentro.
+  //  A condição sai da hora do mapa e vai, com a CD, no texto do 🔆 dos
+  //  inimigos (o painel da vez da criatura lê dali); a aura anda com quem usa;
+  //  a RD dos aliados entra sozinha na ficha deles (o ⚡ do 🔆)
+  const RS_NOME = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+  function auraDoTurno(f, k) {
+    const p = (f.poderes || []).find(q => q && q.id === k);
+    return (p && (window.GA_AURAS_DO_TURNO || {})[p.pid]) || null;
+  }
+  function comAuraDoTurno(f, o, A) {
+    const n = Object.assign({}, o, { au: 1, lq: 'inimigos' });
+    delete n.co;
+    n.bi = ('no começo do turno: ' + RS_NOME[A.rs] + ' CD ' + o.cd + ' evita ' + (A.co ? A.co + ' (' + A.dur + ' rodadas)' : 'o deslocamento à metade')
+      + '; quem passa fica imune por um dia').slice(0, 170);
+    const rd = A.rd ? atr(f, A.rd) : 0;
+    if (rd > 0) n.ba = 'RD ' + rd;
+    return n;
+  }
   function areasDosPoderes(f) {
     const out = [], ampliar = (f.poderes || []).some(p => /^Ampliar Sacr[aá]rio$/i.test(p.nome));
     //  as habilidades FIXAS de classe também (Aura Sagrada, Dádiva da Fé…)
@@ -14613,7 +14664,8 @@
         o.r = o.r.replace(/\s*CD (?:For|Des|Con|Int|Sab|Car)[a-zà-ú]*[^,]*?(?= reduz| evita| anula|,|$)/i, '').trim();
       }
       if (o.r && !o.cd && /fortitude|reflexos|vontade/i.test(o.r)) o.cd = cdHabilidades(f);
-      return { i: ('p' + x.k).slice(0, 40), area: o };
+      const AT = auraDoTurno(f, x.k);
+      return { i: ('p' + x.k).slice(0, 40), area: AT && o.cd ? comAuraDoTurno(f, o, AT) : o };
     });
   }
   // ── 🪄 ARMAR A PRÓXIMA MAGIA (04/12/2026, proposta aprovada por ele) ──
@@ -20424,7 +20476,7 @@
       if (!f) return false;
       //  ⏱ (ideia 35b) antes do 🔕: o que acabou sai mesmo com o painel calado
       const r = inicioDoTurno(f, chave || '');
-      saiuNoTurno = { id: f.id, nomes: r.saiu };
+      saiuNoTurno = { id: f.id, nomes: r.saiu, fez: r.fez || [] };
       if (r.mudou) { salvar(); renderSemArrancar(); }
       return avisoDeTurno(f, rodada);
     },
@@ -20691,7 +20743,7 @@
   function linhasDaArea(f, e, sala) {
     const E = window.GA_EfeitosArea, mods = E && E.lerMods ? E.lerMods(e.texto, { divindade: f.divindade, tipo: tipoDaFicha(f) }) : [];
     return mods.map((m, k) => Object.assign({ id: 'ea_' + e.id + '_' + k, fonte: (e.nome + (e.de ? ' (' + e.de + ')' : '')).slice(0, 80), valor: m.v, alcance: m.alc, pericia: m.qual || '',
-      duracao: duracaoDeArea(e.duracao), somar: true, ativo: true, deArea: e.id, auto: 1, tx: D.textoDoEfeito([m]).slice(0, 120) }, e.magia ? { magia: 1 } : {}, e.soma ? { soma: 1 } : {}, e.arm ? { arm: 1 } : {},
+      duracao: duracaoDeArea(e.duracao), somar: true, ativo: true, deArea: e.id, auto: 1, tx: D.textoDoEfeito([m]).slice(0, 120) }, e.magia ? { magia: 1 } : {}, e.soma ? { soma: 1 } : {}, e.arm ? { arm: 1 } : {}, m.dado ? { dado: m.dado } : {},
       sala ? { sala: sala } : {}));
   }
   //  `cuida(x)`: a linha é da lista que se está lendo (a outra mesa não mexe nela)
@@ -20706,7 +20758,7 @@
         const x = l.find(y => y.id === q.id);
         if (!x) { if (nao.indexOf(q.id) < 0) { l.push(q); mudou = true; } return; }
         //  o texto mudou (o mestre editou o 🔆): o número acompanha; senão, o que o jogador mexeu fica
-        if (x.tx !== q.tx) { Object.assign(x, { valor: q.valor, alcance: q.alcance, pericia: q.pericia, tx: q.tx }); mudou = true; }
+        if (x.tx !== q.tx) { Object.assign(x, { valor: q.valor, alcance: q.alcance, pericia: q.pericia, tx: q.tx }); if (q.dado) x.dado = q.dado; else delete x.dado; mudou = true; }
       });
     });
     l = l.filter(x => !(x.auto && x.deArea && cuida(x) && !todos[x.deArea]));

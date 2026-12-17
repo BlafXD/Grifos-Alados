@@ -37,7 +37,7 @@ function ficha(o) {
     localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, confirm: () => true });
   for (const a of ['ficha-data.js', 'habilidades-classe-data.js', 'poderes-auto-data.js', 'ficha-tormenta.js', 'ficha.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, margemAtq, multAtq, passosAutoAtq, extrasDoItemAuto, defesa, rdTotal, deslocamento, valorAtaque, emFuria, lembretesDeFuria, painelFuriaTurno, linhasUsoEmJogo, acoesDeFuria, fazerNaFuria, botoesDeFuria, pvMax, pvAtual, pmAtual, pmMax, controleUso, blocoSituacao, custoDoUso, maisMax, aoClicar, VER_AUTO, recado: () => recadoUso }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { inicioDoTurno, usarPoder, tirarUso, fimDaCena, fonteAuto, autoDe, autoPericia, autoAtq, margemAtq, multAtq, passosAutoAtq, extrasDoItemAuto, defesa, rdTotal, deslocamento, valorAtaque, emFuria, lembretesDeFuria, painelFuriaTurno, linhasUsoEmJogo, acoesDeFuria, fazerNaFuria, botoesDeFuria, pvMax, pvAtual, pmAtual, pmMax, controleUso, blocoSituacao, custoDoUso, maisMax, aoClicar, VER_AUTO, recado: () => recadoUso }; window.GA_Ficha = {');
     vm.runInContext(s, ctx, { filename: a });
   }
   window.GA_Ficha.criarEabrir({ id: 'b', nome: 'Korg', classes: [{ classe: o.classe || 'barbaro', nivel: o.nivel || 5 }],
@@ -223,6 +223,19 @@ test('🎬 53: Sede Sanguinária, Regeneração Sobrenatural e Recuperação Gut
   r = t.fazerNaFuria(f, P[2]);
   assert.equal(f.pv.temp, 8, 'os 8 de antes valem mais');
   assert.match(r.txt, /valem mais/);
+  //  ✚ (17/12/2026, D6) a Regeneração cura sozinha no começo do turno, uma vez por turno
+  f.pv.atual = Math.floor(max / 2) - 10;
+  const pv0 = t.pvAtual(f);
+  let ti = t.inicioDoTurno(f, 'r1:fichaX');
+  assert.equal(t.pvAtual(f), pv0 + 5, 'começou o turno: +5');
+  assert.match(json(ti.fez).join(), /Regeneração Sobrenatural: \+5 PV/);
+  ti = t.inicioDoTurno(f, 'r1:fichaX');
+  assert.equal(t.pvAtual(f), pv0 + 5, 'o mesmo turno de novo (outro aparelho, a página que reabriu): nada');
+  t.inicioDoTurno(f, 'r2:fichaX');
+  assert.equal(t.pvAtual(f), pv0 + 10, 'o turno seguinte: +5 de novo');
+  f.pv.atual = Math.floor(max / 2) - 10;   // de volta abaixo da metade
+  assert.match(t.botoesDeFuria(f), /fi-furia-faz--so[^>]*>✚ Regeneração Sobrenatural: \+5 PV no começo do turno</, 'não é botão: diz que vem');
+  assert.ok(!/data-pid="barbaro--regeneracao-sobrenatural"/.test(t.botoesDeFuria(f)));
   //  os botões: no «afetando agora» e no painel do turno (cada um com o seu clique)
   assert.match(t.botoesDeFuria(f), /data-acao="furia-faz" data-pid="barbaro--sede-sanguinaria"/);
   assert.match(t.linhasUsoEmJogo(f).join(''), /fi-efj-furia.*Sede Sanguinária: \+10 PV e \+2 PM/s);

@@ -781,6 +781,14 @@
       return v && ts.every(Boolean) ? ts.map(t => ({ alc: 'rd', v: v, qual: t })) : null;
     }
     if ((m = /^([+-])\s?(\d+(?:,\d+)?)\s?m (?:de|no) deslocamento$/.exec(s))) { const v = val(m[1], m[2]); return v ? [{ alc: 'deslocamento', v: v, qual: '' }] : null; }
+    //  🎲 (17/12/2026, ideia 63c) O DADO NO DANO: «+1d10 em rolagens de dano» (o
+    //  Incitar do governador), «+1d8+5 em rolagens de dano» (as Táticas Supremas
+    //  do General Supremo). O número soma como sempre; o dado entra na rolagem
+    //  de dano da ficha, como dano extra (`dado`)
+    if ((m = /^\+\s?(\d{1,2}d\d{1,3})(?:\s?\+\s?(\d+))? (?:em|n[ao]s?|de) (?:rolagens de dano|dano)(?: (corpo a corpo|a distancia))?$/.exec(s))) {
+      const v = m[2] ? val('+', m[2]) || 0 : 0;
+      return [{ alc: 'dano', v: v, qual: m[3] === 'a distancia' ? 'pontaria' : m[3] ? 'luta' : '', dado: m[1] }];
+    }
     if (!(m = /^([+-])\s?(\d+) (?:em|n[ao]s?|de) (.+)$/.exec(s))) return null;
     const v = val(m[1], m[2]), onde = m[3].trim();
     if (!v) return null;
@@ -814,6 +822,8 @@
     const out = [], juntos = {};
     (mods || []).forEach(m => {
       const v = Number(m && m.v);
+      //  🎲 (ideia 63c) o dado no dano, com o número junto («+1d8+5 em rolagens de dano»)
+      if (m && m.dado && m.alc === 'dano') return void out.push('+' + m.dado + (v ? efSinal(v) : '') + ' ' + EF_ROT.dano + (EF_MODO[m.qual] ? ' ' + EF_MODO[m.qual] : ''));
       if (!v) return;
       if (m.alc === 'rd') return void out.push('RD ' + (m.qual ? m.qual + ' ' : '') + Math.abs(v));
       if (m.alc === 'tamanho') return void out.push((v > 0 ? 'aumenta ' : 'diminui ') + (Math.abs(v) > 1 ? Math.abs(v) + ' categorias' : 'uma categoria') + ' de tamanho');

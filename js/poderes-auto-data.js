@@ -896,7 +896,8 @@
     //    quando    o gatilho, no título do botão
     faz: {
       'barbaro--sede-sanguinaria': { nome: 'Sede Sanguinária', ic: '🩸', pv: 10, pm: 2, quando: 'Clique no acerto crítico ou ao levar um inimigo a 0 PV ou menos' },   // Heróis de Arton p. 57
-      'barbaro--regeneracao-sobrenatural': { nome: 'Regeneração Sobrenatural', ic: '✚', pv: 5, abaixo: 1, quando: 'Cura Acelerada 5 (Tormenta20 p. 228): clique no início de cada turno seu' },   // Heróis de Arton p. 57
+      //  turno: cura sozinha no começo do turno (17/12/2026, D6), uma vez por turno
+      'barbaro--regeneracao-sobrenatural': { nome: 'Regeneração Sobrenatural', ic: '✚', pv: 5, abaixo: 1, turno: 1, quando: 'Cura Acelerada 5 (Tormenta20 p. 228): sozinha no começo do seu turno' },   // Heróis de Arton p. 57
       'barbaro--recuperacao-gutural': { nome: 'Recuperação Gutural', ic: '🛡', pvTemp: 'metade+for', quando: 'Clique ao usar um brado' },   // Heróis de Arton p. 57
     },
   };
@@ -971,6 +972,22 @@
   //    magia  só nesta magia (o id da base)
   //    co     a condição de quem falha (vai à fila do mestre com o teste)
   //    me     o recado ao mestre, quando a ficha não faz a conta sozinha
+  //  ⏱ A AURA QUE AGE NO COMEÇO DO TURNO (17/12/2026, D30 e ideia 63): o
+  //  inimigo que COMEÇA o turno dentro dela faz o teste a cada turno (não só
+  //  quando ela nasce), e quem passa fica imune a ela por um dia. A ficha leva a
+  //  CD no texto do 🔆 (o Owlbear diz quem está dentro); o painel da vez da
+  //  criatura (js/vez-criatura.js) mostra o teste.
+  //    rs    a resistência
+  //    co    a condição de quem falha, por `dur` rodadas
+  //    meio  quem falha anda à metade enquanto a aura durar
+  //    rd    você e os aliados dentro ganham RD igual a este atributo
+  window.GA_AURAS_DO_TURNO = {
+    //  Deuses de Arton p. 78
+    'dist-cav-khalmyr-manto-da-justica': { nome: 'Manto da Justiça', rs: 'vontade', co: 'Enjoado', dur: '1d6', rd: 'sab' },
+    //  Heróis de Arton p. 64
+    'cavaleiro--presenca-de-muralha': { nome: 'Presença de Muralha', rs: 'vontade', meio: 1 },
+  };
+
   //  ⚡ O PM QUE O PODER TIRA DA MAGIA (17/12/2026, ideia 62). Os poderes que
   //  ensinam uma magia barateiam quem a aprende DE NOVO («caso aprenda
   //  novamente…»); os outros, numa situação (numa embarcação, de máscara). Como

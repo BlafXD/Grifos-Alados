@@ -1048,3 +1048,32 @@ test('🐾 o painel de quem invocou: o botão diz "pôr", e o grupo sem vez tem 
   assert.match(V._htmlPainel(opcoes({ cr: cr({ inv: [{ dado: '6', nome: 'mortos-vivos', fixo: true, mod: 3, defesa: 25, hab: '✦ Ergam-se!' }] }) })),
     /title="Pôr 6 mortos-vivos na ⚔ Iniciativa \(o grupo aparece na cena, no ⚔ Combates\)">🐾 Ergam-se!: 6 mortos-vivos<\/button>/);
 });
+
+test('🔆 D30: a aura do começo do turno — o teste com a CD do 🔆, imune quem passou, o resolvido neste turno', () => {
+  const tab = { 'dist-cav-khalmyr-manto-da-justica': { nome: 'Manto da Justiça', rs: 'vontade', co: 'Enjoado', dur: '1d6' },
+    'cavaleiro--presenca-de-muralha': { nome: 'Presença de Muralha', rs: 'vontade', meio: 1 } };
+  const efs = [
+    { id: 'ow1', nome: 'Manto da Justiça', de: 'Sir Bhardo', rel: 'inimigo', texto: 'no começo do turno: Vontade CD 16 evita Enjoado (1d6 rodadas); quem passa fica imune por um dia' },
+    { id: 'ow2', nome: 'Manto da Justiça', de: 'Outro', rel: 'aliado', texto: 'RD 3' },
+    { id: 'ow3', nome: 'Bênção', de: 'Aria', rel: 'inimigo', texto: '−1 em ataque' },
+    { id: 'ow4', nome: 'Presença de Muralha', de: 'Sir Bhardo', rel: 'inimigo', texto: 'sem número' },
+  ];
+  const a = j(V._aurasDoTurno(efs, tab));
+  assert.deepEqual(a.map(x => x.id), ['ow1', 'ow4'], 'só as auras da tabela, e só do lado inimigo');
+  assert.equal(a[0].cd, 16);
+  assert.equal(a[0].co, 'Enjoado');
+  assert.equal(a[1].cd, null, 'sem a CD no texto');
+  let h = V._htmlPainel(opcoes({ auras: a }));
+  assert.match(h, /Começo do turno/);
+  assert.match(h, /🔆 <strong>Manto da Justiça<\/strong> <em>de Sir Bhardo<\/em>/);
+  assert.match(h, /data-vc="aura" data-ea="ow1"[^>]*>🎲 Vontade CD 16</);
+  assert.match(h, /falha: Enjoado por 1d6 rodadas/);
+  assert.match(h, /o texto da aura não diz a CD: role à mão/);
+  assert.match(h, /falha: o deslocamento à metade enquanto a aura durar/);
+  h = V._htmlPainel(opcoes({ auras: [Object.assign({}, a[0], { imune: true })] }));
+  assert.doesNotMatch(h, /data-vc="aura"/);
+  assert.match(h, /imune \(passou no teste\)/);
+  h = V._htmlPainel(opcoes({ auras: [Object.assign({}, a[0], { feito: 'Vontade 9 — falhou: Enjoado por 4 rodadas' })] }));
+  assert.match(h, /✓ Vontade 9 — falhou: Enjoado por 4 rodadas/);
+  assert.doesNotMatch(V._htmlPainel(opcoes()), /Começo do turno/, 'sem aura, sem cura, sem lembrete: o bloco não aparece');
+});

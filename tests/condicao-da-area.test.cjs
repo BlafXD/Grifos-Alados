@@ -127,3 +127,35 @@ test('🌀 53: a Aura de Medo na ficha — CD do Carisma, e o pedido chega ao Ow
   assert.equal(p.hora.quem, 'inimigos');
   assert.equal(p.hora.cd, 17);
 });
+
+test('⏱ D30: o Manto da Justiça e a Presença de Muralha testam no começo do turno de cada inimigo, não quando a aura cai', async () => {
+  const P = ['dist-cav-khalmyr-manto-da-justica', 'cavaleiro--presenca-de-muralha'];
+  const { t, f, w } = ficha({ atributos: { for: 0, des: 1, con: 2, int: 0, sab: 3, car: 4 },
+    poderes: P.map((pid, i) => ({ id: 'a' + i, pid, nome: w0(pid), grupo: 'geral', texto: [] })) });
+  function w0(pid) { return pid.includes('manto') ? 'Manto da Justiça' : 'Presença de Muralha'; }
+  const L = await import(pathToFileURL(path.join(raiz, 'owlbear/logica.js')).href);
+  const manto = t.areasDosPoderes(f).find(x => x.area.n === 'Manto da Justiça').area;
+  assert.equal(manto.cd, 10 + 3 + 3, '10 + metade do 6º nível + Sab 3');
+  assert.equal(manto.co, undefined, 'a condição não vai na hora do mapa');
+  assert.equal(manto.au, 1, 'a aura anda com quem usa');
+  assert.equal(manto.lq, 'inimigos');
+  assert.match(manto.bi, /^no começo do turno: Vontade CD 16 evita Enjoado \(1d6 rodadas\); quem passa fica imune por um dia$/);
+  assert.equal(manto.ba, 'RD 3', 'você e os aliados: RD igual à Sabedoria');
+  const p = L.areaDoPedido(json(manto));
+  assert.equal(p.hora, null, 'quando cai no mapa, ninguém testa');
+  assert.equal(p.contra, manto.bi, 'o 🔆 nasce com a CD no texto dos inimigos');
+  assert.equal(p.bonus, 'RD 3');
+  const muralha = t.areasDosPoderes(f).find(x => x.area.n === 'Presença de Muralha').area;
+  assert.equal(muralha.cd, 10 + 3 + 4, 'CD do Carisma');
+  assert.match(muralha.bi, /Vontade CD 17 evita o deslocamento à metade/);
+  assert.equal(muralha.ba, undefined);
+  //  a tabela: as duas existem, com a resistência e o «começar o turno» no texto
+  const T = w.GA_AURAS_DO_TURNO;
+  assert.deepEqual(Object.keys(T).sort(), P.slice().sort());
+  for (const pid of P) {
+    const s = semAcento(texto(w, pid).t);
+    assert.match(s, /comec\w* seus? turnos?/, pid);
+    assert.match(s, new RegExp(T[pid].rs), pid);
+    assert.equal(texto(w, pid).nome, T[pid].nome);
+  }
+});

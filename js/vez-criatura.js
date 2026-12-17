@@ -91,9 +91,38 @@
     return (habs || []).map((h, i) => ({ h: h, i: i })).filter(x => x.h.n && !x.h.mg && RE_TURNO.test(x.h.t || ''));
   }
 
-  function htmlComeco(cr, curou, usos) {
+  //  🔆 (17/12/2026, D30) AS AURAS QUE AGEM NO COMEÇO DO TURNO de quem está
+  //  dentro (GA_AURAS_DO_TURNO: o Manto da Justiça, a Presença de Muralha). O
+  //  🔆 do mapa diz quem está dentro, e a CD vem no texto dele (a ficha de quem
+  //  usou escreve). `efs`: GA_EfeitosArea.paraNome desta criatura.
+  const RS_NOME = { fortitude: 'Fortitude', reflexos: 'Reflexos', vontade: 'Vontade' };
+  function aurasDoTurno(efs, tab) {
+    const porNome = {};
+    Object.keys(tab || {}).forEach(pid => { const x = tab[pid]; if (x && x.nome && RS_NOME[x.rs]) porNome[x.nome] = x; });
+    return (efs || []).filter(e => e && e.rel === 'inimigo' && porNome[e.nome]).map(e => {
+      const x = porNome[e.nome], m = new RegExp(RS_NOME[x.rs] + ' CD (\\d+)', 'i').exec(e.texto || '');
+      return { id: String(e.id), nome: e.nome, de: String(e.de || ''), rs: x.rs, cd: m ? Number(m[1]) : null, co: x.co || '', dur: x.dur || '', meio: !!x.meio };
+    });
+  }
+  function htmlAuras(auras) {
+    return (auras || []).map(a => {
+      const efeito = a.co ? a.co + (a.dur ? ' por ' + a.dur + ' rodadas' : '') : 'o deslocamento à metade enquanto a aura durar';
+      const acao = a.feito ? `<span class="vc-feito">✓ ${esc(a.feito)}</span>`
+        : a.imune ? `<span class="vc-feito">imune (passou no teste)</span>`
+        : a.cd == null ? `<span class="vc-nota">o texto da aura não diz a CD: role à mão</span>`
+        : `<button type="button" class="ga-btn-sec vc-b" data-vc="aura" data-ea="${esc(a.id)}"
+            title="${esc('Quem começa o turno dentro da aura testa; quem passa fica imune a ela por um dia')}">🎲 ${esc(RS_NOME[a.rs] + ' CD ' + a.cd)}</button>`;
+      return `
+        <div class="vc-item">
+          <div class="vc-item-cab">🔆 <strong>${esc(a.nome)}</strong>${a.de ? ' <em>de ' + esc(a.de) + '</em>' : ''}</div>
+          <div class="vc-linha">${acao}${a.feito || a.imune ? '' : '<span class="vc-nota">falha: ' + esc(efeito) + '</span>'}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function htmlComeco(cr, curou, usos, auras) {
     const ca = cr.ca, lembra = lembretesDoTurno((cr.ficha || {}).habilidades), gastas = descarregadas(cr, usos);
-    if (!ca && !lembra.length && !gastas.length) return '';
+    if (!ca && !lembra.length && !gastas.length && !(auras || []).length) return '';
     let cura = '';
     if (ca) {
       const pv = cr.pv || {}, cheio = pv.max != null && pv.atual >= pv.max;
@@ -126,7 +155,7 @@
     return `
       <div class="vc-bloco vc-comeco">
         <h3 class="vc-tit">Começo do turno</h3>
-        ${cura}${recargas}${lista}
+        ${cura}${htmlAuras(auras)}${recargas}${lista}
       </div>`;
   }
 
@@ -484,7 +513,7 @@
       ${htmlVitais(cr)}
       ${htmlReforco(cr, o.rodada)}
       ${htmlSaidas(o.saidas)}
-      ${htmlComeco(cr, o.curou, o.usos)}
+      ${htmlComeco(cr, o.curou, o.usos, o.auras)}
       ${htmlAtaques(cr, o.alvos, o.alvoK)}
       ${htmlHabs(cr, false, o.abertos, o.usos, o.podeAliados)}
       ${htmlHabs(cr, true, o.abertos, o.usos)}
@@ -522,6 +551,7 @@
       rodada: ini && ini.rodadaAtual ? ini.rodadaAtual() : 0,
       alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas,
       curou: !!atual.curou && atual.curou === chaveDeAgora(), ligado: ligado(),
+      auras: aurasDaVez(cr),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
       podeAliados: !!(window.GA_EfeitosArea && window.GA_EfeitosArea.abrirCriar),
       usos: c && c.usosDe ? c.usosDe(atual.id) : [],
@@ -545,6 +575,44 @@
       alvos: lista, alvoK: atual.alvo, abertos: atual.abertos, saidas: atual.saidas, ligado: ligado(),
       podePassar: vez && !!(ini.podePassar && ini.podePassar()),
     });
+  }
+  //  🔆 (D30) as auras desta criatura agora: quem passou fica imune (o livro: um
+  //  dia; aqui, 12 horas deste aparelho — a sessão), e o resolvido neste turno diz
+  //  o que deu
+  const IMUNE = 'grifosAlados.auraImune', DOZE_H = 12 * 3600 * 1000;
+  function lerImunes() {
+    try { const o = JSON.parse(localStorage.getItem(IMUNE) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+  }
+  const chaveImune = (a, crId) => (a.nome + '|' + a.de + '|' + crId).slice(0, 200);
+  function guardarImune(a, crId) {
+    const o = lerImunes(), agora = Date.now();
+    Object.keys(o).forEach(k => { if (!(o[k] > agora - DOZE_H)) delete o[k]; });
+    o[chaveImune(a, crId)] = agora;
+    window.GA_guardar(IMUNE, JSON.stringify(o));
+  }
+  function aurasDaVez(cr) {
+    const E = window.GA_EfeitosArea;
+    let efs = [];
+    try { efs = E && E.paraNome ? E.paraNome(cr.nome, cr.id) : []; } catch (e) { efs = []; }
+    const im = lerImunes(), agora = Date.now(), k = chaveDeAgora(), feitos = (atual && atual.auras) || {};
+    return aurasDoTurno(efs, window.GA_AURAS_DO_TURNO).map(a => Object.assign(a, {
+      imune: (im[chaveImune(a, cr.id)] || 0) > agora - DOZE_H,
+      feito: feitos[a.id] && feitos[a.id].k === k ? feitos[a.id].txt : '',
+    }));
+  }
+  //  o teste da criatura, escondido como os da fila 🗡 (20 natural passa, 1 falha)
+  function rolarAura(cr, a) {
+    const mod = cr.resist && typeof cr.resist[a.rs] === 'number' ? cr.resist[a.rs] : null;
+    if (mod == null || a.cd == null) return null;
+    const expr = '1d20' + (mod >= 0 ? '+' : '') + mod, R = window.GA_Rolagens, D = window.GA_Dados;
+    let total = null, nat = null;
+    const o = R && R.rolarOculta ? R.rolarOculta(expr, '🔆 ' + cr.nome + ' · ' + RS_NOME[a.rs] + ' contra ' + a.nome + ' (CD ' + a.cd + ')', RS_NOME[a.rs]) : null;
+    if (o) { total = o.total; nat = o.natural; }
+    else if (D && D.avaliar) {
+      const r = D.avaliar(expr), d20 = (r.dados || []).find(dd => dd.lados === 20);
+      total = r.total; nat = d20 ? d20.rolls[0] : null;
+    } else return null;
+    return { total: total, passou: nat === 20 || (nat !== 1 && total >= a.cd) };
   }
   //  o turno em que a cura acelerada já entrou (fora de combate: o painel aberto)
   function chaveDeAgora() {
@@ -672,6 +740,28 @@
       const s = atual.overlay.querySelector('[data-vc-k="h' + i + '"] > summary');
       if (s) { s.focus(); if (s.scrollIntoView) s.scrollIntoView({ block: 'nearest' }); }
       return;
+    }
+    //  🔆 (D30) o teste da aura no começo do turno: passou, imune; falhou, a
+    //  condição (com as rodadas roladas) ou o deslocamento à metade
+    if (acao === 'aura') {
+      const a = aurasDaVez(cr).find(x => x.id === String(b.getAttribute('data-ea') || ''));
+      if (!a || a.imune || a.feito) return;
+      const r = rolarAura(cr, a), por = (a.nome + (a.de ? ' de ' + a.de : '')).slice(0, 60);
+      if (!r) { dizer('⚠ ' + cr.nome + ': a ficha não tem ' + RS_NOME[a.rs] + ' para rolar'); return; }
+      let txt = RS_NOME[a.rs] + ' ' + r.total + ' — ';
+      if (r.passou) { guardarImune(a, id); txt += 'passou: imune a ' + a.nome + ' por um dia'; }
+      else if (a.co) {
+        const D = window.GA_Dados, n = a.dur && D && D.avaliar ? D.avaliar(a.dur).total : 0;
+        const m = c.aplicar(id, { condicao: a.co, porQue: por, via: VIA });
+        txt += 'falhou: ' + a.co + (n ? ' por ' + n + ' rodadas' : '') + (m ? '' : ' (já estava)');
+      } else {
+        const d = Number(cr.desloc) || 0, menos = d ? d - Math.floor(d / 2 / 1.5) * 1.5 : 0;
+        const m = menos ? c.aplicar(id, { desloc: -menos, porQue: por, via: VIA }) : '';
+        txt += 'falhou: deslocamento à metade' + (m ? ' (' + m + ')' : '') + ' enquanto a aura durar';
+      }
+      atual.auras = Object.assign(atual.auras || {}, { [a.id]: { k: chaveDeAgora(), txt: txt } });
+      dizer('🔆 ' + cr.nome + ' · ' + a.nome + ': ' + txt);
+      return repintar();
     }
     if (acao === 'cura') {
       if (!cr.ca) return;
@@ -862,6 +952,6 @@
     pedirPeloControlador: pedirPeloControlador, bonusDaHabilidade: bonusDaHabilidade,
     ligado: ligado,
     //  as peças puras (tests/vez-criatura.test.cjs)
-    _htmlPainel: htmlPainel, _bonusAosAliados: bonusAosAliados, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,
+    _htmlPainel: htmlPainel, _aurasDoTurno: aurasDoTurno, _bonusAosAliados: bonusAosAliados, _alvosDaLuta: alvosDaLuta, _lembretes: lembretesDoTurno, _fatia: fatia, _pedidoDoTeste: pedidoDoTeste, _htmlUso: htmlUso, _htmlCapanga: htmlCapanga,
   };
 })();

@@ -76,7 +76,7 @@ function ficha(efs) {
   const ctx = vm.createContext({ window, console, document: doc, localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, confirm: () => true });
   for (const a of ['condicoes-data.js', 'ficha-data.js', 'ficha.js', 'efeitos-area.js']) {
     let s = ler(a);
-    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { sincronizarDeArea, atr, atrBase, valorPericia, valorAtaque, defesa, rdTotal, rdEmJogo, deslocamento, deslocamentoAgora, pvMax, pmMax, linhaEfeito, cobertaPor, blocoEfeitosArea, aoClicar }; window.GA_Ficha = {');
+    if (a === 'ficha.js') s = s.replace('window.GA_Ficha = {', 'window.__t = { danoComExtras, danoCriticoExpr, rotuloExtras, sincronizarDeArea, atr, atrBase, valorPericia, valorAtaque, defesa, rdTotal, rdEmJogo, deslocamento, deslocamentoAgora, pvMax, pmMax, linhaEfeito, cobertaPor, blocoEfeitosArea, aoClicar }; window.GA_Ficha = {');
     if (a === 'efeitos-area.js') s = s.replace('window.GA_EfeitosArea = {', 'window.__por = e => { efeitos = e; lidoDe = "@local"; }; window.GA_EfeitosArea = {');
     vm.runInContext(s, ctx, { filename: a });
   }
@@ -213,4 +213,53 @@ test('± na criatura: o −2 da Oração entra no ataque, no dano e nos testes; 
   //  o morto-vivo
   ogro.areaNao = undefined; ogro.tipoTamanho = 'Morto-vivo Grande';
   assert.equal(C.emCombate()[0].defesaAlvo, 15);
+});
+
+test('🎲 63c: o dado no dano dos aliados («+1d8+5 em rolagens de dano») entra na rolagem de dano, sem dobrar no crítico', () => {
+  //  o leitor e a volta
+  const tx = '+5 em testes de perícia, +1d8+5 em rolagens de dano e +2 em Defesa';
+  assert.deepEqual(json(D.lerEfeito(tx)), [{ alc: 'pericias', v: 5, qual: '' }, { alc: 'dano', v: 5, qual: '', dado: '1d8' }, { alc: 'defesa', v: 2, qual: '' }]);
+  assert.deepEqual(json(D.lerEfeito('+1d10 em rolagens de dano')), [{ alc: 'dano', v: 0, qual: '', dado: '1d10' }]);
+  assert.deepEqual(json(D.lerEfeito('+1d6 no dano corpo a corpo')), [{ alc: 'dano', v: 0, qual: 'luta', dado: '1d6' }]);
+  assert.equal(D.textoDoEfeito([{ alc: 'dano', v: 5, qual: '', dado: '1d8' }]), '+1d8+5 em rolagens de dano');
+  assert.deepEqual(json(D.lerEfeito(D.textoDoEfeito([{ alc: 'dano', v: 0, qual: '', dado: '1d10' }]))), [{ alc: 'dano', v: 0, qual: '', dado: '1d10' }]);
+  //  na ficha: as Táticas Supremas do general nos aliados
+  const { t, f, por } = ficha();
+  const a = f.ataques[0], antes = t.danoComExtras(a, f).expr;
+  por({ e9: ea({ nome: 'Táticas Supremas', de: 'Von Krauser', bonus: tx, duracao: 'cena' }) });
+  const l = f.efeitosEmJogo.find(x => x.dado);
+  assert.ok(l, 'a linha do dano leva o dado');
+  assert.deepEqual([l.valor, l.dado, l.alcance], [5, '1d8', 'dano']);
+  const d = t.danoComExtras(a, f).expr;
+  assert.match(d, /\+1d8/, 'o dado entra na rolagem');
+  assert.match(d, /\+5$|\+5\b/, 'o +5 também');
+  assert.notEqual(d, antes);
+  assert.match(t.rotuloExtras(a, f), /1d8 Táticas Supremas \(Von Krauser\)/);
+  //  no crítico, os dados da arma dobram; o do efeito entra uma vez
+  const c = t.danoCriticoExpr(a, 2, f);
+  assert.match(c, /^2d8[^d]*\+1d8\b/, 'a espada dobra (2d8) e o 1d8 do efeito entra uma vez: ' + c);
+  assert.equal((c.match(/\b1d8\b/g) || []).length, 1, c);
+  //  o ∑ desligado: o dado sai junto
+  l.somar = false;
+  assert.doesNotMatch(t.danoComExtras(a, f).expr.replace(/^1d8/, ''), /1d8/);
+});
+
+test('⏱ 63a: o 🔆 de rodadas vence logo antes da mesma Iniciativa, N rodadas depois (Tormenta20 p. 233)', () => {
+  const { window } = ficha();
+  const E = window.GA_EfeitosArea;
+  assert.deepEqual(json(E._rodadasDe('1 rodada')), { n: 1 });
+  assert.deepEqual(json(E._rodadasDe('3 rodadas')), { n: 3 });
+  assert.deepEqual(json(E._rodadasDe('Até o fim da rodada')), { fim: true });
+  assert.equal(E._rodadasDe('cena'), null);
+  assert.equal(E._rodadasDe('1d4 rodadas'), null, 'o dado não dá para saber');
+  assert.equal(E._rodadasDe('sustentada'), null);
+  const efs = { a: { duracao: '1 rodada' }, b: { duracao: '3 rodadas' }, c: { duracao: 'até o fim da rodada' }, d: { duracao: 'cena' } };
+  const vistos = { a: { r: 2, v: 'L1' }, b: { r: 2, v: 'L1' }, c: { r: 2, v: 'L3' }, d: { r: 1, v: 'L1' } };
+  const v = (r, vez) => json(E._venceram(efs, vistos, r, vez)).sort();
+  assert.deepEqual(v(2, 'L2'), [], 'a mesma rodada: nada');
+  assert.deepEqual(v(3, 'L0'), ['c'], 'a rodada virou: sai o «até o fim da rodada»; o de 1 rodada espera a vez de L1');
+  assert.deepEqual(v(3, 'L1'), ['a', 'c'], 'a vez voltou a L1: 1 rodada depois');
+  assert.deepEqual(v(4, 'L2'), ['a', 'c'], 'L1 saiu da lista: na rodada seguinte, sai de qualquer jeito');
+  assert.deepEqual(v(5, 'L1'), ['a', 'b', 'c'], '3 rodadas depois, na vez de L1');
+  assert.deepEqual(json(E._venceram(efs, {}, 9, 'L1')), [], 'o que não foi visto nascer não sai');
 });

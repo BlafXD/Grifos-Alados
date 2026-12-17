@@ -736,8 +736,53 @@
     try { ini = I && I.paraFora ? I.paraFora() : null; } catch (e) { ini = null; }
     const agora = !!ini, acabou = combateAntes === true && !agora;
     combateAntes = agora;
-    if (!acabou || !lidoDe || !(I && I.mando && I.mando())) return;
-    Object.keys(efeitos).filter(duraCena).forEach(remover);
+    if (!lidoDe || !(I && I.mando && I.mando())) return;
+    if (!acabou) { olharRodadas(ini); return; }
+    //  (17/12/2026, ideia 63a) a de rodadas também: é menor que a cena
+    Object.keys(efeitos).filter(id => duraCena(id) || duraRodadas(id)).forEach(remover);
+    esquecerRodadas();
+  }
+  //  ⏱ (17/12/2026, ideia 63a) O 🔆 QUE DURA RODADAS vence sozinho. A regra
+  //  (Tormenta20 p. 233): o efeito de N rodadas acaba logo antes da mesma
+  //  Iniciativa em que começou, N rodadas depois; «até o fim da rodada», quando
+  //  a rodada vira. O 🔆 não guarda a rodada em que nasceu (campo novo pediria
+  //  regra nova no banco): o aparelho de quem manda na lista anota a rodada e a
+  //  vez em que o VIU (chega em menos de um segundo) e o tira quando a vez volta
+  //  àquela linha N rodadas depois. Os mesmos da cena: os que nasceram de uma
+  //  magia (`eaf…`, `owx…`); a área do mapa sai com a área, e o feito à mão, no ✕.
+  const RODADAS_KEY = 'grifosAlados.eaRodadas';
+  function rodadasDe(txt) {
+    const s = semAcento(String(txt || '')).trim();
+    if (/^ate o fim da rodada\b/.test(s)) return { fim: true };
+    const m = /^(\d{1,2}) rodadas?\b/.exec(s);
+    return m && Number(m[1]) > 0 ? { n: Number(m[1]) } : null;
+  }
+  const duraRodadas = id => /^(?:eaf|owx)/.test(id) && !!efeitos[id] && !!rodadasDe(efeitos[id].duracao);
+  //  os que venceram: `vistos` { id: { r: rodada, v: a linha da vez } }
+  function venceram(efs, vistos, rodada, vez) {
+    return Object.keys(efs || {}).filter(id => {
+      const d = rodadasDe(efs[id] && efs[id].duracao), v = vistos[id];
+      if (!d || !v) return false;
+      if (d.fim) return rodada > v.r;
+      return rodada > v.r + d.n || (rodada === v.r + d.n && vez === v.v);
+    });
+  }
+  let vistos = null;
+  function lerVistos() {
+    if (vistos) return vistos;
+    try { vistos = JSON.parse(localStorage.getItem(RODADAS_KEY) || '{}') || {}; } catch (e) { vistos = {}; }
+    return vistos;
+  }
+  function guardarVistos() { try { localStorage.setItem(RODADAS_KEY, JSON.stringify(vistos || {})); } catch (e) {} }
+  function esquecerRodadas() { const V = lerVistos(); if (V[lidoDe]) { delete V[lidoDe]; guardarVistos(); } }
+  function olharRodadas(ini) {
+    if (!ini || !ini.vez || !lidoDe) return;          // sem combate, ou esperando quem não rolou
+    const V = lerVistos(), M = V[lidoDe] || (V[lidoDe] = {});
+    let mudou = false;
+    Object.keys(M).forEach(id => { if (!efeitos[id]) { delete M[id]; mudou = true; } });
+    Object.keys(efeitos).forEach(id => { if (!M[id] && duraRodadas(id)) { M[id] = { r: Number(ini.rodada) || 1, v: String(ini.vez.id || '') }; mudou = true; } });
+    venceram(efeitos, M, Number(ini.rodada) || 1, String(ini.vez.id || '')).filter(duraRodadas).forEach(id => { delete M[id]; remover(id); mudou = true; });
+    if (mudou) guardarVistos();
   }
 
   // ── 🦉 O MAPA DO OWLBEAR (02/12/2026) ───────────────────────────
@@ -800,6 +845,7 @@
     criarDoMapa: criarDoMapa,
     trocarAlvos: trocarAlvos,
     lerMods: lerMods,
+    _venceram: venceram, _rodadasDe: rodadasDe,
     paraFicha: paraFicha,
     paraNome: paraNome,
     ativos: function () { return Object.assign({}, efeitos); },
@@ -810,6 +856,8 @@
   // ── INÍCIO (a mesma dança dos `defer` dos vizinhos) ──────────────
   function init(segundaChance) {
     if (window.GA_Iniciativa && window.GA_Iniciativa.aoMudar && !init.ini) { init.ini = true; window.GA_Iniciativa.aoMudar(olharCombate); }
+    //  ⏱ (ideia 63a) o 🔆 novo de rodadas: anota a rodada em que nasceu (no banco e na lista local)
+    if (!init.rod) { init.rod = true; ouvintes.push(olharCombate); }
     if (window.GA_Mesa) {
       window.GA_Mesa.aoMudar(function (e) { mesa = e; assinar(); });
       return;
